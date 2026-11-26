@@ -213,7 +213,8 @@ between lines. Open:
   picture); an inline-object run kind would fix all three.
 - The empty line before a page-break run gets no margin number ("19").
 - Value labels only on vertical clustered bars; titles not on pie/radar;
-  shape soft edge absent; reflection mirrors the fill, not the text.
+  the shape reflection (an image mask) leaves out the text, which Word
+  mirrors too and which needs a soft-mask fade on vector text.
 
 **Weakest fixtures (2026-10-27 round, scores as of 2026-11-09):**
 - **compressPunctuation needs probes**: chinese_costume's left-aligned cell
@@ -546,6 +547,10 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 ## Floats, frames and wrapping
 
+- Text-box lines sit 0.17–0.2pt above Word's (atleast-picture-line p2,
+  victorian_universal_design_policy footer): baselines inside text boxes
+  are probably not snapped to the 0.25pt grid.
+
 - Bands (`Band`, full-width floats) live beside `FloatZone`; one mechanism
   with a full-width flag would be cleaner.
 - The page pre-scan estimates where the page ends from plain line counts and
@@ -672,8 +677,9 @@ Open queue from the large-corpus and focus-fixture rounds:
   rotation; case58), preset shadows (`a:prstShdw`), theme colours in effects
   (`schemeClr` falls back to black in `parse_dml_color_alpha`), floating
   header/footer pictures draw no effects and block ones lack inner shadow
-  and reflection, shadow / soft edge / inner shadow on shapes and text boxes
-  (glow and reflection are done). Soft-edge and reflection masks are built
+  and reflection, shadow / inner shadow on shapes and text boxes (glow,
+  reflection and soft edge are done; boxes sized at layout, gradient or
+  picture fills and dashed outlines still take the old banded layers). Soft-edge and reflection masks are built
   on the uncropped source; SmartArt pictures use their own draw path.
 - EMF: clipping regions and opaque text backgrounds; immediate-mode segments
   and mid-path SaveDc/RestoreDc; mixed vector+bitmap EMFs (the bitmap is
