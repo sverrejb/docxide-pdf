@@ -384,11 +384,19 @@ Open queue from the large-corpus and focus-fixture rounds:
 - **Paragraph shading in cells**: two consecutive same-fill paragraphs in
   a cell keep a white gap between them where the body closes it
   (unmeasured in cells).
-- **Highlight and shading heights** (sao_paulo_procurement_contract p1,
-  2026-11-15, one fixture, probe first): Word's yellow `w:highlight` boxes
-  span 286.85–300.35 (13.5pt), ours 287.64–300.29 (12.65pt, top 0.8pt
-  short); its F2F2F2 paragraph shading ends at 325.60, ours at 325.85
-  (0.25pt low). Neither is ink at luma < 200, so only SSIM sees them.
+- **Paragraph shading bottom** (sao_paulo_procurement_contract p1,
+  2026-11-15, one fixture, probe first): Word's F2F2F2 paragraph shading
+  ends at 325.60, ours at 325.85 (0.25pt low); not ink at luma < 200.
+- **Highlight on list labels** (welsh_palliative_care_abstract_form p1,
+  streamnet_steering_committee_meeting p3): Word's highlight starts at the
+  bullet and runs through the label's tab into the text; ours starts at the
+  text. It follows the paragraph mark's `w:highlight`: streamnet p1's action
+  items highlight their first run but not the mark, and there Word's box
+  starts at the text (54.02, bullet at 36.03). Change: carry the mark's
+  highlight to the label (`ListLabelInfo`) and fill from the label to the text.
+- **Highlight under exact line spacing**: run backgrounds fill the line's
+  single-spaced text box (`line_text_box`); unmeasured whether Word clips
+  that to an exact line that is shorter.
 - **Paragraph borders** (issue #145): table cell borders keep their own dash arrays and draw wave and thin/thick pairs
   as one line (`pdf::table::draw_border` has no Wave or ThinThick arm).
 - **Trailing punctuation**: Word never lets a Latin mark hang past the margin
