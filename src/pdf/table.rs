@@ -544,7 +544,7 @@ fn render_cell_floating_shapes(
 
     // Positioned relative to the cell column origin and paragraph top.
     for conn in &para.connectors {
-        let x = conn.h_position.place(cell_x, col_w, conn.width);
+        let x = conn.h_position.place(cell_x, col_w, conn.width.into());
         render_connector(
             conn,
             content,
@@ -559,7 +559,7 @@ fn render_cell_floating_shapes(
         // the text for every margin and border width).
         let h_off = match tb.h_position {
             crate::model::HorizontalPosition::Offset(o) => text_inset + o,
-            p => p.place(0.0, col_w, tb.width_pt),
+            p => p.place(0.0, col_w, tb.h_span()),
         };
         let tb_x = cell_x + h_off;
         let tb_y_top = para_top - tb.v_offset_pt;

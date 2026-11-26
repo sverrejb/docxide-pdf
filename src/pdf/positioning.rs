@@ -4,7 +4,7 @@ use super::canvas::Content;
 
 use crate::model::{
     ArrowEnd, ConnectorShape, ConnectorType, FloatingImage, HRelativeFrom, HorizontalPosition,
-    SectionProperties, VRelativeFrom, VerticalPosition, WrapType,
+    SectionProperties, Span, VRelativeFrom, VerticalPosition, WrapType,
 };
 
 use super::color::{fill_rgb, stroke_rgb};
@@ -15,7 +15,7 @@ use super::*;
 pub(crate) fn resolve_h_position(
     h_relative_from: HRelativeFrom,
     h_position: &HorizontalPosition,
-    obj_width: f32,
+    obj: Span,
     sp: &SectionProperties,
     col_x: f32,
     col_w: f32,
@@ -26,7 +26,7 @@ pub(crate) fn resolve_h_position(
         HRelativeFrom::Column => (col_x, col_w),
         HRelativeFrom::Margin => (sp.margin_left, text_width),
     };
-    h_position.place(origin, area_width, obj_width)
+    h_position.place(origin, area_width, obj)
 }
 
 pub(super) fn resolve_fi_x(
@@ -39,7 +39,7 @@ pub(super) fn resolve_fi_x(
     let x = resolve_h_position(
         fi.h_relative_from,
         &fi.h_position,
-        fi.image.display_width,
+        fi.h_span(),
         sp,
         col_x,
         col_w,
@@ -175,7 +175,7 @@ pub(super) fn image_band(fi: &FloatingImage, sp: &SectionProperties) -> (f32, f3
 }
 
 pub(crate) fn resolve_fi_y_top(fi: &FloatingImage, sp: &SectionProperties, slot_top: f32) -> f32 {
-    let img = &fi.image;
+    let span = fi.effect_extent.vertical(fi.image.display_height);
     match fi.v_position {
         VerticalPosition::Offset(v_offset) => match fi.v_relative_from {
             VRelativeFrom::Page | VRelativeFrom::TopMargin => sp.page_height - v_offset,
@@ -183,27 +183,36 @@ pub(crate) fn resolve_fi_y_top(fi: &FloatingImage, sp: &SectionProperties, slot_
             VRelativeFrom::BottomMargin => sp.margin_bottom - v_offset,
             VRelativeFrom::Paragraph => slot_top - v_offset,
         },
-        VerticalPosition::AlignTop => match fi.v_relative_from {
-            VRelativeFrom::Page | VRelativeFrom::TopMargin => sp.page_height,
-            VRelativeFrom::BottomMargin => sp.margin_bottom,
-            // sample500kB's picture tops its anchor paragraph, 89pt below the margin.
-            VRelativeFrom::Paragraph => slot_top,
-            _ => sp.page_height - sp.margin_top,
-        },
-        VerticalPosition::AlignCenter => match fi.v_relative_from {
-            VRelativeFrom::Page => (sp.page_height + img.display_height) / 2.0,
-            VRelativeFrom::TopMargin => sp.page_height - (sp.margin_top - img.display_height) / 2.0,
-            VRelativeFrom::BottomMargin => (sp.margin_bottom + img.display_height) / 2.0,
-            _ => {
-                let area = sp.page_height - sp.margin_top - sp.margin_bottom;
-                sp.page_height - sp.margin_top - (area - img.display_height) / 2.0
-            }
-        },
-        VerticalPosition::AlignBottom => match fi.v_relative_from {
-            VRelativeFrom::Page | VRelativeFrom::BottomMargin => img.display_height,
-            VRelativeFrom::TopMargin => sp.page_height - sp.margin_top + img.display_height,
-            _ => sp.margin_bottom + img.display_height,
-        },
+        VerticalPosition::AlignTop => {
+            let top = match fi.v_relative_from {
+                VRelativeFrom::Page | VRelativeFrom::TopMargin => sp.page_height,
+                VRelativeFrom::BottomMargin => sp.margin_bottom,
+                // sample500kB's picture tops its anchor paragraph, 89pt below the margin.
+                VRelativeFrom::Paragraph => slot_top,
+                _ => sp.page_height - sp.margin_top,
+            };
+            top - span.before
+        }
+        VerticalPosition::AlignCenter => {
+            let middle = match fi.v_relative_from {
+                VRelativeFrom::Page => sp.page_height / 2.0,
+                VRelativeFrom::TopMargin => sp.page_height - sp.margin_top / 2.0,
+                VRelativeFrom::BottomMargin => sp.margin_bottom / 2.0,
+                _ => {
+                    let area = sp.page_height - sp.margin_top - sp.margin_bottom;
+                    sp.page_height - sp.margin_top - area / 2.0
+                }
+            };
+            middle + span.outer() / 2.0 - span.before
+        }
+        VerticalPosition::AlignBottom => {
+            let bottom = match fi.v_relative_from {
+                VRelativeFrom::Page | VRelativeFrom::BottomMargin => 0.0,
+                VRelativeFrom::TopMargin => sp.page_height - sp.margin_top,
+                _ => sp.margin_bottom,
+            };
+            bottom + span.after + span.size
+        }
     }
 }
 
@@ -390,7 +399,7 @@ pub(super) fn connector_top_left(
     let x = resolve_h_position(
         conn.h_relative_from,
         &conn.h_position,
-        conn.width,
+        conn.width.into(),
         sp,
         col_x,
         col_w,
@@ -399,7 +408,7 @@ pub(super) fn connector_top_left(
     let y = super::header_footer::resolve_tb_y_top(
         conn.v_relative_from,
         &conn.v_position,
-        conn.height,
+        conn.height.into(),
         sp,
         slot_top,
     );
@@ -646,7 +655,7 @@ fn textbox_x(
     text_width: f32,
 ) -> f32 {
     let (rel, pos) = (tb.h_relative_from, &tb.h_position);
-    resolve_h_position(rel, pos, tb.width_pt, sp, col_x, col_w, text_width)
+    resolve_h_position(rel, pos, tb.h_span(), sp, col_x, col_w, text_width)
 }
 
 /// The rectangle (left, top, width, height; y from the page bottom) a text
@@ -681,7 +690,7 @@ fn textbox_span(
     let anchor = sp.page_height - sp.margin_top;
     let x = textbox_x(tb, sp, col, text_width);
     let (rel, pos) = (tb.v_relative_from, &tb.v_position);
-    let y = header_footer::resolve_tb_y_top(rel, pos, tb.height_pt, sp, anchor);
+    let y = header_footer::resolve_tb_y_top(rel, pos, tb.v_span(tb.height_pt), sp, anchor);
     let (left, top, w, h) = textbox_wrap_rect(tb, x, y, tb.height_pt);
     (
         (left - tb.dist_left, left + w + tb.dist_right),
@@ -805,7 +814,7 @@ fn textbox_zone(
 ) -> FloatZone {
     let h = textbox_render::textbox_height(tb, ctx);
     let (rel, pos) = (tb.v_relative_from, &tb.v_position);
-    let y_top = header_footer::resolve_tb_y_top(rel, pos, h, sp, anchor_top);
+    let y_top = header_footer::resolve_tb_y_top(rel, pos, tb.v_span(h), sp, anchor_top);
     FloatZone::for_textbox(tb, textbox_x(tb, sp, col, text_width), y_top, h)
 }
 
@@ -823,7 +832,13 @@ pub(super) fn blocking_textbox_band(
     }
     let h = textbox_render::textbox_height(tb, ctx);
     let top = sp.page_height
-        - header_footer::resolve_tb_y_top(tb.v_relative_from, &tb.v_position, h, sp, 0.0);
+        - header_footer::resolve_tb_y_top(
+            tb.v_relative_from,
+            &tb.v_position,
+            tb.v_span(h),
+            sp,
+            0.0,
+        );
     Some(Band::new(top, top + h + tb.dist_bottom))
 }
 
@@ -1401,7 +1416,7 @@ impl FloatingTablePos {
         let x = resolve_h_position(
             h_relative_from,
             &pos.h_position,
-            table.col_widths.iter().sum(),
+            table.col_widths.iter().sum::<f32>().into(),
             sp,
             col_x,
             col_w,
@@ -1577,6 +1592,56 @@ mod tests {
         let tw = sp.text_width();
         let (_, y) = connector_top_left(conn, sp, sp.margin_left, tw, tw, 500.0);
         assert!((sp.page_height - y - 60.6).abs() < 0.1);
+    }
+
+    #[test]
+    fn alignment_places_the_box_with_its_effect_extent() {
+        let span = Span {
+            size: 100.0,
+            before: 0.55,
+            after: 0.8,
+        };
+        let right = HorizontalPosition::AlignRight.place(56.7, 481.9, span);
+        assert!((right + 100.0 - (538.6 - 0.8)).abs() < 1e-3);
+        let center = HorizontalPosition::AlignCenter.place(56.7, 481.9, span);
+        assert!((center - (247.65 - 0.125)).abs() < 1e-3);
+        assert_eq!(HorizontalPosition::AlignLeft.place(10.0, 50.0, span), 10.55);
+        assert_eq!(
+            HorizontalPosition::Offset(5.0).place(10.0, 50.0, span),
+            15.0
+        );
+    }
+
+    /// victorian_universal_design_policy's page-bottom footer box (effectExtent
+    /// b=0.95pt) ends 0.95pt above the page edge in Word's export.
+    #[test]
+    fn bottom_aligned_box_ends_its_effect_extent_above_the_page_edge() {
+        let bytes = include_bytes!(
+            "../../tests/fixtures/scraped/victorian_universal_design_policy/input.docx"
+        );
+        let doc = crate::docx::parse_bytes(bytes, crate::RevisionView::Final).unwrap();
+        let sp = &doc.sections[1].properties;
+        let tb = sp
+            .footer_default
+            .as_ref()
+            .unwrap()
+            .blocks
+            .iter()
+            .filter_map(|b| match b {
+                Block::Paragraph(p) => Some(&p.textboxes),
+                _ => None,
+            })
+            .flatten()
+            .find(|tb| tb.v_position == VerticalPosition::AlignBottom)
+            .unwrap();
+        let top = super::super::header_footer::resolve_tb_y_top(
+            tb.v_relative_from,
+            &tb.v_position,
+            tb.v_span(tb.height_pt),
+            sp,
+            0.0,
+        );
+        assert!((top - tb.height_pt - 0.95).abs() < 0.01);
     }
 
     #[test]

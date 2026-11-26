@@ -2691,11 +2691,9 @@ pub(super) fn render_paragraph_block(
             if fi.h_relative_from == crate::model::HRelativeFrom::Margin
                 && fi.wrap_type == WrapType::None
             {
-                let x = fi.h_position.place(
-                    page_sp.margin_left,
-                    page_sp.text_width(),
-                    fi.image.display_width,
-                );
+                let x = fi
+                    .h_position
+                    .place(page_sp.margin_left, page_sp.text_width(), fi.h_span());
                 fi.h_relative_from = crate::model::HRelativeFrom::Page;
                 fi.h_position = crate::model::HorizontalPosition::Offset(x);
             }
@@ -2836,7 +2834,7 @@ pub(super) fn render_paragraph_block(
         let x = positioning::resolve_h_position(
             anchor.h_relative_from,
             &anchor.h_position,
-            anchor.width,
+            anchor.width.into(),
             sp,
             col_x,
             col_w,
@@ -2845,7 +2843,7 @@ pub(super) fn render_paragraph_block(
         let y = header_footer::resolve_tb_y_top(
             anchor.v_relative_from,
             &anchor.v_position,
-            diagram.display_height,
+            diagram.display_height.into(),
             sp,
             state.pb.slot_top,
         );

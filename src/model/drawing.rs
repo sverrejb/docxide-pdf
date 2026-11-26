@@ -3,8 +3,8 @@ use std::sync::Arc;
 use crate::geometry::PathFill;
 
 use super::{
-    HRelativeFrom, HorizontalPosition, Paragraph, Table, VRelativeFrom, VerticalPosition, WrapText,
-    WrapType,
+    EffectExtent, HRelativeFrom, HorizontalPosition, Paragraph, Span, Table, VRelativeFrom,
+    VerticalPosition, WrapText, WrapType,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -172,6 +172,14 @@ pub struct FloatingImage {
     /// Positioned `relativeFrom="line"` (kept as `VRelativeFrom::Paragraph`):
     /// see `Textbox::v_from_line`.
     pub v_from_line: bool,
+    /// `wp:effectExtent`: an aligned picture is placed with it (see `Span`).
+    pub effect_extent: EffectExtent,
+}
+
+impl FloatingImage {
+    pub fn h_span(&self) -> Span {
+        self.effect_extent.horizontal(self.image.display_width)
+    }
 }
 
 /// Covers all 187 OOXML preset shapes and arbitrary custom geometry (a:custGeom).
@@ -461,9 +469,19 @@ pub struct Textbox {
     /// to the box's left and right edges, not to the text area inside the
     /// insets as for a standalone box.
     pub in_group: bool,
+    /// `wp:effectExtent`: an aligned box is placed with it (see `Span`).
+    pub effect_extent: EffectExtent,
 }
 
 impl Textbox {
+    pub fn h_span(&self) -> Span {
+        self.effect_extent.horizontal(self.width_pt)
+    }
+
+    pub fn v_span(&self, height: f32) -> Span {
+        self.effect_extent.vertical(height)
+    }
+
     /// The paragraphs this box carries: a linked chain's story belongs to its
     /// first box.
     pub fn content(&self) -> &[crate::model::Paragraph] {
