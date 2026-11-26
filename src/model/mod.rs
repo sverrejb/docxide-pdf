@@ -680,6 +680,8 @@ pub struct Paragraph {
     pub list_label_bold: bool,
     pub list_label_italic: bool,
     pub list_label_color: Option<[u8; 3]>,
+    /// The paragraph mark's highlight, which reaches the label and its tab.
+    pub list_label_highlight: Option<[u8; 3]>,
     /// Markup view: the item is a tracked deletion or insertion; the label
     /// is struck or underlined in its colour.
     pub list_label_revision: Option<LabelRevision>,

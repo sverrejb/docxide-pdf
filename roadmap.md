@@ -388,13 +388,9 @@ Open queue from the large-corpus and focus-fixture rounds:
 - **Paragraph shading bottom** (sao_paulo_procurement_contract p1,
   2026-11-15, one fixture, probe first): Word's F2F2F2 paragraph shading
   ends at 325.60, ours at 325.85 (0.25pt low); not ink at luma < 200.
-- **Highlight on list labels** (welsh_palliative_care_abstract_form p1,
-  streamnet_steering_committee_meeting p3): Word's highlight starts at the
-  bullet and runs through the label's tab into the text; ours starts at the
-  text. It follows the paragraph mark's `w:highlight`: streamnet p1's action
-  items highlight their first run but not the mark, and there Word's box
-  starts at the text (54.02, bullet at 36.03). Change: carry the mark's
-  highlight to the label (`ListLabelInfo`) and fill from the label to the text.
+- **Label highlight from a numbering level's rPr**: a highlighted paragraph
+  mark highlights its label and tab (`fill_label_highlight`); a level's own
+  `w:highlight` is unprobed and ignored.
 - **Highlight under exact line spacing**: run backgrounds fill the line's
   single-spaced text box (`line_text_box`); unmeasured whether Word clips
   that to an exact line that is shorter.

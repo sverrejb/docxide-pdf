@@ -215,6 +215,55 @@ fn centred_label_drop(para: &Paragraph, fonts: &HashMap<String, FontEntry>, text
     }
 }
 
+/// A highlighted paragraph mark highlights its label: Word fills from the
+/// label through its tab to the text (welsh_palliative_care_abstract_form's
+/// cyan bullets) over the single-spaced box the text's highlight fills
+/// (`line_text_box`), whose top the label's ascent can raise. Drawn here, under
+/// the label, because the line's own highlights come after it.
+fn fill_label_highlight(
+    content: &mut Content,
+    para: &Paragraph,
+    fonts: &HashMap<String, FontEntry>,
+    color: [u8; 3],
+    label_x: f32,
+    baseline_y: f32,
+    fallback_font_size: f32,
+) {
+    let label_fs = para.list_label_font_size.unwrap_or(fallback_font_size);
+    let key = label_font_key(para);
+    let body_key = body_font_key(para);
+    let metrics = |e: &FontEntry, fs: f32, t: &str| {
+        let (lhr, ar) = super::line_sizing::run_line_metrics(e, t);
+        let (lhr, ar) = (lhr.unwrap_or(1.2), ar.unwrap_or(0.75));
+        (fs * ar, fs * (lhr - ar).max(0.0))
+    };
+    let label = label_face(&para.list_label, key.as_deref(), body_key.as_deref(), fonts)
+        .map(|(e, t)| metrics(e, label_fs, &t));
+    let text = para
+        .runs
+        .iter()
+        .find(|r| !r.text.trim().is_empty())
+        .and_then(|r| {
+            fonts
+                .get(&font_key(r))
+                .map(|e| metrics(e, r.font_size, &r.text))
+        });
+    // The label raises the line box's top only; its descent is the text's.
+    let (above, below) = match (label, text) {
+        (Some((la, _)), Some((ta, td))) => (la.max(ta), td),
+        (Some(m), None) | (None, Some(m)) => m,
+        (None, None) => return,
+    };
+    // The text starts a hanging indent after the label, or at the next tab
+    // when the label is wider.
+    let end = (label_x + para.indent_hanging).max(label_x + label_width(para, fonts));
+    content.save_state();
+    fill_rgb(content, color);
+    content.rect(label_x, baseline_y - below, end - label_x, above + below);
+    content.fill_nonzero();
+    content.restore_state();
+}
+
 pub(super) fn render_list_label(
     content: &mut Content,
     para: &Paragraph,
@@ -229,6 +278,19 @@ pub(super) fn render_list_label(
     let baseline_y =
         baseline_y + para.list_label_rise - centred_label_drop(para, fonts, fallback_font_size);
     let x = label_x + label_shift(para, fonts);
+    if let Some(color) = para.list_label_highlight
+        && !para.bidi
+    {
+        fill_label_highlight(
+            content,
+            para,
+            fonts,
+            color,
+            label_x,
+            baseline_y,
+            fallback_font_size,
+        );
+    }
     let pieces = label_pieces(para);
     let body_key = body_font_key(para);
     if pieces.len() > 1 && !para.bidi {
@@ -546,5 +608,39 @@ mod tests {
         ]);
         let (face, text) = label_face("\u{F0FC}", Some("Symbol"), Some("Arial"), &fonts).unwrap();
         assert_eq!((face.pdf_name.as_str(), &*text), ("F3", "✓"));
+    }
+
+    #[test]
+    fn highlighted_mark_fills_label_and_tab_under_the_glyph() {
+        let bullet = FontEntry {
+            pdf_name: "F1".into(),
+            char_to_gid: Some([('•', 1)].into_iter().collect()),
+            ..FontEntry::stub()
+        };
+        let fonts = HashMap::from([("Symbol".to_string(), bullet)]);
+        let para = |highlight| Paragraph {
+            list_label: "•".into(),
+            list_label_font: Some("Symbol".into()),
+            list_label_highlight: highlight,
+            indent_hanging: 18.0,
+            ..Default::default()
+        };
+        let draw = |p: &Paragraph| {
+            let mut content = Content::new();
+            render_list_label(&mut content, p, &fonts, 60.0, 700.0, 11.0);
+            String::from_utf8_lossy(&content.finish()).into_owned()
+        };
+        let lit = draw(&para(Some([0, 255, 255])));
+        let fill = lit.find(" re").expect("label highlight");
+        assert!(
+            lit[..fill].contains("60 ") && lit[..fill].contains(" 18 "),
+            "{lit}"
+        );
+        assert!(
+            fill < lit.find("BT").unwrap(),
+            "highlight under the glyph: {lit}"
+        );
+        // streamnet's action items: a highlighted first run, plain mark.
+        assert!(!draw(&para(None)).contains(" re"));
     }
 }

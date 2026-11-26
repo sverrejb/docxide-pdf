@@ -52,6 +52,7 @@ pub(super) struct ListLabelInfo {
     pub(super) bold: bool,
     pub(super) italic: bool,
     pub(super) color: Option<[u8; 3]>,
+    pub(super) highlight: Option<[u8; 3]>,
     /// Markup view: the item is a tracked deletion or insertion.
     pub(super) revision: Option<LabelRevision>,
     /// Markup view: chars of the original number in a renumbered live item's label.
@@ -77,6 +78,7 @@ impl ListLabelInfo {
             list_label_bold: self.bold,
             list_label_italic: self.italic,
             list_label_color: self.color,
+            list_label_highlight: self.highlight,
             list_label_revision: self.revision,
             list_label_renumbered: self.renumbered,
             list_label_jc: self.jc,
@@ -875,6 +877,8 @@ pub(super) fn parse_list_info(
         color: revision_color
             .or(renumbered.map(|_| [0x00, 0x78, 0xD4]))
             .or(def.label_color.unwrap_or(mark.and_then(|m| m.color))),
+        // ponytail: the mark's only; a level rPr highlight is unprobed.
+        highlight: mark.and_then(|m| m.highlight),
         revision: label_revision,
         renumbered,
         suff: def.suff.clone(),

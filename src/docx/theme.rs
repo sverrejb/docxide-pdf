@@ -74,6 +74,9 @@ pub(super) struct ThemeFonts {
     pub(super) fill_styles: Vec<ThemeFillStyle>,
     /// `a:lnStyleLst` widths in points, which a shape's `lnRef idx` (1-3) picks.
     pub(super) line_widths: Vec<f32>,
+    /// Highlights take the CSS shades of the dark and grey colours (Word 2010+
+    /// layout); set from the document's compatibility mode, not the theme part.
+    pub(super) css_highlights: bool,
 }
 
 impl ThemeFonts {
@@ -205,6 +208,7 @@ pub(super) fn parse_theme<R: Read + Seek>(
         colors,
         fill_styles,
         line_widths,
+        css_highlights: false,
     }
 }
 
@@ -321,6 +325,7 @@ mod tests {
             colors: HashMap::new(),
             fill_styles: Vec::new(),
             line_widths: Vec::new(),
+            css_highlights: false,
         };
         let font = |slot| resolve_font(None, Some(slot), &theme, "");
         assert_eq!(font("minorEastAsia"), "맑은 고딕");

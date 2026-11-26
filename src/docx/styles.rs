@@ -254,7 +254,8 @@ pub(super) fn parse_run_props(rpr: roxmltree::Node, theme: &ThemeFonts) -> RunPr
         lang_bidi,
         vanish: wml_bool(rpr, "vanish"),
         color: wml_attr(rpr, "color").and_then(parse_text_color),
-        highlight: wml_attr(rpr, "highlight").and_then(highlight_color),
+        highlight: wml_attr(rpr, "highlight")
+            .and_then(|n| highlight_color(n, theme.css_highlights)),
         shading: parse_run_shd(rpr),
         border: wml(rpr, "bdr").and_then(parse_one_border),
         char_spacing: parse_char_spacing(rpr),

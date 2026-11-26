@@ -294,26 +294,37 @@ pub(super) fn shd_color(shd: roxmltree::Node) -> Option<[u8; 3]> {
     }))
 }
 
-pub(super) fn highlight_color(name: &str) -> Option<[u8; 3]> {
-    match name {
-        "yellow" => Some([255, 255, 0]),
-        "green" => Some([0, 255, 0]),
-        "cyan" => Some([0, 255, 255]),
-        "magenta" => Some([255, 0, 255]),
-        "red" => Some([255, 0, 0]),
-        "blue" => Some([0, 0, 255]),
-        "darkYellow" => Some([128, 128, 0]),
-        "darkGreen" => Some([0, 128, 0]),
-        "darkCyan" => Some([0, 128, 128]),
-        "darkMagenta" => Some([128, 0, 128]),
-        "darkRed" => Some([128, 0, 0]),
-        "darkBlue" => Some([0, 0, 128]),
-        "lightGray" => Some([192, 192, 192]),
-        "darkGray" => Some([128, 128, 128]),
-        "black" => Some([0, 0, 0]),
-        "white" => Some([255, 255, 255]),
-        _ => None,
-    }
+/// A `w:highlight` colour. Word 2010+ layout (compatibilityMode 14 and up)
+/// draws six of the classic VGA colours in their CSS shades instead: probed in
+/// Word online, compat 14 and 15 give lightGray D3D3D3 and darkBlue 00008B
+/// where compat 12 gives C0C0C0 and 000080 (french_lease vs
+/// candidate_reference_check_form).
+pub(super) fn highlight_color(name: &str, css: bool) -> Option<[u8; 3]> {
+    Some(match (name, css) {
+        ("yellow", _) => [255, 255, 0],
+        ("green", _) => [0, 255, 0],
+        ("cyan", _) => [0, 255, 255],
+        ("magenta", _) => [255, 0, 255],
+        ("red", _) => [255, 0, 0],
+        ("blue", _) => [0, 0, 255],
+        ("darkYellow", _) => [128, 128, 0],
+        ("darkMagenta", _) => [128, 0, 128],
+        ("darkGreen", false) => [0, 128, 0],
+        ("darkGreen", true) => [0, 100, 0],
+        ("darkCyan", false) => [0, 128, 128],
+        ("darkCyan", true) => [0, 139, 139],
+        ("darkRed", false) => [128, 0, 0],
+        ("darkRed", true) => [139, 0, 0],
+        ("darkBlue", false) => [0, 0, 128],
+        ("darkBlue", true) => [0, 0, 139],
+        ("lightGray", false) => [192, 192, 192],
+        ("lightGray", true) => [211, 211, 211],
+        ("darkGray", false) => [128, 128, 128],
+        ("darkGray", true) => [169, 169, 169],
+        ("black", _) => [0, 0, 0],
+        ("white", _) => [255, 255, 255],
+        _ => return None,
+    })
 }
 
 /// A paragraph mark's tracked change of `kind` ("ins" or "del"); a moved
@@ -1086,11 +1097,12 @@ fn parse_zip<R: Read + std::io::Seek>(
         ..Default::default()
     };
     let settings = parse_settings(zip);
-    let theme = parse_theme(
+    let mut theme = parse_theme(
         zip,
         settings.east_asia_lang.as_deref(),
         settings.bidi_lang.as_deref(),
     );
+    theme.css_highlights = settings.compat_mode >= 14;
     let mut styles = parse_styles(zip, &theme, settings.styles_from_normal_template);
     styles.defaults.no_html_auto_spacing = settings.no_html_auto_spacing;
     styles.defaults.no_indent_as_num_tab = settings.no_indent_as_num_tab;
@@ -1678,14 +1690,13 @@ mod tests {
 
     #[test]
     fn test_highlight_color() {
-        assert_eq!(highlight_color("yellow"), Some([255, 255, 0]));
-        assert_eq!(highlight_color("red"), Some([255, 0, 0]));
-        assert_eq!(highlight_color("blue"), Some([0, 0, 255]));
-        assert_eq!(highlight_color("darkGreen"), Some([0, 128, 0]));
-        assert_eq!(highlight_color("lightGray"), Some([192, 192, 192]));
-        assert_eq!(highlight_color("black"), Some([0, 0, 0]));
-        assert_eq!(highlight_color("white"), Some([255, 255, 255]));
-        assert_eq!(highlight_color("unknown"), None);
+        assert_eq!(highlight_color("yellow", true), Some([255, 255, 0]));
+        assert_eq!(highlight_color("darkGreen", false), Some([0, 128, 0]));
+        assert_eq!(highlight_color("darkGreen", true), Some([0, 100, 0]));
+        assert_eq!(highlight_color("lightGray", false), Some([192, 192, 192]));
+        assert_eq!(highlight_color("lightGray", true), Some([211, 211, 211]));
+        assert_eq!(highlight_color("darkMagenta", true), Some([128, 0, 128]));
+        assert_eq!(highlight_color("unknown", true), None);
     }
 
     // --- East Asian character detection ---
