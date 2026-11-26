@@ -242,6 +242,15 @@ impl Content {
         }
     }
 
+    /// A stream that records what it draws whether or not a session is
+    /// open, for drawing that is read back rather than written.
+    pub(crate) fn recorded() -> Self {
+        Content {
+            inner: pdf_writer::Content::new(),
+            rec: Some(Box::new(Recorder::new())),
+        }
+    }
+
     pub(crate) fn finish(self) -> Buf {
         self.inner.finish()
     }

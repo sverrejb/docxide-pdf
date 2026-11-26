@@ -8,7 +8,7 @@ use crate::model::{
     ShapeFill, ShapeGeometry, Table, TextAnchor, Textbox,
 };
 
-use super::color::{fill_rgb, set_fill_alpha, stroke_rgb};
+use super::color::{ShapeText, fill_rgb, set_fill_alpha, stroke_rgb};
 use super::header_footer::resolve_tb_y_top;
 use super::helpers::align_offset;
 use super::layout::{
@@ -402,8 +402,8 @@ fn draw_shape_glow(
 /// `start_alpha` to `end_alpha` over `end_pos` of its height. Layers all start
 /// at the top and reach one band further each, so their opacities stack
 /// to the fade without seams between bands.
-/// ponytail: the fill only (no outline or text), and only for boxes whose
-/// size layout changed from the one their reflection raster was made for.
+/// ponytail: the fill only (no outline or text), for shapes whose fill or
+/// outline the reflection raster cannot draw.
 fn draw_shape_reflection(
     content: &mut Content,
     refl: &ImageReflection,
@@ -543,15 +543,89 @@ pub(super) fn render_single_textbox(
     );
 
     let frame = (tb_x, tb_y_top - tb_height, tb.width_pt, tb_height);
+    // Lay text out within the shape's text rectangle (e.g. an arrow's body,
+    // not its head). For plain rectangles this is the full box, so non-shape
+    // textboxes are unaffected. Body-margin insets apply within the text rect.
+    let (txt_l, txt_b, txt_w, txt_h) = super::shape_path::shape_text_rect(
+        &tb.shape_type,
+        tb.width_pt,
+        tb_height,
+    )
+    .unwrap_or((0.0, 0.0, tb.width_pt, tb_height));
+    let text_top = tb_y_top - tb_height + txt_b + txt_h;
+
+    let content_x = tb_x + txt_l + tb.margin_left;
+    let natural_w = (txt_w - tb.margin_left - tb.margin_right).max(0.0);
+    // no_text_wrap uses a huge width for line-breaking to prevent wrapping,
+    // but alignment still uses the natural textbox width
+    let content_w = if tb.no_text_wrap { 10000.0 } else { natural_w };
+    let align_w = natural_w;
+
+    // WordArt uses the full frame height, including the vertical insets.
+    let needs_clip = !matches!(tb.auto_fit, crate::model::AutoFit::Shape)
+        || story
+            .paragraphs
+            .iter()
+            .any(|tp| exact_picture_line(tp, ctx));
+    let warped = tb
+        .text_warp
+        .as_ref()
+        .is_some_and(|w| w.preset != "textNoShape");
+    let inner_bottom = tb_y_top - tb_height + txt_b + tb.margin_bottom;
+    let inner_h = (text_top - tb.margin_top - inner_bottom).max(0.0);
+    let picture_clip =
+        (needs_clip && !tb.in_group).then_some((content_x, inner_bottom, natural_w, inner_h));
+
+    let available = txt_h - tb.margin_top - tb.margin_bottom;
+    let anchor_offset = anchor_offset(tb, &story, content_w, natural_w, available, ctx);
+    let text_start = text_top - tb.margin_top - anchor_offset;
+
+    // For fixed-size textboxes, stop rendering content below the textbox bounds
+    let clip_bottom = needs_clip.then_some(tb_y_top - tb_height);
+
     // Word paints the reflection first: its mirrored glow lies under the
     // shape's own glow.
     let reflection = match (&tb.reflection, &tb.fill) {
         (Some(refl), Some(ShapeFill::Solid(color))) => Some((refl, *color)),
         _ => None,
     };
-    let look_key = super::images::shape_look_key(tb, frame.2, frame.3);
-    let reflection_raster = reflection.and(ctx.shape_reflection_names.get(&look_key));
-    if let (Some((refl, _)), Some((name, pad))) = (reflection, reflection_raster) {
+    let reflection_raster = reflection.and_then(|(refl, _)| {
+        // The text as drawn, read back: only layout knows where its glyphs
+        // go. ponytail: warped text, tables and list labels are left out.
+        let mut text = ShapeText::default();
+        if !warped {
+            let mut drawn = Content::recorded();
+            render_textbox_paragraphs(
+                &story,
+                &mut drawn,
+                content_x,
+                content_w,
+                align_w,
+                text_start,
+                0.0,
+                0.0,
+                None,
+                false,
+                &mut Vec::new(),
+                ctx,
+                clip_bottom,
+                &mut Vec::new(),
+                None,
+                None,
+                picture_clip,
+            );
+            text.layers = super::display_list::filled_outlines(
+                ctx.fonts,
+                drawn.take_recording(),
+                (frame.0, frame.1),
+            );
+            text.clip = needs_clip.then_some([0.0, inner_bottom - frame.1, frame.2, inner_h]);
+        }
+        ctx.shape_reflections
+            .borrow_mut()
+            .get(tb, (frame.2, frame.3), refl, &text)
+    });
+    if let (Some((refl, _)), Some((name, pad))) = (reflection, &reflection_raster) {
         // The mirror is the bottom of the shape's bounds, outline included
         // (torture_test p2: 0.5pt below a 1pt-outlined shape), moved down by
         // `dist`; the raster covers the mirrored glow extent plus its blur.
@@ -598,6 +672,7 @@ pub(super) fn render_single_textbox(
         draw_shape_reflection(content, refl, color, frame, &tb.shape_type, alpha_states);
     }
 
+    let look_key = super::images::shape_look_key(tb, frame.2, frame.3);
     if let Some((name, pad)) = ctx.soft_shape_names.get(&look_key) {
         // `a:softEdge` fades fill and outline together, as one raster; the
         // text below stays sharp, as in Word's export.
@@ -635,30 +710,6 @@ pub(super) fn render_single_textbox(
         );
     }
 
-    // Lay text out within the shape's text rectangle (e.g. an arrow's body,
-    // not its head). For plain rectangles this is the full box, so non-shape
-    // textboxes are unaffected. Body-margin insets apply within the text rect.
-    let (txt_l, txt_b, txt_w, txt_h) = super::shape_path::shape_text_rect(
-        &tb.shape_type,
-        tb.width_pt,
-        tb_height,
-    )
-    .unwrap_or((0.0, 0.0, tb.width_pt, tb_height));
-    let text_top = tb_y_top - tb_height + txt_b + txt_h;
-
-    let content_x = tb_x + txt_l + tb.margin_left;
-    let natural_w = (txt_w - tb.margin_left - tb.margin_right).max(0.0);
-    // no_text_wrap uses a huge width for line-breaking to prevent wrapping,
-    // but alignment still uses the natural textbox width
-    let content_w = if tb.no_text_wrap { 10000.0 } else { natural_w };
-    let align_w = natural_w;
-
-    // WordArt uses the full frame height, including the vertical insets.
-    let needs_clip = !matches!(tb.auto_fit, crate::model::AutoFit::Shape)
-        || story
-            .paragraphs
-            .iter()
-            .any(|tp| exact_picture_line(tp, ctx));
     if needs_clip {
         content.save_state();
         content.rect(tb_x, tb_y_top - tb_height, tb.width_pt, tb_height);
@@ -667,47 +718,31 @@ pub(super) fn render_single_textbox(
     }
 
     // Text warp: render glyphs as warped paths instead of normal text
-    if tb
-        .text_warp
-        .as_ref()
-        .is_some_and(|w| w.preset != "textNoShape")
-    {
-        if wordart::render_wordart(tb, content, ctx.fonts, tb_x, tb_y_top, align_w) {
-            // The outlines stay artifacts; the text reads as one P (Word:
-            // Sect > P with the text).
-            let p = tags.add(sect, StructType::P);
-            tags.begin(content, page, p);
-            let (x, top) = (tb_x + tb.margin_left, tb_y_top - tb.margin_top);
-            wordart::invisible_text(tb, content, ctx.fonts, x, top);
-            Tags::end(content);
-            if needs_clip {
-                content.restore_state();
-            }
-            if rotated {
-                content.restore_state();
-            }
-            return;
+    if warped && wordart::render_wordart(tb, content, ctx.fonts, tb_x, tb_y_top, align_w) {
+        // The outlines stay artifacts; the text reads as one P (Word:
+        // Sect > P with the text).
+        let p = tags.add(sect, StructType::P);
+        tags.begin(content, page, p);
+        let (x, top) = (tb_x + tb.margin_left, tb_y_top - tb.margin_top);
+        wordart::invisible_text(tb, content, ctx.fonts, x, top);
+        Tags::end(content);
+        if needs_clip {
+            content.restore_state();
         }
+        if rotated {
+            content.restore_state();
+        }
+        return;
     }
 
     // Word clips a box's text to its height inside the top and bottom insets,
     // and a standalone box's pictures to the text area, insets on all sides
     // (a group draws them out to the box's left and right edges).
-    let inner_bottom = tb_y_top - tb_height + txt_b + tb.margin_bottom;
-    let inner_h = (text_top - tb.margin_top - inner_bottom).max(0.0);
     if needs_clip {
         content.rect(tb_x, inner_bottom, tb.width_pt, inner_h);
         content.clip_nonzero();
         content.end_path();
     }
-    let picture_clip =
-        (needs_clip && !tb.in_group).then_some((content_x, inner_bottom, natural_w, inner_h));
-
-    let available = txt_h - tb.margin_top - tb.margin_bottom;
-    let anchor_offset = anchor_offset(tb, &story, content_w, natural_w, available, ctx);
-
-    // For fixed-size textboxes, stop rendering content below the textbox bounds
-    let clip_bottom = needs_clip.then_some(tb_y_top - tb_height);
 
     // The glow, shadow and text passes walk the same paragraphs; a pass differs
     // only in its offset, colour override, labels, link sink and tags.
@@ -723,7 +758,7 @@ pub(super) fn render_single_textbox(
             content_x,
             content_w,
             align_w,
-            text_top - tb.margin_top - anchor_offset,
+            text_start,
             dx,
             dy,
             color,

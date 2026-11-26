@@ -518,6 +518,204 @@ pub(super) fn links(
         .collect()
 }
 
+/// What `items` fill, as an effect raster paints it (`color::ShapeText`):
+/// glyph outlines and solid fills in polygons from `origin`, one layer per
+/// paint. Clips, strokes, pictures and outlined or standard-font text are
+/// left out.
+pub(super) fn filled_outlines(
+    fonts: &HashMap<String, FontEntry>,
+    items: Vec<Rec>,
+    origin: (f32, f32),
+) -> Vec<super::color::TextLayer> {
+    let xobjects = HashMap::new();
+    let mut builder = Builder::new(fonts, &[], &xobjects);
+    let items = builder.stream(items);
+    let mut outlines = Outlines {
+        fonts: builder
+            .document
+            .fonts
+            .iter()
+            .map(|font| match &font.source {
+                FontSource::File { path, index } => std::fs::read(path).ok().map(|d| (d, *index)),
+                FontSource::Data { data, index } => Some((data.to_vec(), *index)),
+                FontSource::Standard(_) => None,
+            })
+            .collect(),
+        layers: Vec::new(),
+    };
+    outlines.walk(&items, translate(-origin.0, -origin.1));
+    outlines.layers
+}
+
+struct Outlines {
+    /// Each display font's program and face index, if it has outlines.
+    fonts: Vec<Option<(Vec<u8>, u32)>>,
+    layers: Vec<super::color::TextLayer>,
+}
+
+impl Outlines {
+    fn walk(&mut self, items: &[Item], mut ctm: Matrix) {
+        for item in items {
+            match item {
+                Item::Group(items) => self.walk(items, ctm),
+                Item::Transform(m) => ctm = concat(*m, ctm),
+                Item::Fill { path, paint, .. } => {
+                    let mut flat = Flatten::new(|x, y| apply(ctm, x, y));
+                    for segment in &path.0 {
+                        flat.segment(*segment);
+                    }
+                    self.add(flat.polygons, *paint, 0.0);
+                }
+                Item::Text(run) => self.text(run, ctm),
+                _ => {}
+            }
+        }
+    }
+
+    fn text(&mut self, run: &TextRun, ctm: Matrix) {
+        use crate::display::TextMode;
+        let grow = match run.mode {
+            TextMode::Fill => 0.0,
+            TextMode::FillStroke => run.stroke.width / 2.0,
+            TextMode::Stroke | TextMode::Invisible => return,
+        };
+        let Some(Some((data, index))) = self.fonts.get(run.font) else {
+            return;
+        };
+        let Ok(face) = ttf_parser::Face::parse(data, *index) else {
+            return;
+        };
+        let em = run.size / f32::from(face.units_per_em());
+        let to_user = concat(run.matrix, ctm);
+        let mut polygons = Vec::new();
+        for glyph in &run.glyphs {
+            let GlyphId::Gid(gid) = glyph.id else {
+                continue;
+            };
+            let mut flat = Flatten::new(|x, y| {
+                apply(to_user, glyph.x + x * em * run.horizontal_scaling, y * em)
+            });
+            face.outline_glyph(ttf_parser::GlyphId(gid), &mut flat);
+            polygons.append(&mut flat.polygons);
+        }
+        self.add(polygons, run.fill, grow);
+    }
+
+    /// Adds `polygons` to the layer of their paint, the last one when it
+    /// matches, so the paint order stays.
+    fn add(&mut self, polygons: Vec<Vec<(f32, f32)>>, paint: Paint, grow: f32) {
+        if polygons.is_empty() {
+            return;
+        }
+        let byte = |v: f32| (v * 255.0).round().clamp(0.0, 255.0) as u8;
+        let color = match paint.color {
+            crate::display::Color::Gray(g) => [byte(g); 3],
+            crate::display::Color::Rgb(r, g, b) => [byte(r), byte(g), byte(b)],
+        };
+        match self.layers.last_mut() {
+            Some(last) if last.color == color && last.alpha == paint.alpha && last.grow == grow => {
+                last.polygons.extend(polygons);
+            }
+            _ => self.layers.push(super::color::TextLayer {
+                polygons,
+                color,
+                alpha: paint.alpha,
+                grow,
+            }),
+        }
+    }
+}
+
+fn apply(m: Matrix, x: f32, y: f32) -> (f32, f32) {
+    (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5])
+}
+
+/// Outlines flattened to closed polygons through `at`, curves in a fixed
+/// number of chords: a glyph's curves span a few pixels of a raster.
+struct Flatten<F> {
+    at: F,
+    polygons: Vec<Vec<(f32, f32)>>,
+    /// The current point and the subpath's start, before `at`.
+    pen: (f32, f32),
+    start: (f32, f32),
+}
+
+impl<F: Fn(f32, f32) -> (f32, f32)> Flatten<F> {
+    const CHORDS: usize = 8;
+
+    fn new(at: F) -> Self {
+        Flatten {
+            at,
+            polygons: Vec::new(),
+            pen: (0.0, 0.0),
+            start: (0.0, 0.0),
+        }
+    }
+
+    fn segment(&mut self, segment: Segment) {
+        use ttf_parser::OutlineBuilder;
+        match segment {
+            Segment::MoveTo(x, y) => self.move_to(x, y),
+            Segment::LineTo(x, y) => self.line_to(x, y),
+            Segment::CubicTo(x1, y1, x2, y2, x, y) => self.curve_to(x1, y1, x2, y2, x, y),
+            Segment::Rect(x, y, w, h) => {
+                self.move_to(x, y);
+                self.line_to(x + w, y);
+                self.line_to(x + w, y + h);
+                self.line_to(x, y + h);
+                self.close();
+            }
+            Segment::Close => self.close(),
+        }
+    }
+
+    fn point(&mut self, (x, y): (f32, f32)) {
+        self.pen = (x, y);
+        let p = (self.at)(x, y);
+        if let Some(poly) = self.polygons.last_mut() {
+            poly.push(p);
+        }
+    }
+}
+
+impl<F: Fn(f32, f32) -> (f32, f32)> ttf_parser::OutlineBuilder for Flatten<F> {
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.polygons.push(Vec::new());
+        self.start = (x, y);
+        self.point((x, y));
+    }
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.point((x, y));
+    }
+    fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
+        let (x0, y0) = self.pen;
+        for i in 1..=Self::CHORDS {
+            let t = i as f32 / Self::CHORDS as f32;
+            let u = 1.0 - t;
+            self.point((
+                u * u * x0 + 2.0 * u * t * x1 + t * t * x,
+                u * u * y0 + 2.0 * u * t * y1 + t * t * y,
+            ));
+        }
+    }
+    fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
+        let (x0, y0) = self.pen;
+        for i in 1..=Self::CHORDS {
+            let t = i as f32 / Self::CHORDS as f32;
+            let u = 1.0 - t;
+            let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+            self.point((
+                a * x0 + b * x1 + c * x2 + d * x,
+                a * y0 + b * y1 + c * y2 + d * y,
+            ));
+        }
+    }
+    /// Polygons close themselves; the pen returns to the start.
+    fn close(&mut self) {
+        self.pen = self.start;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
