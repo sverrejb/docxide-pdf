@@ -12,7 +12,7 @@
   "cases/atleast-picture-line": {
     "jaccard": 0.9883,
     "ssim": 0.997,
-    "text_boundary": 0.9902,
+    "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
     "ua_deficit": 0,
@@ -2122,8 +2122,8 @@
     "a11y_text": 1.0
   },
   "cases/case57": {
-    "jaccard": 0.9413,
-    "ssim": 0.951,
+    "jaccard": 0.9693,
+    "ssim": 0.9614,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -5706,15 +5706,33 @@
   },
   "cases/keep-next-auto-spacing": {
     "jaccard": 0.8371,
-    "ssim": 0.9739
+    "ssim": 0.9739,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
   },
   "cases/keep-next-auto-spacing-chain": {
     "jaccard": 0.8706,
-    "ssim": 0.9728
+    "ssim": 0.9728,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
   },
   "cases/keep-next-auto-spacing-fits": {
     "jaccard": 0.9509,
-    "ssim": 0.9781
+    "ssim": 0.9781,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
   },
   "cases/keep-next-inline-image": {
     "jaccard": 0.9465,
@@ -9595,8 +9613,8 @@
     "a11y_text": 0.9844
   },
   "cases/textbox-wrap-beside": {
-    "jaccard": 0.9643,
-    "ssim": 0.9787,
+    "jaccard": 0.9651,
+    "ssim": 0.9794,
     "text_boundary": 0.9955,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -9686,7 +9704,13 @@
   },
   "cases/toc-table-cell-target-moved": {
     "jaccard": 0.8865,
-    "ssim": 0.9595
+    "ssim": 0.9595,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 7,
+    "ua_deficit": 0,
+    "a11y_struct": 0.3333,
+    "a11y_text": 0.0909
   },
   "cases/toc-table-cell-targets": {
     "jaccard": 0.9082,
@@ -9729,8 +9753,8 @@
     "a11y_text": 1.0
   },
   "cases/torture_test": {
-    "jaccard": 0.8892,
-    "ssim": 0.9379,
+    "jaccard": 0.892,
+    "ssim": 0.9438,
     "text_boundary": 0.9821,
     "ua_fail": 3,
     "a11y_missing": 39,
@@ -10739,7 +10763,7 @@
     "a11y_text": 0.9985
   },
   "scraped/candidate_reference_check_form": {
-    "jaccard": 0.7385,
+    "jaccard": 0.7359,
     "ssim": 0.8707,
     "text_boundary": 0.9545,
     "ua_fail": 2,
@@ -10974,7 +10998,7 @@
     "a11y_text": 1.0
   },
   "scraped/czech_crisis_measure_notice": {
-    "jaccard": 0.8712,
+    "jaccard": 0.8711,
     "ssim": 0.9573,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -10984,8 +11008,8 @@
     "a11y_text": 0.9193
   },
   "scraped/czech_expert_witness_law": {
-    "jaccard": 0.8811,
-    "ssim": 0.9431,
+    "jaccard": 0.8825,
+    "ssim": 0.9438,
     "text_boundary": 1.0,
     "convert_ms": 39.4,
     "ua_fail": 2,
@@ -11216,7 +11240,7 @@
     "a11y_text": 0.8056
   },
   "scraped/estonian_community_development_grant": {
-    "jaccard": 0.8627,
+    "jaccard": 0.8623,
     "ssim": 0.9439,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -11268,8 +11292,8 @@
     "a11y_text": 0.9805
   },
   "scraped/french_lease_early_termination_form": {
-    "jaccard": 0.7391,
-    "ssim": 0.9648,
+    "jaccard": 0.7378,
+    "ssim": 0.965,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11350,8 +11374,8 @@
     "a11y_text": 1.0
   },
   "scraped/indigenous_innovation_sandbox_agreement": {
-    "jaccard": 0.8377,
-    "ssim": 0.92,
+    "jaccard": 0.8387,
+    "ssim": 0.9215,
     "text_boundary": 0.9733,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11617,8 +11641,8 @@
     "a11y_text": 1.0
   },
   "scraped/mandated_reporter_child_abuse": {
-    "jaccard": 0.8606,
-    "ssim": 0.9616,
+    "jaccard": 0.8594,
+    "ssim": 0.9636,
     "text_boundary": 0.9789,
     "convert_ms": 43.3,
     "ua_fail": 2,
@@ -11835,8 +11859,8 @@
     "a11y_text": 1.0
   },
   "scraped/premises_approval_registration_form": {
-    "jaccard": 0.8486,
-    "ssim": 0.948,
+    "jaccard": 0.8481,
+    "ssim": 0.9479,
     "text_boundary": 0.9446,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -11846,7 +11870,7 @@
   },
   "scraped/primary_care_safeguarding_annual_review": {
     "jaccard": 0.7535,
-    "ssim": 0.901,
+    "ssim": 0.9009,
     "text_boundary": 0.9936,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12040,7 +12064,7 @@
     "a11y_text": 1.0
   },
   "scraped/scottish_fundraising_awards_campaign": {
-    "jaccard": 0.8309,
+    "jaccard": 0.8308,
     "ssim": 0.9267,
     "text_boundary": 0.9552,
     "ua_fail": 2,
@@ -12071,7 +12095,7 @@
     "a11y_text": 1.0
   },
   "scraped/slovak_electoral_campaign_amendment": {
-    "jaccard": 0.8723,
+    "jaccard": 0.8722,
     "ssim": 0.9366,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -12361,8 +12385,8 @@
     "a11y_text": 1.0
   },
   "scraped/victorian_universal_design_policy": {
-    "jaccard": 0.7996,
-    "ssim": 0.8885,
+    "jaccard": 0.8064,
+    "ssim": 0.891,
     "text_boundary": 0.9938,
     "ua_fail": 0,
     "a11y_missing": 0,
