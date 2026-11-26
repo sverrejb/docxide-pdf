@@ -1009,15 +1009,9 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
             fx.shadow = Some(self.embed_shadow(shadow, img.display_width, img.display_height));
         }
         if let Some(glow) = img.glow.as_ref() {
-            // Glow reuses shadow embedding: centered blur (zero offset) with glow color
-            let shadow_equiv = crate::model::ImageShadow {
-                offset_x: 0.0,
-                offset_y: 0.0,
-                blur_radius: glow.radius,
-                color: glow.color,
-                alpha: glow.alpha,
-            };
-            fx.glow = Some(self.embed_shadow(&shadow_equiv, img.display_width, img.display_height));
+            let shape = img.clip_geometry.clone().unwrap_or_default();
+            fx.glow =
+                Some(self.embed_shape_glow(&shape, img.display_width, img.display_height, glow));
         }
         if let Some(inner) = img.inner_shadow.as_ref() {
             let (mask_pixels, mask_w, mask_h) = super::color::generate_inner_shadow_mask(
