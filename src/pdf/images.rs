@@ -47,9 +47,6 @@ pub(super) struct EmbeddedImages {
     pub(super) smartart_image_names: HashMap<usize, String>,
     /// Shape glows, keyed by `shape_glow_key`.
     pub(super) shape_glow_names: HashMap<String, String>,
-    /// Shape reflections and the blur margin around them in points, keyed by
-    /// `shape_look_key`.
-    pub(super) shape_reflection_names: HashMap<String, (String, f32)>,
     /// Soft-edged shapes and the margin around their box in points, keyed by
     /// `shape_look_key`.
     pub(super) soft_shape_names: HashMap<String, (String, f32)>,
@@ -910,16 +907,11 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
         self.register_effect(color_ref)
     }
 
-    /// Embed a shape's raster effect as an RGB image with its alpha as soft
-    /// mask: the reflection (see `generate_shape_reflection`) or, without
-    /// one, the soft-edged shape itself (`generate_soft_shape`). Returns the
-    /// XObject name and the margin `generate_*` reports, or None when the
-    /// shape has a fill or outline the raster cannot draw.
-    fn embed_shape_raster(
-        &mut self,
-        tb: &Textbox,
-        reflection: Option<&crate::model::ImageReflection>,
-    ) -> Option<(String, f32)> {
+    /// Embed a soft-edged shape (`generate_soft_shape`) as an RGB image with
+    /// its alpha as soft mask. Returns the XObject name and the margin around
+    /// the box, or None when the shape has a fill or outline the raster
+    /// cannot draw.
+    fn embed_soft_shape(&mut self, tb: &Textbox) -> Option<(String, f32)> {
         let (fill, line) = shape_look_parts(tb)?;
         let (width, height) = (tb.width_pt, tb.height_pt);
         let outline = super::shape_path::shape_polygons(&tb.shape_type, width, height);
@@ -931,29 +923,8 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
             line,
             soft_edge: tb.soft_edge.as_ref().map(|se| se.radius),
         };
-        let (rgb, alpha, w, h, pad) = match reflection {
-            Some(refl) => super::color::generate_shape_reflection(&look, tb.glow.as_ref(), refl),
-            None => super::color::generate_soft_shape(&look),
-        };
-        let mask_ref = self.next_ref();
-        let image_ref = self.next_ref();
-        write_gray_mask_xobject(
-            self.pdf,
-            mask_ref,
-            &crate::compression::zlib(&alpha, 6),
-            w,
-            h,
-            true,
-        );
-        write_image_xobject(
-            self.pdf,
-            image_ref,
-            &crate::compression::zlib(&rgb, 6),
-            Filter::FlateDecode,
-            (w, h),
-            3,
-            Some(mask_ref),
-        );
+        let (rgb, alpha, w, h, pad) = super::color::generate_soft_shape(&look);
+        let image_ref = write_shape_raster(self.pdf, self.alloc, &rgb, &alpha, w, h);
         Some((self.register_effect(image_ref), pad))
     }
 
@@ -1319,20 +1290,12 @@ pub(super) fn embed_all_images(
         }
     }
 
-    let mut shape_reflection_names: HashMap<String, (String, f32)> = HashMap::new();
     let mut soft_shape_names: HashMap<String, (String, f32)> = HashMap::new();
     for &tb in &all_textboxes {
         let key = shape_look_key(tb, tb.width_pt, tb.height_pt);
-        let solid_fill = matches!(tb.fill, Some(crate::model::ShapeFill::Solid(_)));
-        if let Some(refl) = tb.reflection.as_ref().filter(|_| solid_fill)
-            && !shape_reflection_names.contains_key(&key)
-            && let Some(raster) = em.embed_shape_raster(tb, Some(refl))
-        {
-            shape_reflection_names.insert(key.clone(), raster);
-        }
         if tb.soft_edge.is_some()
             && !soft_shape_names.contains_key(&key)
-            && let Some(raster) = em.embed_shape_raster(tb, None)
+            && let Some(raster) = em.embed_soft_shape(tb)
         {
             soft_shape_names.insert(key, raster);
         }
@@ -1365,7 +1328,6 @@ pub(super) fn embed_all_images(
         textbox_image_names,
         smartart_image_names,
         shape_glow_names,
-        shape_reflection_names,
         soft_shape_names,
         effect_names,
         effect_floating_names,
@@ -1385,6 +1347,114 @@ pub(super) fn shape_glow_key(
     glow: &crate::model::ImageGlow,
 ) -> String {
     format!("{shape:?}|{width}|{height}|{glow:?}")
+}
+
+/// An effect raster written as an RGB image with its alpha as soft mask.
+fn write_shape_raster(
+    pdf: &mut Pdf,
+    alloc: &mut dyn FnMut() -> Ref,
+    rgb: &[u8],
+    alpha: &[u8],
+    w: u32,
+    h: u32,
+) -> Ref {
+    let mask_ref = alloc();
+    let image_ref = alloc();
+    write_gray_mask_xobject(
+        pdf,
+        mask_ref,
+        &crate::compression::zlib(alpha, 6),
+        w,
+        h,
+        true,
+    );
+    write_image_xobject(
+        pdf,
+        image_ref,
+        &crate::compression::zlib(rgb, 6),
+        Filter::FlateDecode,
+        (w, h),
+        3,
+        Some(mask_ref),
+    );
+    image_ref
+}
+
+/// Shape reflections, made where the shape is drawn because they mirror its
+/// text, which only layout places; `write` embeds them once the pages are
+/// laid out. A raster is made once per look, size and text.
+#[derive(Default)]
+pub(super) struct ShapeReflections {
+    names: HashMap<(String, u64), (String, f32)>,
+    /// Name, RGB, alpha, width and height.
+    rasters: Vec<ShapeRaster>,
+}
+
+type ShapeRaster = (String, Vec<u8>, Vec<u8>, u32, u32);
+
+impl ShapeReflections {
+    /// The XObject name of `tb`'s reflection drawn at `width` × `height`
+    /// with `text`, and the margin `generate_shape_reflection` reports; None
+    /// when the shape's fill or outline is one the raster cannot draw.
+    pub(super) fn get(
+        &mut self,
+        tb: &Textbox,
+        (width, height): (f32, f32),
+        refl: &crate::model::ImageReflection,
+        text: &super::color::ShapeText,
+    ) -> Option<(String, f32)> {
+        let key = (shape_look_key(tb, width, height), text_hash(text));
+        if let Some(found) = self.names.get(&key) {
+            return Some(found.clone());
+        }
+        let (fill, line) = shape_look_parts(tb)?;
+        fill?;
+        let outline = super::shape_path::shape_polygons(&tb.shape_type, width, height);
+        let look = super::color::ShapeLook {
+            outline: &outline,
+            width,
+            height,
+            fill,
+            line,
+            soft_edge: tb.soft_edge.as_ref().map(|se| se.radius),
+        };
+        let (rgb, alpha, w, h, pad) =
+            super::color::generate_shape_reflection(&look, text, tb.glow.as_ref(), refl);
+        let name = format!("Rf{}", self.rasters.len() + 1);
+        self.rasters.push((name.clone(), rgb, alpha, w, h));
+        self.names.insert(key, (name.clone(), pad));
+        Some((name, pad))
+    }
+
+    /// Embeds the rasters and adds them to the page resources `named`.
+    pub(super) fn write(
+        self,
+        pdf: &mut Pdf,
+        alloc: &mut dyn FnMut() -> Ref,
+        named: &mut Vec<(String, Ref)>,
+    ) {
+        for (name, rgb, alpha, w, h) in self.rasters {
+            named.push((name, write_shape_raster(pdf, alloc, &rgb, &alpha, w, h)));
+        }
+    }
+}
+
+/// A hash of what text a raster paints, for `ShapeReflections`' key.
+fn text_hash(text: &super::color::ShapeText) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    let bits = |v: f32| v.to_bits();
+    text.clip.map(|c| c.map(bits)).hash(&mut hasher);
+    for layer in &text.layers {
+        (layer.color, bits(layer.alpha), bits(layer.grow)).hash(&mut hasher);
+        for poly in &layer.polygons {
+            poly.len().hash(&mut hasher);
+            for &(x, y) in poly {
+                (bits(x), bits(y)).hash(&mut hasher);
+            }
+        }
+    }
+    hasher.finish()
 }
 
 /// The key of a shape's reflection and soft-edge rasters, like

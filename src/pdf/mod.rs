@@ -173,9 +173,8 @@ pub(super) struct RenderContext<'a> {
     pub(super) textbox_image_names: &'a HashMap<usize, String>,
     /// Shape glow XObject names, keyed by `images::shape_glow_key`.
     pub(super) shape_glow_names: &'a HashMap<String, String>,
-    /// Shape reflection XObject names and blur margins, keyed by
-    /// `images::shape_look_key`.
-    pub(super) shape_reflection_names: &'a HashMap<String, (String, f32)>,
+    /// Shape reflections made while drawing, embedded after layout.
+    shape_reflections: std::cell::RefCell<images::ShapeReflections>,
     /// Soft-edged shape XObject names and margins, keyed by
     /// `images::shape_look_key`.
     pub(super) soft_shape_names: &'a HashMap<String, (String, f32)>,
@@ -781,7 +780,7 @@ fn render_pass(
     #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     let t_fonts = t0.elapsed();
 
-    let images = embed_all_images(
+    let mut images = embed_all_images(
         doc,
         &mut pdf,
         &mut alloc,
@@ -851,7 +850,7 @@ fn render_pass(
         effect_table_names: &images.effect_table_names,
         textbox_image_names: &images.textbox_image_names,
         shape_glow_names: &images.shape_glow_names,
-        shape_reflection_names: &images.shape_reflection_names,
+        shape_reflections: Default::default(),
         soft_shape_names: &images.soft_shape_names,
         chart_font_name: &doc.theme_minor_font,
         compress_punctuation: doc.compress_punctuation,
@@ -2039,6 +2038,9 @@ fn render_pass(
         .collect();
 
     bookmarks::store(bookmark_fragments, &valign_offsets);
+    ctx.shape_reflections
+        .take()
+        .write(&mut pdf, &mut alloc, &mut images.image_xobjects);
     assemble_pdf_pages(
         &mut pdf,
         &mut alloc,

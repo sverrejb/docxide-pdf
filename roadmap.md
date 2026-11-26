@@ -213,8 +213,8 @@ between lines. Open:
   picture); an inline-object run kind would fix all three.
 - The empty line before a page-break run gets no margin number ("19").
 - Value labels only on vertical clustered bars; titles not on pie/radar;
-  the shape reflection (an image mask) leaves out the text, which Word
-  mirrors too and which needs a soft-mask fade on vector text.
+  the shape reflection raster mirrors the box's paragraphs but not its
+  warped (WordArt) text, tables or list labels, which Word rasterises too.
 
 **Weakest fixtures (2026-10-27 round, scores as of 2026-11-09):**
 - **compressPunctuation needs probes**: chinese_costume's left-aligned cell
@@ -674,8 +674,9 @@ Open queue from the large-corpus and focus-fixture rounds:
   (`schemeClr` falls back to black in `parse_dml_color_alpha`), floating
   header/footer pictures draw no effects and block ones lack inner shadow
   and reflection, shadow / inner shadow on shapes and text boxes (glow,
-  reflection and soft edge are done; boxes sized at layout, gradient or
-  picture fills and dashed outlines still take the old banded layers). Soft-edge and reflection masks are built
+  reflection and soft edge are done; gradient or picture fills, dashed
+  outlines and, for glow and soft edge, boxes sized at layout still take
+  the old banded layers). Soft-edge and reflection masks are built
   on the uncropped source; SmartArt pictures use their own draw path.
 - EMF: clipping regions and opaque text backgrounds; immediate-mode segments
   and mid-path SaveDc/RestoreDc; mixed vector+bitmap EMFs (the bitmap is

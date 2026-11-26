@@ -550,23 +550,14 @@ impl Grid {
     fn shape_layer(&self, look: &ShapeLook) -> [Vec<f32>; 4] {
         let n = self.px_w * self.px_h;
         let mut planes = [vec![0f32; n], vec![0f32; n], vec![0f32; n], vec![0f32; n]];
-        let mut paint = |cov: &[f32], color: [u8; 3]| {
-            for k in 0..n {
-                let below = 1.0 - cov[k];
-                for (c, plane) in planes[..3].iter_mut().enumerate() {
-                    plane[k] = cov[k] * color[c] as f32 + below * plane[k];
-                }
-                planes[3][k] = cov[k] + below * planes[3][k];
-            }
-        };
         if let Some(fill) = look.fill {
-            paint(&self.coverage(look.outline, 0.0), fill);
+            paint_over(&mut planes, &self.coverage(look.outline, 0.0), fill);
         }
         if let Some((color, w)) = look.line {
             let outer = self.coverage(look.outline, w / 2.0);
             let inner = self.coverage(look.outline, -w / 2.0);
             let band: Vec<f32> = outer.iter().zip(&inner).map(|(o, i)| o - i).collect();
-            paint(&band, color);
+            paint_over(&mut planes, &band, color);
         }
         if let Some(rad) = look.soft_edge.filter(|&r| r > 0.0) {
             let mut mask = self.coverage(look.outline, look.half_line() - SOFT_EDGE_CENTRE * rad);
@@ -586,6 +577,54 @@ impl Grid {
         }
         planes
     }
+
+    /// `text` painted over premultiplied `planes`, each layer within the
+    /// text's clip.
+    fn paint_text(&self, planes: &mut [Vec<f32>; 4], text: &ShapeText) {
+        for layer in &text.layers {
+            let mut cov = self.coverage(&layer.polygons, layer.grow);
+            for (k, c) in cov.iter_mut().enumerate() {
+                let x = self.left + ((k % self.px_w) as f32 + 0.5) / self.sx;
+                let y = self.top - ((k / self.px_w) as f32 + 0.5) / self.sy;
+                let clipped = text
+                    .clip
+                    .is_some_and(|[cx, cy, cw, ch]| x < cx || x > cx + cw || y < cy || y > cy + ch);
+                *c = if clipped { 0.0 } else { *c * layer.alpha };
+            }
+            paint_over(planes, &cov, layer.color);
+        }
+    }
+}
+
+/// `color` at coverage `cov` over premultiplied RGB (0–255) and alpha planes.
+fn paint_over(planes: &mut [Vec<f32>; 4], cov: &[f32], color: [u8; 3]) {
+    for (k, &a) in cov.iter().enumerate() {
+        let below = 1.0 - a;
+        for (c, plane) in planes[..3].iter_mut().enumerate() {
+            plane[k] = a * color[c] as f32 + below * plane[k];
+        }
+        planes[3][k] = a + below * planes[3][k];
+    }
+}
+
+/// A shape's text as an effect raster paints it: glyph and underline
+/// polygons in the shape box's coordinates, layered by paint, and the box
+/// the text is clipped to.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub(super) struct ShapeText {
+    pub(super) layers: Vec<TextLayer>,
+    /// x, y, width, height, from the box's bottom-left.
+    pub(super) clip: Option<[f32; 4]>,
+}
+
+/// Closed polygons filled in one colour and opacity, grown by `grow` points
+/// (half the stroke of synthetic bold).
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct TextLayer {
+    pub(super) polygons: Vec<Vec<(f32, f32)>>,
+    pub(super) color: [u8; 3],
+    pub(super) alpha: f32,
+    pub(super) grow: f32,
 }
 
 /// Premultiplied planes to RGB and alpha bytes.
@@ -623,8 +662,8 @@ pub(super) fn generate_soft_shape(look: &ShapeLook) -> (Vec<u8>, Vec<u8>, u32, u
     (rgb, alpha, grid.px_w as u32, grid.px_h as u32, pad)
 }
 
-/// A shape's reflection as Word rasterises it: the shape as drawn over its
-/// glow, mirrored, faded from `stA` at the top of the mirrored extent (the
+/// A shape's reflection as Word rasterises it: the shape as drawn, its text
+/// included, over its glow, mirrored, faded from `stA` at the top of the mirrored extent (the
 /// box grown by the glow's radius) to `endA` at `endPos` of its height and
 /// nothing below, then blurred by `blurRad` (torture_test p2: Word's
 /// reflection image covers the mirrored glow extent, its alpha falls
@@ -633,6 +672,7 @@ pub(super) fn generate_soft_shape(look: &ShapeLook) -> (Vec<u8>, Vec<u8>, u32, u
 /// around the mirrored glow extent.
 pub(super) fn generate_shape_reflection(
     look: &ShapeLook,
+    text: &ShapeText,
     glow: Option<&crate::model::ImageGlow>,
     refl: &crate::model::ImageReflection,
 ) -> (Vec<u8>, Vec<u8>, u32, u32, f32) {
@@ -649,6 +689,11 @@ pub(super) fn generate_shape_reflection(
         effect_scale(glow_r / 6.0),
     );
     let mut shape = grid.shape_layer(look);
+    // Word mirrors the text with the shape (torture_test p2: white glyphs in
+    // the reflection image, mirrored about the same line). Painted after the
+    // soft edge, as on the page, where the text stays sharp; torture_test's
+    // glyphs lie too far inside its edge to tell.
+    grid.paint_text(&mut shape, text);
     if let Some(g) = glow {
         let cov = grid.glow(look.outline, g.radius);
         for (k, a_g) in cov.iter().enumerate() {
@@ -854,8 +899,8 @@ pub(super) fn draw_image_afterglow(
 #[cfg(test)]
 mod tests {
     use super::{
-        SOFT_EDGE_CENTRE, ShapeLook, generate_glow_mask, generate_shape_reflection,
-        generate_soft_edge_mask, generate_soft_shape,
+        SOFT_EDGE_CENTRE, ShapeLook, ShapeText, TextLayer, generate_glow_mask,
+        generate_shape_reflection, generate_soft_edge_mask, generate_soft_shape,
     };
 
     #[test]
@@ -899,7 +944,8 @@ mod tests {
             line: None,
             soft_edge: None,
         };
-        let (rgb, alpha, px_w, px_h, pad) = generate_shape_reflection(&look, None, &reflection);
+        let (rgb, alpha, px_w, px_h, pad) =
+            generate_shape_reflection(&look, &ShapeText::default(), None, &reflection);
         assert_eq!(pad, 0.0);
         let col = (px_w / 2) as usize;
         // Alpha at `t` of the height down the mirror image, as a fraction.
@@ -911,6 +957,50 @@ mod tests {
         assert!((at(0.25) - 0.25).abs() < 0.02, "quarter: {}", at(0.25));
         assert_eq!(at(0.75), 0.0);
         assert_eq!(&rgb[3 * col..3 * col + 3], &[10, 200, 30]);
+    }
+
+    #[test]
+    fn shape_reflection_mirrors_the_text_inside_its_clip() {
+        let (w, h) = (100.0, 40.0);
+        let square =
+            |x0: f32, y0: f32, x1: f32, y1: f32| vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+        let reflection = crate::model::ImageReflection {
+            start_alpha: 1.0,
+            end_alpha: 1.0,
+            distance: 0.0,
+            end_pos: 1.0,
+            blur_radius: 0.0,
+        };
+        let outline = vec![square(0.0, 0.0, w, h)];
+        let look = ShapeLook {
+            outline: &outline,
+            width: w,
+            height: h,
+            fill: Some([10, 200, 30]),
+            line: None,
+            soft_edge: None,
+        };
+        // A glyph 4–12pt above the box bottom, and one the clip cuts away.
+        let text = ShapeText {
+            layers: vec![TextLayer {
+                polygons: vec![square(40.0, 4.0, 60.0, 12.0), square(80.0, 4.0, 95.0, 12.0)],
+                color: [255, 255, 255],
+                alpha: 1.0,
+                grow: 0.0,
+            }],
+            clip: Some([0.0, 0.0, 70.0, h]),
+        };
+        let (rgb, _, px_w, px_h, _) = generate_shape_reflection(&look, &text, None, &reflection);
+        let scale = px_h as f32 / h;
+        // The colour `down` points below the mirror line at `x`.
+        let at = |x: f32, down: f32| {
+            let k = (down * scale) as usize * px_w as usize + (x * scale) as usize;
+            [rgb[3 * k], rgb[3 * k + 1], rgb[3 * k + 2]]
+        };
+        assert_eq!(at(50.0, 8.0), [255, 255, 255]);
+        assert_eq!(at(50.0, 2.0), [10, 200, 30]);
+        assert_eq!(at(50.0, 14.0), [10, 200, 30]);
+        assert_eq!(at(90.0, 8.0), [10, 200, 30]);
     }
 
     #[test]
