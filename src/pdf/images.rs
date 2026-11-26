@@ -48,8 +48,11 @@ pub(super) struct EmbeddedImages {
     /// Shape glows, keyed by `shape_glow_key`.
     pub(super) shape_glow_names: HashMap<String, String>,
     /// Shape reflections and the blur margin around them in points, keyed by
-    /// `shape_reflection_key`.
+    /// `shape_look_key`.
     pub(super) shape_reflection_names: HashMap<String, (String, f32)>,
+    /// Soft-edged shapes and the margin around their box in points, keyed by
+    /// `shape_look_key`.
+    pub(super) soft_shape_names: HashMap<String, (String, f32)>,
     // Effect XObject names (parallel to image name maps)
     pub(super) effect_names: HashMap<usize, EffectXObjs>,
     pub(super) effect_floating_names: HashMap<(usize, usize), EffectXObjs>,
@@ -907,27 +910,31 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
         self.register_effect(color_ref)
     }
 
-    /// Embed a shape's `a:reflection` as an RGB image with its alpha as soft
-    /// mask (see `generate_shape_reflection`). Returns the XObject name and
-    /// the blur margin around the mirrored extent in points.
-    fn embed_shape_reflection(
+    /// Embed a shape's raster effect as an RGB image with its alpha as soft
+    /// mask: the reflection (see `generate_shape_reflection`) or, without
+    /// one, the soft-edged shape itself (`generate_soft_shape`). Returns the
+    /// XObject name and the margin `generate_*` reports, or None when the
+    /// shape has a fill or outline the raster cannot draw.
+    fn embed_shape_raster(
         &mut self,
         tb: &Textbox,
-        width: f32,
-        height: f32,
-        fill: [u8; 3],
-        reflection: &crate::model::ImageReflection,
-    ) -> (String, f32) {
+        reflection: Option<&crate::model::ImageReflection>,
+    ) -> Option<(String, f32)> {
+        let (fill, line) = shape_look_parts(tb)?;
+        let (width, height) = (tb.width_pt, tb.height_pt);
         let outline = super::shape_path::shape_polygons(&tb.shape_type, width, height);
-        let (rgb, alpha, w, h, pad) =
-            super::color::generate_shape_reflection(&super::color::ShapeReflection {
-                outline: &outline,
-                width,
-                height,
-                fill,
-                glow: tb.glow.as_ref(),
-                reflection,
-            });
+        let look = super::color::ShapeLook {
+            outline: &outline,
+            width,
+            height,
+            fill,
+            line,
+            soft_edge: tb.soft_edge.as_ref().map(|se| se.radius),
+        };
+        let (rgb, alpha, w, h, pad) = match reflection {
+            Some(refl) => super::color::generate_shape_reflection(&look, tb.glow.as_ref(), refl),
+            None => super::color::generate_soft_shape(&look),
+        };
         let mask_ref = self.next_ref();
         let image_ref = self.next_ref();
         write_gray_mask_xobject(
@@ -947,7 +954,7 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
             3,
             Some(mask_ref),
         );
-        (self.register_effect(image_ref), pad)
+        Some((self.register_effect(image_ref), pad))
     }
 
     /// Embed a reflection: re-embed the image data with a vertical gradient SMask.
@@ -1313,13 +1320,21 @@ pub(super) fn embed_all_images(
     }
 
     let mut shape_reflection_names: HashMap<String, (String, f32)> = HashMap::new();
+    let mut soft_shape_names: HashMap<String, (String, f32)> = HashMap::new();
     for &tb in &all_textboxes {
-        if let (Some(refl), Some(crate::model::ShapeFill::Solid(fill))) = (&tb.reflection, &tb.fill)
+        let key = shape_look_key(tb, tb.width_pt, tb.height_pt);
+        let solid_fill = matches!(tb.fill, Some(crate::model::ShapeFill::Solid(_)));
+        if let Some(refl) = tb.reflection.as_ref().filter(|_| solid_fill)
+            && !shape_reflection_names.contains_key(&key)
+            && let Some(raster) = em.embed_shape_raster(tb, Some(refl))
         {
-            let key = shape_reflection_key(tb, tb.width_pt, tb.height_pt, *fill, refl);
-            shape_reflection_names.entry(key).or_insert_with(|| {
-                em.embed_shape_reflection(tb, tb.width_pt, tb.height_pt, *fill, refl)
-            });
+            shape_reflection_names.insert(key.clone(), raster);
+        }
+        if tb.soft_edge.is_some()
+            && !soft_shape_names.contains_key(&key)
+            && let Some(raster) = em.embed_shape_raster(tb, None)
+        {
+            soft_shape_names.insert(key, raster);
         }
     }
 
@@ -1351,6 +1366,7 @@ pub(super) fn embed_all_images(
         smartart_image_names,
         shape_glow_names,
         shape_reflection_names,
+        soft_shape_names,
         effect_names,
         effect_floating_names,
         effect_inline_names,
@@ -1371,19 +1387,42 @@ pub(super) fn shape_glow_key(
     format!("{shape:?}|{width}|{height}|{glow:?}")
 }
 
-/// The key of a shape reflection's XObject, like `shape_glow_key`: what the
-/// raster depends on, at the size the draw site actually draws.
-pub(super) fn shape_reflection_key(
-    tb: &Textbox,
-    width: f32,
-    height: f32,
-    fill: [u8; 3],
-    reflection: &crate::model::ImageReflection,
-) -> String {
+/// The key of a shape's reflection and soft-edge rasters, like
+/// `shape_glow_key`: what they depend on, at the size the draw site draws.
+pub(super) fn shape_look_key(tb: &Textbox, width: f32, height: f32) -> String {
     format!(
-        "{:?}|{width}|{height}|{fill:?}|{:?}|{reflection:?}",
-        tb.shape_type, tb.glow
+        "{:?}|{width}|{height}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{:?}",
+        tb.shape_type,
+        shape_look_parts(tb),
+        tb.picture_fill.is_some(),
+        tb.stroke_width,
+        tb.stroke_dash,
+        tb.glow,
+        tb.reflection,
+        tb.soft_edge
     )
+}
+
+/// A box's solid fill and its outline's colour and width.
+type ShapeLookParts = (Option<[u8; 3]>, Option<([u8; 3], f32)>);
+
+/// A box's fill and outline as an effect raster draws them, or None for
+/// gradient and picture fills and dashed outlines, which only the vector
+/// path draws.
+fn shape_look_parts(tb: &Textbox) -> Option<ShapeLookParts> {
+    let fill = match &tb.fill {
+        None => None,
+        Some(crate::model::ShapeFill::Solid(color)) => Some(*color),
+        Some(_) => return None,
+    };
+    if tb.picture_fill.is_some() || !tb.stroke_dash.is_empty() {
+        return None;
+    }
+    let line = tb
+        .stroke_color
+        .filter(|_| tb.stroke_width > 0.0)
+        .map(|color| (color, tb.stroke_width));
+    Some((fill, line))
 }
 
 /// A section's header and footer parts, in the order the `hf_type` keys number them.

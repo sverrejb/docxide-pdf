@@ -539,10 +539,8 @@ pub(super) fn render_single_textbox(
         (Some(refl), Some(ShapeFill::Solid(color))) => Some((refl, *color)),
         _ => None,
     };
-    let reflection_raster = reflection.and_then(|(refl, color)| {
-        let key = super::images::shape_reflection_key(tb, frame.2, frame.3, color, refl);
-        ctx.shape_reflection_names.get(&key)
-    });
+    let look_key = super::images::shape_look_key(tb, frame.2, frame.3);
+    let reflection_raster = reflection.and(ctx.shape_reflection_names.get(&look_key));
     if let (Some((refl, _)), Some((name, pad))) = (reflection, reflection_raster) {
         // The mirror is the bottom of the shape's bounds, outline included
         // (torture_test p2: 0.5pt below a 1pt-outlined shape), moved down by
@@ -590,28 +588,42 @@ pub(super) fn render_single_textbox(
         draw_shape_reflection(content, refl, color, frame, &tb.shape_type, alpha_states);
     }
 
-    if let Some(ref fill) = tb.fill {
-        render_shape_fill(
+    if let Some((name, pad)) = ctx.soft_shape_names.get(&look_key) {
+        // `a:softEdge` fades fill and outline together, as one raster; the
+        // text below stays sharp, as in Word's export.
+        super::shape_path::render_image_with_clip(
             content,
-            fill,
+            name,
+            frame.0 - pad,
+            frame.1 - pad,
+            frame.2 + 2.0 * pad,
+            frame.3 + 2.0 * pad,
+            None,
+        );
+    } else {
+        if let Some(ref fill) = tb.fill {
+            render_shape_fill(
+                content,
+                fill,
+                tb_x,
+                tb_y_top - tb_height,
+                tb.width_pt,
+                tb_height,
+                &tb.shape_type,
+                gradient_specs,
+            );
+        }
+        render_picture_fill(content, tb, frame, ctx);
+
+        stroke_textbox_outline(
+            content,
+            tb,
             tb_x,
             tb_y_top - tb_height,
             tb.width_pt,
             tb_height,
-            &tb.shape_type,
-            gradient_specs,
         );
     }
-    render_picture_fill(content, tb, frame, ctx);
-
-    stroke_textbox_outline(
-        content,
-        tb,
-        tb_x,
-        tb_y_top - tb_height,
-        tb.width_pt,
-        tb_height,
-    );
 
     // Lay text out within the shape's text rectangle (e.g. an arrow's body,
     // not its head). For plain rectangles this is the full box, so non-shape

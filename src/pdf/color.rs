@@ -374,9 +374,10 @@ impl Grid {
         }
     }
 
-    /// Coverage of `outline` grown by `grow` points, antialiased over one
-    /// pixel: only segments within reach of a row can bring a pixel near the
-    /// edge; the rest of the row is inside or outside by its winding number.
+    /// Coverage of `outline` grown by `grow` points (shrunk when negative),
+    /// antialiased over one pixel: only segments within reach of a row can
+    /// bring a pixel near the edge; the rest of the row is inside or outside
+    /// by its winding number.
     fn coverage(&self, outline: &[Vec<(f32, f32)>], grow: f32) -> Vec<f32> {
         let segments: Vec<[f32; 4]> = outline
             .iter()
@@ -388,7 +389,7 @@ impl Grid {
             })
             .collect();
         let px_per_pt = self.sx.min(self.sy);
-        let reach = grow + 1.0 / px_per_pt;
+        let reach = grow.abs() + 1.0 / px_per_pt;
         let mut cov = vec![0f32; self.px_w * self.px_h];
         let mut near: Vec<[f32; 4]> = Vec::new();
         let mut crossings: Vec<(f32, i32)> = Vec::new();
@@ -489,44 +490,148 @@ pub(super) fn generate_glow_mask(
     (mask, grid.px_w as u32, grid.px_h as u32)
 }
 
-/// What a shape's `a:reflection` mirrors and how: its solid `fill` inside
-/// `outline`, the shape's `glow` around it, and the reflection's fade.
-pub(super) struct ShapeReflection<'a> {
+/// Where Word's `a:softEdge` mask is half strong, as a fraction of its radius
+/// inside the drawn edge; the mask is the drawn shape eroded by that much and
+/// Gaussian-blurred with σ = radius / 3. Fitted on case57's picture soft
+/// edges: 0.93, 0.90 and 0.91 at 6, 8 and 25pt, σ / radius 0.328–0.333.
+/// torture_test's 3pt shape fits 0.82 from its geometry and 0.99 from its
+/// outline's outer edge, a quarter point either way of this, under a pixel.
+const SOFT_EDGE_CENTRE: f32 = 0.91;
+
+/// A shape as its effects see it: the closed `outline` polygons in points
+/// from the bottom-left of its `width` × `height` box, its solid fill and
+/// solid outline (colour, width), and its soft edge radius.
+pub(super) struct ShapeLook<'a> {
     pub(super) outline: &'a [Vec<(f32, f32)>],
     pub(super) width: f32,
     pub(super) height: f32,
-    pub(super) fill: [u8; 3],
-    pub(super) glow: Option<&'a crate::model::ImageGlow>,
-    pub(super) reflection: &'a crate::model::ImageReflection,
+    pub(super) fill: Option<[u8; 3]>,
+    pub(super) line: Option<([u8; 3], f32)>,
+    pub(super) soft_edge: Option<f32>,
 }
 
-/// A shape's reflection as Word rasterises it: the shape and its glow,
-/// mirrored, faded from `stA` at the top of the mirrored extent (the box
-/// grown by the glow's radius) to `endA` at `endPos` of its height and
+impl ShapeLook<'_> {
+    fn half_line(&self) -> f32 {
+        self.line.map_or(0.0, |(_, w)| w / 2.0)
+    }
+}
+
+impl Grid {
+    /// The shape drawn on the grid as premultiplied RGB (0–255) and alpha
+    /// planes: the outline over the fill, both faded by the soft edge.
+    fn shape_layer(&self, look: &ShapeLook) -> [Vec<f32>; 4] {
+        let n = self.px_w * self.px_h;
+        let mut planes = [vec![0f32; n], vec![0f32; n], vec![0f32; n], vec![0f32; n]];
+        let mut paint = |cov: &[f32], color: [u8; 3]| {
+            for k in 0..n {
+                let below = 1.0 - cov[k];
+                for (c, plane) in planes[..3].iter_mut().enumerate() {
+                    plane[k] = cov[k] * color[c] as f32 + below * plane[k];
+                }
+                planes[3][k] = cov[k] + below * planes[3][k];
+            }
+        };
+        if let Some(fill) = look.fill {
+            paint(&self.coverage(look.outline, 0.0), fill);
+        }
+        if let Some((color, w)) = look.line {
+            let outer = self.coverage(look.outline, w / 2.0);
+            let inner = self.coverage(look.outline, -w / 2.0);
+            let band: Vec<f32> = outer.iter().zip(&inner).map(|(o, i)| o - i).collect();
+            paint(&band, color);
+        }
+        if let Some(rad) = look.soft_edge.filter(|&r| r > 0.0) {
+            let mut mask = self.coverage(look.outline, look.half_line() - SOFT_EDGE_CENTRE * rad);
+            let sigma = rad / 3.0;
+            gaussian_blur(
+                &mut mask,
+                self.px_w,
+                self.px_h,
+                sigma * self.sx,
+                sigma * self.sy,
+            );
+            for plane in &mut planes {
+                for (v, m) in plane.iter_mut().zip(&mask) {
+                    *v *= m;
+                }
+            }
+        }
+        planes
+    }
+}
+
+/// Premultiplied planes to RGB and alpha bytes.
+fn unpremultiply(planes: &[Vec<f32>; 4]) -> (Vec<u8>, Vec<u8>) {
+    let n = planes[3].len();
+    let mut rgb = Vec::with_capacity(3 * n);
+    let mut alpha = Vec::with_capacity(n);
+    for k in 0..n {
+        let a = planes[3][k];
+        for plane in &planes[..3] {
+            let c = if a > 0.0 { plane[k] / a } else { 0.0 };
+            rgb.push(c.round().clamp(0.0, 255.0) as u8);
+        }
+        alpha.push((a * 255.0).round().clamp(0.0, 255.0) as u8);
+    }
+    (rgb, alpha)
+}
+
+/// A soft-edged shape as Word rasterises it (torture_test p2): fill and
+/// outline in one RGB image whose soft mask fades them toward the drawn
+/// edge; its text stays vector, unfaded, on top. Returns RGB and alpha rows
+/// top-down, the size in pixels and the margin in points around the box.
+pub(super) fn generate_soft_shape(look: &ShapeLook) -> (Vec<u8>, Vec<u8>, u32, u32, f32) {
+    let sigma = look.soft_edge.unwrap_or(0.0) / 3.0;
+    let scale = effect_scale(sigma);
+    let pad = look.half_line() + 1.0 / scale;
+    let grid = Grid::new(
+        -pad,
+        -pad,
+        look.width + 2.0 * pad,
+        look.height + 2.0 * pad,
+        scale,
+    );
+    let (rgb, alpha) = unpremultiply(&grid.shape_layer(look));
+    (rgb, alpha, grid.px_w as u32, grid.px_h as u32, pad)
+}
+
+/// A shape's reflection as Word rasterises it: the shape as drawn over its
+/// glow, mirrored, faded from `stA` at the top of the mirrored extent (the
+/// box grown by the glow's radius) to `endA` at `endPos` of its height and
 /// nothing below, then blurred by `blurRad` (torture_test p2: Word's
 /// reflection image covers the mirrored glow extent, its alpha falls
 /// linearly from 0.5 at that top to 0 at 55.5% of 109.8pt). Returns RGB
 /// and alpha rows top-down, the size in pixels and the margin in points
-/// around the mirrored extent that the blur spreads into.
+/// around the mirrored glow extent.
 pub(super) fn generate_shape_reflection(
-    shape: &ShapeReflection,
+    look: &ShapeLook,
+    glow: Option<&crate::model::ImageGlow>,
+    refl: &crate::model::ImageReflection,
 ) -> (Vec<u8>, Vec<u8>, u32, u32, f32) {
-    let refl = shape.reflection;
-    let glow_r = shape.glow.map_or(0.0, |g| g.radius);
+    let glow_r = glow.map_or(0.0, |g| g.radius);
     // ponytail: blurRad is sub-pixel in the one measured reflection, so its
     // σ is taken as a third of it, the convention of the shadow blurs.
     let sigma = refl.blur_radius / 3.0;
-    let pad = 3.0 * sigma;
+    let pad = (look.half_line() - glow_r).max(0.0) + 3.0 * sigma;
     let grid = Grid::new(
         -glow_r - pad,
         -glow_r - pad,
-        shape.width + 2.0 * (glow_r + pad),
-        shape.height + 2.0 * (glow_r + pad),
+        look.width + 2.0 * (glow_r + pad),
+        look.height + 2.0 * (glow_r + pad),
         effect_scale(glow_r / 6.0),
     );
-    let fill = grid.coverage(shape.outline, 0.0);
-    let glow = shape.glow.map(|g| (grid.glow(shape.outline, g.radius), g));
-    let extent_h = shape.height + 2.0 * glow_r;
+    let mut shape = grid.shape_layer(look);
+    if let Some(g) = glow {
+        let cov = grid.glow(look.outline, g.radius);
+        for (k, a_g) in cov.iter().enumerate() {
+            let under = a_g * g.alpha * (1.0 - shape[3][k]);
+            for (c, plane) in shape[..3].iter_mut().enumerate() {
+                plane[k] += under * g.color[c] as f32;
+            }
+            shape[3][k] += under;
+        }
+    }
+    let extent_h = look.height + 2.0 * glow_r;
     let fade = |t: f32| {
         if t <= 0.0 {
             refl.start_alpha
@@ -537,31 +642,15 @@ pub(super) fn generate_shape_reflection(
         }
     };
 
-    // Premultiplied RGBA of the mirrored, faded picture: row j of the
-    // reflection shows the content row px_h - 1 - j, the fill over the glow.
+    // Row j of the reflection shows the content row px_h - 1 - j, faded.
     let n = grid.px_w * grid.px_h;
     let mut planes = [vec![0f32; n], vec![0f32; n], vec![0f32; n], vec![0f32; n]];
     for j in 0..grid.px_h {
-        let src = grid.px_h - 1 - j;
-        let t = ((j as f32 + 0.5) / grid.sy - pad) / extent_h;
-        let f = fade(t);
-        for i in 0..grid.px_w {
-            let (k, s) = (j * grid.px_w + i, src * grid.px_w + i);
-            let a_f = fill[s];
-            let mut rgba = [0.0; 4];
-            for (c, v) in rgba.iter_mut().take(3).enumerate() {
-                *v = a_f * shape.fill[c] as f32;
-            }
-            rgba[3] = a_f;
-            if let Some((cov, g)) = &glow {
-                let a_g = cov[s] * g.alpha * (1.0 - a_f);
-                for (c, v) in rgba.iter_mut().take(3).enumerate() {
-                    *v += a_g * g.color[c] as f32;
-                }
-                rgba[3] += a_g;
-            }
-            for (plane, v) in planes.iter_mut().zip(rgba) {
-                plane[k] = v * f;
+        let src = (grid.px_h - 1 - j) * grid.px_w;
+        let f = fade(((j as f32 + 0.5) / grid.sy - pad) / extent_h);
+        for (plane, from) in planes.iter_mut().zip(&shape) {
+            for i in 0..grid.px_w {
+                plane[j * grid.px_w + i] = from[src + i] * f;
             }
         }
     }
@@ -574,16 +663,7 @@ pub(super) fn generate_shape_reflection(
             sigma * grid.sy,
         );
     }
-    let mut rgb = Vec::with_capacity(3 * n);
-    let mut alpha = Vec::with_capacity(n);
-    for k in 0..n {
-        let a = planes[3][k];
-        for plane in &planes[..3] {
-            let c = if a > 0.0 { plane[k] / a } else { 0.0 };
-            rgb.push(c.round().clamp(0.0, 255.0) as u8);
-        }
-        alpha.push((a * 255.0).round().clamp(0.0, 255.0) as u8);
-    }
+    let (rgb, alpha) = unpremultiply(&planes);
     (rgb, alpha, grid.px_w as u32, grid.px_h as u32, pad)
 }
 
@@ -745,7 +825,10 @@ pub(super) fn draw_image_afterglow(
 
 #[cfg(test)]
 mod tests {
-    use super::{ShapeReflection, generate_glow_mask, generate_shape_reflection};
+    use super::{
+        SOFT_EDGE_CENTRE, ShapeLook, generate_glow_mask, generate_shape_reflection,
+        generate_soft_shape,
+    };
 
     #[test]
     fn glow_mask_profile_across_a_straight_edge() {
@@ -780,14 +863,15 @@ mod tests {
             end_pos: 0.5,
             blur_radius: 0.0,
         };
-        let (rgb, alpha, px_w, px_h, pad) = generate_shape_reflection(&ShapeReflection {
+        let look = ShapeLook {
             outline: &square,
             width: w,
             height: h,
-            fill: [10, 200, 30],
-            glow: None,
-            reflection: &reflection,
-        });
+            fill: Some([10, 200, 30]),
+            line: None,
+            soft_edge: None,
+        };
+        let (rgb, alpha, px_w, px_h, pad) = generate_shape_reflection(&look, None, &reflection);
         assert_eq!(pad, 0.0);
         let col = (px_w / 2) as usize;
         // Alpha at `t` of the height down the mirror image, as a fraction.
@@ -799,5 +883,33 @@ mod tests {
         assert!((at(0.25) - 0.25).abs() < 0.02, "quarter: {}", at(0.25));
         assert_eq!(at(0.75), 0.0);
         assert_eq!(&rgb[3 * col..3 * col + 3], &[10, 200, 30]);
+    }
+
+    #[test]
+    fn soft_edge_profile_inside_a_straight_edge() {
+        let (w, h, rad) = (120.0, 60.0, 6.0);
+        let square = vec![vec![(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)]];
+        let look = ShapeLook {
+            outline: &square,
+            width: w,
+            height: h,
+            fill: Some([200, 100, 50]),
+            line: None,
+            soft_edge: Some(rad),
+        };
+        let (rgb, alpha, px_w, px_h, pad) = generate_soft_shape(&look);
+        let scale = px_w as f32 / (w + 2.0 * pad);
+        let row = (px_h / 2) as usize * px_w as usize;
+        // Alpha at `inside` points in from the box's left edge.
+        let at = |inside: f32| {
+            let x = ((pad + inside) * scale) as usize;
+            alpha[row + x] as f32 / 255.0
+        };
+        assert!(at(0.2) < 0.03, "edge: {}", at(0.2));
+        let half = SOFT_EDGE_CENTRE * rad;
+        assert!((at(half) - 0.5).abs() < 0.1, "half: {}", at(half));
+        assert!(at(2.0 * rad) > 0.98, "inside: {}", at(2.0 * rad));
+        let mid = row + px_w as usize / 2;
+        assert_eq!(&rgb[3 * mid..3 * mid + 3], &[200, 100, 50]);
     }
 }
