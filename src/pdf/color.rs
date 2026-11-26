@@ -348,9 +348,10 @@ pub(super) fn generate_inner_shadow_mask(
 
 /// The soft mask of an `a:glow` of `radius` around an outline: the outline
 /// grown by half the radius at the glow's `alpha`, Gaussian-blurred with
-/// σ = radius / 6, so it fades from full strength at about a third of the
-/// radius to nothing at the radius. Word's glow rasters measure this way
-/// (torture_test 11pt, case57 10pt and 18pt: half strength at radius / 2,
+/// σ = radius / 6, so outside the edge it is 98% strong at radius / 6, 84%
+/// at radius / 3, half at radius / 2 and gone at the radius. Word's glow
+/// rasters measure this way (torture_test 11pt, case57 10pt and 18pt: half
+/// strength at radius / 2,
 /// 16–84% width 2σ, peak alpha = `a:alpha`). The mask spans the
 /// `width` × `height` box grown by `radius` on every side, rows top-down;
 /// `outline` is closed polygons in points from the box's bottom-left.
