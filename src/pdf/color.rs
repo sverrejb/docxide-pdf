@@ -293,24 +293,43 @@ fn draw_image_shadow(
     content.restore_state();
 }
 
-/// Generate a soft-edge mask: fully opaque interior, fading to transparent
-/// at the edges over `radius_px` pixels. Analytical distance-to-edge formula.
+/// Generate a picture's soft-edge mask of `radius_px` pixels: the picture
+/// eroded by `SOFT_EDGE_CENTRE` × radius and Gaussian-blurred with σ =
+/// radius / 3, which for a rectangle is a product of a column and a row
+/// factor.
 pub(super) fn generate_soft_edge_mask(w: u32, h: u32, radius_px: f32) -> Vec<u8> {
-    let mut mask = vec![0u8; (w * h) as usize];
     if radius_px <= 0.0 {
-        mask.fill(255);
-        return mask;
+        return vec![255; (w * h) as usize];
     }
-    for y in 0..h {
-        for x in 0..w {
-            let dx = (x as f32).min((w - 1 - x) as f32);
-            let dy = (y as f32).min((h - 1 - y) as f32);
-            let d = dx.min(dy);
-            let v = (d / radius_px).min(1.0);
-            mask[(y * w + x) as usize] = (v * 255.0).round() as u8;
-        }
-    }
-    mask
+    let centre = SOFT_EDGE_CENTRE * radius_px;
+    let sigma = radius_px / 3.0;
+    // The blurred interval [centre, len - centre] at each pixel centre.
+    let factors = |len: u32| -> Vec<f32> {
+        (0..len)
+            .map(|i| {
+                let near = i as f32 + 0.5;
+                let far = len as f32 - near;
+                (normal_cdf((near - centre) / sigma) + normal_cdf((far - centre) / sigma) - 1.0)
+                    .max(0.0)
+            })
+            .collect()
+    };
+    let (cols, rows) = (factors(w), factors(h));
+    rows.iter()
+        .flat_map(|r| cols.iter().map(move |c| (r * c * 255.0).round() as u8))
+        .collect()
+}
+
+/// The standard normal CDF, by Abramowitz and Stegun 7.1.26 (error below
+/// 1.5e-7).
+fn normal_cdf(z: f32) -> f32 {
+    let x = (z / std::f32::consts::SQRT_2).abs();
+    let t = 1.0 / (1.0 + 0.3275911 * x);
+    let poly = t
+        * (0.254_829_6
+            + t * (-0.284_496_74 + t * (1.421_413_8 + t * (-1.453_152_1 + t * 1.061_405_4))));
+    let erf = 1.0 - poly * (-x * x).exp();
+    0.5 * (1.0 + if z < 0.0 { -erf } else { erf })
 }
 
 /// Generate an inner shadow mask: opaque border that fades inward via blur.
@@ -827,7 +846,7 @@ pub(super) fn draw_image_afterglow(
 mod tests {
     use super::{
         SOFT_EDGE_CENTRE, ShapeLook, generate_glow_mask, generate_shape_reflection,
-        generate_soft_shape,
+        generate_soft_edge_mask, generate_soft_shape,
     };
 
     #[test]
@@ -911,5 +930,18 @@ mod tests {
         assert!(at(2.0 * rad) > 0.98, "inside: {}", at(2.0 * rad));
         let mid = row + px_w as usize / 2;
         assert_eq!(&rgb[3 * mid..3 * mid + 3], &[200, 100, 50]);
+    }
+
+    #[test]
+    fn picture_soft_edge_mask_profile() {
+        let (w, h, rad) = (300u32, 200u32, 30.0);
+        let mask = generate_soft_edge_mask(w, h, rad);
+        let row = (h / 2 * w) as usize;
+        let at = |x: usize| mask[row + x] as f32 / 255.0;
+        assert!(at(0) < 0.01);
+        let half = (SOFT_EDGE_CENTRE * rad) as usize;
+        assert!((at(half) - 0.5).abs() < 0.03, "half: {}", at(half));
+        assert!(at(2 * rad as usize) > 0.99);
+        assert_eq!(at(w as usize / 2), 1.0);
     }
 }
