@@ -93,14 +93,7 @@ pub(super) fn size_lines_by_own_runs(
             let Some(entry) = by_pdf_name.get(c.pdf_font.as_str()) else {
                 continue;
             };
-            let (lhr, ar) = run_line_metrics(entry, &c.text);
-            let own = (lhr.unwrap_or(1.2), ar.unwrap_or(0.75));
-            // A form check box's ☐ is a placeholder: it is drawn as a square.
-            let (lhr, ar) = if c.checkbox.is_some() {
-                own
-            } else {
-                with_fallback_faces(own, entry, &c.text, &fallbacks)
-            };
+            let (lhr, ar) = chunk_line_ratios(c, entry, &fallbacks);
             // Word makes room for a run border's box around the glyphs
             // (run-borders: 12pt Calibri in a 1.44pt border steps
             // (14.65 + 2 × 1.44) × 1.079 = 18.96).
@@ -165,6 +158,42 @@ pub(super) fn size_lines_by_own_runs(
                 .then_some(ascent + below + above_extra + below_extra);
         }
     }
+}
+
+/// A text chunk's (line_h_ratio, ascender_ratio) as it sizes its line.
+fn chunk_line_ratios(c: &WordChunk, entry: &FontEntry, fallbacks: &[&FontEntry]) -> (f32, f32) {
+    let (lhr, ar) = run_line_metrics(entry, &c.text);
+    let own = (lhr.unwrap_or(1.2), ar.unwrap_or(0.75));
+    // A form check box's ☐ is a placeholder: it is drawn as a square.
+    if c.checkbox.is_some() {
+        own
+    } else {
+        with_fallback_faces(own, entry, &c.text, fallbacks)
+    }
+}
+
+/// A line's single-spaced box as (ascent, descent) around its baseline: the
+/// highest ascent and the deepest descent of its text runs, before a multiple
+/// or an at-least minimum adds leading (see `size_lines_by_own_runs`). None
+/// for a line without text.
+pub(super) fn line_text_box(
+    line: &TextLine,
+    by_pdf_name: &FastMap<&str, &FontEntry>,
+    fallbacks: &[&FontEntry],
+) -> Option<(f32, f32)> {
+    line.chunks
+        .iter()
+        .filter(|c| c.math.is_none() && !c.text.trim().is_empty())
+        .filter_map(|c| {
+            let entry = by_pdf_name.get(c.pdf_font.as_str())?;
+            let (lhr, ar) = chunk_line_ratios(c, entry, fallbacks);
+            let fs = c.line_font_size;
+            Some((
+                (fs * ar + c.raise).max(0.0),
+                (fs * (lhr - ar).max(0.0) - c.raise).max(0.0),
+            ))
+        })
+        .reduce(|(a, d), (a2, d2)| (a.max(a2), d.max(d2)))
 }
 
 /// `align_line` for every line of an exact-spaced or grid-snapped paragraph,
@@ -1100,6 +1129,42 @@ pub(super) fn grid_baseline_offset(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn line_text_box_spans_the_tallest_runs() {
+        let entry = |name: &str, lhr: f32, ar: f32| FontEntry {
+            pdf_name: name.into(),
+            plain_line_h_ratio: Some(lhr),
+            plain_ascender_ratio: Some(ar),
+            ..FontEntry::stub()
+        };
+        let (arial, deep) = (entry("F1", 1.15, 0.938), entry("F2", 1.0, 0.5));
+        let by_pdf_name: FastMap<&str, &FontEntry> =
+            [("F1", &arial), ("F2", &deep)].into_iter().collect();
+        let chunk = |font: &str, size: f32, text: &str| WordChunk {
+            text: text.into(),
+            ..WordChunk::blank(font.into(), size, 0.0, 10.0)
+        };
+        let line = TextLine {
+            chunks: vec![
+                chunk("F1", 10.0, "small"),
+                chunk("F1", 18.0, "   "),
+                chunk("F1", 18.0, "BIG"),
+                chunk("F2", 12.0, "deep"),
+            ],
+            ..TextLine::default()
+        };
+        // The ascent of the 18pt run, the descent of the deeper 12pt face; the
+        // whitespace-only chunk sizes nothing.
+        let (above, below) = line_text_box(&line, &by_pdf_name, &[]).unwrap();
+        assert!((above - 18.0 * 0.938).abs() < 1e-4);
+        assert!((below - 6.0).abs() < 1e-4);
+        let blank = TextLine {
+            chunks: vec![chunk("F1", 18.0, " ")],
+            ..TextLine::default()
+        };
+        assert_eq!(line_text_box(&blank, &by_pdf_name, &[]), None);
+    }
 
     #[test]
     fn fallback_faces_grow_the_line_box() {

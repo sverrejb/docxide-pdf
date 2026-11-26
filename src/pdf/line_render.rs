@@ -14,7 +14,7 @@ use crate::model::{Alignment, FormCheckbox, ParagraphBorder, TextFill, Underline
 use super::color::{fill_color_or_black, stroke_color_or_black};
 use super::layout::{MixedJustify, TextLine, WordChunk, char_justify_gaps, spaces_before_each};
 use super::line_sizing::{
-    LineGrid, baseline_drop, glyph_fallbacks, inline_line_advance, run_line_metrics,
+    LineGrid, baseline_drop, glyph_fallbacks, inline_line_advance, line_text_box, run_line_metrics,
 };
 use super::link_tagger::{LinkAnnotation, LinkTagger};
 
@@ -1249,6 +1249,23 @@ pub(super) fn render_paragraph_lines(
 
         let mut decorations: Vec<Decoration> = Vec::new();
 
+        // Word fills highlight and run shading over the whole line's
+        // single-spaced box, whatever the run's own size: the highest ascent
+        // (a list label's on the first line) to the deepest descent, but not
+        // the leading a multiple or an at-least minimum adds (case62 at 1.15
+        // leaves 2pt between wrapped shading, candidate_reference's 12.5pt
+        // at-least lines fill Arial 10's 11.5pt). Single-spaced lines tile, so
+        // the box hangs from the unrounded baseline (welsh_palliative: the
+        // cyan bullets meet without a seam).
+        let label_ascent = match line_grid {
+            Some(g) if global_line_idx == 0 && g.label_boost > 0.0 => {
+                text_metrics.0 + g.label_boost
+            }
+            _ => 0.0,
+        };
+        let background_box = line_text_box(line, &pdf_name_to_entry, &fallback_faces)
+            .map(|(above, below)| (raw_y - below, above.max(label_ascent) + below));
+
         // Draw run shading first (bottom layer), then run highlights on top.
         // Both use the same rectangle geometry; when a run sets both, highlight
         // visually occludes shading — matching Word.
@@ -1261,8 +1278,8 @@ pub(super) fn render_paragraph_lines(
 
                 let flush =
                     |content: &mut Content, color: [u8; 3], sx: f32, ex: f32, fs: f32, y: f32| {
-                        let bg_bottom = y - fs * 0.2;
-                        let bg_height = fs * 1.15;
+                        let (bg_bottom, bg_height) =
+                            background_box.unwrap_or((y - fs * 0.2, fs * 1.15));
                         content.save_state();
                         fill_color_or_black(content, Some(color));
                         content.rect(sx, bg_bottom, ex - sx, bg_height);

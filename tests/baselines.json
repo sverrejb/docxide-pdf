@@ -1137,8 +1137,8 @@
     "a11y_text": 1.0
   },
   "cases/case17": {
-    "jaccard": 0.9382,
-    "ssim": 0.9784,
+    "jaccard": 0.9475,
+    "ssim": 0.9785,
     "text_boundary": 1.0,
     "convert_ms": 4.4,
     "ua_fail": 2,
@@ -2174,7 +2174,7 @@
   },
   "cases/case62": {
     "jaccard": 0.9119,
-    "ssim": 0.9612,
+    "ssim": 0.9614,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -2184,14 +2184,14 @@
   },
   "cases/case63": {
     "jaccard": 0.5257,
-    "ssim": 0.7481,
+    "ssim": 0.7482,
     "text_boundary": 0.6667,
     "ua_fail": 2,
     "a11y_missing": 0
   },
   "cases/case64": {
     "jaccard": 0.72,
-    "ssim": 0.8545,
+    "ssim": 0.8546,
     "text_boundary": 0.5625,
     "ua_fail": 2,
     "a11y_missing": 0
@@ -10810,8 +10810,8 @@
     "a11y_text": 1.0
   },
   "scraped/chiseldon_parish_planning_agenda": {
-    "jaccard": 0.9348,
-    "ssim": 0.979,
+    "jaccard": 0.9349,
+    "ssim": 0.9792,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11525,7 +11525,7 @@
   },
   "scraped/learning_cultures_dissertation": {
     "jaccard": 0.6678,
-    "ssim": 0.7669,
+    "ssim": 0.767,
     "text_boundary": 0.9688,
     "convert_ms": 1027.5,
     "ua_fail": 3,
@@ -11906,7 +11906,7 @@
     "a11y_text": 0.9785
   },
   "scraped/run-borders": {
-    "jaccard": 0.7456,
+    "jaccard": 0.7503,
     "ssim": 0.84,
     "text_boundary": 0.9753,
     "ua_fail": 0,
@@ -12174,7 +12174,7 @@
   },
   "scraped/streamnet_steering_committee_meeting": {
     "jaccard": 0.8353,
-    "ssim": 0.9245,
+    "ssim": 0.925,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12193,7 +12193,7 @@
     "a11y_text": 1.0
   },
   "scraped/swiss_materials_extraction_zone_guidance": {
-    "jaccard": 0.5908,
+    "jaccard": 0.591,
     "ssim": 0.8024,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -12298,7 +12298,7 @@
   },
   "scraped/uk_commercial_lease_template": {
     "jaccard": 0.8214,
-    "ssim": 0.9291,
+    "ssim": 0.9292,
     "text_boundary": 0.9934,
     "convert_ms": 326.3,
     "ua_fail": 0,
@@ -12351,7 +12351,7 @@
   },
   "scraped/vaccines_history_chapter": {
     "jaccard": 0.4638,
-    "ssim": 0.5453,
+    "ssim": 0.5454,
     "text_boundary": 0.975,
     "convert_ms": 23.3,
     "ua_fail": 2,
@@ -12392,8 +12392,8 @@
     "a11y_text": 1.0
   },
   "scraped/welsh_palliative_care_abstract_form": {
-    "jaccard": 0.8004,
-    "ssim": 0.935,
+    "jaccard": 0.8312,
+    "ssim": 0.9365,
     "text_boundary": 0.8736,
     "ua_fail": 4,
     "a11y_missing": 0,
