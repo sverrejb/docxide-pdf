@@ -404,11 +404,13 @@ fn parse_pic_effects(sp_pr: Option<roxmltree::Node>) -> PicEffects {
                 let end_alpha = frac_attr(child, "endA").unwrap_or(0.0);
                 let distance = emu_attr_opt(child, "dist").unwrap_or(0.0);
                 let end_pos = frac_attr(child, "endPos").unwrap_or(1.0);
+                let blur_radius = emu_attr_opt(child, "blurRad").unwrap_or(0.0);
                 fx.reflection = Some(ImageReflection {
                     start_alpha,
                     end_alpha,
                     distance,
                     end_pos,
+                    blur_radius,
                 });
             }
             _ => {}

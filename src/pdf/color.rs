@@ -346,15 +346,126 @@ pub(super) fn generate_inner_shadow_mask(
     (buf, px_w, px_h)
 }
 
+/// A raster over a box in points: `px_w` × `px_h` pixels, rows top-down,
+/// whose top-left corner is at (`left`, `top`) in the outline's coordinates
+/// (y up).
+struct Grid {
+    left: f32,
+    top: f32,
+    sx: f32,
+    sy: f32,
+    px_w: usize,
+    px_h: usize,
+}
+
+impl Grid {
+    /// The box from (`left`, `bottom`) of `w` × `h` points at about `scale`
+    /// pixels per point, the pixels stretched to fit it exactly.
+    fn new(left: f32, bottom: f32, w: f32, h: f32, scale: f32) -> Self {
+        let px_w = (w * scale).ceil().max(1.0) as usize;
+        let px_h = (h * scale).ceil().max(1.0) as usize;
+        Grid {
+            left,
+            top: bottom + h,
+            sx: px_w as f32 / w,
+            sy: px_h as f32 / h,
+            px_w,
+            px_h,
+        }
+    }
+
+    /// Coverage of `outline` grown by `grow` points, antialiased over one
+    /// pixel: only segments within reach of a row can bring a pixel near the
+    /// edge; the rest of the row is inside or outside by its winding number.
+    fn coverage(&self, outline: &[Vec<(f32, f32)>], grow: f32) -> Vec<f32> {
+        let segments: Vec<[f32; 4]> = outline
+            .iter()
+            .filter(|poly| poly.len() > 1)
+            .flat_map(|poly| {
+                poly.iter()
+                    .zip(poly.iter().cycle().skip(1))
+                    .map(|(&(x0, y0), &(x1, y1))| [x0, y0, x1, y1])
+            })
+            .collect();
+        let px_per_pt = self.sx.min(self.sy);
+        let reach = grow + 1.0 / px_per_pt;
+        let mut cov = vec![0f32; self.px_w * self.px_h];
+        let mut near: Vec<[f32; 4]> = Vec::new();
+        let mut crossings: Vec<(f32, i32)> = Vec::new();
+        for j in 0..self.px_h {
+            let y = self.top - (j as f32 + 0.5) / self.sy;
+            near.clear();
+            crossings.clear();
+            for &[x0, y0, x1, y1] in &segments {
+                if y0.min(y1) - reach <= y && y <= y0.max(y1) + reach {
+                    near.push([x0, y0, x1, y1]);
+                }
+                if (y0 <= y) != (y1 <= y) {
+                    let x = x0 + (y - y0) / (y1 - y0) * (x1 - x0);
+                    crossings.push((x, if y1 > y0 { 1 } else { -1 }));
+                }
+            }
+            crossings.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let (mut winding, mut next) = (0, 0);
+            for i in 0..self.px_w {
+                let x = self.left + (i as f32 + 0.5) / self.sx;
+                while next < crossings.len() && crossings[next].0 < x {
+                    winding += crossings[next].1;
+                    next += 1;
+                }
+                let inside = winding != 0;
+                let dist = near
+                    .iter()
+                    .map(|&s| segment_distance(x, y, s))
+                    .fold(f32::INFINITY, f32::min);
+                cov[j * self.px_w + i] = if dist > reach {
+                    if inside { 1.0 } else { 0.0 }
+                } else {
+                    let signed = if inside { -dist } else { dist };
+                    (0.5 + (grow - signed) * px_per_pt).clamp(0.0, 1.0)
+                };
+            }
+        }
+        cov
+    }
+
+    /// The strength (0–1) of an `a:glow` of `radius` around `outline`: the
+    /// outline grown by half the radius, Gaussian-blurred with σ = radius / 6.
+    /// The grid must reach `radius` past the outline.
+    fn glow(&self, outline: &[Vec<(f32, f32)>], radius: f32) -> Vec<f32> {
+        let mut cov = self.coverage(outline, radius / 2.0);
+        let sigma = radius / 6.0;
+        gaussian_blur(
+            &mut cov,
+            self.px_w,
+            self.px_h,
+            sigma * self.sx,
+            sigma * self.sy,
+        );
+        cov
+    }
+}
+
+/// Pixels per point of an effect raster: Word rasterises effects at 192 dpi
+/// and halves that for wide blurs (the 18pt glow is 96 dpi); a smooth mask
+/// loses nothing by it and a blur of `sigma` points stays a few dozen taps.
+fn effect_scale(sigma: f32) -> f32 {
+    let mut scale = 192.0 / 72.0;
+    while sigma * scale > 6.0 {
+        scale /= 2.0;
+    }
+    scale
+}
+
 /// The soft mask of an `a:glow` of `radius` around an outline: the outline
 /// grown by half the radius at the glow's `alpha`, Gaussian-blurred with
 /// σ = radius / 6, so outside the edge it is 98% strong at radius / 6, 84%
 /// at radius / 3, half at radius / 2 and gone at the radius. Word's glow
 /// rasters measure this way (torture_test 11pt, case57 10pt and 18pt: half
-/// strength at radius / 2,
-/// 16–84% width 2σ, peak alpha = `a:alpha`). The mask spans the
-/// `width` × `height` box grown by `radius` on every side, rows top-down;
-/// `outline` is closed polygons in points from the box's bottom-left.
+/// strength at radius / 2, 16–84% width 2σ, peak alpha = `a:alpha`). The
+/// mask spans the `width` × `height` box grown by `radius` on every side,
+/// rows top-down; `outline` is closed polygons in points from the box's
+/// bottom-left.
 pub(super) fn generate_glow_mask(
     outline: &[Vec<(f32, f32)>],
     width: f32,
@@ -362,80 +473,118 @@ pub(super) fn generate_glow_mask(
     radius: f32,
     alpha: f32,
 ) -> (Vec<u8>, u32, u32) {
-    let sigma = radius / 6.0;
-    let grow = radius / 2.0;
-    // Word rasterises effects at 192 dpi and halves that for wide blurs
-    // (the 18pt glow is 96 dpi); a smooth mask loses nothing by it and the
-    // blur kernel stays a few dozen taps.
-    let mut scale = 192.0 / 72.0;
-    while sigma * scale > 6.0 {
-        scale /= 2.0;
-    }
-    let (total_w, total_h) = (width + 2.0 * radius, height + 2.0 * radius);
-    let px_w = (total_w * scale).ceil().max(1.0) as usize;
-    let px_h = (total_h * scale).ceil().max(1.0) as usize;
-    let (sx, sy) = (px_w as f32 / total_w, px_h as f32 / total_h);
-
-    let segments: Vec<[f32; 4]> = outline
-        .iter()
-        .filter(|poly| poly.len() > 1)
-        .flat_map(|poly| {
-            poly.iter()
-                .zip(poly.iter().cycle().skip(1))
-                .map(|(&(x0, y0), &(x1, y1))| [x0, y0, x1, y1])
-        })
-        .collect();
-
-    // Coverage of the outline grown by `grow`, antialiased over one pixel:
-    // only segments within reach of a row can bring a pixel near the edge;
-    // the rest of the row is inside or outside by its winding number.
-    let reach = grow + 1.0 / sx.min(sy);
-    let mut cov = vec![0f32; px_w * px_h];
-    let mut near: Vec<[f32; 4]> = Vec::new();
-    let mut crossings: Vec<(f32, i32)> = Vec::new();
-    for j in 0..px_h {
-        let y = height + radius - (j as f32 + 0.5) / sy;
-        near.clear();
-        crossings.clear();
-        for &[x0, y0, x1, y1] in &segments {
-            if y0.min(y1) - reach <= y && y <= y0.max(y1) + reach {
-                near.push([x0, y0, x1, y1]);
-            }
-            if (y0 <= y) != (y1 <= y) {
-                let x = x0 + (y - y0) / (y1 - y0) * (x1 - x0);
-                crossings.push((x, if y1 > y0 { 1 } else { -1 }));
-            }
-        }
-        crossings.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let (mut winding, mut next) = (0, 0);
-        for i in 0..px_w {
-            let x = (i as f32 + 0.5) / sx - radius;
-            while next < crossings.len() && crossings[next].0 < x {
-                winding += crossings[next].1;
-                next += 1;
-            }
-            let inside = winding != 0;
-            let dist = near
-                .iter()
-                .map(|&s| segment_distance(x, y, s))
-                .fold(f32::INFINITY, f32::min);
-            let value = if dist > reach {
-                if inside { 1.0 } else { 0.0 }
-            } else {
-                let signed = if inside { -dist } else { dist };
-                (0.5 + (grow - signed) * sx.min(sy)).clamp(0.0, 1.0)
-            };
-            cov[j * px_w + i] = value;
-        }
-    }
-
-    gaussian_blur(&mut cov, px_w, px_h, sigma * sx, sigma * sy);
+    let grid = Grid::new(
+        -radius,
+        -radius,
+        width + 2.0 * radius,
+        height + 2.0 * radius,
+        effect_scale(radius / 6.0),
+    );
     let peak = alpha.clamp(0.0, 1.0) * 255.0;
-    let mask = cov
+    let mask = grid
+        .glow(outline, radius)
         .iter()
         .map(|v| (v * peak).round().clamp(0.0, 255.0) as u8)
         .collect();
-    (mask, px_w as u32, px_h as u32)
+    (mask, grid.px_w as u32, grid.px_h as u32)
+}
+
+/// What a shape's `a:reflection` mirrors and how: its solid `fill` inside
+/// `outline`, the shape's `glow` around it, and the reflection's fade.
+pub(super) struct ShapeReflection<'a> {
+    pub(super) outline: &'a [Vec<(f32, f32)>],
+    pub(super) width: f32,
+    pub(super) height: f32,
+    pub(super) fill: [u8; 3],
+    pub(super) glow: Option<&'a crate::model::ImageGlow>,
+    pub(super) reflection: &'a crate::model::ImageReflection,
+}
+
+/// A shape's reflection as Word rasterises it: the shape and its glow,
+/// mirrored, faded from `stA` at the top of the mirrored extent (the box
+/// grown by the glow's radius) to `endA` at `endPos` of its height and
+/// nothing below, then blurred by `blurRad` (torture_test p2: Word's
+/// reflection image covers the mirrored glow extent, its alpha falls
+/// linearly from 0.5 at that top to 0 at 55.5% of 109.8pt). Returns RGB
+/// and alpha rows top-down, the size in pixels and the margin in points
+/// around the mirrored extent that the blur spreads into.
+pub(super) fn generate_shape_reflection(
+    shape: &ShapeReflection,
+) -> (Vec<u8>, Vec<u8>, u32, u32, f32) {
+    let refl = shape.reflection;
+    let glow_r = shape.glow.map_or(0.0, |g| g.radius);
+    // ponytail: blurRad is sub-pixel in the one measured reflection, so its
+    // σ is taken as a third of it, the convention of the shadow blurs.
+    let sigma = refl.blur_radius / 3.0;
+    let pad = 3.0 * sigma;
+    let grid = Grid::new(
+        -glow_r - pad,
+        -glow_r - pad,
+        shape.width + 2.0 * (glow_r + pad),
+        shape.height + 2.0 * (glow_r + pad),
+        effect_scale(glow_r / 6.0),
+    );
+    let fill = grid.coverage(shape.outline, 0.0);
+    let glow = shape.glow.map(|g| (grid.glow(shape.outline, g.radius), g));
+    let extent_h = shape.height + 2.0 * glow_r;
+    let fade = |t: f32| {
+        if t <= 0.0 {
+            refl.start_alpha
+        } else if t <= refl.end_pos {
+            refl.start_alpha + (refl.end_alpha - refl.start_alpha) * t / refl.end_pos.max(1e-6)
+        } else {
+            0.0
+        }
+    };
+
+    // Premultiplied RGBA of the mirrored, faded picture: row j of the
+    // reflection shows the content row px_h - 1 - j, the fill over the glow.
+    let n = grid.px_w * grid.px_h;
+    let mut planes = [vec![0f32; n], vec![0f32; n], vec![0f32; n], vec![0f32; n]];
+    for j in 0..grid.px_h {
+        let src = grid.px_h - 1 - j;
+        let t = ((j as f32 + 0.5) / grid.sy - pad) / extent_h;
+        let f = fade(t);
+        for i in 0..grid.px_w {
+            let (k, s) = (j * grid.px_w + i, src * grid.px_w + i);
+            let a_f = fill[s];
+            let mut rgba = [0.0; 4];
+            for (c, v) in rgba.iter_mut().take(3).enumerate() {
+                *v = a_f * shape.fill[c] as f32;
+            }
+            rgba[3] = a_f;
+            if let Some((cov, g)) = &glow {
+                let a_g = cov[s] * g.alpha * (1.0 - a_f);
+                for (c, v) in rgba.iter_mut().take(3).enumerate() {
+                    *v += a_g * g.color[c] as f32;
+                }
+                rgba[3] += a_g;
+            }
+            for (plane, v) in planes.iter_mut().zip(rgba) {
+                plane[k] = v * f;
+            }
+        }
+    }
+    for plane in &mut planes {
+        gaussian_blur(
+            plane,
+            grid.px_w,
+            grid.px_h,
+            sigma * grid.sx,
+            sigma * grid.sy,
+        );
+    }
+    let mut rgb = Vec::with_capacity(3 * n);
+    let mut alpha = Vec::with_capacity(n);
+    for k in 0..n {
+        let a = planes[3][k];
+        for plane in &planes[..3] {
+            let c = if a > 0.0 { plane[k] / a } else { 0.0 };
+            rgb.push(c.round().clamp(0.0, 255.0) as u8);
+        }
+        alpha.push((a * 255.0).round().clamp(0.0, 255.0) as u8);
+    }
+    (rgb, alpha, grid.px_w as u32, grid.px_h as u32, pad)
 }
 
 /// Distance from (px, py) to the segment [x0, y0, x1, y1].
@@ -596,7 +745,7 @@ pub(super) fn draw_image_afterglow(
 
 #[cfg(test)]
 mod tests {
-    use super::generate_glow_mask;
+    use super::{ShapeReflection, generate_glow_mask, generate_shape_reflection};
 
     #[test]
     fn glow_mask_profile_across_a_straight_edge() {
@@ -618,5 +767,37 @@ mod tests {
             at(rad / 2.0)
         );
         assert!(at(rad) < 0.01, "radius: {}", at(rad));
+    }
+
+    #[test]
+    fn shape_reflection_fades_down_from_start_alpha() {
+        let (w, h) = (100.0, 40.0);
+        let square = vec![vec![(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)]];
+        let reflection = crate::model::ImageReflection {
+            start_alpha: 0.5,
+            end_alpha: 0.0,
+            distance: 0.0,
+            end_pos: 0.5,
+            blur_radius: 0.0,
+        };
+        let (rgb, alpha, px_w, px_h, pad) = generate_shape_reflection(&ShapeReflection {
+            outline: &square,
+            width: w,
+            height: h,
+            fill: [10, 200, 30],
+            glow: None,
+            reflection: &reflection,
+        });
+        assert_eq!(pad, 0.0);
+        let col = (px_w / 2) as usize;
+        // Alpha at `t` of the height down the mirror image, as a fraction.
+        let at = |t: f32| {
+            let row = ((t * px_h as f32) as usize).min(px_h as usize - 1);
+            alpha[row * px_w as usize + col] as f32 / 255.0
+        };
+        assert!((at(0.0) - 0.5).abs() < 0.02, "top: {}", at(0.0));
+        assert!((at(0.25) - 0.25).abs() < 0.02, "quarter: {}", at(0.25));
+        assert_eq!(at(0.75), 0.0);
+        assert_eq!(&rgb[3 * col..3 * col + 3], &[10, 200, 30]);
     }
 }

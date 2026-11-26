@@ -398,7 +398,8 @@ fn draw_shape_glow(
 /// `start_alpha` to `end_alpha` over `end_pos` of its height. Layers all start
 /// at the top and reach one band further each, so their opacities stack
 /// to the fade without seams between bands.
-/// ponytail: the fill only (no outline or text).
+/// ponytail: the fill only (no outline or text), and only for boxes whose
+/// size layout changed from the one their reflection raster was made for.
 fn draw_shape_reflection(
     content: &mut Content,
     refl: &ImageReflection,
@@ -532,6 +533,41 @@ pub(super) fn render_single_textbox(
     );
 
     let frame = (tb_x, tb_y_top - tb_height, tb.width_pt, tb_height);
+    // Word paints the reflection first: its mirrored glow lies under the
+    // shape's own glow.
+    let reflection = match (&tb.reflection, &tb.fill) {
+        (Some(refl), Some(ShapeFill::Solid(color))) => Some((refl, *color)),
+        _ => None,
+    };
+    let reflection_raster = reflection.and_then(|(refl, color)| {
+        let key = super::images::shape_reflection_key(tb, frame.2, frame.3, color, refl);
+        ctx.shape_reflection_names.get(&key)
+    });
+    if let (Some((refl, _)), Some((name, pad))) = (reflection, reflection_raster) {
+        // The mirror is the bottom of the shape's bounds, outline included
+        // (torture_test p2: 0.5pt below a 1pt-outlined shape), moved down by
+        // `dist`; the raster covers the mirrored glow extent plus its blur.
+        let line = if tb.stroke_color.is_some() {
+            tb.stroke_width
+        } else {
+            0.0
+        };
+        let glow_r = tb.glow.as_ref().map_or(0.0, |g| g.radius);
+        let top = frame.1 - line + glow_r - refl.distance + pad;
+        let (w, h) = (
+            frame.2 + 2.0 * (glow_r + pad),
+            frame.3 + 2.0 * (glow_r + pad),
+        );
+        super::shape_path::render_image_with_clip(
+            content,
+            name,
+            frame.0 - glow_r - pad,
+            top - h,
+            w,
+            h,
+            None,
+        );
+    }
     if let Some(glow) = &tb.glow {
         let key = super::images::shape_glow_key(&tb.shape_type, frame.2, frame.3, glow);
         match ctx.shape_glow_names.get(&key) {
@@ -550,8 +586,8 @@ pub(super) fn render_single_textbox(
             None => draw_shape_glow(content, glow, frame, &tb.shape_type, alpha_states),
         }
     }
-    if let (Some(refl), Some(ShapeFill::Solid(color))) = (&tb.reflection, &tb.fill) {
-        draw_shape_reflection(content, refl, *color, frame, &tb.shape_type, alpha_states);
+    if let (Some((refl, color)), None) = (reflection, reflection_raster) {
+        draw_shape_reflection(content, refl, color, frame, &tb.shape_type, alpha_states);
     }
 
     if let Some(ref fill) = tb.fill {

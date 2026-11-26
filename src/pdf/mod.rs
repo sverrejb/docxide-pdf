@@ -173,6 +173,9 @@ pub(super) struct RenderContext<'a> {
     pub(super) textbox_image_names: &'a HashMap<usize, String>,
     /// Shape glow XObject names, keyed by `images::shape_glow_key`.
     pub(super) shape_glow_names: &'a HashMap<String, String>,
+    /// Shape reflection XObject names and blur margins, keyed by
+    /// `images::shape_reflection_key`.
+    pub(super) shape_reflection_names: &'a HashMap<String, (String, f32)>,
     pub(super) chart_font_name: &'a str,
     /// Word's `compressPunctuation` setting (see `docx::settings`).
     pub(super) compress_punctuation: bool,
@@ -845,6 +848,7 @@ fn render_pass(
         effect_table_names: &images.effect_table_names,
         textbox_image_names: &images.textbox_image_names,
         shape_glow_names: &images.shape_glow_names,
+        shape_reflection_names: &images.shape_reflection_names,
         chart_font_name: &doc.theme_minor_font,
         compress_punctuation: doc.compress_punctuation,
         balance_sbdb_width: doc.balance_sbdb_width,

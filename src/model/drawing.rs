@@ -136,6 +136,8 @@ pub struct ImageReflection {
     pub distance: f32,    // points (gap between image and reflection)
     /// Fraction of image height visible in the reflection (0.0–1.0). 1.0 = full image.
     pub end_pos: f32,
+    /// `blurRad`, points.
+    pub blur_radius: f32,
 }
 
 #[derive(Clone)]

@@ -47,6 +47,9 @@ pub(super) struct EmbeddedImages {
     pub(super) smartart_image_names: HashMap<usize, String>,
     /// Shape glows, keyed by `shape_glow_key`.
     pub(super) shape_glow_names: HashMap<String, String>,
+    /// Shape reflections and the blur margin around them in points, keyed by
+    /// `shape_reflection_key`.
+    pub(super) shape_reflection_names: HashMap<String, (String, f32)>,
     // Effect XObject names (parallel to image name maps)
     pub(super) effect_names: HashMap<usize, EffectXObjs>,
     pub(super) effect_floating_names: HashMap<(usize, usize), EffectXObjs>,
@@ -904,6 +907,49 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
         self.register_effect(color_ref)
     }
 
+    /// Embed a shape's `a:reflection` as an RGB image with its alpha as soft
+    /// mask (see `generate_shape_reflection`). Returns the XObject name and
+    /// the blur margin around the mirrored extent in points.
+    fn embed_shape_reflection(
+        &mut self,
+        tb: &Textbox,
+        width: f32,
+        height: f32,
+        fill: [u8; 3],
+        reflection: &crate::model::ImageReflection,
+    ) -> (String, f32) {
+        let outline = super::shape_path::shape_polygons(&tb.shape_type, width, height);
+        let (rgb, alpha, w, h, pad) =
+            super::color::generate_shape_reflection(&super::color::ShapeReflection {
+                outline: &outline,
+                width,
+                height,
+                fill,
+                glow: tb.glow.as_ref(),
+                reflection,
+            });
+        let mask_ref = self.next_ref();
+        let image_ref = self.next_ref();
+        write_gray_mask_xobject(
+            self.pdf,
+            mask_ref,
+            &crate::compression::zlib(&alpha, 6),
+            w,
+            h,
+            true,
+        );
+        write_image_xobject(
+            self.pdf,
+            image_ref,
+            &crate::compression::zlib(&rgb, 6),
+            Filter::FlateDecode,
+            (w, h),
+            3,
+            Some(mask_ref),
+        );
+        (self.register_effect(image_ref), pad)
+    }
+
     /// Embed a reflection: re-embed the image data with a vertical gradient SMask.
     /// Returns the XObject name, or None if the image can't be re-embedded.
     fn embed_reflection(
@@ -1266,6 +1312,17 @@ pub(super) fn embed_all_images(
         }
     }
 
+    let mut shape_reflection_names: HashMap<String, (String, f32)> = HashMap::new();
+    for &tb in &all_textboxes {
+        if let (Some(refl), Some(crate::model::ShapeFill::Solid(fill))) = (&tb.reflection, &tb.fill)
+        {
+            let key = shape_reflection_key(tb, tb.width_pt, tb.height_pt, *fill, refl);
+            shape_reflection_names.entry(key).or_insert_with(|| {
+                em.embed_shape_reflection(tb, tb.width_pt, tb.height_pt, *fill, refl)
+            });
+        }
+    }
+
     let mut smartart_image_names: HashMap<usize, String> = HashMap::new();
     for section in &doc.sections {
         for block in &section.blocks {
@@ -1293,6 +1350,7 @@ pub(super) fn embed_all_images(
         textbox_image_names,
         smartart_image_names,
         shape_glow_names,
+        shape_reflection_names,
         effect_names,
         effect_floating_names,
         effect_inline_names,
@@ -1311,6 +1369,21 @@ pub(super) fn shape_glow_key(
     glow: &crate::model::ImageGlow,
 ) -> String {
     format!("{shape:?}|{width}|{height}|{glow:?}")
+}
+
+/// The key of a shape reflection's XObject, like `shape_glow_key`: what the
+/// raster depends on, at the size the draw site actually draws.
+pub(super) fn shape_reflection_key(
+    tb: &Textbox,
+    width: f32,
+    height: f32,
+    fill: [u8; 3],
+    reflection: &crate::model::ImageReflection,
+) -> String {
+    format!(
+        "{:?}|{width}|{height}|{fill:?}|{:?}|{reflection:?}",
+        tb.shape_type, tb.glow
+    )
 }
 
 /// A section's header and footer parts, in the order the `hf_type` keys number them.
