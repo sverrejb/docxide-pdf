@@ -497,6 +497,7 @@ pub(super) fn render_simple_textbox(
         tag,
         hf_sub,
         None,
+        Some(0.0),
     );
     if clip {
         content.restore_state();
