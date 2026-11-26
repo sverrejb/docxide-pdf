@@ -346,6 +346,149 @@ pub(super) fn generate_inner_shadow_mask(
     (buf, px_w, px_h)
 }
 
+/// The soft mask of an `a:glow` of `radius` around an outline: the outline
+/// grown by half the radius at the glow's `alpha`, Gaussian-blurred with
+/// σ = radius / 6, so it fades from full strength at about a third of the
+/// radius to nothing at the radius. Word's glow rasters measure this way
+/// (torture_test 11pt, case57 10pt and 18pt: half strength at radius / 2,
+/// 16–84% width 2σ, peak alpha = `a:alpha`). The mask spans the
+/// `width` × `height` box grown by `radius` on every side, rows top-down;
+/// `outline` is closed polygons in points from the box's bottom-left.
+pub(super) fn generate_glow_mask(
+    outline: &[Vec<(f32, f32)>],
+    width: f32,
+    height: f32,
+    radius: f32,
+    alpha: f32,
+) -> (Vec<u8>, u32, u32) {
+    let sigma = radius / 6.0;
+    let grow = radius / 2.0;
+    // Word rasterises effects at 192 dpi and halves that for wide blurs
+    // (the 18pt glow is 96 dpi); a smooth mask loses nothing by it and the
+    // blur kernel stays a few dozen taps.
+    let mut scale = 192.0 / 72.0;
+    while sigma * scale > 6.0 {
+        scale /= 2.0;
+    }
+    let (total_w, total_h) = (width + 2.0 * radius, height + 2.0 * radius);
+    let px_w = (total_w * scale).ceil().max(1.0) as usize;
+    let px_h = (total_h * scale).ceil().max(1.0) as usize;
+    let (sx, sy) = (px_w as f32 / total_w, px_h as f32 / total_h);
+
+    let segments: Vec<[f32; 4]> = outline
+        .iter()
+        .filter(|poly| poly.len() > 1)
+        .flat_map(|poly| {
+            poly.iter()
+                .zip(poly.iter().cycle().skip(1))
+                .map(|(&(x0, y0), &(x1, y1))| [x0, y0, x1, y1])
+        })
+        .collect();
+
+    // Coverage of the outline grown by `grow`, antialiased over one pixel:
+    // only segments within reach of a row can bring a pixel near the edge;
+    // the rest of the row is inside or outside by its winding number.
+    let reach = grow + 1.0 / sx.min(sy);
+    let mut cov = vec![0f32; px_w * px_h];
+    let mut near: Vec<[f32; 4]> = Vec::new();
+    let mut crossings: Vec<(f32, i32)> = Vec::new();
+    for j in 0..px_h {
+        let y = height + radius - (j as f32 + 0.5) / sy;
+        near.clear();
+        crossings.clear();
+        for &[x0, y0, x1, y1] in &segments {
+            if y0.min(y1) - reach <= y && y <= y0.max(y1) + reach {
+                near.push([x0, y0, x1, y1]);
+            }
+            if (y0 <= y) != (y1 <= y) {
+                let x = x0 + (y - y0) / (y1 - y0) * (x1 - x0);
+                crossings.push((x, if y1 > y0 { 1 } else { -1 }));
+            }
+        }
+        crossings.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (mut winding, mut next) = (0, 0);
+        for i in 0..px_w {
+            let x = (i as f32 + 0.5) / sx - radius;
+            while next < crossings.len() && crossings[next].0 < x {
+                winding += crossings[next].1;
+                next += 1;
+            }
+            let inside = winding != 0;
+            let dist = near
+                .iter()
+                .map(|&s| segment_distance(x, y, s))
+                .fold(f32::INFINITY, f32::min);
+            let value = if dist > reach {
+                if inside { 1.0 } else { 0.0 }
+            } else {
+                let signed = if inside { -dist } else { dist };
+                (0.5 + (grow - signed) * sx.min(sy)).clamp(0.0, 1.0)
+            };
+            cov[j * px_w + i] = value;
+        }
+    }
+
+    gaussian_blur(&mut cov, px_w, px_h, sigma * sx, sigma * sy);
+    let peak = alpha.clamp(0.0, 1.0) * 255.0;
+    let mask = cov
+        .iter()
+        .map(|v| (v * peak).round().clamp(0.0, 255.0) as u8)
+        .collect();
+    (mask, px_w as u32, px_h as u32)
+}
+
+/// Distance from (px, py) to the segment [x0, y0, x1, y1].
+fn segment_distance(px: f32, py: f32, [x0, y0, x1, y1]: [f32; 4]) -> f32 {
+    let (dx, dy) = (x1 - x0, y1 - y0);
+    let len2 = dx * dx + dy * dy;
+    let t = if len2 > 0.0 {
+        (((px - x0) * dx + (py - y0) * dy) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (px - x0 - t * dx).hypot(py - y0 - t * dy)
+}
+
+/// Separable Gaussian blur of `buf` with per-axis σ in pixels, zero outside.
+fn gaussian_blur(buf: &mut [f32], w: usize, h: usize, sigma_x: f32, sigma_y: f32) {
+    fn kernel(sigma: f32) -> Vec<f32> {
+        if sigma <= 0.0 {
+            return vec![1.0];
+        }
+        let r = (3.0 * sigma).ceil() as i32;
+        let k: Vec<f32> = (-r..=r)
+            .map(|i| (-0.5 * (i as f32 / sigma).powi(2)).exp())
+            .collect();
+        let sum: f32 = k.iter().sum();
+        k.into_iter().map(|v| v / sum).collect()
+    }
+    fn pass(
+        src: &[f32],
+        dst: &mut [f32],
+        n: usize,
+        len: usize,
+        at: impl Fn(usize, usize) -> usize,
+        k: &[f32],
+    ) {
+        let r = (k.len() / 2) as isize;
+        for line in 0..n {
+            for p in 0..len {
+                let mut acc = 0.0;
+                for (ki, kv) in k.iter().enumerate() {
+                    let q = p as isize + ki as isize - r;
+                    if (0..len as isize).contains(&q) {
+                        acc += kv * src[at(line, q as usize)];
+                    }
+                }
+                dst[at(line, p)] = acc;
+            }
+        }
+    }
+    let mut tmp = vec![0f32; buf.len()];
+    pass(buf, &mut tmp, h, w, |row, x| row * w + x, &kernel(sigma_x));
+    pass(&tmp, buf, w, h, |col, y| y * w + col, &kernel(sigma_y));
+}
+
 /// Draw an inner shadow effect on top of an image. Drawn AFTER the image.
 /// Clipped to the image rectangle so the shadow doesn't bleed outside.
 fn draw_inner_shadow(
@@ -447,5 +590,32 @@ pub(super) fn draw_image_afterglow(
     if let Some(refl) = reflection {
         let name = fx.and_then(|fx| fx.reflection.as_deref());
         draw_reflection(content, refl, x, y_bottom, width, height, name);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::generate_glow_mask;
+
+    #[test]
+    fn glow_mask_profile_across_a_straight_edge() {
+        let (w, h, rad, alpha) = (120.0, 60.0, 12.0, 0.5);
+        let square = vec![vec![(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)]];
+        let (mask, px_w, px_h) = generate_glow_mask(&square, w, h, rad, alpha);
+        let scale = px_w as f32 / (w + 2.0 * rad);
+        let row = (px_h / 2) as usize * px_w as usize;
+        // Alpha at `out` points outside the box's left edge, as a fraction of the peak.
+        let at = |out: f32| {
+            let x = ((rad - out) * scale).round() as usize;
+            mask[row + x] as f32 / (alpha * 255.0)
+        };
+        assert!(at(-20.0) > 0.99, "inside: {}", at(-20.0));
+        assert!(at(0.0) > 0.97, "edge: {}", at(0.0));
+        assert!(
+            (at(rad / 2.0) - 0.5).abs() < 0.08,
+            "half radius: {}",
+            at(rad / 2.0)
+        );
+        assert!(at(rad) < 0.01, "radius: {}", at(rad));
     }
 }

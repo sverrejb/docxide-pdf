@@ -27,6 +27,59 @@ pub(super) fn draw_shape_path(
     }
 }
 
+/// The shape's filled outline as closed polygons in points from its
+/// bottom-left corner, curves flattened.
+pub(super) fn shape_polygons(shape: &ShapeGeometry, w: f32, h: f32) -> Vec<Vec<(f32, f32)>> {
+    const CURVE_STEPS: usize = 16;
+    let Some(eval) = evaluate_shape_geometry(shape, w as f64, h as f64) else {
+        return vec![vec![(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)]];
+    };
+    let any_filled = eval
+        .paths
+        .iter()
+        .any(|p| p.fill != geometry::PathFill::None);
+    let mut polygons: Vec<Vec<(f32, f32)>> = Vec::new();
+    for path in eval
+        .paths
+        .iter()
+        .filter(|p| !any_filled || p.fill != geometry::PathFill::None)
+    {
+        let mut poly: Vec<(f32, f32)> = Vec::new();
+        for cmd in &path.commands {
+            match *cmd {
+                ResolvedCommand::MoveTo(x, y) => {
+                    polygons.push(std::mem::take(&mut poly));
+                    poly.push((x as f32, y as f32));
+                }
+                ResolvedCommand::LineTo(x, y) => poly.push((x as f32, y as f32)),
+                ResolvedCommand::CubicTo {
+                    x1,
+                    y1,
+                    x2,
+                    y2,
+                    x,
+                    y,
+                } => {
+                    let (x0, y0) = poly.last().map_or((x, y), |&(a, b)| (a as f64, b as f64));
+                    for i in 1..=CURVE_STEPS {
+                        let t = i as f64 / CURVE_STEPS as f64;
+                        let u = 1.0 - t;
+                        let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+                        poly.push((
+                            (a * x0 + b * x1 + c * x2 + d * x) as f32,
+                            (a * y0 + b * y1 + c * y2 + d * y) as f32,
+                        ));
+                    }
+                }
+                ResolvedCommand::Close => polygons.push(std::mem::take(&mut poly)),
+            }
+        }
+        polygons.push(poly);
+    }
+    polygons.retain(|p| p.len() > 2);
+    polygons
+}
+
 /// Evaluate a preset shape's text rectangle — the region Word lays text out
 /// within, which for shapes like arrows, triangles, and pentagons is smaller
 /// than the bounding box (e.g. an arrow's text sits in its rectangular body,
