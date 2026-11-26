@@ -171,6 +171,8 @@ pub(super) struct RenderContext<'a> {
     pub(super) effect_table_names: &'a HashMap<usize, EffectXObjs>,
     /// Image names for images inside textbox paragraphs, keyed by Arc data pointer address.
     pub(super) textbox_image_names: &'a HashMap<usize, String>,
+    /// Shape glow XObject names, keyed by `images::shape_glow_key`.
+    pub(super) shape_glow_names: &'a HashMap<String, String>,
     pub(super) chart_font_name: &'a str,
     /// Word's `compressPunctuation` setting (see `docx::settings`).
     pub(super) compress_punctuation: bool,
@@ -842,6 +844,7 @@ fn render_pass(
         table_cell_image_names: &images.table_cell_image_names,
         effect_table_names: &images.effect_table_names,
         textbox_image_names: &images.textbox_image_names,
+        shape_glow_names: &images.shape_glow_names,
         chart_font_name: &doc.theme_minor_font,
         compress_punctuation: doc.compress_punctuation,
         balance_sbdb_width: doc.balance_sbdb_width,

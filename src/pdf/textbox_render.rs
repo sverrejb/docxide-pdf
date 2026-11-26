@@ -375,7 +375,8 @@ fn blocks_fitting(
 
 /// `a:glow` on a shape: the shape grown by up to the glow's radius in faint
 /// layers of its colour, so it fades outward from the edge to nothing.
-/// ponytail: layered fills; Word draws a blurred raster.
+/// ponytail: only for boxes whose size layout changed from the one the glow
+/// raster was embedded for (`a:spAutoFit`); the rest draw that raster.
 fn draw_shape_glow(
     content: &mut Content,
     glow: &ImageGlow,
@@ -542,7 +543,22 @@ pub(super) fn render_single_textbox(
 
     let frame = (tb_x, tb_y_top - tb_height, tb.width_pt, tb_height);
     if let Some(glow) = &tb.glow {
-        draw_shape_glow(content, glow, frame, &tb.shape_type, alpha_states);
+        let key = super::images::shape_glow_key(&tb.shape_type, frame.2, frame.3, glow);
+        match ctx.shape_glow_names.get(&key) {
+            Some(name) => {
+                let r = glow.radius;
+                super::shape_path::render_image_with_clip(
+                    content,
+                    name,
+                    frame.0 - r,
+                    frame.1 - r,
+                    frame.2 + 2.0 * r,
+                    frame.3 + 2.0 * r,
+                    None,
+                );
+            }
+            None => draw_shape_glow(content, glow, frame, &tb.shape_type, alpha_states),
+        }
     }
     if let (Some(refl), Some(ShapeFill::Solid(color))) = (&tb.reflection, &tb.fill) {
         draw_shape_reflection(content, refl, *color, frame, &tb.shape_type, alpha_states);

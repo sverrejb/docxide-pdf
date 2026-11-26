@@ -45,6 +45,8 @@ pub(super) struct EmbeddedImages {
     pub(super) textbox_image_names: HashMap<usize, String>,
     /// SmartArt image fills, keyed by `EmbeddedImage::id`.
     pub(super) smartart_image_names: HashMap<usize, String>,
+    /// Shape glows, keyed by `shape_glow_key`.
+    pub(super) shape_glow_names: HashMap<String, String>,
     // Effect XObject names (parallel to image name maps)
     pub(super) effect_names: HashMap<usize, EffectXObjs>,
     pub(super) effect_floating_names: HashMap<(usize, usize), EffectXObjs>,
@@ -874,6 +876,34 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
         self.register_effect(color_ref)
     }
 
+    /// Embed a shape's `a:glow` as a 1x1 colour image masked by its blurred
+    /// outline (see `generate_glow_mask`), drawn over the box grown by the
+    /// glow's radius. Returns the XObject name.
+    fn embed_shape_glow(
+        &mut self,
+        shape: &crate::model::ShapeGeometry,
+        width: f32,
+        height: f32,
+        glow: &crate::model::ImageGlow,
+    ) -> String {
+        let outline = super::shape_path::shape_polygons(shape, width, height);
+        let (mask_pixels, mask_w, mask_h) =
+            super::color::generate_glow_mask(&outline, width, height, glow.radius, glow.alpha);
+        let compressed_mask = crate::compression::zlib(&mask_pixels, 6);
+        let mask_ref = self.next_ref();
+        let color_ref = self.next_ref();
+        write_solid_color_with_gray_mask(
+            self.pdf,
+            color_ref,
+            mask_ref,
+            glow.color,
+            &compressed_mask,
+            mask_w,
+            mask_h,
+        );
+        self.register_effect(color_ref)
+    }
+
     /// Embed a reflection: re-embed the image data with a vertical gradient SMask.
     /// Returns the XObject name, or None if the image can't be re-embedded.
     fn embed_reflection(
@@ -979,15 +1009,9 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
             fx.shadow = Some(self.embed_shadow(shadow, img.display_width, img.display_height));
         }
         if let Some(glow) = img.glow.as_ref() {
-            // Glow reuses shadow embedding: centered blur (zero offset) with glow color
-            let shadow_equiv = crate::model::ImageShadow {
-                offset_x: 0.0,
-                offset_y: 0.0,
-                blur_radius: glow.radius,
-                color: glow.color,
-                alpha: glow.alpha,
-            };
-            fx.glow = Some(self.embed_shadow(&shadow_equiv, img.display_width, img.display_height));
+            let shape = img.clip_geometry.clone().unwrap_or_default();
+            fx.glow =
+                Some(self.embed_shape_glow(&shape, img.display_width, img.display_height, glow));
         }
         if let Some(inner) = img.inner_shadow.as_ref() {
             let (mask_pixels, mask_w, mask_h) = super::color::generate_inner_shadow_mask(
@@ -1232,6 +1256,16 @@ pub(super) fn embed_all_images(
         em.embed_textbox_images(tb, &mut textbox_image_names);
     }
 
+    let mut shape_glow_names: HashMap<String, String> = HashMap::new();
+    for &tb in &all_textboxes {
+        if let Some(glow) = &tb.glow {
+            let key = shape_glow_key(&tb.shape_type, tb.width_pt, tb.height_pt, glow);
+            shape_glow_names.entry(key).or_insert_with(|| {
+                em.embed_shape_glow(&tb.shape_type, tb.width_pt, tb.height_pt, glow)
+            });
+        }
+    }
+
     let mut smartart_image_names: HashMap<usize, String> = HashMap::new();
     for section in &doc.sections {
         for block in &section.blocks {
@@ -1258,12 +1292,25 @@ pub(super) fn embed_all_images(
         table_cell_image_names,
         textbox_image_names,
         smartart_image_names,
+        shape_glow_names,
         effect_names,
         effect_floating_names,
         effect_inline_names,
         effect_hf_names,
         effect_table_names,
     }
+}
+
+/// The key of a shape glow's XObject: the mask depends on the outline, the
+/// box and the glow, and a box's size is only final at layout (`a:spAutoFit`
+/// heights), so the draw site looks the glow up by what it actually draws.
+pub(super) fn shape_glow_key(
+    shape: &crate::model::ShapeGeometry,
+    width: f32,
+    height: f32,
+    glow: &crate::model::ImageGlow,
+) -> String {
+    format!("{shape:?}|{width}|{height}|{glow:?}")
 }
 
 /// A section's header and footer parts, in the order the `hf_type` keys number them.
