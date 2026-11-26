@@ -11292,8 +11292,8 @@
     "a11y_text": 0.9805
   },
   "scraped/french_lease_early_termination_form": {
-    "jaccard": 0.7378,
-    "ssim": 0.965,
+    "jaccard": 0.8048,
+    "ssim": 0.9653,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12416,8 +12416,8 @@
     "a11y_text": 1.0
   },
   "scraped/welsh_palliative_care_abstract_form": {
-    "jaccard": 0.8312,
-    "ssim": 0.9365,
+    "jaccard": 0.8391,
+    "ssim": 0.9368,
     "text_boundary": 0.8736,
     "ua_fail": 4,
     "a11y_missing": 0,
