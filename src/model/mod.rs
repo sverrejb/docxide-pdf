@@ -406,13 +406,13 @@ impl HorizontalPosition {
         }
     }
 
-    /// Left edge of an object `obj_w` wide placed in the area `area_w` wide
+    /// Left edge of an object `obj` wide placed in the area `area_w` wide
     /// that starts at `origin`.
-    pub fn place(self, origin: f32, area_w: f32, obj_w: f32) -> f32 {
+    pub fn place(self, origin: f32, area_w: f32, obj: Span) -> f32 {
         match self {
-            HorizontalPosition::AlignCenter => origin + (area_w - obj_w) / 2.0,
-            HorizontalPosition::AlignRight => origin + area_w - obj_w,
-            HorizontalPosition::AlignLeft => origin,
+            HorizontalPosition::AlignCenter => origin + (area_w - obj.outer()) / 2.0 + obj.before,
+            HorizontalPosition::AlignRight => origin + area_w - obj.size - obj.after,
+            HorizontalPosition::AlignLeft => origin + obj.before,
             HorizontalPosition::Offset(o) => origin + o,
             HorizontalPosition::InGroup { align, group_w, x } => {
                 let group = match align {
@@ -420,8 +420,66 @@ impl HorizontalPosition {
                     GroupAlign::Center => HorizontalPosition::AlignCenter,
                     GroupAlign::Right => HorizontalPosition::AlignRight,
                 };
-                group.place(origin, area_w, group_w) + x
+                group.place(origin, area_w, group_w.into()) + x
             }
+        }
+    }
+}
+
+/// An anchored object's size along one axis and how far its effects reach
+/// before and after it (`wp:effectExtent`). Word aligns the box with its
+/// effects, while an offset places the box itself (fixture textbox-wrap-beside:
+/// a right-aligned box with r=0.8pt ends 0.8pt short of the margin, a centred
+/// one with l=0.55pt, r=0.8pt sits 0.125pt left of centre; indigenous_innovation's
+/// right-aligned boxes with r=1.15pt and 2.05pt end that far in, its offset box
+/// does not move; victorian_universal_design_policy's page-bottom footer box
+/// with b=0.95pt ends 0.95pt above the page edge).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Span {
+    pub size: f32,
+    pub before: f32,
+    pub after: f32,
+}
+
+impl Span {
+    pub fn outer(self) -> f32 {
+        self.before + self.size + self.after
+    }
+}
+
+impl From<f32> for Span {
+    fn from(size: f32) -> Self {
+        Span {
+            size,
+            ..Default::default()
+        }
+    }
+}
+
+/// `wp:effectExtent` in points: how far a drawing's effects (shadow, glow,
+/// outline) reach past each side of its box.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct EffectExtent {
+    pub left: f32,
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+}
+
+impl EffectExtent {
+    pub fn horizontal(self, width: f32) -> Span {
+        Span {
+            size: width,
+            before: self.left,
+            after: self.right,
+        }
+    }
+
+    pub fn vertical(self, height: f32) -> Span {
+        Span {
+            size: height,
+            before: self.top,
+            after: self.bottom,
         }
     }
 }

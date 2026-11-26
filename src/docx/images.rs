@@ -3,9 +3,10 @@ use std::io::{Read, Seek};
 use super::styles::ThemeFonts;
 
 use crate::model::{
-    ConnectorShape, DiagramAnchor, EmbeddedImage, FloatingImage, HRelativeFrom, HorizontalPosition,
-    ImageFormat, ImageGlow, ImageReflection, ImageShadow, InlineChart, InnerShadow,
-    SmartArtDiagram, SoftEdge, Textbox, VRelativeFrom, VerticalPosition, WrapText, WrapType,
+    ConnectorShape, DiagramAnchor, EffectExtent, EmbeddedImage, FloatingImage, HRelativeFrom,
+    HorizontalPosition, ImageFormat, ImageGlow, ImageReflection, ImageShadow, InlineChart,
+    InnerShadow, SmartArtDiagram, SoftEdge, Textbox, VRelativeFrom, VerticalPosition, WrapText,
+    WrapType,
 };
 
 use super::charts::parse_chart_from_zip;
@@ -66,6 +67,15 @@ pub(super) fn wrap_dist_left_right(container: roxmltree::Node, polygon: bool) ->
         emu_attr(container, "distL") + ee_l,
         emu_attr(container, "distR") + ee_r,
     )
+}
+
+pub(super) fn effect_extent(container: roxmltree::Node) -> EffectExtent {
+    wpd(container, "effectExtent").map_or_else(EffectExtent::default, |n| EffectExtent {
+        left: emu_attr(n, "l"),
+        top: emu_attr(n, "t"),
+        right: emu_attr(n, "r"),
+        bottom: emu_attr(n, "b"),
+    })
 }
 
 pub(super) fn extent_dimensions(container: roxmltree::Node) -> (f32, f32) {
@@ -537,6 +547,7 @@ pub(super) fn place_anchored(
         behind_doc,
         z_index,
         v_from_line: anchored_to_line(container),
+        effect_extent: effect_extent(container),
         ..base
     }
 }
@@ -688,6 +699,7 @@ fn parse_placed_drawing<R: Read + Seek>(
                     anchor_run: 0,
                     on_line: false,
                     v_from_line: anchored_to_line(container),
+                    effect_extent: effect_extent(container),
                 }));
             }
             // A wrapNone diagram floats at its anchor, the paragraph's text laid
@@ -736,6 +748,7 @@ fn parse_placed_drawing<R: Read + Seek>(
                     behind_doc,
                     z_index,
                     no_text_wrap: true,
+                    effect_extent: effect_extent(container),
                     ..Textbox::default()
                 }));
             }

@@ -510,7 +510,7 @@ pub(super) fn render_single_textbox(
     let tb_x = resolve_h_position(
         tb.h_relative_from,
         &tb.h_position,
-        tb.width_pt,
+        tb.h_span(),
         sp,
         col_x,
         col_w,
@@ -518,7 +518,13 @@ pub(super) fn render_single_textbox(
     );
     let tb_height = textbox_height(tb, ctx);
     let story = story_window(tb, tb_height, ctx);
-    let tb_y_top = resolve_tb_y_top(tb.v_relative_from, &tb.v_position, tb_height, sp, slot_top);
+    let tb_y_top = resolve_tb_y_top(
+        tb.v_relative_from,
+        &tb.v_position,
+        tb.v_span(tb_height),
+        sp,
+        slot_top,
+    );
     log::debug!(
         "TEXTBOX x={tb_x:.1} top={tb_y_top:.1} w={:.1} h={tb_height:.1} rot={} paras={}",
         tb.width_pt,

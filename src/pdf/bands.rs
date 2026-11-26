@@ -55,7 +55,7 @@ pub(super) fn frame_beside_text(fp: &FrameProperties, sp: &SectionProperties) ->
     let x = resolve_h_position(
         fp.h_relative_from,
         &fp.h_position,
-        fp.width,
+        fp.width.into(),
         sp,
         text_x,
         text_w,
@@ -945,7 +945,7 @@ impl<'a> OpenFrame<'a> {
             header_footer::resolve_tb_y_top(
                 props.v_relative_from,
                 &props.v_position,
-                height,
+                height.into(),
                 sp,
                 slot_top,
             )
@@ -970,7 +970,7 @@ impl<'a> OpenFrame<'a> {
             None => resolve_h_position(
                 props.h_relative_from,
                 &props.h_position,
-                width,
+                width.into(),
                 sp,
                 col_x,
                 col_w,
@@ -1356,7 +1356,7 @@ pub(super) fn empty_frame_table_bands(
         let x = resolve_h_position(
             fp.h_relative_from,
             &fp.h_position,
-            fp.width,
+            fp.width.into(),
             sp,
             sp.margin_left,
             sp.text_width(),

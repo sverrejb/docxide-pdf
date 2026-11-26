@@ -150,7 +150,7 @@ pub(super) fn anchored_frame_top(
     if fp.v_relative_from == VRelativeFrom::Paragraph {
         return None;
     }
-    let top = resolve_tb_y_top(fp.v_relative_from, &fp.v_position, height, sp, 0.0);
+    let top = resolve_tb_y_top(fp.v_relative_from, &fp.v_position, height.into(), sp, 0.0);
     Some(sp.page_height - top)
 }
 
@@ -744,7 +744,7 @@ pub(super) fn header_float_floor(
             let fi_x = resolve_h_position(
                 fi.h_relative_from,
                 &fi.h_position,
-                fi.image.display_width,
+                fi.h_span(),
                 sp,
                 sp.margin_left,
                 text_width,
@@ -886,7 +886,7 @@ pub(super) fn hf_paragraphs(hf: &HeaderFooter) -> Vec<&Paragraph> {
 pub(super) fn resolve_tb_y_top(
     v_relative_from: VRelativeFrom,
     v_position: &crate::model::VerticalPosition,
-    tb_height: f32,
+    obj: crate::model::Span,
     sp: &SectionProperties,
     slot_top: f32,
 ) -> f32 {
@@ -896,14 +896,14 @@ pub(super) fn resolve_tb_y_top(
         VRelativeFrom::Margin => (sp.page_height - sp.margin_top, sp.margin_bottom),
         VRelativeFrom::TopMargin => (sp.page_height, sp.page_height - sp.margin_top),
         VRelativeFrom::BottomMargin => (sp.margin_bottom, 0.0),
-        VRelativeFrom::Paragraph => (slot_top, slot_top - tb_height),
+        VRelativeFrom::Paragraph => (slot_top, slot_top - obj.size),
     };
     match v_position {
         VerticalPosition::Offset(o) => region_top - o,
-        VerticalPosition::AlignTop => region_top,
-        VerticalPosition::AlignBottom => region_bottom + tb_height,
+        VerticalPosition::AlignTop => region_top - obj.before,
+        VerticalPosition::AlignBottom => region_bottom + obj.after + obj.size,
         VerticalPosition::AlignCenter => {
-            region_top - ((region_top - region_bottom) - tb_height) / 2.0
+            region_top - ((region_top - region_bottom) - obj.outer()) / 2.0 - obj.before
         }
     }
 }
@@ -1033,7 +1033,7 @@ fn hf_float_zone(
     let fi_x = resolve_h_position(
         fi.h_relative_from,
         &fi.h_position,
-        fi.image.display_width,
+        fi.h_span(),
         sp,
         sp.margin_left,
         text_width,
@@ -1836,12 +1836,12 @@ fn render_hf_frame_paragraph(
             HRelativeFrom::Page => (0.0, sp.page_width),
             HRelativeFrom::Margin | HRelativeFrom::Column => (sp.margin_left, text_width),
         };
-        fp.h_position.place(origin, area_width, fp.width) + para.indent_left
+        fp.h_position.place(origin, area_width, fp.width.into()) + para.indent_left
     } else {
         resolve_h_position(
             fp.h_relative_from,
             &fp.h_position,
-            content_width,
+            content_width.into(),
             sp,
             sp.margin_left,
             text_width,
@@ -1901,7 +1901,7 @@ fn render_hf_textbox(
     let tb_x = resolve_h_position(
         tb.h_relative_from,
         &tb.h_position,
-        tb.width_pt,
+        tb.h_span(),
         sp,
         sp.margin_left,
         text_width,
@@ -1910,7 +1910,7 @@ fn render_hf_textbox(
     let tb_y_top = resolve_tb_y_top(
         tb.v_relative_from,
         &tb.v_position,
-        tb_height,
+        tb.v_span(tb_height),
         sp,
         anchor_top,
     );

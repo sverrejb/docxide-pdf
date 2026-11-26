@@ -1113,7 +1113,7 @@ pub(super) fn compute_row_layouts(
                                             }
                                             HorizontalPosition::AlignLeft => 0.0,
                                             p @ HorizontalPosition::InGroup { .. } => {
-                                                p.place(0.0, col_w, fi.image.display_width)
+                                                p.place(0.0, col_w, fi.h_span())
                                             }
                                         };
                                         let v_offset = match fi.v_position {
