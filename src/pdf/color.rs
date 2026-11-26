@@ -450,10 +450,10 @@ impl Grid {
     }
 
     /// The strength (0–1) of an `a:glow` of `radius` around `outline`: the
-    /// outline grown by half the radius, Gaussian-blurred with σ = radius / 6.
-    /// The grid must reach `radius` past the outline.
+    /// outline grown by `glow_grow(radius)`, Gaussian-blurred with
+    /// σ = radius / 6. The grid must reach `radius` past the outline.
     fn glow(&self, outline: &[Vec<(f32, f32)>], radius: f32) -> Vec<f32> {
-        let mut cov = self.coverage(outline, radius / 2.0);
+        let mut cov = self.coverage(outline, glow_grow(radius));
         let sigma = radius / 6.0;
         gaussian_blur(
             &mut cov,
@@ -464,6 +464,15 @@ impl Grid {
         );
         cov
     }
+}
+
+/// How far a glow's outline grows before the blur: half the radius less
+/// 0.375pt. Fitted per glow, Word's masks grow 0.28, 0.50 and 0.34pt short of
+/// radius / 2 (torture_test 11pt, case57 10pt and 18pt, the last at 96 dpi),
+/// so the shortfall is a constant in points, not a share of the radius or a
+/// device pixel; it cuts the mask error about threefold on all three.
+fn glow_grow(radius: f32) -> f32 {
+    (radius / 2.0 - 0.375).max(0.0)
 }
 
 /// Pixels per point of an effect raster: Word rasterises effects at 192 dpi
@@ -478,11 +487,11 @@ fn effect_scale(sigma: f32) -> f32 {
 }
 
 /// The soft mask of an `a:glow` of `radius` around an outline: the outline
-/// grown by half the radius at the glow's `alpha`, Gaussian-blurred with
-/// σ = radius / 6, so outside the edge it is 98% strong at radius / 6, 84%
-/// at radius / 3, half at radius / 2 and gone at the radius. Word's glow
-/// rasters measure this way (torture_test 11pt, case57 10pt and 18pt: half
-/// strength at radius / 2, 16–84% width 2σ, peak alpha = `a:alpha`). The
+/// grown by `glow_grow(radius)` at the glow's `alpha`, Gaussian-blurred with
+/// σ = radius / 6, so outside the edge it is half strong just short of
+/// radius / 2 and gone at the radius. Word's glow rasters measure this way
+/// (torture_test 11pt, case57 10pt and 18pt: σ = radius / 6 to within 2%,
+/// peak alpha = `a:alpha`). The
 /// mask spans the `width` × `height` box grown by `radius` on every side,
 /// rows top-down; `outline` is closed polygons in points from the box's
 /// bottom-left.
@@ -864,9 +873,9 @@ mod tests {
         assert!(at(-20.0) > 0.99, "inside: {}", at(-20.0));
         assert!(at(0.0) > 0.97, "edge: {}", at(0.0));
         assert!(
-            (at(rad / 2.0) - 0.5).abs() < 0.08,
-            "half radius: {}",
-            at(rad / 2.0)
+            (at(super::glow_grow(rad)) - 0.5).abs() < 0.08,
+            "half strength: {}",
+            at(super::glow_grow(rad))
         );
         assert!(at(rad) < 0.01, "radius: {}", at(rad));
     }
