@@ -336,12 +336,12 @@ struct PicEffects {
     reflection: Option<ImageReflection>,
 }
 
-/// A shape's `a:effectLst` glow and reflection.
-pub(super) fn parse_glow_reflection(
+/// A shape's `a:effectLst` glow, reflection and soft edge.
+pub(super) fn parse_shape_effects(
     sp_pr: Option<roxmltree::Node>,
-) -> (Option<ImageGlow>, Option<ImageReflection>) {
+) -> (Option<ImageGlow>, Option<ImageReflection>, Option<SoftEdge>) {
     let fx = parse_pic_effects(sp_pr);
-    (fx.glow, fx.reflection)
+    (fx.glow, fx.reflection, fx.soft_edge)
 }
 
 /// Parse all picture effects from `pic:spPr/a:effectLst`.
@@ -414,11 +414,13 @@ fn parse_pic_effects(sp_pr: Option<roxmltree::Node>) -> PicEffects {
                 let end_alpha = frac_attr(child, "endA").unwrap_or(0.0);
                 let distance = emu_attr_opt(child, "dist").unwrap_or(0.0);
                 let end_pos = frac_attr(child, "endPos").unwrap_or(1.0);
+                let blur_radius = emu_attr_opt(child, "blurRad").unwrap_or(0.0);
                 fx.reflection = Some(ImageReflection {
                     start_alpha,
                     end_alpha,
                     distance,
                     end_pos,
+                    blur_radius,
                 });
             }
             _ => {}

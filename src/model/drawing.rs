@@ -136,6 +136,8 @@ pub struct ImageReflection {
     pub distance: f32,    // points (gap between image and reflection)
     /// Fraction of image height visible in the reflection (0.0–1.0). 1.0 = full image.
     pub end_pos: f32,
+    /// `blurRad`, points.
+    pub blur_radius: f32,
 }
 
 #[derive(Clone)]
@@ -462,9 +464,10 @@ pub struct Textbox {
     pub fit_shape: bool,
     /// A box in a linked chain (`wps:txbx id` / `wps:linkedTxbx id seq`).
     pub link: Option<TextboxLink>,
-    /// `a:effectLst` glow and reflection on the shape.
+    /// `a:effectLst` glow, reflection and soft edge on the shape.
     pub glow: Option<ImageGlow>,
     pub reflection: Option<ImageReflection>,
+    pub soft_edge: Option<SoftEdge>,
     /// A shape of a DrawingML group or drawing canvas: Word clips its pictures
     /// to the box's left and right edges, not to the text area inside the
     /// insets as for a standalone box.
