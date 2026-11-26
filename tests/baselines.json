@@ -10,8 +10,8 @@
     "a11y_text": 1.0
   },
   "cases/atleast-picture-line": {
-    "jaccard": 0.9845,
-    "ssim": 0.996,
+    "jaccard": 0.9883,
+    "ssim": 0.997,
     "text_boundary": 0.9902,
     "ua_fail": 3,
     "a11y_missing": 0,

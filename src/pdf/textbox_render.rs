@@ -302,7 +302,11 @@ fn layout_box_paragraph(
             .map(line_max_image_h)
             .fold(text_ascent, f32::max)
     } else {
-        text_ascent
+        // A picture lowers the baseline only past where the line already puts
+        // it, as in the body: under an at-least minimum that is the box's foot
+        // less the descent (Word example: 10pt Arial beside a 26.2pt picture
+        // under 40pt stands 38.3pt below the box top, not 55).
+        first_ascent
     };
     BoxParagraph {
         lines,
