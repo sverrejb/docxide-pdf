@@ -626,6 +626,7 @@ pub(super) fn render_single_textbox(
                 None,
                 None,
                 picture_clip,
+                grid_shift,
             );
             text.layers = super::display_list::filled_outlines(
                 ctx.fonts,
