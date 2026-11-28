@@ -1120,6 +1120,7 @@ struct HfBoxPara {
     text_w: f32,
     fs: f32,
     ar: Option<f32>,
+    lhr: Option<f32>,
     line_h: f32,
 }
 
@@ -1181,6 +1182,7 @@ fn hf_box_paragraph(
         text_w,
         fs,
         ar,
+        lhr,
         line_h,
     }
 }
@@ -2050,12 +2052,31 @@ fn render_hf_textbox(
                 picture_line_bottom(&tp.runs, tp, ctx.fonts, bp.ls)
             },
         );
+        // On the page's baseline grid, as the body's boxes
+        // (victorian_universal_design_policy's footer).
+        let line_grid = (!rotated).then(|| {
+            super::layout::LineGrid::new(
+                sp.page_height,
+                tb_metrics.0,
+                bp.ls,
+                bp.line_h,
+                bp.fs * bp.lhr.unwrap_or(1.2),
+                tb_metrics.0,
+                tp.space_after,
+            )
+        });
         super::render_list_label(
             content,
             tp,
             ctx.fonts,
             content_x + tp.indent_left - tp.indent_hanging,
-            tb_baseline,
+            super::layout::first_drawn_baseline(
+                tb_baseline,
+                &bp.lines,
+                tb_metrics.0,
+                line_grid,
+                bp.lines.len() <= 1,
+            ),
             bp.fs,
         );
         render_paragraph_lines(
@@ -2073,7 +2094,10 @@ fn render_hf_textbox(
             0.0,
             ctx.fonts,
             gradient_specs,
-            RenderOpts::default(),
+            RenderOpts {
+                line_grid,
+                ..Default::default()
+            },
         );
         tb_cursor -= bp.height(tp);
     }

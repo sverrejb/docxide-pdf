@@ -12,8 +12,9 @@ use super::color::{ShapeText, fill_rgb, set_fill_alpha, stroke_rgb};
 use super::header_footer::resolve_tb_y_top;
 use super::helpers::align_offset;
 use super::layout::{
-    LineOpts, LinkAnnotation, LinkTagger, RenderOpts, TextLine, build_lines, line_max_image_h,
-    lines_height, picture_line_bottom, render_paragraph_lines, tallest_run_metrics,
+    LineGrid, LineOpts, LinkAnnotation, LinkTagger, RenderOpts, TextLine, build_lines,
+    line_max_image_h, lines_height, picture_line_bottom, render_paragraph_lines,
+    tallest_run_metrics,
 };
 use super::list_label::render_list_label;
 use super::positioning::resolve_h_position;
@@ -228,6 +229,8 @@ struct BoxParagraph {
     first_ascent: f32,
     /// (ascent, descent) for picture lines, see `inline_line_advance`.
     metrics: (f32, f32),
+    /// The page grid the lines are drawn on.
+    grid: LineGrid,
 }
 
 fn layout_box_paragraph(
@@ -314,6 +317,15 @@ fn layout_box_paragraph(
         font_size: fs,
         first_ascent,
         metrics: (picture_ascent, descent),
+        grid: LineGrid::new(
+            ctx.page_height.get(),
+            first_ascent,
+            ls,
+            line_h,
+            fs * lhr.unwrap_or(1.2),
+            text_ascent,
+            tp.space_after,
+        ),
     }
 }
 
@@ -541,6 +553,7 @@ pub(super) fn render_single_textbox(
         tb.width_pt,
         tb_height,
     );
+    let grid_shift = (!rotated).then(|| ctx.valign_offsets.get(page).copied().unwrap_or(0.0));
 
     let frame = (tb_x, tb_y_top - tb_height, tb.width_pt, tb_height);
     // Lay text out within the shape's text rectangle (e.g. an arrow's body,
@@ -770,6 +783,7 @@ pub(super) fn render_single_textbox(
             tag,
             None,
             picture_clip,
+            grid_shift,
         );
     };
     let mut discard_links: Vec<LinkAnnotation> = Vec::new();
@@ -883,6 +897,10 @@ pub(super) fn render_textbox_paragraphs(
     hf_sub: Option<&super::table_layout::HfSubstitution>,
     // (x, y, w, h) a paragraph holding a picture is clipped to.
     picture_clip: Option<(f32, f32, f32, f32)>,
+    // How far the page's vertical alignment moves the body down, for drawing
+    // the lines on the page's grid; None where y is not page space (a
+    // rotated box).
+    grid_shift: Option<f32>,
 ) {
     let mut cursor_y = start_y;
     let mut prev_space_after = 0.0f32;
@@ -1015,6 +1033,7 @@ pub(super) fn render_textbox_paragraphs(
             font_size: tb_fs,
             first_ascent,
             metrics: tb_metrics,
+            grid,
         } = layout_box_paragraph(tp, runs, tp_text_w, text_hanging, ctx);
         if tb_lines.is_empty() {
             cursor_y -= inter_gap + tb_line_h;
@@ -1022,6 +1041,20 @@ pub(super) fn render_textbox_paragraphs(
             continue;
         }
         let tb_baseline = cursor_y - inter_gap - first_ascent - y_offset;
+        // Word draws a box's lines on the page's baseline grid, as it does the
+        // body's: rounded to 0.25pt from the page top, then stretched with the
+        // page. A shadow pass rounds its text's baseline, then adds its offset.
+        let grid = grid_shift.map(|shift| LineGrid {
+            shift: shift - y_offset,
+            ..grid
+        });
+        let label_baseline = super::layout::first_drawn_baseline(
+            tb_baseline,
+            &tb_lines,
+            tb_metrics.0,
+            grid,
+            tb_lines.len() <= 1,
+        );
         let tp_text_x = content_x + tp.indent_left + x_offset;
         if let Some(c) = force_color {
             fill_rgb(content, c);
@@ -1029,7 +1062,7 @@ pub(super) fn render_textbox_paragraphs(
         let draw_label = |content: &mut Content| {
             if render_labels {
                 let label_x = content_x + tp.indent_left - tp.indent_hanging;
-                render_list_label(content, tp, ctx.fonts, label_x, tb_baseline, tb_fs);
+                render_list_label(content, tp, ctx.fonts, label_x, label_baseline, tb_fs);
             }
         };
         match tag.as_mut().zip(tag_nodes) {
@@ -1061,6 +1094,7 @@ pub(super) fn render_textbox_paragraphs(
                     .zip(para_tag)
                     .map(|(StoryTag { tags, page, .. }, p)| LinkTagger::new(tags, *page, p)),
                 picture_clip,
+                line_grid: grid,
                 ..Default::default()
             },
         );

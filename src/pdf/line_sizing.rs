@@ -1295,6 +1295,49 @@ mod tests {
     /// Word's rules in paragraph-border-indents (Letter) and
     /// alpharetta_school_governance_council: layout centre below the page top
     /// → drawn centre.
+    /// Text-box lines laid out where our boxes put them, drawn on the page
+    /// grid: Word's baselines are 0.25pt cells below the top of the A4 page
+    /// (841.9pt, 842 on the grid), stretched by 842 / 841.75.
+    #[test]
+    fn text_box_lines_draw_on_the_page_grid() {
+        let on_grid = |cell: f32| cell * 842.0 / 841.75;
+        let drawn_below_top =
+            |grid: LineGrid, y: f32| 841.9 - grid.drawn_baseline(y, None, true, true);
+        // victorian_universal_design_policy footer: Arial Black 10pt in a
+        // bottom-anchored box, at least 14pt.
+        let footer = LineGrid::new(
+            841.9,
+            11.0059,
+            LineSpacing::AtLeast(14.0),
+            14.1016,
+            14.1016,
+            11.0059,
+            0.0,
+        );
+        assert!((drawn_below_top(footer, 16.7699) - on_grid(825.0)).abs() < 0.002);
+        assert!((drawn_below_top(footer, 18.3458) - on_grid(823.5)).abs() < 0.002);
+        // atleast-picture-line p2: Arial 10pt at single spacing in a floating box.
+        let single = LineGrid::new(
+            841.9,
+            9.3799,
+            LineSpacing::Auto(1.0),
+            11.499,
+            11.499,
+            9.3799,
+            0.0,
+        );
+        assert!((drawn_below_top(single, 642.2701) - on_grid(199.75)).abs() < 0.002);
+        assert!((drawn_below_top(single, 590.7711) - on_grid(251.25)).abs() < 0.002);
+        // A shadow pass draws 2pt lower with the grid shifted by the same 2pt:
+        // its text keeps the cell the plain pass rounds to.
+        let shadow = LineGrid {
+            shift: -2.0,
+            ..single
+        };
+        let plain = single.drawn_baseline(642.2701, None, true, true);
+        assert!((shadow.drawn_baseline(640.2701, None, true, true) - (plain - 2.0)).abs() < 0.001);
+    }
+
     #[test]
     fn rules_snap_their_top_edge_then_stretch() {
         let drawn = |below: f32, band: f32| 792.0 - rule_on_grid(792.0 - below, 792.0, band);

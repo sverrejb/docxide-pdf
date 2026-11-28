@@ -543,9 +543,21 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 ## Floats, frames and wrapping
 
-- Text-box lines sit 0.17–0.2pt above Word's (atleast-picture-line p2,
-  victorian_universal_design_policy footer): baselines inside text boxes
-  are probably not snapped to the 0.25pt grid.
+- Text-box lines on the page grid (2026-11-26) still miss by one 0.25pt
+  cell in some boxes; the misses follow page position, not shape, so a
+  constant layout error does not explain them. case34 (centre-anchored
+  shapes, text 33.21pt below every box top): raw vs Word de-stretched
+  134.01/134.25, 263.61/263.75, 393.21/393.00, 522.81/522.75,
+  652.41/652.50; the first two and last rows land a cell high, the others
+  match. three-wrapping-floats-one-page: two identical page-relative boxes
+  (tops 311.81 and 396.85) need the last line's space after in the line box
+  (title: 326.00) and without it (info: 410.75); group-fill-inheritance's
+  two-line boxes also want it without. header-textbox-line-metrics-bottom
+  (bottom-anchored, Tahoma 8pt) lands at 146.50 for Word's 146.75.
+  textbox-inline-image-text-clip: the line after a picture line in a box
+  sits 0.17pt low before rounding. Next: a Word probe stepping one box down
+  the page in 0.05pt steps, top-, centre- and bottom-anchored, with and
+  without space after.
 
 - Bands (`Band`, full-width floats) live beside `FloatZone`; one mechanism
   with a full-width flag would be cleaner.
