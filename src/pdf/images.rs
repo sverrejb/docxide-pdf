@@ -413,18 +413,19 @@ fn write_gray_mask_xobject(
     }
 }
 
-/// Embed a 1×1 solid-color RGB image XObject masked by a DeviceGray SMask (both
-/// built here, mask first). Caller allocates both refs.
-fn write_solid_color_with_gray_mask(
+/// Embed a 1×1 solid-color RGB image XObject masked by `mask`, a DeviceGray
+/// SMask of `mask_w` × `mask_h` (both built here, mask first). Returns the
+/// image's ref.
+fn write_masked_color(
     pdf: &mut Pdf,
-    color_ref: Ref,
-    mask_ref: Ref,
+    alloc: &mut dyn FnMut() -> Ref,
     color: [u8; 3],
-    compressed_mask: &[u8],
-    mask_w: u32,
-    mask_h: u32,
-) {
-    write_gray_mask_xobject(pdf, mask_ref, compressed_mask, mask_w, mask_h, true);
+    (mask, mask_w, mask_h): (&[u8], u32, u32),
+) -> Ref {
+    let mask_ref = alloc();
+    let color_ref = alloc();
+    let compressed_mask = crate::compression::zlib(mask, 6);
+    write_gray_mask_xobject(pdf, mask_ref, &compressed_mask, mask_w, mask_h, true);
     canvas::capture_image(
         color_ref,
         || Image {
@@ -446,6 +447,7 @@ fn write_solid_color_with_gray_mask(
     color_img.bits_per_component(8);
     color_img.interpolate(true);
     color_img.s_mask(mask_ref);
+    color_ref
 }
 
 /// Matrix mapping the visible crop window of a unit-square image onto the unit square.
@@ -853,30 +855,19 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
         display_width: f32,
         display_height: f32,
     ) -> String {
-        let (mask_pixels, mask_w, mask_h) = super::color::generate_shadow_mask(
+        let (mask, w, h) = super::color::generate_shadow_mask(
             display_width,
             display_height,
             shadow.blur_radius,
             shadow.alpha,
         );
+        self.embed_masked_color(shadow.color, (&mask, w, h))
+    }
 
-        // Compress the grayscale mask
-        let compressed_mask = crate::compression::zlib(&mask_pixels, 6);
-
-        // Grayscale mask + 1x1 solid color = the shadow image.
-        let mask_ref = self.next_ref();
-        let color_ref = self.next_ref();
-        write_solid_color_with_gray_mask(
-            self.pdf,
-            color_ref,
-            mask_ref,
-            shadow.color,
-            &compressed_mask,
-            mask_w,
-            mask_h,
-        );
-
-        self.register_effect(color_ref)
+    /// `color` through `mask` (see `write_masked_color`), registered as an effect.
+    fn embed_masked_color(&mut self, color: [u8; 3], mask: (&[u8], u32, u32)) -> String {
+        let image_ref = write_masked_color(self.pdf, self.alloc, color, mask);
+        self.register_effect(image_ref)
     }
 
     /// Embed a shape's `a:glow` as a 1x1 colour image masked by its blurred
@@ -890,21 +881,9 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
         glow: &crate::model::ImageGlow,
     ) -> String {
         let outline = super::shape_path::shape_polygons(shape, width, height);
-        let (mask_pixels, mask_w, mask_h) =
+        let (mask, w, h) =
             super::color::generate_glow_mask(&outline, width, height, glow.radius, glow.alpha);
-        let compressed_mask = crate::compression::zlib(&mask_pixels, 6);
-        let mask_ref = self.next_ref();
-        let color_ref = self.next_ref();
-        write_solid_color_with_gray_mask(
-            self.pdf,
-            color_ref,
-            mask_ref,
-            glow.color,
-            &compressed_mask,
-            mask_w,
-            mask_h,
-        );
-        self.register_effect(color_ref)
+        self.embed_masked_color(glow.color, (&mask, w, h))
     }
 
     /// Embed a soft-edged shape (`generate_soft_shape`) as an RGB image with
@@ -1038,26 +1017,13 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
                 Some(self.embed_shape_glow(&shape, img.display_width, img.display_height, glow));
         }
         if let Some(inner) = img.inner_shadow.as_ref() {
-            let (mask_pixels, mask_w, mask_h) = super::color::generate_inner_shadow_mask(
+            let (mask, w, h) = super::color::generate_inner_shadow_mask(
                 img.display_width,
                 img.display_height,
                 inner.blur_radius,
                 inner.alpha,
             );
-            let compressed_mask = crate::compression::zlib(&mask_pixels, 6);
-            let mask_ref = self.next_ref();
-            let color_ref = self.next_ref();
-            write_solid_color_with_gray_mask(
-                self.pdf,
-                color_ref,
-                mask_ref,
-                inner.color,
-                &compressed_mask,
-                mask_w,
-                mask_h,
-            );
-
-            fx.inner_shadow = Some(self.register_effect(color_ref));
+            fx.inner_shadow = Some(self.embed_masked_color(inner.color, (&mask, w, h)));
         }
         if let Some(refl) = img.reflection.as_ref() {
             fx.reflection = self.embed_reflection(img, refl);
