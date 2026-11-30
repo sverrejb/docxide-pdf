@@ -479,26 +479,25 @@ pub(super) fn render_simple_textbox(
             avail_h.max(0.0),
         )),
     );
-    render_textbox_paragraphs(
-        &story,
-        content,
+    let text = super::textbox_render::BoxText {
+        story: &story,
         content_x,
         content_w,
-        content_w,
-        tb_y_top - tb.margin_top - anchor_offset,
-        0.0,
-        0.0,
-        None,
-        true,
-        links,
-        ctx,
-        clip.then_some(tb_y_top - tb_height),
-        gradient_specs,
-        tag,
+        align_w: content_w,
+        start_y: tb_y_top - tb.margin_top - anchor_offset,
+        clip_bottom: clip.then_some(tb_y_top - tb_height),
         hf_sub,
-        None,
-        Some(0.0),
-    );
+        picture_clip: None,
+        grid_shift: Some(0.0),
+    };
+    let pass = super::textbox_render::TextPass {
+        offset: (0.0, 0.0),
+        color: None,
+        labels: true,
+        links,
+        tag,
+    };
+    render_textbox_paragraphs(&text, pass, content, ctx, gradient_specs);
     if clip {
         content.restore_state();
     }

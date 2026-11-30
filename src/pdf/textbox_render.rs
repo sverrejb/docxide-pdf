@@ -595,6 +595,17 @@ pub(super) fn render_single_textbox(
 
     // For fixed-size textboxes, stop rendering content below the textbox bounds
     let clip_bottom = needs_clip.then_some(tb_y_top - tb_height);
+    let box_text = BoxText {
+        story: &story,
+        content_x,
+        content_w,
+        align_w,
+        start_y: text_start,
+        clip_bottom,
+        hf_sub: None,
+        picture_clip,
+        grid_shift,
+    };
 
     // Word paints the reflection first: its mirrored glow lies under the
     // shape's own glow.
@@ -609,24 +620,11 @@ pub(super) fn render_single_textbox(
         if !warped {
             let mut drawn = Content::recorded();
             render_textbox_paragraphs(
-                &story,
+                &box_text,
+                TextPass::ghost((0.0, 0.0), None, &mut Vec::new()),
                 &mut drawn,
-                content_x,
-                content_w,
-                align_w,
-                text_start,
-                0.0,
-                0.0,
-                None,
-                false,
-                &mut Vec::new(),
                 ctx,
-                clip_bottom,
                 &mut Vec::new(),
-                None,
-                None,
-                picture_clip,
-                grid_shift,
             );
             text.layers = super::display_list::filled_outlines(
                 ctx.fonts,
@@ -758,35 +756,6 @@ pub(super) fn render_single_textbox(
         content.end_path();
     }
 
-    // The glow, shadow and text passes walk the same paragraphs; a pass differs
-    // only in its offset, colour override, labels, link sink and tags.
-    let mut pass = |content: &mut Content,
-                    (dx, dy): (f32, f32),
-                    color: Option<[u8; 3]>,
-                    labels: bool,
-                    links: &mut Vec<LinkAnnotation>,
-                    tag: Option<StoryTag>| {
-        render_textbox_paragraphs(
-            &story,
-            content,
-            content_x,
-            content_w,
-            align_w,
-            text_start,
-            dx,
-            dy,
-            color,
-            labels,
-            links,
-            ctx,
-            clip_bottom,
-            gradient_specs,
-            tag,
-            None,
-            picture_clip,
-            grid_shift,
-        );
-    };
     let mut discard_links: Vec<LinkAnnotation> = Vec::new();
 
     // Glow pass: render text as thick stroke in glow color behind everything
@@ -796,7 +765,8 @@ pub(super) fn render_single_textbox(
         content.set_line_width(glow.radius_pt * 2.0);
         content.set_line_join(pdf_writer::types::LineJoinStyle::RoundJoin);
         content.set_text_rendering_mode(pdf_writer::types::TextRenderingMode::Stroke);
-        pass(content, (0.0, 0.0), None, false, &mut discard_links, None);
+        let pass = TextPass::ghost((0.0, 0.0), None, &mut discard_links);
+        render_textbox_paragraphs(&box_text, pass, content, ctx, gradient_specs);
         content.restore_state();
     }
 
@@ -810,25 +780,19 @@ pub(super) fn render_single_textbox(
             (sb as f32 * shadow.alpha) as u8,
         ];
         let offset = (shadow.offset_x, shadow.offset_y);
-        pass(
-            content,
-            offset,
-            Some(shadow_color),
-            false,
-            &mut discard_links,
-            None,
-        );
+        let pass = TextPass::ghost(offset, Some(shadow_color), &mut discard_links);
+        render_textbox_paragraphs(&box_text, pass, content, ctx, gradient_specs);
         content.restore_state();
     }
 
-    pass(
-        content,
-        (0.0, 0.0),
-        None,
-        true,
-        page_links,
-        Some(StoryTag { tags, page, sect }),
-    );
+    let pass = TextPass {
+        offset: (0.0, 0.0),
+        color: None,
+        labels: true,
+        links: page_links,
+        tag: Some(StoryTag { tags, page, sect }),
+    };
+    render_textbox_paragraphs(&box_text, pass, content, ctx, gradient_specs);
 
     if needs_clip {
         content.restore_state();
@@ -874,35 +838,79 @@ impl StoryTag<'_> {
     }
 }
 
-/// Shared paragraph iteration loop used by the glow, shadow, and normal text passes
-/// within a textbox. Each pass differs only in positional offsets, forced color override,
-/// and whether list labels are rendered.
+/// A box's text as every pass over it draws it.
+#[derive(Clone, Copy)]
+pub(super) struct BoxText<'a> {
+    pub(super) story: &'a StoryPart<'a>,
+    pub(super) content_x: f32,
+    pub(super) content_w: f32,
+    pub(super) align_w: f32,
+    pub(super) start_y: f32,
+    pub(super) clip_bottom: Option<f32>,
+    pub(super) hf_sub: Option<&'a super::table_layout::HfSubstitution<'a>>,
+    /// (x, y, w, h) a paragraph holding a picture is clipped to.
+    pub(super) picture_clip: Option<(f32, f32, f32, f32)>,
+    /// How far the page's vertical alignment moves the body down, for drawing
+    /// the lines on the page's grid; None where y is not page space (a
+    /// rotated box).
+    pub(super) grid_shift: Option<f32>,
+}
+
+/// What one pass over a box's text changes: the glow, shadow and reflection
+/// passes draw it offset or recoloured, without labels, tables or tags.
+pub(super) struct TextPass<'a, 't> {
+    pub(super) offset: (f32, f32),
+    pub(super) color: Option<[u8; 3]>,
+    pub(super) labels: bool,
+    pub(super) links: &'a mut Vec<LinkAnnotation>,
+    /// As in `render_single_textbox`; each paragraph becomes a P or H1–H6
+    /// (a list paragraph an LI) in the Sect.
+    pub(super) tag: Option<StoryTag<'t>>,
+}
+
+impl<'a> TextPass<'a, '_> {
+    fn ghost(
+        offset: (f32, f32),
+        color: Option<[u8; 3]>,
+        links: &'a mut Vec<LinkAnnotation>,
+    ) -> Self {
+        TextPass {
+            offset,
+            color,
+            labels: false,
+            links,
+            tag: None,
+        }
+    }
+}
+
+/// Shared paragraph iteration loop used by the glow, shadow, reflection and
+/// normal text passes within a textbox.
 pub(super) fn render_textbox_paragraphs(
-    story: &StoryPart,
+    text: &BoxText,
+    pass: TextPass,
     content: &mut Content,
-    content_x: f32,
-    content_w: f32,
-    align_w: f32,
-    start_y: f32,
-    x_offset: f32,
-    y_offset: f32,
-    force_color: Option<[u8; 3]>,
-    render_labels: bool,
-    links: &mut Vec<LinkAnnotation>,
     ctx: &RenderContext,
-    clip_bottom: Option<f32>,
     gradient_specs: &mut Vec<GradientSpec>,
-    // As in `render_single_textbox`; each paragraph becomes a P or H1–H6
-    // (a list paragraph an LI) in the Sect.
-    mut tag: Option<StoryTag>,
-    hf_sub: Option<&super::table_layout::HfSubstitution>,
-    // (x, y, w, h) a paragraph holding a picture is clipped to.
-    picture_clip: Option<(f32, f32, f32, f32)>,
-    // How far the page's vertical alignment moves the body down, for drawing
-    // the lines on the page's grid; None where y is not page space (a
-    // rotated box).
-    grid_shift: Option<f32>,
 ) {
+    let BoxText {
+        story,
+        content_x,
+        content_w,
+        align_w,
+        start_y,
+        clip_bottom,
+        hf_sub,
+        picture_clip,
+        grid_shift,
+    } = *text;
+    let TextPass {
+        offset: (x_offset, y_offset),
+        color: force_color,
+        labels: render_labels,
+        links,
+        mut tag,
+    } = pass;
     let mut cursor_y = start_y;
     let mut prev_space_after = 0.0f32;
     let mut lists = Lists::default();
