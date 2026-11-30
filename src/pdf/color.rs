@@ -394,9 +394,9 @@ impl Grid {
     }
 
     /// Coverage of `outline` grown by `grow` points (shrunk when negative),
-    /// antialiased over one pixel: only segments within reach of a row can
-    /// bring a pixel near the edge; the rest of the row is inside or outside
-    /// by its winding number.
+    /// antialiased over one pixel: only segments within reach of a pixel can
+    /// bring it near the edge; the rest of the row is inside or outside by
+    /// its winding number.
     fn coverage(&self, outline: &[Vec<(f32, f32)>], grow: f32) -> Vec<f32> {
         let segments: Vec<[f32; 4]> = outline
             .iter()
@@ -409,16 +409,23 @@ impl Grid {
             .collect();
         let px_per_pt = self.sx.min(self.sy);
         let reach = grow.abs() + 1.0 / px_per_pt;
+        // A pixel wider than reach, so rounding in `segment_distance` cannot
+        // bring a segment skipped by its x-range within reach.
+        let x_reach = reach + 1.0 / px_per_pt;
         let mut cov = vec![0f32; self.px_w * self.px_h];
-        let mut near: Vec<[f32; 4]> = Vec::new();
+        // Segments near the row, with the x-range they can reach, by its left.
+        let mut near: Vec<([f32; 4], f32, f32)> = Vec::new();
+        let mut active: Vec<([f32; 4], f32)> = Vec::new();
         let mut crossings: Vec<(f32, i32)> = Vec::new();
         for j in 0..self.px_h {
             let y = self.top - (j as f32 + 0.5) / self.sy;
             near.clear();
+            active.clear();
             crossings.clear();
             for &[x0, y0, x1, y1] in &segments {
                 if y0.min(y1) - reach <= y && y <= y0.max(y1) + reach {
-                    near.push([x0, y0, x1, y1]);
+                    let (lo, hi) = (x0.min(x1) - x_reach, x0.max(x1) + x_reach);
+                    near.push(([x0, y0, x1, y1], lo, hi));
                 }
                 if (y0 <= y) != (y1 <= y) {
                     let x = x0 + (y - y0) / (y1 - y0) * (x1 - x0);
@@ -426,17 +433,23 @@ impl Grid {
                 }
             }
             crossings.sort_by(|a, b| a.0.total_cmp(&b.0));
-            let (mut winding, mut next) = (0, 0);
+            near.sort_by(|a, b| a.1.total_cmp(&b.1));
+            let (mut winding, mut next, mut entered) = (0, 0, 0);
             for i in 0..self.px_w {
                 let x = self.left + (i as f32 + 0.5) / self.sx;
                 while next < crossings.len() && crossings[next].0 < x {
                     winding += crossings[next].1;
                     next += 1;
                 }
+                while entered < near.len() && near[entered].1 <= x {
+                    active.push((near[entered].0, near[entered].2));
+                    entered += 1;
+                }
+                active.retain(|&(_, hi)| x <= hi);
                 let inside = winding != 0;
-                let dist = near
+                let dist = active
                     .iter()
-                    .map(|&s| segment_distance(x, y, s))
+                    .map(|&(s, _)| segment_distance(x, y, s))
                     .fold(f32::INFINITY, f32::min);
                 cov[j * self.px_w + i] = if dist > reach {
                     if inside { 1.0 } else { 0.0 }
