@@ -1,7 +1,7 @@
 {
   "cases/anchor-below-own-hanging-box": {
-    "jaccard": 0.93,
-    "ssim": 0.989,
+    "jaccard": 0.9789,
+    "ssim": 0.9945,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -10,8 +10,8 @@
     "a11y_text": 1.0
   },
   "cases/atleast-picture-line": {
-    "jaccard": 0.9883,
-    "ssim": 0.997,
+    "jaccard": 0.9913,
+    "ssim": 0.9972,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -300,7 +300,7 @@
     "a11y_text": 1.0
   },
   "cases/autofit-textbox-wrap": {
-    "jaccard": 0.9627,
+    "jaccard": 0.9938,
     "ssim": 0.999,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -351,7 +351,7 @@
   },
   "cases/band-para-relative-anchor-stays": {
     "jaccard": 0.9417,
-    "ssim": 0.9876,
+    "ssim": 0.9877,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -1866,7 +1866,7 @@
     "a11y_text": 1.0
   },
   "cases/case34": {
-    "jaccard": 0.9902,
+    "jaccard": 0.9904,
     "ssim": 0.988,
     "text_boundary": 1.0,
     "convert_ms": 6.4,
@@ -1877,7 +1877,7 @@
     "a11y_text": 1.0
   },
   "cases/case35": {
-    "jaccard": 0.9967,
+    "jaccard": 0.9963,
     "ssim": 0.9964,
     "text_boundary": 1.0,
     "convert_ms": 6.6,
@@ -1909,7 +1909,7 @@
   },
   "cases/case38": {
     "jaccard": 0.9929,
-    "ssim": 0.9561,
+    "ssim": 0.9559,
     "text_boundary": 1.0,
     "convert_ms": 5.4,
     "ua_fail": 2,
@@ -4543,7 +4543,7 @@
     "a11y_text": 1.0
   },
   "cases/float-table-band-before": {
-    "jaccard": 0.9264,
+    "jaccard": 0.9549,
     "ssim": 0.9892,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -4903,7 +4903,7 @@
     "a11y_text": 1.0
   },
   "cases/group-fill-inheritance": {
-    "jaccard": 0.7481,
+    "jaccard": 0.8262,
     "ssim": 0.9579,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -5013,7 +5013,7 @@
     "a11y_text": 1.0
   },
   "cases/header-textbox-line-metrics-bottom": {
-    "jaccard": 0.94,
+    "jaccard": 0.8163,
     "ssim": 0.9793,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -5063,7 +5063,7 @@
     "a11y_text": 1.0
   },
   "cases/header-textbox-line-metrics-times": {
-    "jaccard": 0.814,
+    "jaccard": 0.953,
     "ssim": 0.9797,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -7435,7 +7435,7 @@
     "a11y_text": 1.0
   },
   "cases/paragraph-relative-group": {
-    "jaccard": 0.891,
+    "jaccard": 0.8986,
     "ssim": 0.9662,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -8463,7 +8463,7 @@
     "a11y_text": 1.0
   },
   "cases/shape-outline-dash": {
-    "jaccard": 0.9284,
+    "jaccard": 0.97,
     "ssim": 0.9953,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -9203,8 +9203,8 @@
     "a11y_text": 1.0
   },
   "cases/tab-only-line-own-font": {
-    "jaccard": 0.897,
-    "ssim": 0.9871,
+    "jaccard": 0.9802,
+    "ssim": 0.9979,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9223,7 +9223,7 @@
     "a11y_text": 1.0
   },
   "cases/tab-picture-wrap-containers": {
-    "jaccard": 0.9984,
+    "jaccard": 0.9991,
     "ssim": 0.9984,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -9243,8 +9243,8 @@
     "a11y_text": 1.0
   },
   "cases/table-cell-shading-edges": {
-    "jaccard": 0.9419,
-    "ssim": 0.9721,
+    "jaccard": 0.9437,
+    "ssim": 0.9724,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9343,7 +9343,7 @@
     "a11y_text": 1.0
   },
   "cases/text-box-cell-anchor": {
-    "jaccard": 0.882,
+    "jaccard": 0.893,
     "ssim": 0.9391,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -9353,7 +9353,7 @@
     "a11y_text": 1.0
   },
   "cases/text-box-cell-clip": {
-    "jaccard": 0.8851,
+    "jaccard": 0.9316,
     "ssim": 0.9647,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -9373,7 +9373,7 @@
     "a11y_text": 1.0
   },
   "cases/text-box-picture-fill": {
-    "jaccard": 0.9915,
+    "jaccard": 0.9931,
     "ssim": 0.9947,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -9403,8 +9403,8 @@
     "a11y_text": 1.0
   },
   "cases/text-box-table-anchor": {
-    "jaccard": 0.9349,
-    "ssim": 0.9856,
+    "jaccard": 0.9525,
+    "ssim": 0.9863,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9413,8 +9413,8 @@
     "a11y_text": 1.0
   },
   "cases/text-box-table-autofit-pictures": {
-    "jaccard": 0.8994,
-    "ssim": 0.9563,
+    "jaccard": 0.8999,
+    "ssim": 0.9564,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -9423,8 +9423,8 @@
     "a11y_text": 1.0
   },
   "cases/text-box-table-autofit-wide": {
-    "jaccard": 0.9266,
-    "ssim": 0.9884,
+    "jaccard": 0.9617,
+    "ssim": 0.9912,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9453,7 +9453,7 @@
     "a11y_text": 1.0
   },
   "cases/text-box-table-header": {
-    "jaccard": 0.9271,
+    "jaccard": 0.9403,
     "ssim": 0.9703,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -9463,7 +9463,7 @@
     "a11y_text": 1.0
   },
   "cases/text-box-table-linked": {
-    "jaccard": 0.9384,
+    "jaccard": 0.9459,
     "ssim": 0.9813,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -9473,8 +9473,8 @@
     "a11y_text": 1.0
   },
   "cases/text-box-table-linked-tall": {
-    "jaccard": 0.9115,
-    "ssim": 0.9796,
+    "jaccard": 0.9264,
+    "ssim": 0.9802,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9563,7 +9563,7 @@
     "a11y_text": 1.0
   },
   "cases/textbox-inline-image-text-clip": {
-    "jaccard": 0.9552,
+    "jaccard": 0.9516,
     "ssim": 0.9784,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -9573,8 +9573,8 @@
     "a11y_text": 1.0
   },
   "cases/textbox-outline-inset": {
-    "jaccard": 0.9651,
-    "ssim": 0.9952,
+    "jaccard": 0.9854,
+    "ssim": 0.9955,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9583,8 +9583,8 @@
     "a11y_text": 1.0
   },
   "cases/textbox-outline-inset-style": {
-    "jaccard": 0.9649,
-    "ssim": 0.9842,
+    "jaccard": 0.9839,
+    "ssim": 0.9843,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9603,7 +9603,7 @@
     "a11y_text": 1.0
   },
   "cases/textbox-oversized-inline-image": {
-    "jaccard": 0.9341,
+    "jaccard": 0.9433,
     "ssim": 0.8957,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -9633,7 +9633,7 @@
     "a11y_text": 1.0
   },
   "cases/three-wrapping-floats-one-page": {
-    "jaccard": 0.9913,
+    "jaccard": 0.9894,
     "ssim": 0.9957,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -9753,7 +9753,7 @@
     "a11y_text": 1.0
   },
   "cases/torture_test": {
-    "jaccard": 0.892,
+    "jaccard": 0.8933,
     "ssim": 0.9438,
     "text_boundary": 0.9821,
     "ua_fail": 3,
@@ -9987,8 +9987,8 @@
     "a11y_text": 1.0
   },
   "cases/underlined-picture-places": {
-    "jaccard": 0.9878,
-    "ssim": 0.9918,
+    "jaccard": 0.9906,
+    "ssim": 0.9927,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -10600,8 +10600,8 @@
     "a11y_text": 0.8929
   },
   "scraped/air_pollution_permit_form": {
-    "jaccard": 0.647,
-    "ssim": 0.8248,
+    "jaccard": 0.6854,
+    "ssim": 0.8246,
     "text_boundary": 0.9143,
     "convert_ms": 12.0,
     "ua_fail": 2,
@@ -10651,7 +10651,7 @@
     "a11y_text": 0.0
   },
   "scraped/arizona_physical_education_standards": {
-    "jaccard": 0.7622,
+    "jaccard": 0.7632,
     "ssim": 0.9125,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -10711,7 +10711,7 @@
     "a11y_text": 1.0
   },
   "scraped/bosch_software_ai_announcement": {
-    "jaccard": 0.8714,
+    "jaccard": 0.8717,
     "ssim": 0.9628,
     "text_boundary": 0.959,
     "ua_fail": 0,
@@ -10844,7 +10844,7 @@
     "a11y_text": 1.0
   },
   "scraped/classroom_weekly_newsletter": {
-    "jaccard": 0.9887,
+    "jaccard": 0.9873,
     "ssim": 0.9898,
     "text_boundary": 0.6923,
     "convert_ms": 59.6,
@@ -11230,8 +11230,8 @@
     "a11y_text": 0.9917
   },
   "scraped/erasmus_plus_staff_mobility_agreement": {
-    "jaccard": 0.8191,
-    "ssim": 0.9391,
+    "jaccard": 0.8214,
+    "ssim": 0.9392,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -11322,7 +11322,7 @@
     "a11y_text": 0.8988
   },
   "scraped/german_mezzo_soprano_bio": {
-    "jaccard": 0.909,
+    "jaccard": 0.9117,
     "ssim": 0.9556,
     "text_boundary": 1.0,
     "convert_ms": 33.4,
@@ -11374,7 +11374,7 @@
     "a11y_text": 1.0
   },
   "scraped/indigenous_innovation_sandbox_agreement": {
-    "jaccard": 0.8387,
+    "jaccard": 0.8385,
     "ssim": 0.9215,
     "text_boundary": 0.9733,
     "ua_fail": 2,
@@ -11435,7 +11435,7 @@
     "a11y_text": 0.9811
   },
   "scraped/isla_language_lesson_plan": {
-    "jaccard": 0.6755,
+    "jaccard": 0.6735,
     "ssim": 0.9144,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -11518,7 +11518,7 @@
     "a11y_text": 1.0
   },
   "scraped/japanese_land_development_sign_form": {
-    "jaccard": 0.6964,
+    "jaccard": 0.6996,
     "ssim": 0.8744,
     "text_boundary": 1.0,
     "ua_fail": 4,
@@ -11559,8 +11559,8 @@
     "a11y_text": 0.9997
   },
   "scraped/lenten_prayer_unity": {
-    "jaccard": 0.9578,
-    "ssim": 0.97,
+    "jaccard": 0.9648,
+    "ssim": 0.9714,
     "text_boundary": 1.0,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -11693,7 +11693,7 @@
     "a11y_text": 0.9806
   },
   "scraped/oahu_burial_council_minutes": {
-    "jaccard": 0.9236,
+    "jaccard": 0.9239,
     "ssim": 0.9714,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -11734,8 +11734,8 @@
     "a11y_text": 1.0
   },
   "scraped/pendulum_mechanics_oscillation_lab": {
-    "jaccard": 0.5246,
-    "ssim": 0.6669,
+    "jaccard": 0.5251,
+    "ssim": 0.6688,
     "text_boundary": 0.9167,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -11859,7 +11859,7 @@
     "a11y_text": 1.0
   },
   "scraped/premises_approval_registration_form": {
-    "jaccard": 0.8481,
+    "jaccard": 0.8566,
     "ssim": 0.9479,
     "text_boundary": 0.9446,
     "ua_fail": 0,
@@ -11900,8 +11900,8 @@
     "a11y_text": 0.8721
   },
   "scraped/renewable_dispatch_committee_agenda": {
-    "jaccard": 0.9632,
-    "ssim": 0.9441,
+    "jaccard": 0.9656,
+    "ssim": 0.9445,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
