@@ -5,7 +5,7 @@ use super::canvas::Content;
 use pdf_writer::{Name, Str};
 
 use crate::fonts::{FontEntry, font_key, font_key_for};
-use crate::model::{Alignment, LabelSuffix, Paragraph};
+use crate::model::{Alignment, LabelSuffix, Paragraph, Run};
 
 use super::color::fill_rgb;
 
@@ -198,21 +198,21 @@ fn centred_label_drop(para: &Paragraph, fonts: &HashMap<String, FontEntry>, text
         fs * (ar - e.leading_ratio.unwrap_or(0.0) - descent) / 2.0
     };
     let label = label_font_key(para).and_then(|k| fonts.get(&k));
-    let text = para
-        .runs
-        .iter()
-        .find(|r| !r.text.trim().is_empty())
-        .and_then(|r| {
-            fonts
-                .get(&crate::fonts::font_key(r))
-                .map(|e| (e, r.font_size))
-        });
-    match (label, text) {
-        (Some(l), Some((t, fs))) => {
-            centre(l, para.list_label_font_size.unwrap_or(text_fs)) - centre(t, fs)
+    match (label, text_face(para, fonts)) {
+        (Some(l), Some((t, run))) => {
+            centre(l, para.list_label_font_size.unwrap_or(text_fs)) - centre(t, run.font_size)
         }
         _ => 0.0,
     }
+}
+
+/// The item's text as its first run with visible text, and that run's face.
+fn text_face<'f, 'p>(
+    para: &'p Paragraph,
+    fonts: &'f HashMap<String, FontEntry>,
+) -> Option<(&'f FontEntry, &'p Run)> {
+    let run = para.runs.iter().find(|r| !r.text.trim().is_empty())?;
+    Some((fonts.get(&font_key(run))?, run))
 }
 
 /// A highlighted paragraph mark highlights its label: Word fills from the
@@ -232,22 +232,12 @@ fn fill_label_highlight(
     let label_fs = para.list_label_font_size.unwrap_or(fallback_font_size);
     let key = label_font_key(para);
     let body_key = body_font_key(para);
-    let metrics = |e: &FontEntry, fs: f32, t: &str| {
-        let (lhr, ar) = super::line_sizing::run_line_metrics(e, t);
-        let (lhr, ar) = (lhr.unwrap_or(1.2), ar.unwrap_or(0.75));
-        (fs * ar, fs * (lhr - ar).max(0.0))
-    };
+    let fallbacks = super::line_sizing::glyph_fallbacks(fonts);
+    let text_box =
+        |e: &FontEntry, text: &str, fs: f32| super::line_sizing::text_box(e, text, fs, &fallbacks);
     let label = label_face(&para.list_label, key.as_deref(), body_key.as_deref(), fonts)
-        .map(|(e, t)| metrics(e, label_fs, &t));
-    let text = para
-        .runs
-        .iter()
-        .find(|r| !r.text.trim().is_empty())
-        .and_then(|r| {
-            fonts
-                .get(&font_key(r))
-                .map(|e| metrics(e, r.font_size, &r.text))
-        });
+        .map(|(e, t)| text_box(e, &t, label_fs));
+    let text = text_face(para, fonts).map(|(e, run)| text_box(e, &run.text, run.font_size));
     // The label raises the line box's top only; its descent is the text's.
     let (above, below) = match (label, text) {
         (Some((la, _)), Some((ta, td))) => (la.max(ta), td),
@@ -335,15 +325,7 @@ pub(super) fn render_list_label(
     // Underlines follow the item's text font, strikes the label's own (Word
     // for Mac probe: a Symbol bullet before Calibri 12 text is underlined
     // 0.72pt like Calibri but struck 0.48pt like Symbol).
-    let text_font = para
-        .runs
-        .iter()
-        .find(|r| !r.text.trim().is_empty())
-        .and_then(|r| {
-            fonts
-                .get(&crate::fonts::font_key(r))
-                .map(|e| (e, r.font_size))
-        });
+    let text_font = text_face(para, fonts).map(|(e, run)| (e, run.font_size));
     let underline_font = text_font.unwrap_or((entry, label_fs));
     let underline = |_: &FontEntry| {
         let (entry, size) = underline_font;

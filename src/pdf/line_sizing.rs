@@ -162,14 +162,36 @@ pub(super) fn size_lines_by_own_runs(
 
 /// A text chunk's (line_h_ratio, ascender_ratio) as it sizes its line.
 fn chunk_line_ratios(c: &WordChunk, entry: &FontEntry, fallbacks: &[&FontEntry]) -> (f32, f32) {
-    let (lhr, ar) = run_line_metrics(entry, &c.text);
-    let own = (lhr.unwrap_or(1.2), ar.unwrap_or(0.75));
+    let own = own_line_ratios(entry, &c.text);
     // A form check box's ☐ is a placeholder: it is drawn as a square.
     if c.checkbox.is_some() {
         own
     } else {
         with_fallback_faces(own, entry, &c.text, fallbacks)
     }
+}
+
+fn own_line_ratios(entry: &FontEntry, text: &str) -> (f32, f32) {
+    let (lhr, ar) = run_line_metrics(entry, text);
+    (lhr.unwrap_or(1.2), ar.unwrap_or(0.75))
+}
+
+/// The single-spaced box (ascent, descent) `fs`-point text with these
+/// (line_h_ratio, ascender_ratio) fills around its baseline.
+fn ratio_box(fs: f32, (lhr, ar): (f32, f32)) -> (f32, f32) {
+    (fs * ar, fs * (lhr - ar).max(0.0))
+}
+
+/// `fs`-point `text` in `entry` as its single-spaced box (ascent, descent),
+/// grown by the fallback faces drawing characters `entry` lacks.
+pub(super) fn text_box(
+    entry: &FontEntry,
+    text: &str,
+    fs: f32,
+    fallbacks: &[&FontEntry],
+) -> (f32, f32) {
+    let ratios = with_fallback_faces(own_line_ratios(entry, text), entry, text, fallbacks);
+    ratio_box(fs, ratios)
 }
 
 /// A line's single-spaced box as (ascent, descent) around its baseline: the
@@ -186,12 +208,9 @@ pub(super) fn line_text_box(
         .filter(|c| c.math.is_none() && !c.text.trim().is_empty())
         .filter_map(|c| {
             let entry = by_pdf_name.get(c.pdf_font.as_str())?;
-            let (lhr, ar) = chunk_line_ratios(c, entry, fallbacks);
-            let fs = c.line_font_size;
-            Some((
-                (fs * ar + c.raise).max(0.0),
-                (fs * (lhr - ar).max(0.0) - c.raise).max(0.0),
-            ))
+            let (above, below) =
+                ratio_box(c.line_font_size, chunk_line_ratios(c, entry, fallbacks));
+            Some(((above + c.raise).max(0.0), (below - c.raise).max(0.0)))
         })
         .reduce(|(a, d), (a2, d2)| (a.max(a2), d.max(d2)))
 }
