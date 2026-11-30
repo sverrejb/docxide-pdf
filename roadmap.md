@@ -553,11 +553,16 @@ Open queue from the large-corpus and focus-fixture rounds:
   (tops 311.81 and 396.85) need the last line's space after in the line box
   (title: 326.00) and without it (info: 410.75); group-fill-inheritance's
   two-line boxes also want it without. header-textbox-line-metrics-bottom
-  (bottom-anchored, Tahoma 8pt) lands at 146.50 for Word's 146.75.
-  textbox-inline-image-text-clip: the line after a picture line in a box
-  sits 0.17pt low before rounding. Next: a Word probe stepping one box down
-  the page in 0.05pt steps, top-, centre- and bottom-anchored, with and
-  without space after.
+  (bottom-anchored, Tahoma 8pt) lands at 146.50 for Word's 146.75. Probed
+  (2026-11-30, 72 online exports of that box with its height stepped 0.025
+  and 0.05pt, Tahoma 8-12pt): at 8pt Word steps at box bottom 148.55-148.60
+  (we at 148.35-148.40 and 148.60-148.65), the empty paragraphs above make no
+  difference, and at 9-12pt Word's baseline is not monotonic in box height
+  (it moves a cell down, then back up), so no rounding of the box bottom
+  fits; the grid rule still beats no grid there (mean 0.109 vs 0.114pt,
+  30 vs 6 of 52 exact). textbox-inline-image-text-clip: the line after a
+  picture line in a box sits 0.17pt low before rounding. Next: the same
+  probe top- and centre-anchored, with and without space after.
 
 - Bands (`Band`, full-width floats) live beside `FloatZone`; one mechanism
   with a full-width flag would be cleaner.
