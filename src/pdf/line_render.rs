@@ -1263,7 +1263,12 @@ pub(super) fn render_paragraph_lines(
             }
             _ => 0.0,
         };
-        let background_box = line_text_box(line, &pdf_name_to_entry, &fallback_faces)
+        let background_box = line
+            .chunks
+            .iter()
+            .any(|c| c.shading.is_some() || c.highlight.is_some())
+            .then(|| line_text_box(line, &pdf_name_to_entry, &fallback_faces))
+            .flatten()
             .map(|(above, below)| (raw_y - below, above.max(label_ascent) + below));
 
         // Draw run shading first (bottom layer), then run highlights on top.
