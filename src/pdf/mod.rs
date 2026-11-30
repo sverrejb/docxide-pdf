@@ -171,15 +171,10 @@ pub(super) struct RenderContext<'a> {
     pub(super) effect_table_names: &'a HashMap<usize, EffectXObjs>,
     /// Image names for images inside textbox paragraphs, keyed by Arc data pointer address.
     pub(super) textbox_image_names: &'a HashMap<usize, String>,
-    /// Shape glow XObject names, keyed by `images::shape_glow_key`.
-    pub(super) shape_glow_names: &'a HashMap<String, String>,
-    /// Shape reflections made while drawing, embedded after layout.
-    shape_reflections: std::cell::RefCell<images::ShapeReflections>,
+    /// Text boxes' effect rasters made while drawing, embedded after layout.
+    shape_rasters: std::cell::RefCell<images::ShapeRasters>,
     /// Font programs the reflections' text read-back has read.
     outline_fonts: std::cell::RefCell<display_list::FontPrograms>,
-    /// Soft-edged shape XObject names and margins, keyed by
-    /// `images::shape_look_key`.
-    pub(super) soft_shape_names: &'a HashMap<String, (String, f32)>,
     pub(super) chart_font_name: &'a str,
     /// Word's `compressPunctuation` setting (see `docx::settings`).
     pub(super) compress_punctuation: bool,
@@ -851,10 +846,8 @@ fn render_pass(
         table_cell_image_names: &images.table_cell_image_names,
         effect_table_names: &images.effect_table_names,
         textbox_image_names: &images.textbox_image_names,
-        shape_glow_names: &images.shape_glow_names,
-        shape_reflections: Default::default(),
+        shape_rasters: Default::default(),
         outline_fonts: Default::default(),
-        soft_shape_names: &images.soft_shape_names,
         chart_font_name: &doc.theme_minor_font,
         compress_punctuation: doc.compress_punctuation,
         balance_sbdb_width: doc.balance_sbdb_width,
@@ -2041,7 +2034,7 @@ fn render_pass(
         .collect();
 
     bookmarks::store(bookmark_fragments, &valign_offsets);
-    ctx.shape_reflections
+    ctx.shape_rasters
         .take()
         .write(&mut pdf, &mut alloc, &mut images.image_xobjects);
     assemble_pdf_pages(

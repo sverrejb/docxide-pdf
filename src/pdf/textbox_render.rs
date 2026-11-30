@@ -4,8 +4,8 @@ use super::canvas::Content;
 use crate::display::StructType;
 
 use crate::model::{
-    EmbeddedImage, ImageGlow, ImageReflection, LineSpacing, Paragraph, Run, SectionProperties,
-    ShapeFill, ShapeGeometry, Table, TextAnchor, Textbox,
+    EmbeddedImage, ImageReflection, LineSpacing, Paragraph, Run, SectionProperties, ShapeFill,
+    ShapeGeometry, Table, TextAnchor, Textbox,
 };
 
 use super::color::{ShapeText, fill_rgb, set_fill_alpha, stroke_rgb};
@@ -385,29 +385,22 @@ fn blocks_fitting(
     n
 }
 
-/// `a:glow` on a shape: the shape grown by up to the glow's radius in faint
-/// layers of its colour, so it fades outward from the edge to nothing.
-/// ponytail: only for boxes whose size layout changed from the one the glow
-/// raster was embedded for (`a:spAutoFit`); the rest draw that raster.
-fn draw_shape_glow(
+/// An effect raster over `frame` (x, bottom, w, h) grown by `pad` on every side.
+fn draw_padded_raster(
     content: &mut Content,
-    glow: &ImageGlow,
+    name: &str,
     (x, y, w, h): (f32, f32, f32, f32),
-    shape: &ShapeGeometry,
-    alpha_states: &mut HashSet<u8>,
+    pad: f32,
 ) {
-    const LAYERS: usize = 8;
-    content.save_state();
-    // Layers stack to the glow's own opacity at the shape's edge.
-    let layer_alpha = 1.0 - (1.0 - glow.alpha).powf(1.0 / LAYERS as f32);
-    set_fill_alpha(content, layer_alpha, alpha_states);
-    fill_rgb(content, glow.color);
-    for i in 0..LAYERS {
-        let d = glow.radius * (LAYERS - i) as f32 / LAYERS as f32;
-        draw_shape_path(content, x - d, y - d, w + 2.0 * d, h + 2.0 * d, shape);
-        content.fill_nonzero();
-    }
-    content.restore_state();
+    super::shape_path::render_image_with_clip(
+        content,
+        name,
+        x - pad,
+        y - pad,
+        w + 2.0 * pad,
+        h + 2.0 * pad,
+        None,
+    );
 }
 
 /// `a:reflection` on a shape: its fill mirrored under it, fading from
@@ -634,9 +627,9 @@ pub(super) fn render_single_textbox(
             );
             text.clip = needs_clip.then_some([0.0, inner_bottom - frame.1, frame.2, inner_h]);
         }
-        ctx.shape_reflections
+        ctx.shape_rasters
             .borrow_mut()
-            .get(tb, (frame.2, frame.3), refl, &text)
+            .reflection(tb, (frame.2, frame.3), refl, &text)
     });
     if let (Some((refl, _)), Some((name, pad))) = (reflection, &reflection_raster) {
         // The mirror is the bottom of the shape's bounds, outline included
@@ -664,40 +657,25 @@ pub(super) fn render_single_textbox(
         );
     }
     if let Some(glow) = &tb.glow {
-        let key = super::images::shape_glow_key(&tb.shape_type, frame.2, frame.3, glow);
-        match ctx.shape_glow_names.get(&key) {
-            Some(name) => {
-                let r = glow.radius;
-                super::shape_path::render_image_with_clip(
-                    content,
-                    name,
-                    frame.0 - r,
-                    frame.1 - r,
-                    frame.2 + 2.0 * r,
-                    frame.3 + 2.0 * r,
-                    None,
-                );
-            }
-            None => draw_shape_glow(content, glow, frame, &tb.shape_type, alpha_states),
-        }
+        let (name, pad) = ctx
+            .shape_rasters
+            .borrow_mut()
+            .glow(tb, (frame.2, frame.3), glow);
+        draw_padded_raster(content, &name, frame, pad);
     }
     if let (Some((refl, color)), None) = (reflection, reflection_raster) {
         draw_shape_reflection(content, refl, color, frame, &tb.shape_type, alpha_states);
     }
 
-    let look_key = super::images::shape_look_key(tb, frame.2, frame.3);
-    if let Some((name, pad)) = ctx.soft_shape_names.get(&look_key) {
+    let soft_shape = tb.soft_edge.as_ref().and_then(|_| {
+        ctx.shape_rasters
+            .borrow_mut()
+            .soft_shape(tb, (frame.2, frame.3))
+    });
+    if let Some((name, pad)) = soft_shape {
         // `a:softEdge` fades fill and outline together, as one raster; the
         // text below stays sharp, as in Word's export.
-        super::shape_path::render_image_with_clip(
-            content,
-            name,
-            frame.0 - pad,
-            frame.1 - pad,
-            frame.2 + 2.0 * pad,
-            frame.3 + 2.0 * pad,
-            None,
-        );
+        draw_padded_raster(content, &name, frame, pad);
     } else {
         if let Some(ref fill) = tb.fill {
             render_shape_fill(
