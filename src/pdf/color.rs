@@ -453,8 +453,12 @@ impl Grid {
     /// outline grown by `glow_grow(radius)`, Gaussian-blurred with
     /// σ = radius / 6. The grid must reach `radius` past the outline.
     fn glow(&self, outline: &[Vec<(f32, f32)>], radius: f32) -> Vec<f32> {
-        let mut cov = self.coverage(outline, glow_grow(radius));
-        let sigma = radius / 6.0;
+        self.blurred(outline, glow_grow(radius), radius / 6.0)
+    }
+
+    /// `coverage(outline, grow)` Gaussian-blurred with σ = `sigma` points.
+    fn blurred(&self, outline: &[Vec<(f32, f32)>], grow: f32, sigma: f32) -> Vec<f32> {
+        let mut cov = self.coverage(outline, grow);
         gaussian_blur(
             &mut cov,
             self.px_w,
@@ -560,15 +564,8 @@ impl Grid {
             paint_over(&mut planes, &band, color);
         }
         if let Some(rad) = look.soft_edge.filter(|&r| r > 0.0) {
-            let mut mask = self.coverage(look.outline, look.half_line() - SOFT_EDGE_CENTRE * rad);
-            let sigma = rad / 3.0;
-            gaussian_blur(
-                &mut mask,
-                self.px_w,
-                self.px_h,
-                sigma * self.sx,
-                sigma * self.sy,
-            );
+            let grow = look.half_line() - SOFT_EDGE_CENTRE * rad;
+            let mask = self.blurred(look.outline, grow, rad / 3.0);
             for plane in &mut planes {
                 for (v, m) in plane.iter_mut().zip(&mask) {
                     *v *= m;
