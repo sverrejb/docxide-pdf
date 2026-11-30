@@ -784,6 +784,9 @@ fn gaussian_blur(buf: &mut [f32], w: usize, h: usize, sigma_x: f32, sigma_y: f32
             }
         }
     }
+    if sigma_x <= 0.0 && sigma_y <= 0.0 {
+        return;
+    }
     let mut tmp = vec![0f32; buf.len()];
     pass(buf, &mut tmp, h, w, |row, x| row * w + x, &kernel(sigma_x));
     pass(&tmp, buf, w, h, |col, y| y * w + col, &kernel(sigma_y));
