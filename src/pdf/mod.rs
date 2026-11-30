@@ -175,6 +175,8 @@ pub(super) struct RenderContext<'a> {
     pub(super) shape_glow_names: &'a HashMap<String, String>,
     /// Shape reflections made while drawing, embedded after layout.
     shape_reflections: std::cell::RefCell<images::ShapeReflections>,
+    /// Font programs the reflections' text read-back has read.
+    outline_fonts: std::cell::RefCell<display_list::FontPrograms>,
     /// Soft-edged shape XObject names and margins, keyed by
     /// `images::shape_look_key`.
     pub(super) soft_shape_names: &'a HashMap<String, (String, f32)>,
@@ -851,6 +853,7 @@ fn render_pass(
         textbox_image_names: &images.textbox_image_names,
         shape_glow_names: &images.shape_glow_names,
         shape_reflections: Default::default(),
+        outline_fonts: Default::default(),
         soft_shape_names: &images.soft_shape_names,
         chart_font_name: &doc.theme_minor_font,
         compress_punctuation: doc.compress_punctuation,

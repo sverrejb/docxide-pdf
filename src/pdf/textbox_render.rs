@@ -630,6 +630,7 @@ pub(super) fn render_single_textbox(
                 ctx.fonts,
                 drawn.take_recording(),
                 (frame.0, frame.1),
+                &mut ctx.outline_fonts.borrow_mut(),
             );
             text.clip = needs_clip.then_some([0.0, inner_bottom - frame.1, frame.2, inner_h]);
         }

@@ -4,6 +4,8 @@
 //! get their targets.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
 
 use crate::display::{
     ArtifactKind, Document as DisplayDocument, FillRule, Font, FontSource, Glyph, GlyphId,
@@ -526,6 +528,7 @@ pub(super) fn filled_outlines(
     fonts: &HashMap<String, FontEntry>,
     items: Vec<Rec>,
     origin: (f32, f32),
+    programs: &mut FontPrograms,
 ) -> Vec<super::color::TextLayer> {
     let xobjects = HashMap::new();
     let mut builder = Builder::new(fonts, &[], &xobjects);
@@ -536,8 +539,8 @@ pub(super) fn filled_outlines(
             .fonts
             .iter()
             .map(|font| match &font.source {
-                FontSource::File { path, index } => std::fs::read(path).ok().map(|d| (d, *index)),
-                FontSource::Data { data, index } => Some((data.to_vec(), *index)),
+                FontSource::File { path, index } => programs.read(path).map(|d| (d, *index)),
+                FontSource::Data { data, index } => Some((Arc::clone(data), *index)),
                 FontSource::Standard(_) => None,
             })
             .collect(),
@@ -547,9 +550,23 @@ pub(super) fn filled_outlines(
     outlines.layers
 }
 
+/// Font files `filled_outlines` has read, by path: every reflected text box
+/// shows the document's few faces again.
+#[derive(Default)]
+pub(super) struct FontPrograms(HashMap<PathBuf, Option<Arc<Vec<u8>>>>);
+
+impl FontPrograms {
+    fn read(&mut self, path: &std::path::Path) -> Option<Arc<Vec<u8>>> {
+        self.0
+            .entry(path.to_path_buf())
+            .or_insert_with(|| std::fs::read(path).ok().map(Arc::new))
+            .clone()
+    }
+}
+
 struct Outlines {
     /// Each display font's program and face index, if it has outlines.
-    fonts: Vec<Option<(Vec<u8>, u32)>>,
+    fonts: Vec<Option<(Arc<Vec<u8>>, u32)>>,
     layers: Vec<super::color::TextLayer>,
 }
 
