@@ -176,44 +176,17 @@ pub(super) fn image_band(fi: &FloatingImage, sp: &SectionProperties) -> (f32, f3
 
 pub(crate) fn resolve_fi_y_top(fi: &FloatingImage, sp: &SectionProperties, slot_top: f32) -> f32 {
     let span = fi.effect_extent.vertical(fi.image.display_height);
-    match fi.v_position {
-        VerticalPosition::Offset(v_offset) => match fi.v_relative_from {
-            VRelativeFrom::Page | VRelativeFrom::TopMargin => sp.page_height - v_offset,
-            VRelativeFrom::Margin => sp.page_height - sp.margin_top - v_offset,
-            VRelativeFrom::BottomMargin => sp.margin_bottom - v_offset,
-            VRelativeFrom::Paragraph => slot_top - v_offset,
-        },
-        VerticalPosition::AlignTop => {
-            let top = match fi.v_relative_from {
-                VRelativeFrom::Page | VRelativeFrom::TopMargin => sp.page_height,
-                VRelativeFrom::BottomMargin => sp.margin_bottom,
-                // sample500kB's picture tops its anchor paragraph, 89pt below the margin.
-                VRelativeFrom::Paragraph => slot_top,
-                _ => sp.page_height - sp.margin_top,
-            };
-            top - span.before
-        }
-        VerticalPosition::AlignCenter => {
-            let middle = match fi.v_relative_from {
-                VRelativeFrom::Page => sp.page_height / 2.0,
-                VRelativeFrom::TopMargin => sp.page_height - sp.margin_top / 2.0,
-                VRelativeFrom::BottomMargin => sp.margin_bottom / 2.0,
-                _ => {
-                    let area = sp.page_height - sp.margin_top - sp.margin_bottom;
-                    sp.page_height - sp.margin_top - area / 2.0
-                }
-            };
-            middle + span.outer() / 2.0 - span.before
-        }
-        VerticalPosition::AlignBottom => {
-            let bottom = match fi.v_relative_from {
-                VRelativeFrom::Page | VRelativeFrom::BottomMargin => 0.0,
-                VRelativeFrom::TopMargin => sp.page_height - sp.margin_top,
-                _ => sp.margin_bottom,
-            };
-            bottom + span.after + span.size
-        }
-    }
+    // sample500kB's picture tops its anchor paragraph, 89pt below the margin;
+    // a paragraph-relative picture centred or bottom-aligned keeps the margin
+    // area, unlike a text box, which aligns on its paragraph.
+    let from = match (fi.v_relative_from, fi.v_position) {
+        (
+            VRelativeFrom::Paragraph,
+            VerticalPosition::AlignCenter | VerticalPosition::AlignBottom,
+        ) => VRelativeFrom::Margin,
+        (from, _) => from,
+    };
+    super::header_footer::resolve_tb_y_top(from, &fi.v_position, span, sp, slot_top)
 }
 
 /// Render floating images into per-image content buffers pushed onto their
