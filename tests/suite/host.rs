@@ -31,6 +31,24 @@ fn docx(parts: &[(&str, &[u8])]) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
+/// The display list's text, whitespace dropped.
+fn page_text(items: &[docxide_pdf::display::Item]) -> String {
+    use docxide_pdf::display::Item;
+    items
+        .iter()
+        .map(|item| match item {
+            Item::Text(run) => run
+                .glyphs
+                .iter()
+                .flat_map(|glyph| glyph.text.chars())
+                .filter(|ch| !ch.is_whitespace())
+                .collect(),
+            Item::Group(items) => page_text(items),
+            _ => String::new(),
+        })
+        .collect()
+}
+
 /// One paragraph in `font`, with `rpr` added to its run properties.
 fn document(font: &str, rpr: &str) -> Vec<u8> {
     let xml = format!(
@@ -41,8 +59,6 @@ fn document(font: &str, rpr: &str) -> Vec<u8> {
 
 #[test]
 fn simple_footer_page_fields_are_evaluated_on_each_page() {
-    use docxide_pdf::display::Item;
-
     let w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     let r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     let document = format!(
@@ -73,20 +89,9 @@ fn simple_footer_page_fields_are_evaluated_on_each_page() {
         ("word/footer1.xml", footer.as_bytes()),
     ]);
     let display = run(&input, &host().display_list(true)).display.unwrap();
-    fn collect_text(items: &[Item], text: &mut String) {
-        for item in items {
-            match item {
-                Item::Text(run) => text.extend(run.glyphs.iter().map(|glyph| glyph.text.as_str())),
-                Item::Group(items) => collect_text(items, text),
-                _ => {}
-            }
-        }
-    }
     assert_eq!(display.pages.len(), 3);
     for (index, page) in display.pages.iter().enumerate() {
-        let mut text = String::new();
-        collect_text(&page.items, &mut text);
-        let text: String = text.chars().filter(|ch| !ch.is_whitespace()).collect();
+        let text = page_text(&page.items);
         assert!(
             text.contains(&format!("Page{}of3/cached", index + 1)),
             "{text}"
@@ -321,8 +326,6 @@ fn fast_compression_embeds_a_jpeg_as_stored() {
 
 #[test]
 fn display_list_keeps_text_after_reusing_line_buffers() {
-    use docxide_pdf::display::Item;
-
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     zip.start_file(
         "word/document.xml",
@@ -338,27 +341,12 @@ fn display_list_keeps_text_after_reusing_line_buffers() {
     let plain = run(&input, &with_font());
     let recorded = run(&input, &with_font().display_list(true));
     assert_eq!(plain.pdf, recorded.pdf);
-    fn glyphs(items: &[Item]) -> usize {
-        items
-            .iter()
-            .map(|item| match item {
-                Item::Text(run) => run
-                    .glyphs
-                    .iter()
-                    .flat_map(|glyph| glyph.text.chars())
-                    .filter(|ch| !ch.is_whitespace())
-                    .count(),
-                Item::Group(items) => glyphs(items),
-                _ => 0,
-            })
-            .sum()
-    }
     let display = recorded.display.unwrap();
     assert_eq!(
         display
             .pages
             .iter()
-            .map(|page| glyphs(&page.items))
+            .map(|page| page_text(&page.items).chars().count())
             .sum::<usize>(),
         9
     );

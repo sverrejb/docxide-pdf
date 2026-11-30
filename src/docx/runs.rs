@@ -1302,12 +1302,13 @@ pub(super) fn parse_runs<R: Read + Seek>(
         // A fldSimple inside an open field's instruction is an argument to it;
         // its runs carry the nested field's cached value as instrText.
         let bare_simple = run_node.has_tag_name((WML_NS, "fldSimple"));
-        let simple = (if bare_simple {
+        let simple = if bare_simple {
             Some(run_node)
         } else {
-            run_node.parent()
-        })
-        .filter(|p| p.has_tag_name((WML_NS, "fldSimple")));
+            run_node
+                .parent()
+                .filter(|p| p.has_tag_name((WML_NS, "fldSimple")))
+        };
         let simple_instr = simple.and_then(|fs| fs.attribute((WML_NS, "instr")));
         // The fldSimple's first run stands for the field; the rest are its value.
         let simple_first_run = bare_simple
