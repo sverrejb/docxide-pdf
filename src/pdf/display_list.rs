@@ -18,6 +18,7 @@ use crate::model::Document;
 use super::GradientSpec;
 use super::canvas::{Captured, IDENTITY, Rec, RecPaint, RecText, TjItem, concat, translate};
 use super::layout::LinkAnnotation;
+use super::shape_path::Flatten;
 
 /// Forms drawn inside forms deeper than this are left out.
 const MAX_FORM_DEPTH: usize = 8;
@@ -577,9 +578,9 @@ impl Outlines {
                 Item::Group(items) => self.walk(items, ctm),
                 Item::Transform(m) => ctm = concat(*m, ctm),
                 Item::Fill { path, paint, .. } => {
-                    let mut flat = Flatten::new(|x, y| apply(ctm, x, y));
+                    let mut flat = Flatten::new(GLYPH_CHORDS, |x, y| apply(ctm, x, y));
                     for segment in &path.0 {
-                        flat.segment(*segment);
+                        flatten_segment(&mut flat, *segment);
                     }
                     self.add(flat.polygons, *paint, 0.0);
                 }
@@ -609,7 +610,7 @@ impl Outlines {
             let GlyphId::Gid(gid) = glyph.id else {
                 continue;
             };
-            let mut flat = Flatten::new(|x, y| {
+            let mut flat = Flatten::new(GLYPH_CHORDS, |x, y| {
                 apply(to_user, glyph.x + x * em * run.horizontal_scaling, y * em)
             });
             face.outline_glyph(ttf_parser::GlyphId(gid), &mut flat);
@@ -647,89 +648,44 @@ fn apply(m: Matrix, x: f32, y: f32) -> (f32, f32) {
     (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5])
 }
 
-/// Outlines flattened to closed polygons through `at`, curves in a fixed
-/// number of chords: a glyph's curves span a few pixels of a raster.
-struct Flatten<F> {
-    at: F,
-    polygons: Vec<Vec<(f32, f32)>>,
-    /// The current point and the subpath's start, before `at`.
-    pen: (f32, f32),
-    start: (f32, f32),
-}
+/// Chords per curve: a glyph's curves span a few pixels of a raster.
+const GLYPH_CHORDS: usize = 8;
 
-impl<F: Fn(f32, f32) -> (f32, f32)> Flatten<F> {
-    const CHORDS: usize = 8;
-
-    fn new(at: F) -> Self {
-        Flatten {
-            at,
-            polygons: Vec::new(),
-            pen: (0.0, 0.0),
-            start: (0.0, 0.0),
+fn flatten_segment<F: Fn(f32, f32) -> (f32, f32)>(flat: &mut Flatten<F>, segment: Segment) {
+    let f = |v: f32| v as f64;
+    match segment {
+        Segment::MoveTo(x, y) => flat.move_to(f(x), f(y)),
+        Segment::LineTo(x, y) => flat.line_to(f(x), f(y)),
+        Segment::CubicTo(x1, y1, x2, y2, x, y) => {
+            flat.curve_to(f(x1), f(y1), f(x2), f(y2), f(x), f(y))
         }
-    }
-
-    fn segment(&mut self, segment: Segment) {
-        use ttf_parser::OutlineBuilder;
-        match segment {
-            Segment::MoveTo(x, y) => self.move_to(x, y),
-            Segment::LineTo(x, y) => self.line_to(x, y),
-            Segment::CubicTo(x1, y1, x2, y2, x, y) => self.curve_to(x1, y1, x2, y2, x, y),
-            Segment::Rect(x, y, w, h) => {
-                self.move_to(x, y);
-                self.line_to(x + w, y);
-                self.line_to(x + w, y + h);
-                self.line_to(x, y + h);
-                self.close();
-            }
-            Segment::Close => self.close(),
+        Segment::Rect(x, y, w, h) => {
+            flat.move_to(f(x), f(y));
+            flat.line_to(f(x + w), f(y));
+            flat.line_to(f(x + w), f(y + h));
+            flat.line_to(f(x), f(y + h));
+            flat.close();
         }
-    }
-
-    fn point(&mut self, (x, y): (f32, f32)) {
-        self.pen = (x, y);
-        let p = (self.at)(x, y);
-        if let Some(poly) = self.polygons.last_mut() {
-            poly.push(p);
-        }
+        Segment::Close => flat.close(),
     }
 }
 
 impl<F: Fn(f32, f32) -> (f32, f32)> ttf_parser::OutlineBuilder for Flatten<F> {
     fn move_to(&mut self, x: f32, y: f32) {
-        self.polygons.push(Vec::new());
-        self.start = (x, y);
-        self.point((x, y));
+        Flatten::move_to(self, x as f64, y as f64);
     }
     fn line_to(&mut self, x: f32, y: f32) {
-        self.point((x, y));
+        Flatten::line_to(self, x as f64, y as f64);
     }
     fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
-        let (x0, y0) = self.pen;
-        for i in 1..=Self::CHORDS {
-            let t = i as f32 / Self::CHORDS as f32;
-            let u = 1.0 - t;
-            self.point((
-                u * u * x0 + 2.0 * u * t * x1 + t * t * x,
-                u * u * y0 + 2.0 * u * t * y1 + t * t * y,
-            ));
-        }
+        Flatten::quad_to(self, x1 as f64, y1 as f64, x as f64, y as f64);
     }
     fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
-        let (x0, y0) = self.pen;
-        for i in 1..=Self::CHORDS {
-            let t = i as f32 / Self::CHORDS as f32;
-            let u = 1.0 - t;
-            let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
-            self.point((
-                a * x0 + b * x1 + c * x2 + d * x,
-                a * y0 + b * y1 + c * y2 + d * y,
-            ));
-        }
+        let f = |v: f32| v as f64;
+        Flatten::curve_to(self, f(x1), f(y1), f(x2), f(y2), f(x), f(y));
     }
-    /// Polygons close themselves; the pen returns to the start.
     fn close(&mut self) {
-        self.pen = self.start;
+        Flatten::close(self);
     }
 }
 
