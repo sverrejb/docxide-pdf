@@ -710,12 +710,16 @@ pub(super) fn generate_shape_reflection(
     // σ is taken as a third of it, the convention of the shadow blurs.
     let sigma = refl.blur_radius / 3.0;
     let pad = (look.half_line() - glow_r).max(0.0) + 3.0 * sigma;
+    // The widest of the blurs the raster holds sets its resolution.
+    let widest = (glow_r / 6.0)
+        .max(look.soft_edge.unwrap_or(0.0) / 3.0)
+        .max(sigma);
     let grid = Grid::new(
         -glow_r - pad,
         -glow_r - pad,
         look.width + 2.0 * (glow_r + pad),
         look.height + 2.0 * (glow_r + pad),
-        effect_scale(glow_r / 6.0),
+        effect_scale(widest),
     );
     let mut shape = grid.shape_layer(look);
     // Word mirrors the text with the shape (torture_test p2: white glyphs in
