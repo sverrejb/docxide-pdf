@@ -35,10 +35,8 @@ fn wpd_child_text<'a>(parent: Option<roxmltree::Node<'a, 'a>>, name: &str) -> Op
 /// picture's wrap: Word lays an inline one out without them (a 9pt-dist
 /// banner sits 150.25pt down in Word's export, 9pt higher than with them).
 pub(super) fn inline_extra_height(container: roxmltree::Node) -> (f32, f32) {
-    let ee = wpd(container, "effectExtent");
-    let ee_t = ee.map(|n| emu_attr(n, "t")).unwrap_or(0.0);
-    let ee_b = ee.map(|n| emu_attr(n, "b")).unwrap_or(0.0);
-    (ee_t + ee_b, ee_t)
+    let ee = effect_extent(container);
+    (ee.top + ee.bottom, ee.top)
 }
 
 /// An anchor's (top, bottom) wrap distances: distT/distB plus the effectExtent
@@ -46,12 +44,10 @@ pub(super) fn inline_extra_height(container: roxmltree::Node) -> (f32, f32) {
 /// the next paragraph 1.85pt further than distB alone; indigenous_innovation's
 /// three boxes 1.05pt each.
 pub(super) fn wrap_dist_top_bottom(container: roxmltree::Node) -> (f32, f32) {
-    let ee = wpd(container, "effectExtent");
-    let ee_t = ee.map(|n| emu_attr(n, "t")).unwrap_or(0.0);
-    let ee_b = ee.map(|n| emu_attr(n, "b")).unwrap_or(0.0);
+    let ee = effect_extent(container);
     (
-        emu_attr(container, "distT") + ee_t,
-        emu_attr(container, "distB") + ee_b,
+        emu_attr(container, "distT") + ee.top,
+        emu_attr(container, "distB") + ee.bottom,
     )
 }
 
@@ -60,12 +56,14 @@ pub(super) fn wrap_dist_top_bottom(container: roxmltree::Node) -> (f32, f32) {
 /// a square box with effectExtent r=0.8pt puts the text beside it 0.8pt
 /// further right; a tight one's polygon at the extent edge does not).
 pub(super) fn wrap_dist_left_right(container: roxmltree::Node, polygon: bool) -> (f32, f32) {
-    let ee = wpd(container, "effectExtent").filter(|_| !polygon);
-    let ee_l = ee.map(|n| emu_attr(n, "l")).unwrap_or(0.0);
-    let ee_r = ee.map(|n| emu_attr(n, "r")).unwrap_or(0.0);
+    let ee = if polygon {
+        EffectExtent::default()
+    } else {
+        effect_extent(container)
+    };
     (
-        emu_attr(container, "distL") + ee_l,
-        emu_attr(container, "distR") + ee_r,
+        emu_attr(container, "distL") + ee.left,
+        emu_attr(container, "distR") + ee.right,
     )
 }
 
@@ -451,9 +449,9 @@ fn inline_picture<R: Read + Seek>(
     let mut img = blip_image(container, ctx, pic_w, pic_h)?;
     // The line also holds the effect extent's sides (advocacy_initiative's
     // 74.5pt picture with r=0.5pt sizes its cell like the 75pt ones).
-    let ee = wpd(container, "effectExtent");
-    img.effect_left = ee.map_or(0.0, |n| emu_attr(n, "l"));
-    img.trimmed_width = w - pic_w + img.effect_left + ee.map_or(0.0, |n| emu_attr(n, "r"));
+    let ee = effect_extent(container);
+    img.effect_left = ee.left;
+    img.trimmed_width = w - pic_w + ee.left + ee.right;
     (img.layout_extra_height, img.layout_extra_top) = inline_extra_height(container);
     apply_pic_props(&mut img, container, ctx.theme);
     Some(img)
