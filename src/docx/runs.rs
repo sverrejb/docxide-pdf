@@ -1354,7 +1354,8 @@ pub(super) fn parse_runs<R: Read + Seek>(
 
         // Simple fields with a supported instruction use the same layout
         // evaluation as their complex counterparts.
-        if field_stack.is_empty()
+        if fields_visible(&field_stack)
+            && !dynamic_result(&field_stack)
             && let Some(instr) = simple_instr
             && let Some(code) = parse_field_code(instr)
         {
