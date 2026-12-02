@@ -8762,6 +8762,14 @@
     "a11y_struct": 0.5455,
     "a11y_text": 1.0
   },
+  "cases/simple-page-fields-footer": {
+    "jaccard": 0.9027,
+    "ssim": 0.9727
+  },
+  "cases/simple-pageref-fields": {
+    "jaccard": 0.9329,
+    "ssim": 0.9832
+  },
   "cases/soft-hyphen": {
     "jaccard": 0.9339,
     "ssim": 0.9825,
