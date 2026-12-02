@@ -730,6 +730,17 @@ fn split_run_by_script(run: Run) -> Vec<Run> {
     result
 }
 
+/// PAGEREF \h is a hyperlink to its bookmark (TOC page numbers): Word tags it
+/// as the TOCI's Link.
+fn field_url(code: &FieldCode, instr: &str, hyperlink_url: &Option<String>) -> Option<String> {
+    match code {
+        FieldCode::PageRef(bookmark) if hyperlink_url.is_none() && has_switch(instr, "\\h") => {
+            Some(format!("#{bookmark}"))
+        }
+        _ => hyperlink_url.clone(),
+    }
+}
+
 /// Hangs each pending comment anchor whose reference follows at most `built`
 /// run nodes on the last run built so far.
 fn attach_comment_anchors(runs: &mut [Run], pending: &mut Vec<(usize, u32)>, built: usize) {
@@ -849,14 +860,12 @@ fn collect_run_nodes<'a>(
         } else if is_wml && name == "fldSimple" {
             let first = out.len();
             collect_run_nodes(child, rels, markup, out, active_comments);
-            // A page field can omit its cached result and its formatting run entirely.
+            // A field can omit its cached result and its formatting run entirely.
             if out.len() == first
-                && matches!(
-                    child
-                        .attribute((WML_NS, "instr"))
-                        .and_then(parse_field_code),
-                    Some(FieldCode::Page(_) | FieldCode::NumPages(_))
-                )
+                && child
+                    .attribute((WML_NS, "instr"))
+                    .and_then(parse_field_code)
+                    .is_some()
             {
                 out.push((child, None, false, active_comments.clone(), None));
             }
@@ -1346,14 +1355,11 @@ pub(super) fn parse_runs<R: Read + Seek>(
         // Simple fields with a supported instruction use the same layout
         // evaluation as their complex counterparts.
         if field_stack.is_empty()
-            && let Some(
-                code @ (FieldCode::Page(_)
-                | FieldCode::NumPages(_)
-                | FieldCode::StyleRef { .. }
-                | FieldCode::Seq { .. }),
-            ) = simple_instr.and_then(parse_field_code)
+            && let Some(instr) = simple_instr
+            && let Some(code) = parse_field_code(instr)
         {
             if simple_first_run {
+                let url = field_url(&code, instr, &hyperlink_url);
                 let cached: String = simple
                     .into_iter()
                     .flat_map(|fs| fs.descendants())
@@ -1362,7 +1368,7 @@ pub(super) fn parse_runs<R: Read + Seek>(
                     .collect();
                 runs.push(Run {
                     field_code: Some(code),
-                    ..fmt.text_run(cached, hyperlink_url.clone())
+                    ..fmt.text_run(cached, url)
                 });
             }
             continue;
@@ -1487,16 +1493,7 @@ pub(super) fn parse_runs<R: Read + Seek>(
                             parse_field_code(&f.instr)
                         };
                         if let Some(code) = fc {
-                            // PAGEREF \h is a hyperlink to its bookmark (TOC page
-                            // numbers): Word tags it as the TOCI's Link.
-                            let url = match &code {
-                                FieldCode::PageRef(bookmark)
-                                    if hyperlink_url.is_none() && has_switch(&f.instr, "\\h") =>
-                                {
-                                    Some(format!("#{bookmark}"))
-                                }
-                                _ => hyperlink_url.clone(),
-                            };
+                            let url = field_url(&code, &f.instr, &hyperlink_url);
                             let result_fmt = f.result_format(&fmt);
                             runs.push(Run {
                                 field_code: Some(code),
