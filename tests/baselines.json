@@ -9570,6 +9570,14 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "cases/textbox-block-sdt": {
+    "jaccard": 0.9614,
+    "ssim": 0.9834
+  },
+  "cases/textbox-block-sdt-nested": {
+    "jaccard": 0.9579,
+    "ssim": 0.9764
+  },
   "cases/textbox-inline-image-text-clip": {
     "jaccard": 0.9516,
     "ssim": 0.9784,
