@@ -761,6 +761,7 @@ pub(crate) fn register_font(
         .used_chars
         .iter()
         .copied()
+        .filter(|&ch| !super::encoding::is_non_drawing_format_char(ch))
         .filter(|ch| match result.as_ref() {
             Some(r) => !r.metrics.char_to_gid.contains_key(ch) || r.metrics.stand_ins.contains(ch),
             None => crate::docx::is_east_asian_char(*ch),
@@ -1095,5 +1096,166 @@ mod tests {
             ),
             "courier new.ttf"
         );
+    }
+
+    /// Replaces the `cmap` table of a single-face TTF with a Windows BMP
+    /// format-4 subtable mapping each `(start, end)` range to glyph 1.
+    fn with_format4_cmap(ttf: &[u8], ranges: &[(u16, u16)]) -> Vec<u8> {
+        let segs: Vec<(u16, u16, i16)> = ranges
+            .iter()
+            .map(|&(s, e)| (s, e, 1i32.wrapping_sub(i32::from(s)) as i16))
+            .chain(std::iter::once((0xFFFF, 0xFFFF, 1)))
+            .collect();
+        let seg_count = segs.len() as u16;
+        let seg_x2 = seg_count * 2;
+        let mut sub = Vec::new();
+        sub.extend_from_slice(&4u16.to_be_bytes());
+        sub.extend_from_slice(&(16 + 4 * seg_x2).to_be_bytes());
+        sub.extend_from_slice(&0u16.to_be_bytes());
+        sub.extend_from_slice(&seg_x2.to_be_bytes());
+        let search_range = 2 * (1u16 << seg_count.ilog2());
+        sub.extend_from_slice(&search_range.to_be_bytes());
+        sub.extend_from_slice(&(seg_count.ilog2() as u16).to_be_bytes());
+        sub.extend_from_slice(&(seg_x2 - search_range).to_be_bytes());
+        for &(_, end, _) in &segs {
+            sub.extend_from_slice(&end.to_be_bytes());
+        }
+        sub.extend_from_slice(&0u16.to_be_bytes());
+        for &(start, _, _) in &segs {
+            sub.extend_from_slice(&start.to_be_bytes());
+        }
+        for &(_, _, delta) in &segs {
+            sub.extend_from_slice(&delta.to_be_bytes());
+        }
+        for _ in &segs {
+            sub.extend_from_slice(&0u16.to_be_bytes());
+        }
+        let mut cmap = Vec::new();
+        cmap.extend_from_slice(&0u16.to_be_bytes());
+        cmap.extend_from_slice(&1u16.to_be_bytes());
+        cmap.extend_from_slice(&3u16.to_be_bytes());
+        cmap.extend_from_slice(&1u16.to_be_bytes());
+        cmap.extend_from_slice(&12u32.to_be_bytes());
+        cmap.extend_from_slice(&sub);
+
+        let num = u16::from_be_bytes([ttf[4], ttf[5]]) as usize;
+        let mut tables: Vec<([u8; 4], Vec<u8>)> = (0..num)
+            .map(|i| {
+                let rec = 12 + 16 * i;
+                let tag: [u8; 4] = ttf[rec..rec + 4].try_into().unwrap();
+                let off = u32::from_be_bytes(ttf[rec + 8..rec + 12].try_into().unwrap()) as usize;
+                let len = u32::from_be_bytes(ttf[rec + 12..rec + 16].try_into().unwrap()) as usize;
+                let body = if &tag == b"cmap" {
+                    cmap.clone()
+                } else {
+                    ttf[off..off + len].to_vec()
+                };
+                (tag, body)
+            })
+            .collect();
+        tables.sort_by_key(|(tag, _)| *tag);
+
+        let mut out = ttf[..12].to_vec();
+        let mut offset = 12 + 16 * tables.len();
+        for (tag, body) in &tables {
+            let mut sum = 0u32;
+            for chunk in body.chunks(4) {
+                let mut b = [0u8; 4];
+                b[..chunk.len()].copy_from_slice(chunk);
+                sum = sum.wrapping_add(u32::from_be_bytes(b));
+            }
+            out.extend_from_slice(tag);
+            out.extend_from_slice(&sum.to_be_bytes());
+            out.extend_from_slice(&(offset as u32).to_be_bytes());
+            out.extend_from_slice(&(body.len() as u32).to_be_bytes());
+            offset += (body.len() + 3) & !3;
+        }
+        for (_, body) in &tables {
+            out.extend_from_slice(body);
+            out.resize((out.len() + 3) & !3, 0);
+        }
+        out
+    }
+
+    #[test]
+    fn non_drawing_format_chars_are_not_missing_or_embedded() {
+        const BASE: &[u8] = include_bytes!("testdata/nb-hyphen-none.ttf");
+        let ignored = [
+            '\u{200B}', '\u{200C}', '\u{200D}', '\u{200E}', '\u{200F}', '\u{FEFF}',
+        ];
+        let growing = ['\u{2060}', '\u{2064}'];
+        let mapped_ttf = with_format4_cmap(
+            BASE,
+            &[(0x0031, 0x0032), (0x200B, 0x200F), (0xFEFF, 0xFEFF)],
+        );
+        let parsed = ttf_parser::Face::parse(&mapped_ttf, 0).unwrap();
+        for ch in ignored {
+            assert!(parsed.glyph_index(ch).is_some());
+        }
+        for ch in growing {
+            assert!(parsed.glyph_index(ch).is_none());
+        }
+
+        let chars: FastSet<char> = ['1', '2']
+            .into_iter()
+            .chain(ignored)
+            .chain(growing)
+            .collect();
+        let empty_index = FontIndex::for_setup(
+            &crate::ConvertOptions::new()
+                .system_fonts(false)
+                .font_setup(),
+        );
+
+        // Test both a face lacking all six controls and one that maps all six.
+        for font_bytes in [BASE.to_vec(), mapped_ttf] {
+            let mut mem = super::memory::MemoryFonts::default();
+            assert_eq!(mem.add(font_bytes), 1);
+            let _guard = super::memory::install(&std::sync::Arc::new(mem));
+            let mut next = 0;
+            let mut alloc = || {
+                next += 1;
+                Ref::new(next)
+            };
+            let ctx = FontContext {
+                embedded_fonts: &EmbeddedFonts::new(),
+                font_table: &FontTable::default(),
+                used_chars: &chars,
+                word_text: true,
+                extra_glyphs: None,
+                font_index: empty_index,
+                font_files: &FontFiles::default(),
+            };
+            let entry = register_font(
+                &mut Pdf::new(),
+                "NB Hyphen Fixture none",
+                false,
+                false,
+                "F1".into(),
+                &mut alloc,
+                &ctx,
+            );
+            let cmap = entry.char_to_gid.as_ref().expect("resolved synthetic font");
+            for ch in ignored {
+                assert!(
+                    !entry.missing_chars.contains(&ch),
+                    "U+{:04X} should not trigger fallback",
+                    ch as u32
+                );
+                assert!(
+                    !cmap.contains_key(&ch),
+                    "U+{:04X} should not be embedded in cmap",
+                    ch as u32
+                );
+                assert_eq!(entry.char_width_1000(ch), 0.0);
+            }
+            for ch in growing {
+                assert!(
+                    entry.missing_chars.contains(&ch),
+                    "U+{:04X} should still trigger fallback",
+                    ch as u32
+                );
+            }
+        }
     }
 }

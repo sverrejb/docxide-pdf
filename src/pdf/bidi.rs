@@ -594,12 +594,15 @@ fn split_chunk(
         .skip(range.start)
         .take(range.len())
         .collect();
-    let measure = |s: &str| match fonts.get(chunk.pdf_font.as_str()) {
-        Some(e) => {
-            e.scaled_word_width(s, chunk.font_size, chunk.kern, chunk.text_scale)
-                + chunk.char_spacing * s.chars().count() as f32
+    let measure = |s: &str| {
+        let drawn = crate::fonts::drawn_char_count(s) as f32;
+        match fonts.get(chunk.pdf_font.as_str()) {
+            Some(e) => {
+                e.scaled_word_width(s, chunk.font_size, chunk.kern, chunk.text_scale)
+                    + chunk.char_spacing * drawn
+            }
+            None => drawn,
         }
-        None => s.chars().count() as f32,
     };
     let total = measure(&chunk.text);
     WordChunk {

@@ -172,7 +172,10 @@ pub(super) fn label_face<'a, 't>(
         .chain([Cow::Borrowed(label)])
         .find_map(|text| {
             let has = |e: &FontEntry, c| e.char_to_gid.as_ref().is_some_and(|m| m.contains_key(&c));
-            let face = fallbacks.iter().find(|e| text.chars().all(|c| has(e, c)))?;
+            let face = fallbacks.iter().find(|e| {
+                text.chars()
+                    .all(|c| crate::fonts::is_non_drawing_format_char(c) || has(e, c))
+            })?;
             Some((*face, text))
         })
 }

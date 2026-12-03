@@ -16,7 +16,9 @@ use crate::fast_hash::{FastMap, FastSet};
 use crate::model::{FontFamily, FontTable, Run};
 
 pub(crate) use discovery::{FontIndex, FontSetup};
-pub(crate) use encoding::{encode_as_gids, to_winansi_bytes, winansi_to_char};
+pub(crate) use encoding::{
+    drawn_char_count, encode_as_gids, is_non_drawing_format_char, to_winansi_bytes, winansi_to_char,
+};
 pub(crate) use resolve::{
     FontContext, FontRefs, hhea_box, is_cjk_family, register_font, rescue_fonts,
 };
@@ -279,7 +281,7 @@ impl FontEntry {
         let scale = font_size / 1000.0;
         let mut prev: Option<char> = None;
         let mut w = 0.0;
-        for ch in word.chars() {
+        for ch in word.chars().filter(|&c| !is_non_drawing_format_char(c)) {
             if let Some(p) = prev {
                 w += self.kern_1000(p, ch) * scale;
             }
@@ -328,7 +330,10 @@ impl FontEntry {
     ) -> impl Iterator<Item = (f32, f32)> + 'a {
         let scale = text_scale / 100.0;
         let percent = text_scale.round() as u64;
-        let mut chars = word.chars().peekable();
+        let mut chars = word
+            .chars()
+            .filter(|&c| !is_non_drawing_format_char(c))
+            .peekable();
         std::iter::from_fn(move || {
             let ch = chars.next()?;
             let k = match chars.peek() {
