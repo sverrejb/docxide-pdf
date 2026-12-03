@@ -172,11 +172,16 @@ tools/worktree.sh remove <topic>       # once origin/main has it: worktree, bran
 tools/worktree.sh list                 # merged or not, target/ sizes, directories git lost track of
 ```
 
+Seeds come from a finished full or visual run at a matching commit. After
+landing on main, refresh `.worktrees/pr-base` so the next `new` finds one:
+`git -C .worktrees/pr-base checkout -q --detach origin/main` and run
+`./tools/run-tests.sh --test visual_comparison` there.
+
 Two suites in one checkout share `tests/output/` and corrupt each other's
 reports. `run-tests.sh` handles `src/` edits made during a run (it touches
-`src/lib.rs`). Builds, tests and commits run in the sandbox;
-`tools/worktree.sh new|remove`, `git push`, `gh` and `word_export.py` need it
-off.
+`src/lib.rs`). Builds, visual tests and commits run in the sandbox. These need
+it off: the accessibility suite (veraPDF's Java temp dir), `tools/worktree.sh
+new|remove`, `git push`, `gh` and `word_export.py`.
 
 ## Word layout notes
 

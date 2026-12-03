@@ -22,7 +22,7 @@ seed() {
             [[ -f $src/.last_run && ! -e $src/.run-started ]] || continue
             read -r commit scope <"$src/.last_run"
             [[ $scope == "$want" && $commit != dirty ]] || continue
-            git diff --quiet "$commit" "$head" -- src Cargo.toml Cargo.lock 2>/dev/null || continue
+            git diff --quiet "$commit" "$head" -- src tests/common tests/suite Cargo.toml Cargo.lock 2>/dev/null || continue
             git diff --quiet --diff-filter=MD "$commit" "$head" -- tests/fixtures 2>/dev/null || continue
             cp -Rc "$src/." "$wt/tests/output/"
             git -C "$wt" checkout -q -- tests/output # tracked files there keep this commit's version

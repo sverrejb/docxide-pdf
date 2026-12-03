@@ -65,6 +65,8 @@ if [[ -z ${DOCXIDE_CASE:-}${DOCXIDE_GROUP:-} && ( -z $TEST_NAME || $TEST_NAME ==
 fi
 finish_run() {
     src_edited_during_run && COMMIT=dirty
+    # No scores means the tests never ran (a compile error, say): nothing was converted.
+    [[ -f tests/output/latest_scores.json ]] || SCOPE=partial
     rm -f "$STARTED"
     echo "$COMMIT $SCOPE" >tests/output/.last_run
 }
