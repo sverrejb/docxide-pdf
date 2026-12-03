@@ -305,10 +305,24 @@ impl PageBuilder {
             (!self.more_float_zones.is_empty()).then(|| self.more_float_zones.remove(0));
     }
 
-    /// The wrapping floats a paragraph just placed replace the page's zones,
+    /// The wrapping floats a paragraph just placed become the page's zones,
     /// its last one first.
+    ///
+    /// An earlier picture's zone that still reaches below the cursor stays
+    /// active beside the new ones: a small wrapping icon anchored in an empty
+    /// paragraph must not cancel the wrap around a taller picture still beside
+    /// the text (repro 01-wrap-earlier-float-dropped). Floating-table zones keep
+    /// the replace behaviour.
     pub(super) fn set_float_zones(&mut self, mut zones: Vec<FloatZone>) {
         if let Some(last) = zones.pop() {
+            let cursor = self.slot_top;
+            let still_active = self
+                .float_zone
+                .take()
+                .into_iter()
+                .chain(std::mem::take(&mut self.more_float_zones))
+                .filter(|z| !z.from_table && z.bottom_y < cursor);
+            zones.extend(still_active);
             self.float_zone = Some(last);
             self.more_float_zones = zones;
         }
