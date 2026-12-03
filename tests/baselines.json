@@ -5114,11 +5114,23 @@
   },
   "cases/hidden-paragraph-mark-joins": {
     "jaccard": 0.9785,
-    "ssim": 0.9937
+    "ssim": 0.9937,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
   },
   "cases/hidden-paragraph-mark-style-separator": {
     "jaccard": 0.9386,
-    "ssim": 0.9688
+    "ssim": 0.9688,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
   },
   "cases/horizontal-rule-among-text-own-line": {
     "jaccard": 0.388,
@@ -9580,11 +9592,23 @@
   },
   "cases/textbox-block-sdt": {
     "jaccard": 0.9614,
-    "ssim": 0.9834
+    "ssim": 0.9834,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
   },
   "cases/textbox-block-sdt-nested": {
     "jaccard": 0.9579,
-    "ssim": 0.9764
+    "ssim": 0.9764,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 0.9667,
+    "a11y_text": 1.0
   },
   "cases/textbox-inline-image-text-clip": {
     "jaccard": 0.9516,
@@ -10438,11 +10462,23 @@
   },
   "cases/wrap-earlier-float-square": {
     "jaccard": 0.9767,
-    "ssim": 0.9751
+    "ssim": 0.9751,
+    "text_boundary": 1.0,
+    "ua_fail": 3,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 0.9545,
+    "a11y_text": 1.0
   },
   "cases/wrap-earlier-float-zone": {
     "jaccard": 0.9948,
-    "ssim": 0.9922
+    "ssim": 0.9922,
+    "text_boundary": 1.0,
+    "ua_fail": 3,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 0.9677,
+    "a11y_text": 1.0
   },
   "cases/wrap-top-bottom-one-float": {
     "jaccard": 0.9372,
