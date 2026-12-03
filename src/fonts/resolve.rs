@@ -25,6 +25,9 @@ pub(crate) struct FontContext<'a> {
     /// Glyphs to embed by original id, with the character each reads as
     /// (math's script-size alternates and stretched variants have none).
     pub(crate) extra_glyphs: Option<&'a BTreeMap<u16, char>>,
+    /// The text of the runs that draw standard ligatures in this font, one
+    /// run per line: only the ligatures it holds are embedded.
+    pub(crate) ligature_text: &'a str,
     /// The installed fonts, scanned for this conversion's directories.
     pub(crate) font_index: &'a FontIndex,
     pub(crate) font_files: &'a FontFiles,
@@ -823,6 +826,7 @@ pub(crate) fn register_font(
             } else {
                 Some(r.metrics.kern_pairs)
             },
+            ligatures: r.metrics.ligatures,
             synthetic_bold: r.synthetic_bold,
             synthetic_italic: r.synthetic_italic,
             is_substituted: substituted.get(),
@@ -917,6 +921,7 @@ mod tests {
             used_chars: &chars,
             word_text: true,
             extra_glyphs: None,
+            ligature_text: "",
             font_index: discovery::test_index(),
             font_files: &FontFiles::default(),
         };
@@ -1084,6 +1089,7 @@ mod tests {
                 used_chars: &chars,
                 word_text: true,
                 extra_glyphs: None,
+                ligature_text: "",
                 font_index: discovery::test_index(),
                 font_files: &FontFiles::default(),
             };

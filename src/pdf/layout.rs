@@ -665,9 +665,30 @@ impl WordChunk {
         x_offset: f32,
         width: f32,
     ) -> Self {
+        let shown = shown_glyphs(entry, run, word);
+        let mut starts = source_starts(run, word);
+        if shown != word {
+            // Source runs of one formatting ligate across their boundary
+            // (Word online probe 2026-12-03: "kolekt" + "ivní" draws the
+            // "ti" ligature); a run starting inside one starts after it.
+            let mut letters = 0;
+            let firsts: Vec<usize> = shown
+                .chars()
+                .map(|c| {
+                    let at = letters;
+                    letters += entry.ligature_letters(c).map_or(1, |l| l.chars().count());
+                    at
+                })
+                .collect();
+            starts = starts
+                .into_iter()
+                .filter_map(|s| firsts.iter().position(|&f| f >= s))
+                .collect();
+            starts.dedup();
+        }
         Self {
-            source_starts: source_starts(run, word),
-            text: word.to_string(),
+            source_starts: starts,
+            text: shown.into_owned(),
             line_font_size: run.font_size,
             color: run.color,
             highlight: run.highlight,
@@ -1325,8 +1346,21 @@ pub(super) fn word_width_for_run(entry: &FontEntry, run: &Run, word: &str, eff_f
 }
 
 fn spaced_width(entry: &FontEntry, run: &Run, text: &str, fs: f32) -> f32 {
-    entry.scaled_word_width(text, fs, run.kerns_at(fs), run.text_scale)
+    let text = shown_glyphs(entry, run, text);
+    entry.scaled_word_width(&text, fs, run.kerns_at(fs), run.text_scale)
         + run.char_spacing * text.chars().count() as f32
+}
+
+/// `text` as the run draws it in `entry`: with its ligatures' stand-ins
+/// when the run draws standard ligatures. Word keeps a line whose ligatures
+/// make it fit (czech_health_statement_form: Calibri "ti" is 0.088pt
+/// narrower at 12pt than t + i, and the line fits by less than two of them).
+fn shown_glyphs<'t>(entry: &FontEntry, run: &Run, text: &'t str) -> std::borrow::Cow<'t, str> {
+    if run.ligatures {
+        entry.ligate(text)
+    } else {
+        text.into()
+    }
 }
 
 /// Width in the run font, size, kerning and spacing.

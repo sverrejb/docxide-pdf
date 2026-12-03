@@ -807,6 +807,14 @@ Backlog (details in `current_focus/A11Y.md`):
 
 ## Fonts
 
+- Standard ligatures (`w14:ligatures`, liga type-4 lookups) form only inside
+  one model run. Word ligates across runs that differ in colour (probe
+  2026-12-03: black "kolekt" + red "ivní" draws the "ti" ligature in black),
+  and probably across other changes that keep the face and size. Also open:
+  a ligature whose glyph the text uses as a character (U+FB01 next to "fi")
+  stays unligated; vertical stacked cell text stacks a ligature as one glyph;
+  contextual/historical/discretional values change nothing for Calibri and
+  Aptos, unchecked for other faces.
 - An at-least line whose minimum wins bottom-aligns at the deepest descent
   of all its faces in Word (Arial 20pt at-least 30 with ☑: baseline 0.78pt
   higher, Segoe UI Symbol's deeper descent); `boxed_line_ascent` only looks

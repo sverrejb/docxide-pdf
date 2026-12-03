@@ -77,6 +77,59 @@ pub(super) fn embed_truetype(
         }
     }
 
+    // Each ligature the ligated runs hold becomes a stand-in character with
+    // the ligature glyph's id, advance and ink (`FontEntry::ligate`).
+    let mut ligature_glyphs: Vec<(char, String, ttf_parser::GlyphId)> = Vec::new();
+    if !ctx.ligature_text.is_empty() {
+        let table = super::ligature_table(standard_ligatures(&face, used_chars).into_iter());
+        let mut found: Vec<(&str, ttf_parser::GlyphId)> = Vec::new();
+        let text = ctx.ligature_text;
+        let mut i = 0;
+        while let Some(ch) = text[i..].chars().next() {
+            match super::ligature_at(&table, &text[i..]) {
+                Some((letters, gid)) => {
+                    if !found.iter().any(|(f, _)| *f == &**letters) {
+                        found.push((letters, *gid));
+                    }
+                    i += letters.len();
+                }
+                None => i += ch.len_utf8(),
+            }
+        }
+        found.sort_unstable();
+        let mut stand_ins = (super::LIGATURE_STAND_INS..)
+            .filter_map(char::from_u32)
+            .filter(|c| !used_chars.contains(c));
+        for (letters, gid) in found {
+            // ponytail: a ligature whose glyph the text also uses as a
+            // character (U+FB01 beside "fi") would share its code and read as
+            // that character; it stays unligated instead of getting a code of
+            // its own.
+            if char_glyph.values().any(|&g| g == gid.0) {
+                continue;
+            }
+            let Some(stand_in) = stand_ins.next() else {
+                break;
+            };
+            char_to_gid.insert(stand_in, remapper.remap(gid.0));
+            char_glyph.insert(stand_in, gid.0);
+            char_widths_1000.insert(stand_in, advance_1000(gid));
+            if let Some(r) = face.glyph_bounding_box(gid) {
+                char_ink_1000.insert(
+                    stand_in,
+                    (to_1000(r.y_max as f32), to_1000(-r.y_min as f32)),
+                );
+            }
+            ligature_glyphs.push((stand_in, letters.to_string(), gid));
+        }
+    }
+    let ligature_glyph = |ch: char| {
+        ligature_glyphs
+            .iter()
+            .find(|&&(c, ..)| c == ch)
+            .map(|&(.., gid)| gid)
+    };
+
     let mut gid_remap = FastMap::default();
     let mut extra_widths = Vec::new();
     for (&gid, &ch) in ctx.extra_glyphs.into_iter().flatten() {
@@ -124,10 +177,12 @@ pub(super) fn embed_truetype(
         .iter()
         .filter_map(|(&ch, &cid)| {
             // resolve_glyph tries U+2011 itself first, then its hyphen fallback.
+            // A ligature kerns as its own glyph: Calibri's k + "ti" pair moves
+            // the ligature 10 units closer in Word's PDFs (czech_health_statement_form).
             let glyph = if ch == '\u{2011}' {
                 resolve_glyph(&face, ch)
             } else {
-                face.glyph_index(ch)
+                ligature_glyph(ch).or_else(|| face.glyph_index(ch))
             };
             glyph.map(|original| (original, cid))
         })
@@ -248,6 +303,9 @@ pub(super) fn embed_truetype(
     // form, instead of whichever the FastMap happened to yield last.
     let mut cid_unicode: BTreeMap<u16, char> = BTreeMap::new();
     for (&ch, &new_gid) in &char_to_gid {
+        if ligature_glyph(ch).is_some() {
+            continue;
+        }
         let uni = pua_unicode(symbol_code(ch)).unwrap_or(ch);
         cid_unicode
             .entry(new_gid)
@@ -264,11 +322,19 @@ pub(super) fn embed_truetype(
             Some((lam, Some(alef))) => vec![lam, alef],
             None => vec![uni],
         };
+        code_text.insert(cid, chars);
+    }
+    // A ligature's one code reads as the letters it joins, as Word writes it.
+    for (stand_in, letters, _) in &ligature_glyphs {
+        code_text
+            .entry(char_to_gid[stand_in])
+            .or_insert_with(|| letters.chars().collect());
+    }
+    for (&cid, chars) in &code_text {
         match chars.as_slice() {
             [single] => cmap.pair(cid, *single),
             _ => cmap.pair_with_multiple(cid, chars.iter().copied()),
         }
-        code_text.insert(cid, chars);
     }
     pdf.stream(tounicode_ref, cmap.finish().as_slice());
     let code_glyphs = code_glyphs(
@@ -338,6 +404,11 @@ pub(super) fn embed_truetype(
         // and 17.59; Arial 11 lowered 0.5pt 12.78, its 67-unit leading spent
         // first).
         drop_slack_ratio: lm.leading_ratio + 1.0 / units,
+        ligatures: super::ligature_table(
+            ligature_glyphs
+                .iter()
+                .map(|(stand_in, letters, _)| (letters.clone(), *stand_in)),
+        ),
         char_to_gid,
         char_widths_1000,
         char_ink_1000,
@@ -554,6 +625,91 @@ fn resolve_glyph(face: &Face, ch: char) -> Option<ttf_parser::GlyphId> {
         // An Arabic form the font lacks draws its plain letter (see
         // `docx::arabic`); a lam-alef ligature draws only the lam.
         .or_else(|| face.glyph_index(crate::docx::arabic::source_letters(ch)?.0))
+}
+
+/// The standard ligatures (`liga`) of the face's Latin script, as the letters
+/// each joins and its glyph, in lookup order, for the characters in `used`.
+/// Only plain ligature lookups count: Word drew none of Cambria's, whose
+/// "fi" comes from a contextual lookup, while Calibri's "ti" and Aptos's "ff"
+/// (plain ones) were drawn (Word online probes 2026-12-03). The default
+/// language system serves every language: Word ligated Calibri's "fi" in
+/// tr-TR text as in cs-CZ.
+fn standard_ligatures(
+    face: &Face,
+    used: &crate::fast_hash::FastSet<char>,
+) -> Vec<(String, ttf_parser::GlyphId)> {
+    use ttf_parser::Tag;
+    use ttf_parser::gsub::SubstitutionSubtable;
+    let Some(gsub) = face.tables().gsub else {
+        return Vec::new();
+    };
+    let Some(lang) = [b"latn", b"DFLT"]
+        .into_iter()
+        .find_map(|tag| gsub.scripts.find(Tag::from_bytes(tag)))
+        .and_then(|script| script.default_language)
+    else {
+        return Vec::new();
+    };
+    let mut lookups: Vec<u16> = lang
+        .feature_indices
+        .into_iter()
+        .filter_map(|i| gsub.features.get(i))
+        .filter(|f| f.tag == Tag::from_bytes(b"liga"))
+        .flat_map(|f| f.lookup_indices)
+        .collect();
+    // Lookups apply in LookupList order, whatever order the features list them.
+    lookups.sort_unstable();
+    lookups.dedup();
+
+    // The text each glyph reads as: the used characters', then each
+    // ligature's once an earlier lookup made it.
+    let mut glyph_text: BTreeMap<u16, Vec<String>> = BTreeMap::new();
+    let mut chars: Vec<char> = used.iter().copied().collect();
+    chars.sort_unstable();
+    for ch in chars {
+        if let Some(gid) = face.glyph_index(ch) {
+            glyph_text.entry(gid.0).or_default().push(ch.to_string());
+        }
+    }
+    let mut out = Vec::new();
+    for lookup in lookups.into_iter().filter_map(|i| gsub.lookups.get(i)) {
+        let mut made: Vec<(u16, String)> = Vec::new();
+        for subtable in lookup.subtables.into_iter::<SubstitutionSubtable>() {
+            let SubstitutionSubtable::Ligature(liga) = subtable else {
+                continue;
+            };
+            for (&first, first_texts) in &glyph_text {
+                let Some(set) = liga
+                    .coverage
+                    .get(ttf_parser::GlyphId(first))
+                    .and_then(|i| liga.ligature_sets.get(i))
+                else {
+                    continue;
+                };
+                for lig in set {
+                    let mut texts = first_texts.clone();
+                    for component in lig.components {
+                        let Some(next) = glyph_text.get(&component.0) else {
+                            texts.clear();
+                            break;
+                        };
+                        texts = texts
+                            .iter()
+                            .flat_map(|t| next.iter().map(move |n| format!("{t}{n}")))
+                            .collect();
+                    }
+                    for text in texts {
+                        made.push((lig.glyph.0, text.clone()));
+                        out.push((text, lig.glyph));
+                    }
+                }
+            }
+        }
+        for (gid, text) in made {
+            glyph_text.entry(gid).or_default().push(text);
+        }
+    }
+    out
 }
 
 fn extract_kern_pairs(
@@ -790,6 +946,10 @@ mod tests {
     const HYPHEN_NONE: &[u8] = include_bytes!("testdata/nb-hyphen-none.ttf");
 
     fn embed_hyphens(data: &[u8], chars: &str) -> (FontMetrics, String) {
+        embed(data, chars, "")
+    }
+
+    fn embed(data: &[u8], chars: &str, ligature_text: &str) -> (FontMetrics, String) {
         let mut pdf = Pdf::new();
         let refs = FontRefs {
             font: Ref::new(1),
@@ -808,6 +968,7 @@ mod tests {
                 used_chars: &chars.chars().collect(),
                 word_text: true,
                 extra_glyphs: None,
+                ligature_text,
                 font_index: crate::fonts::discovery::test_index(),
                 font_files: &Default::default(),
             },
@@ -904,5 +1065,48 @@ mod tests {
         assert_eq!(symbol_font_unicode(0xF0B7), Some('•'));
         assert_eq!(symbol_font_unicode(symbol_code('·')), Some('•'));
         assert_eq!(symbol_font_unicode(symbol_code('a')), None);
+    }
+
+    const LIGA: &[u8] = include_bytes!("testdata/liga.ttf");
+
+    /// The stand-in, code and advance of the ligature joining `letters`.
+    fn ligature(m: &FontMetrics, letters: &str) -> (char, u16, f32) {
+        let first = letters.chars().next().unwrap();
+        let &(_, stand_in) = m.ligatures[&first]
+            .iter()
+            .find(|(l, _)| &**l == letters)
+            .unwrap();
+        (
+            stand_in,
+            m.char_to_gid[&stand_in],
+            m.char_widths_1000[&stand_in],
+        )
+    }
+
+    #[test]
+    fn ligatures_of_the_ligated_text_get_codes_of_their_own() {
+        let (m, pdf) = embed(LIGA, "fiktv", "kti office\n");
+        let (stand_in, code, width) = ligature(&m, "ti");
+        assert!(crate::fonts::is_ligature_stand_in(stand_in));
+        assert_eq!(width, 580.0);
+        // One code that reads as both letters, as in Word's PDFs.
+        assert_eq!(m.code_glyphs[&code].text, "ti");
+        assert!(pdf.contains("<00740069>"));
+        // The ligature kerns as its own glyph.
+        assert_eq!(m.kern_pairs[&(m.char_to_gid[&'k'], code)], -20.0);
+        // "ffi" wins over "ff" and "fi"; those never occur, so stay out.
+        assert_eq!(ligature(&m, "ffi").2, 780.0);
+        assert_eq!(m.ligatures[&'f'].len(), 1);
+    }
+
+    #[test]
+    fn no_ligated_text_embeds_no_ligatures() {
+        let (m, _) = embed(LIGA, "fiktv", "");
+        assert!(m.ligatures.is_empty());
+        assert!(
+            m.char_to_gid
+                .keys()
+                .all(|&c| !crate::fonts::is_ligature_stand_in(c))
+        );
     }
 }

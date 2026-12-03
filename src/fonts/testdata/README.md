@@ -8,3 +8,10 @@ These tiny fonts contain only generated geometric outlines; no system or third-p
 - `none`: none of these hyphens, an unsupported-character negative control.
 
 All widths use 1000 units/em.
+
+# Synthetic ligature font
+
+`liga.ttf` has rectangles for f, i, k, t and v (advances 300, 250, 500, 350,
+500), `liga` ligatures ffi (780), ff (560), fi (520) and ti (580) for the
+Latin and default scripts, and `kern` pairs k + t and k + ti (−20). Built
+with fontTools' FontBuilder and feaLib; 1000 units/em.

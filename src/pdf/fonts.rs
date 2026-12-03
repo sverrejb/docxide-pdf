@@ -518,6 +518,7 @@ pub(super) fn collect_and_register_fonts(
         used_chars: &no_chars,
         word_text: false,
         extra_glyphs: None,
+        ligature_text: "",
         font_index,
         font_files,
     };
@@ -587,6 +588,22 @@ pub(super) fn collect_and_register_fonts(
         })
         .collect();
 
+    let mut ligature_text: HashMap<String, String> = HashMap::new();
+    for run in all_runs
+        .iter()
+        .filter(|r| r.ligatures && !r.text.is_empty())
+    {
+        let text = ligature_text
+            .entry(font_key_buf(run, &mut key_buf).to_string())
+            .or_default();
+        if run.caps || run.small_caps {
+            text.extend(run.text.chars().flat_map(char::to_uppercase));
+        } else {
+            text.push_str(&run.text);
+        }
+        text.push('\n');
+    }
+
     for run in all_runs.iter().copied().chain(&sizing_marks) {
         let key = font_key_buf(run, &mut key_buf);
         if !seen_fonts.contains_key(key) {
@@ -598,6 +615,7 @@ pub(super) fn collect_and_register_fonts(
                 .unwrap_or_default();
             let ctx = FontContext {
                 used_chars: &used,
+                ligature_text: ligature_text.get(&key_owned).map_or("", String::as_str),
                 word_text: true,
                 ..base_ctx
             };

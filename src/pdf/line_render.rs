@@ -703,10 +703,10 @@ fn grid_eligible(chunk: &WordChunk, entry: &FontEntry, advances: &mut Vec<(f32, 
         && chunk.inline_image_name.is_none()
         && !chunk.rtl
         && chunk.text_scale == 100.0
-        && chunk
-            .text
-            .chars()
-            .all(|c| c < '\u{2E80}' && !entry.missing_chars.contains(&c))
+        && chunk.text.chars().all(|c| {
+            (c < '\u{2E80}' || crate::fonts::is_ligature_stand_in(c))
+                && !entry.missing_chars.contains(&c)
+        })
         && (exact - chunk.width).abs() < 0.01
 }
 

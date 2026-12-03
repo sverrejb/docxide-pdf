@@ -54,6 +54,8 @@ pub(crate) struct FontMetrics {
     /// Each used character's ink above and below the baseline, per 1000 em.
     pub(crate) char_ink_1000: FastMap<char, (f32, f32)>,
     pub(crate) kern_pairs: FastMap<(u16, u16), f32>,
+    /// See `FontEntry::ligatures`.
+    pub(crate) ligatures: Ligatures,
     /// See `FontEntry::code_glyphs`.
     pub(crate) code_glyphs: FastMap<u16, CodeGlyph>,
     /// The name the PDF gives the font (`BaseFont`).
@@ -130,6 +132,10 @@ pub(crate) struct FontEntry {
     /// See `FontMetrics::char_ink_1000`.
     pub(crate) char_ink_1000: Option<FastMap<char, (f32, f32)>>,
     pub(crate) kern_pairs: Option<FastMap<(u16, u16), f32>>,
+    /// The standard ligatures of the ligated runs' text, each drawn as a
+    /// stand-in character the font tables above hold like any other
+    /// (`FontEntry::ligate`).
+    pub(crate) ligatures: Ligatures,
     pub(crate) synthetic_bold: bool,
     /// The face found has no italic: Word shears it (`pdf::layout`).
     pub(crate) synthetic_italic: bool,
@@ -202,6 +208,7 @@ impl FontEntry {
             char_widths_1000: None,
             char_ink_1000: None,
             kern_pairs: None,
+            ligatures: Ligatures::default(),
             synthetic_bold: false,
             synthetic_italic: false,
             is_substituted: true,
@@ -217,6 +224,45 @@ impl FontEntry {
             math_boxes: HashMap::new(),
             missing: None,
         }
+    }
+
+    /// `text` with each standard ligature this font has for it replaced by its
+    /// stand-in character, which every width, kerning and encoding lookup
+    /// then treats as one glyph.
+    pub(crate) fn ligate<'t>(&self, text: &'t str) -> std::borrow::Cow<'t, str> {
+        if self.ligatures.is_empty() {
+            return text.into();
+        }
+        let mut out: Option<String> = None;
+        let mut i = 0;
+        while let Some(ch) = text[i..].chars().next() {
+            match ligature_at(&self.ligatures, &text[i..]) {
+                Some((letters, stand_in)) => {
+                    out.get_or_insert_with(|| text[..i].to_string())
+                        .push(*stand_in);
+                    i += letters.len();
+                }
+                None => {
+                    if let Some(out) = &mut out {
+                        out.push(ch);
+                    }
+                    i += ch.len_utf8();
+                }
+            }
+        }
+        out.map_or(text.into(), Into::into)
+    }
+
+    /// The letters a ligature stand-in joins.
+    pub(crate) fn ligature_letters(&self, ch: char) -> Option<&str> {
+        if !is_ligature_stand_in(ch) {
+            return None;
+        }
+        self.ligatures
+            .values()
+            .flatten()
+            .find(|&&(_, stand_in)| stand_in == ch)
+            .map(|(letters, _)| &**letters)
     }
 
     /// Lay lines out with another face's box: Word measures some faces with
@@ -436,6 +482,45 @@ pub(crate) fn font_key_for(font_name: &str, bold: bool, italic: bool) -> String 
     buf
 }
 
+/// Ligatures by their first letter, longest first: the letters each joins
+/// and what stands for it (a stand-in character, or the glyph while the font
+/// is embedded).
+pub(crate) type LigatureTable<V> = FastMap<char, Vec<(Box<str>, V)>>;
+pub(crate) type Ligatures = LigatureTable<char>;
+
+/// Where ligature stand-ins start: Supplementary Private Use Area-A, clear of
+/// the U+F000 codes symbol fonts are written with.
+const LIGATURE_STAND_INS: u32 = 0xF0000;
+
+/// Whether `ch` may be a ligature stand-in (`FontEntry::ligate`).
+pub(crate) fn is_ligature_stand_in(ch: char) -> bool {
+    ('\u{F0000}'..='\u{FFFFD}').contains(&ch)
+}
+
+fn ligature_table<V>(ligatures: impl Iterator<Item = (String, V)>) -> LigatureTable<V> {
+    let mut table: LigatureTable<V> = FastMap::default();
+    for (letters, v) in ligatures {
+        if let Some(first) = letters.chars().next() {
+            table.entry(first).or_default().push((letters.into(), v));
+        }
+    }
+    // A longer ligature wins where a shorter one also matches (Calibri "ffi"
+    // over "ff"), as the fonts order their ligature sets.
+    for entries in table.values_mut() {
+        entries.sort_by_key(|(letters, _)| std::cmp::Reverse(letters.chars().count()));
+    }
+    table
+}
+
+/// The ligature `text` starts with, if any.
+fn ligature_at<'t, V>(table: &'t LigatureTable<V>, text: &str) -> Option<&'t (Box<str>, V)> {
+    let first = text.chars().next()?;
+    table
+        .get(&first)?
+        .iter()
+        .find(|(letters, _)| text.starts_with(&**letters))
+}
+
 pub(crate) type EmbeddedFonts = HashMap<(String, bool, bool), std::sync::Arc<Vec<u8>>>;
 
 pub(crate) type FontFiles = RefCell<HashMap<Vec<u8>, Ref>>;
@@ -476,6 +561,41 @@ mod tests {
                 "{adv} {scale}"
             );
         }
+    }
+
+    #[test]
+    fn ligated_text_measures_with_the_ligature_advance() {
+        // Calibri 12pt: "ti" (1141 units of 2048) is 0.088pt narrower than
+        // t + i (686 + 470), what kept czech_health_statement_form's line.
+        let (lig, unit) = ('\u{F0000}', 1000.0 / 2048.0);
+        let entry = FontEntry {
+            char_widths_1000: Some(FastMap::from_iter([
+                ('t', 686.0 * unit),
+                ('i', 470.0 * unit),
+                ('v', 925.0 * unit),
+                (lig, 1141.0 * unit),
+            ])),
+            ligatures: ligature_table([("ti".to_string(), lig)].into_iter()),
+            ..FontEntry::stub()
+        };
+        assert_eq!(entry.ligate("tivti"), "\u{F0000}v\u{F0000}");
+        assert!(matches!(entry.ligate("vvt"), std::borrow::Cow::Borrowed(_)));
+        assert_eq!(entry.ligature_letters(lig), Some("ti"));
+        let saved = entry.word_width("ti", 12.0, false)
+            - entry.word_width(&entry.ligate("ti"), 12.0, false);
+        assert!((saved - 0.0879).abs() < 1e-3, "{saved}");
+    }
+
+    #[test]
+    fn the_longest_ligature_wins() {
+        let table = ligature_table(
+            [("ff", 'a'), ("ffi", 'b'), ("fi", 'c')]
+                .into_iter()
+                .map(|(l, c)| (l.to_string(), c)),
+        );
+        assert_eq!(ligature_at(&table, "ffia").map(|e| e.1), Some('b'));
+        assert_eq!(ligature_at(&table, "ffa").map(|e| e.1), Some('a'));
+        assert_eq!(ligature_at(&table, "fa"), None);
     }
 
     #[test]
