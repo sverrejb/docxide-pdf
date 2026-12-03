@@ -58,7 +58,11 @@ pub(super) fn parse_txbx_content<R: Read + std::io::Seek>(
         resolve_outline_level: true,
         ..Default::default()
     };
-    for node in txbx_content.children() {
+    // Unwrap block-level content controls (w:sdt), w:customXml and
+    // mc:AlternateContent like the body does: a paragraph inside a block sdt in
+    // a text box was dropped (repro 02-textbox-block-sdt). `markup = true` keeps
+    // the current handling of fully deleted paragraphs.
+    for node in super::collect_block_nodes(txbx_content, true) {
         if node.has_tag_name((WML_NS, "tbl")) {
             let table = super::parse_table_node(node, ctx, &mut lists);
             tables.push((paragraphs.len(), table));
