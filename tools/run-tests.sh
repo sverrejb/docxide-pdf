@@ -44,10 +44,37 @@ CARGO_ARGS+=("--" "--nocapture")
 [[ -n "$GROUP_FILTER" ]] && export DOCXIDE_GROUP="$GROUP_FILTER"
 [[ "$LO_COMPARE" -eq 1 ]] && export DOCXIDE_LO_COMPARE=1
 
+# The harness reuses a generated.pdf that is newer than every src/ file, so a src/ edit made while
+# a run converts leaves PDFs from the old code that look current. Touching lib.rs makes them stale.
+STARTED=tests/output/.run-started
+src_edited_during_run() {
+    [[ -f $STARTED && -n $(find src -newer "$STARTED" -print -quit) ]] || return 1
+    touch src/lib.rs
+    echo "src/ changed during a run: touched src/lib.rs, so the next run converts again."
+}
+src_edited_during_run || true # an interrupted run never reached finish_run
+mkdir -p tests/output
+touch "$STARTED"
+
+# tools/worktree.sh seeds new worktrees from runs that converted every fixture from committed code.
+COMMIT=$(git rev-parse HEAD)
+[[ -z $(git status --porcelain -- src tests/fixtures Cargo.toml Cargo.lock) ]] || COMMIT=dirty
+SCOPE=partial
+if [[ -z ${DOCXIDE_CASE:-}${DOCXIDE_GROUP:-} && ( -z $TEST_NAME || $TEST_NAME == visual_comparison ) ]]; then
+    SCOPE=${TEST_NAME:-full}
+fi
+finish_run() {
+    src_edited_during_run && COMMIT=dirty
+    rm -f "$STARTED"
+    echo "$COMMIT $SCOPE" >tests/output/.last_run
+}
+
 # Verbose mode: just pass through
 if [[ "$VERBOSE" -eq 1 ]]; then
-    cargo "${CARGO_ARGS[@]}"
-    exit $?
+    CARGO_EXIT=0
+    cargo "${CARGO_ARGS[@]}" || CARGO_EXIT=$?
+    finish_run
+    exit $CARGO_EXIT
 fi
 
 # Clean slate for scores and hashes
@@ -55,11 +82,12 @@ rm -f tests/output/latest_scores.json
 rm -f tests/output/latest_hashes.json
 
 # Run tests, capture output
-TMPFILE=$(mktemp)
+TMPFILE=$(mktemp tests/output/.run-log.XXXXXX) # inside the repo: the sandbox may refuse the system temp dir
 trap 'rm -f "$TMPFILE"' EXIT
 
 CARGO_EXIT=0
 cargo "${CARGO_ARGS[@]}" > "$TMPFILE" 2>&1 || CARGO_EXIT=$?
+finish_run
 
 # Extract compilation errors (lines with "error[E" or "error:" after Compiling)
 # Cargo's own "error: test failed" / "error: N targets failed" summaries are

@@ -15,6 +15,7 @@ cargo build | cargo check | cargo fmt | cargo clippy
 ./tools/run-tests.sh --test accessibility         # PDF/UA-1 + structure parity (brew install verapdf poppler)
 ./tools/check-wasm-host.sh                        # actual bare-wasm conversion in Node (Rust target required)
 ./tools/run-tests.sh --verbose                    # full cargo output, debugging only
+tools/worktree.sh new|remove|list                 # worktree lifecycle (see "Working alongside other sessions")
 cd tools && cargo build                           # analysis tools → tools/target/debug/
 ```
 
@@ -48,8 +49,9 @@ Python helpers in `tools/` (each has a docstring):
 
 ## Planning documents
 
-- `roadmap.md` — open work only, by area. Consult it before starting; update it
-  when finishing or discovering things. Finished work lives in git history.
+- `roadmap.md` — open work only, by area. It is long: grep it for your area
+  before starting rather than reading it whole; update it when finishing or
+  discovering things. Finished work lives in git history.
 - `current_focus/` — one handover document per active area (layout accuracy,
   charts, accessibility, fundamentals, …). Read the one for the area you work
   in; keep it current.
@@ -157,23 +159,24 @@ harness reads `DOCXIDE_FONTS` and `DOCXIDE_NO_FONT_CACHE` only.
 
 ## Working alongside other sessions
 
-Several agent sessions often run on this repo at once. **Before your first
-edit**, check: `git status` (changes that are not yours) and `pgrep -fl
-"claude|cargo"` (sandbox off). If another session is active, work in a
-worktree, never in the main checkout:
+Several agent sessions often run on this repo at once, so **all work happens
+in a worktree**. The main checkout stays on a clean `main`; never
+`git checkout`/`switch` there. Before your first edit, check `git status` for
+changes that are not yours.
 
 ```bash
-git worktree add .worktrees/<topic> -b <topic>
-ln -s ../../fonts .worktrees/<topic>/fonts     # fonts/ is gitignored; without it every score collapses to Arial
+tools/worktree.sh new <topic> [base]   # .worktrees/<topic>: fonts linked, test caches seeded from a matching run
 cd .worktrees/<topic> && ./tools/run-tests.sh
-git push origin <topic>:main                   # when done; leaves the shared checkout alone
+git push origin <topic>:main           # when done; leaves the shared checkout alone
+tools/worktree.sh remove <topic>       # once origin/main has it: worktree, branch and target/ go
+tools/worktree.sh list                 # merged or not, target/ sizes, directories git lost track of
 ```
 
 Two suites in one checkout share `tests/output/` and corrupt each other's
-reports. Never `git checkout`/`switch` branches in the main checkout. `touch
-src/lib.rs` before a run after any interrupted suite (the harness reuses
-`generated.pdf` by mtime). `run-tests.sh`, git writes and worktree writes
-need the sandbox off.
+reports. `run-tests.sh` handles `src/` edits made during a run (it touches
+`src/lib.rs`). Builds, tests and commits run in the sandbox;
+`tools/worktree.sh new|remove`, `git push`, `gh` and `word_export.py` need it
+off.
 
 ## Word layout notes
 
