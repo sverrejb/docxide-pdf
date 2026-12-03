@@ -207,7 +207,10 @@ pub(super) fn parse_canvas_or_group<R: Read + Seek>(
 
     let mut shapes = Vec::new();
     walk_group(root, root_transform, &base, ctx, &mut shapes);
-    if shapes.is_empty() {
+    // An empty inline canvas still takes its extent's line in Word
+    // (hertfordshire_schools_cross_country: an empty 243pt canvas pushes a table
+    // to the next page).
+    if shapes.is_empty() && is_anchor {
         return None;
     }
 
@@ -600,6 +603,20 @@ mod tests {
         assert!((x - 5.0).abs() < 1e-3 && (y - 10.0).abs() < 1e-3);
         let (w, h) = inner.scale(30.0, 30.0);
         assert!((w - 15.0).abs() < 1e-3 && (h - 15.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn empty_inline_canvas_keeps_its_line() {
+        let xml = format!(
+            r#"<w:document xmlns:w="{}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:wpc="{WPC_NS}"><w:body><w:p><w:r><w:drawing><wp:inline><wp:extent cx="5257800" cy="3086100"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas"><wpc:wpc><wpc:bg/></wpc:wpc></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p></w:body></w:document>"#,
+            crate::docx::WML_NS
+        );
+        let doc = crate::docx::parse_document_xml(&xml);
+        let crate::model::Block::Paragraph(p) = &doc.sections[0].blocks[0] else {
+            panic!("expected a paragraph");
+        };
+        let heights: Vec<f32> = p.textboxes.iter().map(|t| t.height_pt).collect();
+        assert_eq!(heights, [243.0]);
     }
 
     #[test]
