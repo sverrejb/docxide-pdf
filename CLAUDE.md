@@ -179,9 +179,9 @@ landing on main, refresh `.worktrees/pr-base` so the next `new` finds one:
 
 Two suites in one checkout share `tests/output/` and corrupt each other's
 reports. `run-tests.sh` handles `src/` edits made during a run (it touches
-`src/lib.rs`). Builds, visual tests and commits run in the sandbox. These need
-it off: the accessibility suite (veraPDF's Java temp dir), `tools/worktree.sh
-new|remove`, `git push`, `gh` and `word_export.py`.
+`src/lib.rs`). Builds, every test suite and commits run in the sandbox. These
+need it off: `tools/worktree.sh new|remove`, `git push`, `gh` and
+`word_export.py`.
 
 ## Word layout notes
 
