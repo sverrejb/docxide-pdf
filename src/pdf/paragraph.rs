@@ -114,6 +114,34 @@ fn both_sides_regions(left: (f32, f32), right: (f32, f32)) -> ((f32, f32), DualR
     }
 }
 
+/// The left and right edges of each line's shading beside a float, from
+/// the lines' text regions `(x, width)`: a region narrowed by the float on a
+/// side ends its shading there, out by the same outset as the paragraph's
+/// shading (`full`) has past the paragraph's box `para_box`.
+fn shading_strips(
+    full: (f32, f32),
+    para_box: (f32, f32),
+    (left_out, right_out): (f32, f32),
+    regions: &[(f32, f32)],
+) -> Vec<(f32, f32)> {
+    regions
+        .iter()
+        .map(|&(x, w)| {
+            let left = if x > para_box.0 + 0.01 {
+                x - left_out
+            } else {
+                full.0
+            };
+            let right = if x + w < para_box.1 - 0.01 {
+                x + w + right_out
+            } else {
+                full.1
+            };
+            (left, right)
+        })
+        .collect()
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_para_textbox(
     tb: &crate::model::Textbox,
@@ -2790,14 +2818,63 @@ pub(super) fn render_paragraph_block(
             bdr_bottom_pad
         };
         let shd_bottom = state.pb.slot_top - bdr_top_pad - content_h.min(lines_h) - shd_bottom_pad;
+        // Word shades a line beside a float only over the strip the line
+        // takes, so a picture behind the text stays visible
+        // (russian_school_uniform_requirements: x 332.65–554.48 beside its
+        // picture, one line high each, 83.53–554.48 below it: the outsets of
+        // the full-width shading). ponytail: single-region lines only; a
+        // line with text on both sides, a hanging indent or a line moved
+        // below a float keeps the one rectangle.
+        let regions: Vec<(f32, f32)> = poly_line_geom
+            .as_deref()
+            .filter(|_| {
+                text_hanging <= 0.0
+                    && text_drop == 0.0
+                    && !blocked_lines.contains(&true)
+                    && lines.iter().all(|l| !l.float_skip && l.gap_after == 0.0)
+                    && poly_dual_geom
+                        .as_deref()
+                        .is_none_or(|d| d.iter().all(|&(_, _, _, rw)| rw <= 0.0))
+            })
+            .map(|g| g.iter().copied().take(lines.len().max(1)).collect())
+            .unwrap_or_default();
+        let para_box = (col_x + para.indent_left, col_x + col_w - para.indent_right);
+        let strips = shading_strips(
+            (shd_left, shd_right),
+            para_box,
+            (shd_left_outset, shd_right_outset),
+            &regions,
+        );
+        let text_top = state.pb.slot_top - bdr_top_pad;
+        let advances: Vec<f32> = lines
+            .iter()
+            .skip(1)
+            .map(|l| l.pitch.unwrap_or(line_h))
+            .collect();
+        let rects = if strips.len() == regions.len()
+            && strips.iter().any(|&s| s != (shd_left, shd_right))
+        {
+            let first_h = (content_h.min(lines_h) - advances.iter().sum::<f32>()).max(0.0);
+            let mut y = text_top - first_h;
+            let mut tops = vec![shd_top];
+            for &adv in advances.iter().take(strips.len().saturating_sub(1)) {
+                tops.push(y);
+                y -= adv;
+            }
+            let bottoms = tops.iter().skip(1).copied().chain([shd_bottom]);
+            strips
+                .iter()
+                .zip(tops.iter().zip(bottoms))
+                .map(|(&(l, r), (&t, b))| (l, r, t, b))
+                .collect()
+        } else {
+            vec![(shd_left, shd_right, shd_top, shd_bottom)]
+        };
         state.pb.content.save_state();
         fill_rgb(&mut state.pb.content, shd_color);
-        state.pb.content.rect(
-            shd_left,
-            shd_bottom,
-            shd_right - shd_left,
-            shd_top - shd_bottom,
-        );
+        for (l, r, t, b) in rects {
+            state.pb.content.rect(l, b, r - l, t - b);
+        }
         state.pb.content.fill_nonzero();
         state.pb.content.restore_state();
     }
@@ -3360,5 +3437,22 @@ mod tests {
             both_sides_regions((72.0, 100.0), (334.0, 0.0)),
             ((72.0, 100.0), (72.0, 100.0, 334.0, 0.0))
         );
+    }
+
+    #[test]
+    fn shading_beside_a_float_covers_the_line_strip() {
+        // russian_school_uniform_requirements: column 85.05–552.75, outsets
+        // 1.5 and 1.73; lines right of a picture start at 334.15.
+        let strips = shading_strips(
+            (83.55, 554.48),
+            (85.05, 552.75),
+            (1.5, 1.73),
+            &[(334.15, 218.6), (85.05, 467.7), (85.05, 300.0)],
+        );
+        let want = [(332.65, 554.48), (83.55, 554.48), (83.55, 386.78)];
+        assert_eq!(strips.len(), want.len());
+        for ((l, r), (wl, wr)) in strips.into_iter().zip(want) {
+            assert!((l - wl).abs() < 0.01 && (r - wr).abs() < 0.01, "{l} {r}");
+        }
     }
 }
