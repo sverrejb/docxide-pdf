@@ -1106,6 +1106,7 @@ fn parse_zip<R: Read + std::io::Seek>(
     let mut styles = parse_styles(zip, &theme, settings.styles_from_normal_template);
     styles.defaults.no_html_auto_spacing = settings.no_html_auto_spacing;
     styles.defaults.no_indent_as_num_tab = settings.no_indent_as_num_tab;
+    styles.defaults.ligatures_allowed = settings.compat_mode >= 15 || settings.open_type_features;
     let numbering = parse_numbering(zip);
     let rels = parse_part_relationships(zip, "word/document.xml");
     let ft = parse_font_table(zip);

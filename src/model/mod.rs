@@ -955,6 +955,9 @@ pub struct Run {
     pub custom_note_mark: bool,
     /// `w:kern` in points; see `Run::kerns_at`.
     pub kern_threshold: Option<f32>,
+    /// Standard ligatures (`w14:ligatures`) are drawn: see
+    /// `docx::styles::StyleDefaults::ligatures_allowed` for when Word does.
+    pub ligatures: bool,
     /// Points the run is raised above the baseline (`w:position`; negative: lowered).
     pub position: f32,
     pub char_style_id: Option<String>,
@@ -1142,6 +1145,7 @@ impl Default for Run {
             is_endnote_ref_mark: false,
             custom_note_mark: false,
             kern_threshold: None,
+            ligatures: false,
             position: 0.0,
             char_style_id: None,
             text_outline: None,

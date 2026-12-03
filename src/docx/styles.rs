@@ -57,6 +57,13 @@ pub(super) struct StyleDefaults {
     pub(super) after_autospacing: bool,
     pub(super) line_spacing: LineSpacing,
     pub(super) kern_threshold: Option<f32>,
+    /// `w14:ligatures` with standard ligatures on.
+    pub(super) ligatures: bool,
+    /// Whether Word draws `w14:ligatures` at all: in Word 2013+ layout
+    /// (compatibilityMode 15) or with `enableOpenTypeFeatures`, not in modes
+    /// 12 and 14 alone nor without a settings part (Word online probes
+    /// 2026-12-03: Calibri "fi ti" draws its liga glyphs only then).
+    pub(super) ligatures_allowed: bool,
     pub(super) position: Option<f32>,
     pub(super) bold: bool,
     pub(super) italic: bool,
@@ -176,6 +183,8 @@ pub(super) struct RunProps {
     pub(super) border: Option<crate::model::ParagraphBorder>,
     pub(super) char_spacing: Option<f32>,
     pub(super) kern_threshold: Option<f32>,
+    /// `w14:ligatures`: whether its value includes standard ligatures.
+    pub(super) ligatures: Option<bool>,
     /// `w:position`: points the run is raised (negative: lowered).
     pub(super) position: Option<f32>,
     pub(super) text_outline: Option<TextOutline>,
@@ -260,6 +269,7 @@ pub(super) fn parse_run_props(rpr: roxmltree::Node, theme: &ThemeFonts) -> RunPr
         border: wml(rpr, "bdr").and_then(parse_one_border),
         char_spacing: parse_char_spacing(rpr),
         kern_threshold: parse_kern(rpr),
+        ligatures: parse_ligatures(rpr),
         position: half_points(rpr, "position"),
         text_outline: parse_text_outline(rpr, theme),
         text_fill: parse_text_fill(rpr, theme),
@@ -305,6 +315,7 @@ impl RunProps {
             border,
             char_spacing,
             kern_threshold,
+            ligatures,
             position,
             text_outline,
             text_fill,
@@ -458,6 +469,18 @@ pub(super) fn parse_font_size(rpr: roxmltree::Node) -> Option<f32> {
 
 fn parse_kern(rpr: roxmltree::Node) -> Option<f32> {
     half_points(rpr, "kern")
+}
+
+/// `w14:ligatures`: whether the value includes standard ligatures (the
+/// OpenType `liga` feature). The contextual, historical and discretional
+/// parts are left out: Word online drew Calibri "fi ti" alike with
+/// `contextual`, `historicalDiscretional` and `none` (probes 2026-12-03).
+fn parse_ligatures(rpr: roxmltree::Node) -> Option<bool> {
+    let node = rpr
+        .children()
+        .find(|n| n.has_tag_name((super::xml::W14_NS, "ligatures")))?;
+    let val = node.attribute((super::xml::W14_NS, "val"))?;
+    Some(val.starts_with("standard") || val == "all")
 }
 
 /// rFonts ascii (falling back to hAnsi) typeface name. Deliberately ignores
@@ -661,6 +684,7 @@ pub(super) fn parse_styles<R: Read + Seek>(
             defaults.east_asia_font = r.east_asia_font;
             defaults.cs_font = r.cs_font;
             defaults.kern_threshold = r.kern_threshold;
+            defaults.ligatures = r.ligatures.unwrap_or(false);
             defaults.position = r.position;
             defaults.bold = r.bold.unwrap_or(false);
             defaults.italic = r.italic.unwrap_or(false);
