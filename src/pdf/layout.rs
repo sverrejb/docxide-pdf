@@ -2698,9 +2698,11 @@ pub(super) fn build_paragraph_lines(
 
             let cur_max = cur_max_at(lines.len(), in_right_region, cur_right_info);
 
-            // Small tolerance for floating-point width accumulation over many glyphs
+            // Word's fit test is strict: russian_extremism_prevention_program's
+            // line of 467.754pt wraps at 467.75pt and stays at 467.80pt (probe
+            // 2026-12-03); the tolerance only absorbs f32 accumulation.
             let word_closing_pad = if words.is_empty() { closing_pad } else { 0.0 };
-            let mut overflows = proposed_x + ww + word_closing_pad > cur_max + 0.05;
+            let mut overflows = proposed_x + ww + word_closing_pad > cur_max + 0.001;
             // The segment after a hyphen break may stay by narrowing the
             // line's spaces, judged like a word after a space: Word 2013+ keeps
             // "x", "12-", "based", "and/or" and "12345/2026" alike, within the
