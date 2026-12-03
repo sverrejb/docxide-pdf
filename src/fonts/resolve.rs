@@ -184,6 +184,31 @@ fn word_substitute(name: &str) -> Option<&'static str> {
     }
 }
 
+/// The core Windows face Word online draws for a missing code-page variant of
+/// it (probes 2026-12-03, 36 rows): any name starting with "Arial" is Arial
+/// ("Arial CYR", "ArialZqx", "Arial Black CYR") and any starting with "Courier"
+/// is Courier New, whatever the fontTable family or charset. Times New Roman
+/// follows the Windows FontSubstitutes table only with that entry's own
+/// charset: "Times New Roman CYR" with charset CC is Times, with 00 Cambria;
+/// "Times New Roman CE" is Calibri at any charset and is left to the fallback.
+fn windows_core_family(name: &str, charset: Option<u8>) -> Option<&'static str> {
+    let lower = name.to_ascii_lowercase();
+    if lower.starts_with("arial") {
+        return Some("Arial");
+    }
+    if lower.starts_with("courier") {
+        return Some("Courier New");
+    }
+    let code_page = match lower.strip_prefix("times new roman ")? {
+        "cyr" => 0xCC,
+        "baltic" => 0xBA,
+        "greek" => 0xA1,
+        "tur" => 0xA2,
+        _ => return None,
+    };
+    (charset == Some(code_page)).then_some("Times New Roman")
+}
+
 /// The family of a missing name that is an installed face's full name: Word
 /// draws "Arial Bold" (fontTable family roman, no altName) in Arial at the run's
 /// own weight, ArialMT for the 37 plain runs of welsh_palliative_care_abstract_form
@@ -707,6 +732,12 @@ pub(crate) fn register_font(
             Some(m)
         })
         .or_else(|| {
+            let family = windows_core_family(primary, table_entry.and_then(|e| e.charset))?;
+            let m = try_candidate(family)?;
+            log::info!("Font substitution: {primary} → Windows family \"{family}\"");
+            Some(m)
+        })
+        .or_else(|| {
             // Likewise a missing one-word name starting with "Times" is Times
             // New Roman (Word for Mac probe panose: "TimesLT" and "TimesXY"
             // with any panose; "Zorblax" with Times New Roman's panose is
@@ -1006,6 +1037,26 @@ mod tests {
     }
 
     #[test]
+    fn code_page_variants_map_to_core_windows_faces() {
+        let f = windows_core_family;
+        assert_eq!(f("Arial CYR", None), Some("Arial"));
+        assert_eq!(f("ArialZqx", Some(0)), Some("Arial"));
+        assert_eq!(f("Courier New CE", Some(0xEE)), Some("Courier New"));
+        assert_eq!(f("Courier Zqx", None), Some("Courier New"));
+        assert_eq!(
+            f("Times New Roman CYR", Some(0xCC)),
+            Some("Times New Roman")
+        );
+        assert_eq!(
+            f("Times New Roman Greek", Some(0xA1)),
+            Some("Times New Roman")
+        );
+        assert_eq!(f("Times New Roman CYR", Some(0)), None);
+        assert_eq!(f("Times New Roman CE", Some(0xEE)), None);
+        assert_eq!(f("Verdana CYR", Some(0xCC)), None);
+    }
+
+    #[test]
     fn missing_fonts_resolve_as_word_does() {
         // Rows of the fixture fonts/missing_font_substitution.
         let resolve = |run: &str, entry: Option<(&str, FontFamily, Option<&str>)>| {
@@ -1082,6 +1133,10 @@ mod tests {
             "arial.ttf"
         );
         assert_eq!(resolve("Liberation Sans", None), "arial.ttf");
+        assert_eq!(
+            resolve("Arial CYR", Some(("Arial CYR", Roman, None))),
+            "arial.ttf"
+        );
         // A face's full name resolves to that face of its family, not to the
         // missing-font fallback.
         assert_eq!(
