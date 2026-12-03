@@ -344,13 +344,30 @@ pub(super) fn merge_field_code_paragraphs(blocks: &mut Vec<Block>) {
     let [.., Block::Paragraph(prev), Block::Paragraph(next)] = &mut blocks[..] else {
         return;
     };
-    if !prev.field_code_mark {
+    // A hidden paragraph mark (w:vanish, e.g. with w:specVanish, the "style
+    // separator") also joins the paragraph to the next one in print: Word lays
+    // a space-only paragraph after it out as the end of the same line, not as a
+    // blank line (repro 03-hidden-paragraph-mark). Only a paragraph with visible
+    // content joins: an empty one with a hidden mark keeps its zero height;
+    // never across a section break.
+    let hidden_mark = prev.paragraph_mark_vanish
+        && !prev.is_section_break
+        && !next.is_section_break
+        && prev
+            .runs
+            .iter()
+            .any(|r| !r.vanish && (!r.text.trim().is_empty() || r.inline_image.is_some()));
+    if !prev.field_code_mark && !hidden_mark {
         return;
     }
     prev.runs.append(&mut next.runs);
     prev.floating_images.append(&mut next.floating_images);
     prev.textboxes.append(&mut next.textboxes);
     prev.field_code_mark = next.field_code_mark;
+    if hidden_mark {
+        prev.bookmarks.append(&mut next.bookmarks);
+        prev.paragraph_mark_vanish = next.paragraph_mark_vanish;
+    }
     blocks.pop();
 }
 
