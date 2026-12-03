@@ -826,6 +826,8 @@ pub(super) struct LineNumberArg<'a> {
     /// back to the line's own font.
     pub font: Option<(String, f32)>,
     pub color: Option<[u8; 3]>,
+    /// Where the paragraph's lines start with no float beside them.
+    pub text_left: f32,
 }
 
 impl LineNumberArg<'_> {
@@ -1075,7 +1077,10 @@ pub(super) fn render_paragraph_lines(
             // (torture_test's drop cap: the numbers land on the cap).
             let float_shift = match &line.right_region {
                 Some(rr) if rr.first_chunk_idx == 0 => (rr.region_x - base_margin).max(0.0),
-                _ => 0.0,
+                // A strip right of a float can be the line's only region.
+                _ => line_geometry
+                    .and_then(|g| g.get(global_line_idx))
+                    .map_or(0.0, |&(x, _)| (x - ln.text_left).max(0.0)),
             };
             let line_font = || {
                 line.chunks

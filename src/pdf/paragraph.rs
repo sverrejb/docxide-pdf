@@ -97,6 +97,23 @@ fn leading_full_width_picture(
         && offset_picture_without_strip(fi, sp, col_x, col_w, text_width)
 }
 
+/// The regions of a line beside a wrapText=bothSides float, from the strips
+/// left and right of it: the single-region geometry (the region the line
+/// starts in; render_paragraph_lines places the left chunks by it) and the
+/// dual one. With no strip on the left the right one is the line's only
+/// region, broken and justified like a wrapText=right line
+/// (russian_school_uniform_requirements: beside a picture hanging past the
+/// left margin, Word justifies the lines to the right margin and breaks them
+/// as it does any line).
+fn both_sides_regions(left: (f32, f32), right: (f32, f32)) -> ((f32, f32), DualRegion) {
+    let ((lx, lw), (rx, rw)) = (left, right);
+    if lw <= 0.0 && rw > 0.0 {
+        ((rx, rw), (rx, rw, 0.0, 0.0))
+    } else {
+        ((lx, lw), (lx, lw, rx, rw))
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_para_textbox(
     tb: &crate::model::Textbox,
@@ -888,13 +905,14 @@ pub(super) fn render_paragraph_block(
                         // BothSides: provide both regions
                         let (rx, rw) = right_of_float;
                         let rw = if narrow(sr) { 0.0 } else { rw };
+                        let (line, regions) = both_sides_regions((lx, lw), (rx, rw));
                         if let Some(ref mut d) = dual {
-                            d.push((lx, lw, rx, rw));
+                            d.push(regions);
                         }
                         // Single-region geometry always stores the
                         // LEFT region — render_paragraph_lines uses
                         // this for left-chunk x positioning.
-                        geom.push((lx, lw));
+                        geom.push(line);
                     } else {
                         match wrap_side(fz.wrap_text, sl, sr) {
                             Some(true) => {
@@ -916,7 +934,15 @@ pub(super) fn render_paragraph_block(
                     }
                 }
             }
-            (Some(geom), dual)
+            // Lines that each kept one region (`both_sides_regions` dropped
+            // the empty strip left of the float) break as single-region lines
+            // do, a word too wide for the strip moving below it whole
+            // (greensboro_partnership_brochure's no-break spaces).
+            let one_region = |d: &Vec<DualRegion>| {
+                d.iter().all(|&(_, _, _, rw)| rw <= 0.0)
+                    && d.iter().any(|&(x, ..)| x > col_x + para.indent_left)
+            };
+            (Some(geom), dual.filter(|d| !one_region(d)))
         }
     } else {
         (None, None)
@@ -1279,6 +1305,7 @@ pub(super) fn render_paragraph_block(
                     right_x,
                     font: ln_font.clone(),
                     color: ln_color,
+                    text_left: col_x + para.indent_left,
                 }),
                 link_tags: Some(LinkTagger::new(&mut pb.tags, pb.all_contents.len(), tag)),
                 picture_clip: None,
@@ -3195,6 +3222,7 @@ pub(super) fn render_paragraph_block(
             right_x,
             font: ln_font.clone(),
             color: ln_color,
+            text_left: col_x + para.indent_left,
         }
         .number(
             &mut state.pb.content,
@@ -3315,5 +3343,22 @@ mod tests {
         );
         assert!(!blank_after(&runs, 2), "a break after the anchor is a line");
         assert!(!blank_after(&runs, 0));
+    }
+
+    #[test]
+    fn a_both_sides_line_without_a_left_strip_has_one_region() {
+        assert_eq!(
+            both_sides_regions((85.0, 0.0), (334.0, 218.75)),
+            ((334.0, 218.75), (334.0, 218.75, 0.0, 0.0))
+        );
+        assert_eq!(
+            both_sides_regions((72.0, 100.0), (334.0, 218.75)),
+            ((72.0, 100.0), (72.0, 100.0, 334.0, 218.75)),
+            "strips on both sides stay two regions"
+        );
+        assert_eq!(
+            both_sides_regions((72.0, 100.0), (334.0, 0.0)),
+            ((72.0, 100.0), (72.0, 100.0, 334.0, 0.0))
+        );
     }
 }

@@ -2262,6 +2262,19 @@ pub(super) fn build_paragraph_lines(
         })
     };
 
+    // A line whose one region a float narrows (a strip beside it, no right
+    // region): a word too wide for it goes on as one too wide for both
+    // strips does (greensboro_partnership_brochure: with no strip left of
+    // the logo the strip right of it is the line's only region).
+    let widest_single =
+        per_line_widths.map_or(max_width, |w| w.iter().copied().fold(max_width, f32::max));
+    let narrowed_alone = |line_count: usize| {
+        per_line_dual.is_none()
+            && per_line_widths
+                .and_then(|w| w.get(line_count + skip.get()))
+                .is_some_and(|&w| w < widest_single - 0.05)
+    };
+
     // Finish current line, recording right-region info if applicable
     let finish_dual_line = |chunks: &mut Vec<WordChunk>,
                             in_right: &mut bool,
@@ -2651,7 +2664,7 @@ pub(super) fn build_paragraph_lines(
                 && !is_continuation
                 && ww > line_room
                 && !fits_right
-                && right_region_for(lines.len()).is_some()
+                && (right_region_for(lines.len()).is_some() || narrowed_alone(lines.len()))
             {
                 if lines.is_empty() {
                     skip.set(skip.get() + 1);
@@ -4159,6 +4172,33 @@ mod tests {
         }
     }
     use crate::model::{LineSpacing, VertAlign};
+
+    #[test]
+    fn a_first_word_too_wide_for_a_strip_skips_to_a_wider_line() {
+        // Stub glyphs are 5pt at 10pt: the word is 100pt. With a 20pt
+        // first-line indent it fits neither 60pt strip beside a float, so the
+        // paragraph starts on the 200pt line below it, the word whole.
+        let fonts = HashMap::from([("Arial".to_string(), FontEntry::stub())]);
+        let run = Run {
+            text: "a".repeat(20),
+            ..make_run(10.0, VertAlign::Baseline, false)
+        };
+        let lines = build_paragraph_lines(
+            &[run],
+            &fonts,
+            200.0,
+            -20.0,
+            &HashMap::new(),
+            &HashMap::new(),
+            None,
+            Some(&[60.0, 60.0, 200.0]),
+            None,
+            plain_layout(false),
+        );
+        let skips: Vec<bool> = lines.iter().map(|l| l.float_skip).collect();
+        assert_eq!(skips, [true, true, false]);
+        assert_eq!(lines[2].chunks.len(), 1, "the word stays whole");
+    }
 
     #[test]
     fn overwide_word_cuts_at_the_last_fitting_char() {
