@@ -438,13 +438,10 @@ pub(super) fn find_cell_split(
                     used <= available_h
                 })
                 .count();
-            // ponytail: the one-line start is only taken where the row itself
-            // starts (the probes' case); later paragraphs keep two lines.
-            let keep = if first && *start == CELL_START && !p.two_line_widow {
-                1
-            } else {
-                2
-            };
+            // The one-line minimum holds for a cell's later paragraphs too:
+            // lithuanian_income_tax_committee_finding (mode 14) ends page 1
+            // with the first line of its cell's second paragraph.
+            let keep = if p.two_line_widow { 2 } else { 1 };
             let fit = room.min(remaining.saturating_sub(keep));
             if fit >= keep && !p.keep_lines {
                 return CellCursor::at(pi, l0 + fit);
@@ -550,16 +547,17 @@ mod tests {
     /// heading must break between lines, two lines minimum on either side.
     #[test]
     fn row_split_breaks_inside_a_long_paragraph() {
-        let para = |n: usize| {
+        let para = |n: usize, two_line_widow: bool| {
             CellContentItem::Paragraph(CellParagraphLayout {
                 lines: (0..n).map(|_| TextLine::default()).collect(),
                 line_h: 10.0,
                 space_before: 5.0,
+                two_line_widow,
                 ..Default::default()
             })
         };
-        let cell = CellLayout {
-            items: vec![para(1), para(10)],
+        let cell_of = |items| CellLayout {
+            items,
             cm: CellMargins {
                 top: 0.0,
                 left: 0.0,
@@ -570,18 +568,24 @@ mod tests {
             trailing_space_after: 0.0,
             text_direction: TextDirection::default(),
         };
-        let split = |start, avail| find_cell_split(&cell, &start, avail, false);
+        let cell = cell_of(vec![para(1, true), para(10, true)]);
         let at = CellCursor::at;
+        let split = |cell: &CellLayout, start, avail| find_cell_split(cell, &start, avail, false);
 
         // the heading's own space_before (5, the cell opens with it) + heading
         // (10) + space_before (5) + four of the ten lines
-        assert_eq!(split(at(0, 0), 60.0), at(1, 4));
+        assert_eq!(split(&cell, at(0, 0), 60.0), at(1, 4));
         // the remaining six lines fit, no space_before on a continuation
-        assert_eq!(split(at(1, 4), 60.0), at(2, 0));
+        assert_eq!(split(&cell, at(1, 4), 60.0), at(2, 0));
         // room for one line only: the paragraph moves whole
-        assert_eq!(split(at(0, 0), 26.0), at(1, 0));
+        assert_eq!(split(&cell, at(0, 0), 26.0), at(1, 0));
         // nine lines would fit but two must stay for the next page
-        assert_eq!(split(at(0, 0), 110.0), at(1, 8));
+        assert_eq!(split(&cell, at(0, 0), 110.0), at(1, 8));
+        // Word 2010 layout keeps no two-line minimum in a row, for the cell's
+        // later paragraphs too (lithuanian_income_tax_committee_finding)
+        let lone = cell_of(vec![para(1, false), para(10, false)]);
+        assert_eq!(split(&lone, at(0, 0), 30.0), at(1, 1));
+        assert_eq!(split(&lone, at(0, 0), 110.0), at(1, 9));
         let chunks: Vec<_> = cursor_chunks(&cell.items, &at(0, 0), &at(1, 4))
             .map(|c| (c.item, c.l0, c.l1))
             .collect();
