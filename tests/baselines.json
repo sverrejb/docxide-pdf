@@ -10420,6 +10420,14 @@
     "a11y_struct": 0.6667,
     "a11y_text": 1.0
   },
+  "cases/wrap-earlier-float-square": {
+    "jaccard": 0.9767,
+    "ssim": 0.9751
+  },
+  "cases/wrap-earlier-float-zone": {
+    "jaccard": 0.9948,
+    "ssim": 0.9922
+  },
   "cases/wrap-top-bottom-one-float": {
     "jaccard": 0.9372,
     "ssim": 0.9874,

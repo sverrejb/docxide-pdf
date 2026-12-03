@@ -3662,6 +3662,14 @@
   "cases/wide-nested-float-edge-wide-m15-left-o108-i108": [
     "2bff187e1917520521d0bea308fe3c3067d1695ab8b6453fce6de5cdb7923d6e"
   ],
+  "cases/wrap-earlier-float-square": [
+    "a0d5fbaf0844f0051a759ab31fdb5593161162a58c302e2b4fe4de0b0d33d624",
+    "1d869092b0c23e85ab5109e5b0c500d3c073888501902e56b5a31eae4d7472e6"
+  ],
+  "cases/wrap-earlier-float-zone": [
+    "d745dbd440b6de048f8d6277c07edc36a21596fcc8ca9e22752e14d3d284059e",
+    "aeaba14cf199fe958c407116e71c0e548d7024a914c718ccd9ca785c67e5dba9"
+  ],
   "cases/wrap-top-bottom-one-float": [
     "533030de298885b767d4726fe3603c5d65973cd9f59c0ad52a309f72a9b8e99a"
   ],
