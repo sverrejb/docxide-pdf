@@ -1806,6 +1806,12 @@
     "4104432340a2396784c6e253f8a1bf81ffbb5aedd706ef403dadf989635f21ef",
     "86fa340a9adbb7d20ecc03d7672fae8fd4ab758a90caf5c46a9fe3ff6bee588d"
   ],
+  "cases/hidden-paragraph-mark-joins": [
+    "12293b7eae609671b95a44d828970a4ae207f153cad68ea9e52774579169e58f"
+  ],
+  "cases/hidden-paragraph-mark-style-separator": [
+    "e280de319e64217fb1ce4b58e4c7705f57ac1fd3f0d802006ffa239add6ce6f3"
+  ],
   "cases/horizontal-rule-among-text-own-line": [
     "668f662e2f431e6350afebf4354afe3689a60df6c7cfb2b74766c441c3eef6ce"
   ],

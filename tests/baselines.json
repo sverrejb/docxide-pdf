@@ -5112,6 +5112,14 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "cases/hidden-paragraph-mark-joins": {
+    "jaccard": 0.9785,
+    "ssim": 0.9937
+  },
+  "cases/hidden-paragraph-mark-style-separator": {
+    "jaccard": 0.9386,
+    "ssim": 0.9688
+  },
   "cases/horizontal-rule-among-text-own-line": {
     "jaccard": 0.388,
     "ssim": 0.9871,

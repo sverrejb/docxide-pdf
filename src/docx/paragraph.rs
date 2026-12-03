@@ -367,6 +367,11 @@ pub(super) fn merge_field_code_paragraphs(blocks: &mut Vec<Block>) {
     if hidden_mark {
         prev.bookmarks.append(&mut next.bookmarks);
         prev.paragraph_mark_vanish = next.paragraph_mark_vanish;
+        // The space after belongs to the mark that ends the joined paragraph
+        // (probe hidden-paragraph-mark-style-separator): alignment and indents
+        // stay the first paragraph's.
+        prev.space_after = next.space_after;
+        prev.space_after_auto = next.space_after_auto;
     }
     blocks.pop();
 }
