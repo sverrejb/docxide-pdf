@@ -293,7 +293,7 @@ fn align_metrics(c: &WordChunk, by_pdf_name: &FastMap<&str, &FontEntry>) -> Opti
 /// sits where the baseline would under exact spacing (0.8 × the height). A
 /// multiple adds the text's extra leading below; an at-least minimum adds
 /// its slack above, under bottom alignment below. On a line grid the line
-/// takes the whole cells it needs (`picture_grid_cells`) with its content
+/// takes the whole cells it needs (`grid_cells`) with its content
 /// centred in them, whatever the alignment. Lines without a picture keep
 /// their box; only the shorter runs move.
 fn align_line(
@@ -420,7 +420,7 @@ fn align_line(
     let natural = above + below;
     let (advance, at) = match (grid, line_spacing) {
         (Some((pitch, _)), ls) => {
-            let cells = picture_grid_cells(natural, pitch);
+            let cells = grid_cells(natural, pitch);
             let advance = match ls {
                 LineSpacing::Auto(m) => cells.max(m * pitch),
                 _ => cells,
@@ -1062,15 +1062,9 @@ pub(super) fn grid_snapped_line_h(
 
 /// Whole docGrid cells for a line `h` tall, at least one. Word takes another
 /// cell for text 0.2pt over (14pt MS Mincho, 1.3 × 14 = 18.2pt, takes two
-/// 18pt cells) as for pictures 0.01pt over (`picture_grid_cells`).
+/// 18pt cells), a picture line 0.01pt over (online probes: 31.04pt takes
+/// two 15.6pt cells, 31.21pt three).
 pub(super) fn grid_cells(h: f32, pitch: f32) -> f32 {
-    ((h - 0.001) / pitch).ceil().max(1.0) * pitch
-}
-
-/// Whole docGrid cells for a picture line `h` tall: Word rounds up from
-/// 0.01pt over (online probes: 31.04pt takes two 15.6pt cells, 31.21pt
-/// three), where `grid_cells` lets text overshoot by a fiftieth of a cell.
-pub(super) fn picture_grid_cells(h: f32, pitch: f32) -> f32 {
     ((h - 0.001) / pitch).ceil().max(1.0) * pitch
 }
 
@@ -1308,8 +1302,8 @@ mod tests {
         // is measured as if the first baseline sat at 11.2pt, not 12.36pt.
         let grid = laid(TextAlignment::Center, Some((15.6, 12.36)));
         assert!(close(grid, (46.8, 23.4 - 1.16, -4.31, -15.825)), "{grid:?}");
-        assert!((picture_grid_cells(31.21, 15.6) - 46.8).abs() < 0.01);
-        assert!((picture_grid_cells(31.2, 15.6) - 31.2).abs() < 0.01);
+        assert!((grid_cells(31.21, 15.6) - 46.8).abs() < 0.01);
+        assert!((grid_cells(31.2, 15.6) - 31.2).abs() < 0.01);
         assert!((grid_cells(14.0 * 1.3, 18.0) - 36.0).abs() < 0.01);
         assert!((grid_cells(12.0 * 1.5, 18.0) - 18.0).abs() < 0.01);
     }

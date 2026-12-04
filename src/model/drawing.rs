@@ -189,9 +189,38 @@ impl FloatingImage {
 
     fn spans(&self) -> (Span, Span) {
         let img = &self.image;
-        self.effect_extent
-            .turned(img.display_width, img.display_height, img.rotation_deg)
+        aligned_spans(
+            self.effect_extent,
+            img.display_width,
+            img.display_height,
+            img.rotation_deg,
+        )
     }
+}
+
+/// The horizontal and vertical spans a picture `w`×`h` turned
+/// `rotation_deg` is aligned with. Word aligns a quarter-turned picture by
+/// its turned box and places it by offset as the unturned frame (probes on
+/// japanese_summer_memories_lesson_report's 90° photo: left, centre, right,
+/// top and bottom put the turned box's edges at the margins, offset 0 the
+/// frame's). The frame sits half the size difference inside the turned box,
+/// which the spans carry as extra effect extent.
+/// ponytail: pictures only; a turned text box aligns by its frame still.
+pub(crate) fn aligned_spans(
+    extent: EffectExtent,
+    w: f32,
+    h: f32,
+    rotation_deg: f32,
+) -> (Span, Span) {
+    let (mut x, mut y) = (extent.horizontal(w), extent.vertical(h));
+    if super::quarter_turn(rotation_deg) {
+        let d = (h - w) / 2.0;
+        x.before += d;
+        x.after += d;
+        y.before -= d;
+        y.after -= d;
+    }
+    (x, y)
 }
 
 /// Covers all 187 OOXML preset shapes and arbitrary custom geometry (a:custGeom).

@@ -1386,9 +1386,10 @@ pub(super) fn render_paragraph_block(
     // Modern Word swaps the inline layout axes in the nearest quarter-turn
     // quadrant; it does not reserve the exact oblique bounding rectangle.
     let swap_axes = ctx.compat_mode >= 15
-        && para.image.as_ref().is_some_and(|img| {
-            (img.rotation_deg.rem_euclid(360.0) + 45.0).rem_euclid(180.0) >= 90.0
-        });
+        && para
+            .image
+            .as_ref()
+            .is_some_and(|img| crate::model::quarter_turn(img.rotation_deg));
     let mut content_h = if para.inline_chart.is_some() {
         picture_line_h(para.content_height)
     } else if let Some(img) = &para.image {
@@ -1402,7 +1403,7 @@ pub(super) fn render_paragraph_block(
         // logo in a Times New Roman 16 run (an 18.4pt line, two 18pt cells)
         // takes one cell in Word.
         let picture_h = if grid_snapped {
-            layout::picture_grid_cells(image_height + inserted_descent, sp.line_pitch)
+            layout::grid_cells(image_height + inserted_descent, sp.line_pitch)
         } else {
             picture_line_h(image_height)
         };
@@ -3024,8 +3025,7 @@ pub(super) fn render_paragraph_block(
             let bottom_depth = if grid_snapped && image_height + inserted_descent > line_h {
                 // Centred in its cells, whatever the text alignment (online
                 // probes: 31.65pt and 60pt pictures in 15.6pt cells).
-                let cells =
-                    layout::picture_grid_cells(image_height + inserted_descent, sp.line_pitch);
+                let cells = layout::grid_cells(image_height + inserted_descent, sp.line_pitch);
                 (cells - image_height - inserted_descent) / 2.0 + img.layout_extra_top + box_h
             } else if image_height + inserted_descent > line_h {
                 img.layout_extra_top + box_h

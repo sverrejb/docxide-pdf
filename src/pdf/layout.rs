@@ -19,9 +19,9 @@ pub(super) use super::line_render::{
 };
 pub(super) use super::line_sizing::{
     LineGrid, align_lines, boxed_line_ascent, descender_ratio, east_asian_leading,
-    first_drawn_baseline, grid_baseline_offset, grid_snapped_line_h, inline_line_advance,
-    inserted_picture_descent, is_text_empty, line_h_with_picture, line_max_image_h,
-    line_own_advance, lines_height, mark_metrics, picture_grid_cells, picture_line_bottom,
+    first_drawn_baseline, grid_baseline_offset, grid_cells, grid_snapped_line_h,
+    inline_line_advance, inserted_picture_descent, is_text_empty, line_h_with_picture,
+    line_max_image_h, line_own_advance, lines_height, mark_metrics, picture_line_bottom,
     position_stretch, rule_on_grid, run_line_metrics, runs_max_image_h, size_grid_lines,
     size_lines_by_own_runs, tallest_glyph_run_metrics, tallest_run_metrics, top_aligned_drop,
 };

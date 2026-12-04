@@ -641,8 +641,7 @@ fn textbox_wrap_rect(
     y_top: f32,
     h: f32,
 ) -> (f32, f32, f32, f32) {
-    let quarter = (tb.rotation_deg.rem_euclid(180.0) / 90.0).round() as i32 % 2 == 1;
-    if !quarter {
+    if !crate::model::quarter_turn(tb.rotation_deg) {
         return (x, y_top, tb.width_pt, h);
     }
     let (cx, cy) = (x + tb.width_pt / 2.0, y_top - h / 2.0);
