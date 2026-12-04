@@ -22,6 +22,19 @@ docstring/usage line current and is checked by running it on this round's fixtur
 Fixing is the real bottleneck; getting documents is not (`../docx-corpus/manifest.txt`
 lists 566k, Word export takes ~3 s each).
 
+### Second round (2026-12-04): what still cost time
+
+- `tools/word_export.py` is not executable in a fresh worktree: run it with
+  `uv run --offline tools/word_export.py`. All 10 exports passed first time.
+- `git checkout`/`git add` in a `worktree.sh` worktree fail silently in the
+  sandbox (read-only `.git/worktrees`); a what-if "reverted" that way stayed
+  in the tree for one suite (130 spurious changes). Revert by editing back, or
+  run git with the sandbox off.
+- The per-case stamp tracks src/ and input.docx, not `DOCXIDE_FONTS`: a
+  font what-if needs `rm tests/output/<group>/<case>/generated.pdf` first.
+- `font_builds.py` needs the sandbox off (uv cache); run it at triage start,
+  it would have named the Garamond Bold Italic mismatch at once.
+
 ## Part A — fix the round's friction (do first, in this order)
 
 1. **`tools/word_export.py`: retry pass and `--name`.** ~30 min.

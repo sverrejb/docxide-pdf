@@ -50,6 +50,34 @@ page):**
   cyprus_ucits 1423×283 against 1429×294) and some sizes differ by one
   pixel (oahu 197×194 against 198×195).
 
+**Scrape round 2026-12-04 (10 new scraped fixtures, all passing):**
+- japanese_summer_memories_lesson_report (70.1): its last cell line
+  "・「順序・五感を表す言葉」に…声を" is justified with Word trimming
+  ~1.5pt off each of ・, 「 and 」 (序 9.7, ・ 9.8, 」 9.0 at 10.5pt) and a
+  line-initial ・ drawn 4.5pt wide, without pulling か; we halve ・ and 」 and
+  pull か. Japanese middle-dot and bracket squeeze in justified lines needs
+  probes. The photos are DeviceGray in Word's PDF (ours RGB): check whether
+  that moves the ink.
+- compat 14 "高，（中起来" in a 62.6pt cell: Word pulls 来 with only 2.6pt
+  free, we wrap (the ½-em pull threshold). Looks like the Japanese
+  closing-then-opening halving (，（) applying to Chinese in compat 14; probe
+  ，（ vs ，， vs 。「 in zh-CN and ja-JP. Probe kit:
+  wenzhou_job_application_form's cell (`tools/docx_edit.py` on its
+  "个人简历（从高中起）" run).
+- danish_bathroom_grout_specification (88.7): the header table's rows after
+  the first sit 0.25pt high (Word's row 17.77pt, ours 17.51): a residual of
+  the 0.25pt grid in header-table cells. wenzhou's page-2 rules are 0.25pt
+  high too, and its page-top rule loses its first-column segment in Word.
+- russian_electronic_property_auction_notice (86.7): a justified line ends
+  2.4pt short of the margin in Word ("…Сооружение -"), ours runs to it and
+  wraps "здание-" one line earlier. Not triaged further.
+- wenzhou_job_application_form: our FangSong 5.0.01 and SimHei 5.0.03 carry
+  hhea lineGap 36 and outline differences against Word's 5.0.03/5.0.05
+  (`font_builds.py`); genuine builds not found.
+- A turned *text box* still aligns by its frame (`drawing::aligned_spans` is
+  pictures only), and a turned picture wraps text by its unturned box: probe
+  a 90° wrapSquare picture and a 90° text box aligned left/right.
+
 **Scrape round 2026-12-03 (10 new scraped fixtures):**
 - spanish_secondary_school_program_form (42.4): its header holds a floating
   table (tblpYSpec top, margin-relative, 42.5-121.8pt), a wrapSquare logo
