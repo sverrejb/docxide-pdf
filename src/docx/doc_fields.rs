@@ -45,6 +45,40 @@ pub(super) fn double_wide_char_spacing(doc: &mut Document) {
     }
 }
 
+/// Word draws automatic-coloured text white over a dark background: the run's
+/// own shading, else its paragraph's, else its cell's. Dark means Rec. 601
+/// luma under 59.5 (Word online probe of 70 fills, alike for all three:
+/// 3B3B3B and C40000 turn white, 3C3C3C, C80000 and 404040 stay black;
+/// florida_fast_progress's 17365D header row). ponytail: body text only;
+/// headers, footers and text boxes keep black until a fixture shows them.
+pub(super) fn whiten_auto_text_on_dark(doc: &mut Document) {
+    fn dark(c: [u8; 3]) -> bool {
+        0.299 * f32::from(c[0]) + 0.587 * f32::from(c[1]) + 0.114 * f32::from(c[2]) < 59.5
+    }
+    fn walk(blocks: &mut [crate::model::Block], behind: Option<[u8; 3]>) {
+        for block in blocks {
+            match block {
+                crate::model::Block::Paragraph(p) => {
+                    let behind = p.shading.or(behind);
+                    for run in &mut p.runs {
+                        if run.color.is_none() && run.shading.or(behind).is_some_and(dark) {
+                            run.color = Some([255, 255, 255]);
+                        }
+                    }
+                }
+                crate::model::Block::Table(t) => {
+                    for cell in t.rows.iter_mut().flat_map(|r| r.cells.iter_mut()) {
+                        walk(&mut cell.content, cell.shading.or(behind));
+                    }
+                }
+            }
+        }
+    }
+    for section in &mut doc.sections {
+        walk(&mut section.blocks, None);
+    }
+}
+
 /// Number the body's SEQ fields in document order, one counter per name
 /// (issue #145: a stale "old" cache shows 1). `\s n` restarts a counter
 /// after a built-in "heading 1"…"heading n" paragraph that follows the

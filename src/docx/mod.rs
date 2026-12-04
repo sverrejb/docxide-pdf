@@ -46,7 +46,7 @@ use styles::{ParagraphStyle, StyleDefaults, parse_line_spacing, parse_styles, pa
 
 use doc_fields::{
     double_wide_char_spacing, expand_toc_fields, grid_char_pitch, link_textbox_stories,
-    resolve_body_stylerefs, resolve_seq_fields,
+    resolve_body_stylerefs, resolve_seq_fields, whiten_auto_text_on_dark,
 };
 use embedded_fonts::parse_font_table;
 use headers_footers::{parse_endnotes, parse_footnotes};
@@ -1469,11 +1469,40 @@ fn parse_zip<R: Read + std::io::Seek>(
         double_wide_char_spacing(&mut doc);
     }
     grid_char_pitch(&mut doc, &grid_deltas);
+    whiten_auto_text_on_dark(&mut doc);
     Ok(doc)
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn automatic_text_turns_white_on_dark_shading_only() {
+        let w = super::WML_NS;
+        let shd = |fill: &str| format!(r#"<w:shd w:val="clear" w:color="auto" w:fill="{fill}"/>"#);
+        let body = format!(
+            r#"<w:document xmlns:w="{w}"><w:body><w:tbl><w:tr><w:tc><w:tcPr>{}</w:tcPr><w:p><w:r><w:t>a</w:t></w:r><w:r><w:rPr><w:color w:val="FF0000"/></w:rPr><w:t>b</w:t></w:r></w:p></w:tc><w:tc><w:tcPr>{}</w:tcPr><w:p><w:r><w:t>c</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:pPr>{}</w:pPr><w:r><w:t>d</w:t></w:r><w:r><w:rPr>{}</w:rPr><w:t>e</w:t></w:r></w:p></w:body></w:document>"#,
+            shd("17365D"),
+            shd("3C3C3C"),
+            shd("3B3B3B"),
+            shd("FFFFFF"),
+        );
+        let doc = super::parse_parts(&[("word/document.xml", body.as_str())]);
+        let mut colors = Vec::new();
+        for block in &doc.sections[0].blocks {
+            match block {
+                crate::model::Block::Table(t) => {
+                    for c in &t.rows[0].cells {
+                        let crate::model::Block::Paragraph(p) = &c.content[0] else { panic!() };
+                        colors.extend(p.runs.iter().map(|r| r.color));
+                    }
+                }
+                crate::model::Block::Paragraph(p) => colors.extend(p.runs.iter().map(|r| r.color)),
+            }
+        }
+        let white = Some([255, 255, 255]);
+        assert_eq!(colors, [white, Some([255, 0, 0]), None, white, None]);
+    }
+
     #[test]
     fn unlisted_note_separators_are_words_standard_one() {
         let w = super::WML_NS;
