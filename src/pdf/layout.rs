@@ -235,8 +235,10 @@ fn drop_url_breaks(text: &str, breaks: &mut Vec<usize>) {
 /// characters: `Some(true)` adds a break, `Some(false)` removes one, `None`
 /// keeps UAX #14's answer. The URL rule needs more context (`drop_url_breaks`).
 fn word_pair_rule(a: char, b: char) -> Option<bool> {
-    // A period immediately followed by an opening parenthesis remains joined.
-    if a == '.' && b == '(' {
+    // A period immediately followed by an opening parenthesis remains joined,
+    // as does a closing one: wa_local_government keeps "s. 5.85(2)(a)" and
+    // "5.62(1)(d)(ii)(I)" whole where UAX #14 breaks between ")(".
+    if matches!(a, '.' | ')') && b == '(' {
         return Some(false);
     }
     // Word keeps an abbreviation joined to an adjacent numero sign.
@@ -4592,6 +4594,7 @@ mod tests {
             vec![(0, "2023г."), (1, "(note)")]
         );
         assert!(!breaks_between('.', '('));
+        assert!(!breaks_between(')', '('));
     }
 
     #[test]
