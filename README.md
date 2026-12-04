@@ -64,7 +64,7 @@ While the idea, architecture, testing strategy and validation of output are all 
 
 ## Not yet supported
 
-- **Text**: Latin ligatures (fi, fl), complex script shaping beyond Arabic joining (Devanagari, Thai, etc.), automatic hyphenation (parked — Word's online converter doesn't hyphenate either), theme tint and shade on underline colour (`w:u` `w:themeTint`/`w:themeShade`), emphasis marks (`w:em`), vertical text outside table cells
+- **Text**: ligatures across runs with different formatting (standard ligatures inside a run are drawn as Word draws them), complex script shaping beyond Arabic joining (Devanagari, Thai, etc.), automatic hyphenation (parked — Word's online converter doesn't hyphenate either), theme tint and shade on underline colour (`w:u` `w:themeTint`/`w:themeShade`), emphasis marks (`w:em`), vertical text outside table cells
 - **Right-to-left text**: kashida justification (lines break as Word does, but are justified by widening spaces, not by stretching letters), GPOS mark positioning (harakat), joining across runs with different formatting, mirrored tab stops
 - **Images**: wrapping around floats anchored more than three paragraphs below the text, wrapping around floats from more than one anchor paragraph at once (a later anchor's floats replace the earlier ones), tight vs through wrapping distinction, SVG `text`/`use`/`image`, nested `svg`, gradients, opacity, clip paths, masks, markers and filters (PNG fallback)
 - **Layout**: page background color
