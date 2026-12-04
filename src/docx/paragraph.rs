@@ -634,7 +634,10 @@ pub(super) fn indent_char_widths(
         .get(&styles.default_paragraph_style_id)
         .and_then(|s| s.run.font_size)
         .unwrap_or(defaults.font_size);
-    let first_run = runs.first().map(|r| r.font_size).unwrap_or_else(|| {
+    // The first run's letter spacing counts twice: Word's probes (2026-12-05,
+    // tokyo_housing's 11pt label runs) put firstLineChars=500 at 16.3pt per
+    // character with w:spacing 53, 31pt with 200 and 7pt with -40.
+    let first_run = runs.first().map(|r| r.font_size + 2.0 * r.char_spacing).unwrap_or_else(|| {
         para_style
             .and_then(|s| s.run.font_size)
             .unwrap_or(defaults.font_size)
@@ -814,6 +817,20 @@ mod tests {
         assert!((p.indent_left - 19.85).abs() < 0.001);
         assert!((p.indent_hanging - 19.85).abs() < 0.001);
         assert_eq!(p.indent_first_line, 0.0);
+    }
+
+    #[test]
+    fn first_line_chars_count_the_first_runs_spacing_twice() {
+        for (spacing, per_char) in [(0, 11.0), (53, 16.3), (200, 31.0), (-40, 7.0)] {
+            let document = format!(
+                r#"<w:document xmlns:w="{WML_NS}"><w:body><w:p><w:pPr><w:ind w:firstLineChars="500"/></w:pPr><w:r><w:rPr><w:spacing w:val="{spacing}"/><w:sz w:val="22"/></w:rPr><w:t>x</w:t></w:r></w:p><w:sectPr/></w:body></w:document>"#
+            );
+            let parsed = crate::docx::parse_parts(&[("word/document.xml", &document)]);
+            let crate::model::Block::Paragraph(p) = &parsed.sections[0].blocks[0] else {
+                panic!("expected a paragraph");
+            };
+            assert!((p.indent_first_line - 5.0 * per_char).abs() < 0.001, "{spacing}");
+        }
     }
 
     /// Word online probe 2026-11-13 (kit named in roadmap.md): every gap
