@@ -102,7 +102,8 @@ pub(super) fn apply_color_transforms(base: [u8; 3], t: &ColorTransforms) -> [u8;
 /// Resolve a DrawingML color child (srgbClr or schemeClr with transforms).
 pub(super) fn resolve_dml_color(parent: roxmltree::Node, theme: &ThemeFonts) -> Option<[u8; 3]> {
     if let Some(srgb) = find_dml(parent, "srgbClr") {
-        return srgb.attribute("val").and_then(parse_hex_color);
+        let base = srgb.attribute("val").and_then(parse_hex_color)?;
+        return Some(apply_color_transforms(base, &parse_color_transforms(srgb)));
     }
     if let Some(scheme) = find_dml(parent, "schemeClr") {
         let val = scheme.attribute("val")?;

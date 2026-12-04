@@ -8,8 +8,6 @@ Open work only. Finished rounds, their rules and evidence live in git history
 **Palette comparison leads (2026-12-04, `run-tests.sh --palette`; score, then
 page):**
 - Wrong colour:
-  - tokyo_welfare_infrastructure_briefing (39.8): the rounded box outline is
-    #385D89 in Word, #4F81BD in ours (ΔE 16): a theme-colour shade missed.
   - alpharetta_school_governance_council (36.0) p1: the member table's
     borders (`w:color="auto"` in tblBorders) are black in Word and dark blue
     (#213A64) in ours, 5× Word's coloured ink.
