@@ -641,7 +641,23 @@ fn render_cell_box(
     hf_sub: Option<&HfSubstitution>,
     behind: BehindLayer<'_>,
 ) {
-    if cell_has_visible_content(&cell_layout.items) {
+    if cell_layout.text_direction == TextDirection::BtLr
+        && cell_has_visible_content(&cell_layout.items)
+    {
+        render_bottom_to_top_cell(
+            content,
+            cell,
+            cell_layout,
+            cell_x,
+            row_top,
+            effective_h,
+            col_w,
+            ctx,
+            gradient_specs,
+            tagger,
+            hf_sub,
+        );
+    } else if cell_has_visible_content(&cell_layout.items) {
         let ecm = &cell_layout.cm;
         let content_h = cell_content_h_for_valign(&cell_layout.items);
         let avail = effective_h - ecm.top - ecm.bottom;
@@ -670,6 +686,75 @@ fn render_cell_box(
     } else if let Some(t) = tagger {
         t.empty_para(content);
     }
+}
+
+/// The frame of a btLr cell: a matrix rotating 90° counter-clockwise that maps
+/// a virtual upright cell (x from 0 along the row's height, y from 0 up to
+/// the column's width) onto the physical cell, and the margins in that frame.
+/// Lines then run bottom to top with their tops facing left, so the paragraph's
+/// jc acts along the row's height and the cell's vAlign across the column, as
+/// in Word (slovak_phd's header: "Semester" centred in its two merged rows).
+fn bottom_to_top_frame(
+    cell_x: f32,
+    row_bottom: f32,
+    col_w: f32,
+    cm: &CellMargins,
+) -> ([f32; 6], CellMargins) {
+    let matrix = [0.0, 1.0, -1.0, 0.0, cell_x + col_w, row_bottom];
+    let margins = CellMargins {
+        top: cm.left,
+        bottom: cm.right,
+        left: cm.bottom,
+        right: cm.top,
+    };
+    (matrix, margins)
+}
+
+fn render_bottom_to_top_cell(
+    content: &mut Content,
+    cell: &crate::model::TableCell,
+    cell_layout: &CellLayout,
+    cell_x: f32,
+    row_top: f32,
+    effective_h: f32,
+    col_w: f32,
+    ctx: &RenderContext,
+    gradient_specs: &mut Vec<super::GradientSpec>,
+    tagger: Option<CellTagger<'_>>,
+    hf_sub: Option<&HfSubstitution>,
+) {
+    let (matrix, ecm) = bottom_to_top_frame(cell_x, row_top - effective_h, col_w, &cell_layout.cm);
+    let content_h = cell_content_h_for_valign(&cell_layout.items);
+    let v_offset = valign_offset(cell.v_align, col_w - ecm.top - ecm.bottom, content_h);
+    content.save_state();
+    content.transform(matrix);
+    // Link rectangles, bookmark positions and comment anchors would come out
+    // in the rotated frame; dropped rather than placed wrongly.
+    // ponytail: rotate them back if a document links from a btLr cell.
+    let mut no_links = Vec::new();
+    let anchors = ctx.cell_comment_anchors.borrow().len();
+    render_cell_content(
+        content,
+        &cell_layout.items,
+        &cell.content,
+        &CELL_START,
+        &CellCursor::at(cell_layout.items.len(), 0),
+        0.0,
+        effective_h,
+        col_w - ecm.top - v_offset,
+        v_offset,
+        &ecm,
+        ctx,
+        gradient_specs,
+        &mut no_links,
+        tagger,
+        hf_sub,
+        None,
+        f32::NEG_INFINITY,
+        true,
+    );
+    ctx.cell_comment_anchors.borrow_mut().truncate(anchors);
+    content.restore_state();
 }
 
 fn render_table_rows(
@@ -2726,6 +2811,27 @@ fn move_cell_comment_anchors(ctx: &RenderContext, page: &mut Vec<(u32, f32, f32,
 #[cfg(test)]
 mod floating_nested_visibility_tests {
     use super::*;
+
+    #[test]
+    fn bottom_to_top_frame_maps_the_virtual_cell_onto_the_physical_one() {
+        let cm = CellMargins {
+            top: 1.0,
+            left: 3.5,
+            bottom: 2.0,
+            right: 4.5,
+        };
+        let (m, vcm) = bottom_to_top_frame(100.0, 400.0, 20.0, &cm);
+        let apply = |x: f32, y: f32| (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]);
+        // Virtual cell: 50pt along the line (the row height), 20pt across (the column).
+        assert_eq!(apply(0.0, 20.0), (100.0, 400.0)); // line start, top edge: bottom left
+        assert_eq!(apply(50.0, 20.0), (100.0, 450.0)); // line end: top left
+        assert_eq!(apply(0.0, 0.0), (120.0, 400.0)); // last line's side: right
+        // Lines start at the bottom margin and their tops face the left margin.
+        assert_eq!(
+            (vcm.left, vcm.right, vcm.top, vcm.bottom),
+            (2.0, 1.0, 3.5, 4.5)
+        );
+    }
 
     #[test]
     fn grid_snapped_substituted_line_keeps_its_box_for_valign() {
