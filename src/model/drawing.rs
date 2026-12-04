@@ -180,7 +180,17 @@ pub struct FloatingImage {
 
 impl FloatingImage {
     pub fn h_span(&self) -> Span {
-        self.effect_extent.horizontal(self.image.display_width)
+        self.spans().0
+    }
+
+    pub fn v_span(&self) -> Span {
+        self.spans().1
+    }
+
+    fn spans(&self) -> (Span, Span) {
+        let img = &self.image;
+        self.effect_extent
+            .turned(img.display_width, img.display_height, img.rotation_deg)
     }
 }
 

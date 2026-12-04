@@ -175,7 +175,7 @@ pub(super) fn image_band(fi: &FloatingImage, sp: &SectionProperties) -> (f32, f3
 }
 
 pub(crate) fn resolve_fi_y_top(fi: &FloatingImage, sp: &SectionProperties, slot_top: f32) -> f32 {
-    let span = fi.effect_extent.vertical(fi.image.display_height);
+    let span = fi.v_span();
     // sample500kB's picture tops its anchor paragraph, 89pt below the margin;
     // a paragraph-relative picture centred or bottom-aligned keeps the margin
     // area, unlike a text box, which aligns on its paragraph.

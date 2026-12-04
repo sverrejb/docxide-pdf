@@ -482,6 +482,24 @@ impl EffectExtent {
             after: self.bottom,
         }
     }
+
+    /// The horizontal and vertical spans an object `w`×`h` turned
+    /// `rotation_deg` is aligned with. Word aligns a quarter-turned picture by
+    /// its turned box and places it by offset as the unturned frame (probes on
+    /// japanese_summer_memories_lesson_report's 90° photo: left, centre, right,
+    /// top and bottom put the turned box's edges at the margins, offset 0 the
+    /// frame's). The frame sits half the size difference inside the turned
+    /// box, which the spans carry as extra effect extent.
+    /// ponytail: pictures only; a turned text box aligns by its frame still.
+    pub fn turned(self, w: f32, h: f32, rotation_deg: f32) -> (Span, Span) {
+        let (mut x, mut y) = (self.horizontal(w), self.vertical(h));
+        if (rotation_deg.rem_euclid(180.0) / 90.0).round() as i32 % 2 == 1 {
+            let d = (h - w) / 2.0;
+            (x.before, x.after, y.before, y.after) =
+                (x.before + d, x.after + d, y.before - d, y.after - d);
+        }
+        (x, y)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1255,4 +1273,22 @@ pub enum IfPart {
 pub enum Block {
     Paragraph(Paragraph),
     Table(Table),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quarter_turned_picture_aligns_by_its_turned_box() {
+        // japanese_summer_memories_lesson_report's photo: 183.6×260pt turned 90°.
+        let (x, y) = EffectExtent::default().turned(183.6, 260.0, 90.0);
+        // Left-aligned at the 36pt margin: the frame sits 38.2pt in, so the
+        // turned box (260pt wide) starts at the margin.
+        assert!((HorizontalPosition::AlignLeft.place(36.0, 523.25, x) - 74.2).abs() < 0.01);
+        assert!((y.outer() - 183.6).abs() < 0.01 && (x.outer() - 260.0).abs() < 0.01);
+        assert_eq!(HorizontalPosition::Offset(0.0).place(36.0, 523.25, x), 36.0);
+        let (x, _) = EffectExtent::default().turned(183.6, 260.0, 30.0);
+        assert_eq!(x.before, 0.0);
+    }
 }
