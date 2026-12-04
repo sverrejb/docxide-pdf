@@ -1357,11 +1357,15 @@ fn spaced_width(entry: &FontEntry, run: &Run, text: &str, fs: f32) -> f32 {
 /// when the run draws standard ligatures. Word keeps a line whose ligatures
 /// make it fit (czech_health_statement_form: Calibri "ti" is 0.088pt
 /// narrower at 12pt than t + i, and the line fits by less than two of them).
+/// Precomposed letters' stand-ins replace their letter and mark in every run.
 fn shown_glyphs<'t>(entry: &FontEntry, run: &Run, text: &'t str) -> std::borrow::Cow<'t, str> {
-    if run.ligatures {
-        entry.ligate(text)
-    } else {
-        text.into()
+    let composed = entry.compose(text);
+    if !run.ligatures {
+        return composed;
+    }
+    match composed {
+        std::borrow::Cow::Borrowed(text) => entry.ligate(text),
+        std::borrow::Cow::Owned(text) => entry.ligate(&text).into_owned().into(),
     }
 }
 

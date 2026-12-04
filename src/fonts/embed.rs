@@ -84,6 +84,9 @@ pub(super) fn embed_truetype(
     // Each ligature the ligated runs hold becomes a stand-in character with
     // the ligature glyph's id, advance and ink (`FontEntry::ligate`).
     let mut ligature_glyphs: Vec<(char, String, ttf_parser::GlyphId)> = Vec::new();
+    let mut stand_ins = (super::LIGATURE_STAND_INS..)
+        .filter_map(char::from_u32)
+        .filter(|c| !used_chars.contains(c));
     if !ctx.ligature_text.is_empty() {
         let table = super::ligature_table(standard_ligatures(&face, used_chars).into_iter());
         let mut found: BTreeMap<&str, ttf_parser::GlyphId> = BTreeMap::new();
@@ -98,9 +101,6 @@ pub(super) fn embed_truetype(
                 None => i += ch.len_utf8(),
             }
         }
-        let mut stand_ins = (super::LIGATURE_STAND_INS..)
-            .filter_map(char::from_u32)
-            .filter(|c| !used_chars.contains(c));
         for (letters, gid) in found {
             // ponytail: a ligature whose glyph the text also uses as a
             // character (U+FB01 beside "fi") would share its code and read as
@@ -124,9 +124,39 @@ pub(super) fn embed_truetype(
             ligature_glyphs.push((stand_in, letters.to_string(), gid));
         }
     }
+    // Each letter and combining mark the composition text holds that the font
+    // has a precomposed glyph for becomes a stand-in the same way
+    // (`FontEntry::compose`).
+    let mut composition_glyphs: Vec<(char, String, ttf_parser::GlyphId)> = Vec::new();
+    let mut compositions: BTreeMap<String, ttf_parser::GlyphId> = BTreeMap::new();
+    let mut prev = '\n';
+    for ch in ctx.composition_text.chars() {
+        if let Some(composed) = super::composition::compose(prev, ch)
+            && let Some(gid) = face.glyph_index(composed)
+        {
+            compositions.entry(format!("{prev}{ch}")).or_insert(gid);
+        }
+        prev = ch;
+    }
+    for (letters, gid) in compositions {
+        let Some(stand_in) = stand_ins.next() else {
+            break;
+        };
+        char_to_gid.insert(stand_in, remapper.remap(gid.0));
+        char_glyph.insert(stand_in, gid.0);
+        char_widths_1000.insert(stand_in, advance_1000(gid));
+        if let Some(r) = face.glyph_bounding_box(gid) {
+            char_ink_1000.insert(
+                stand_in,
+                (to_1000(r.y_max as f32), to_1000(-r.y_min as f32)),
+            );
+        }
+        composition_glyphs.push((stand_in, letters, gid));
+    }
     let ligature_glyph = |ch: char| {
         ligature_glyphs
             .iter()
+            .chain(&composition_glyphs)
             .find(|&&(c, ..)| c == ch)
             .map(|&(.., gid)| gid)
     };
@@ -149,21 +179,29 @@ pub(super) fn embed_truetype(
     // Keep U+2011 in the text when its glyph also draws '-' or U+2010, the
     // stand-in above or a font mapping both to one glyph (Cambria Math): Word's
     // PDF keeps both, and Identity CIDs would merge them into one CID.
-    let hyphen_alias = char_to_gid
-        .get(&'\u{2011}')
-        .copied()
-        .filter(|&gid| char_to_gid.values().filter(|&&g| g == gid).count() > 1)
-        .map(|gid| {
+    // A composition reads as its letter and mark, as Word's PDFs read "si"
+    // U+0301 "dlo" (air_pollution_permit_form), also where the text uses its
+    // precomposed character: it then takes a code of its own.
+    let alias_chars: Vec<char> = std::iter::once('\u{2011}')
+        .chain(composition_glyphs.iter().map(|&(c, ..)| c))
+        .collect();
+    let mut aliases: Vec<(u16, u16)> = Vec::new();
+    for ch in alias_chars {
+        let Some(&gid) = char_to_gid.get(&ch) else {
+            continue;
+        };
+        if char_to_gid.values().filter(|&&g| g == gid).count() > 1 {
             // The first CID past every remapped glyph, extra glyphs included.
-            let cid = remapper.num_gids();
-            char_to_gid.insert('\u{2011}', cid);
-            (cid, gid)
-        });
+            let cid = remapper.num_gids() + aliases.len() as u16;
+            char_to_gid.insert(ch, cid);
+            aliases.push((cid, gid));
+        }
+    }
 
     // From here on the ids are the codes the content stream writes, mapped
     // back to glyphs by the CIDToGIDMap. A subset glyph id's bytes are mostly
     // control characters, written as a four-character octal escape each.
-    let id_count = remapper.num_gids() + u16::from(hyphen_alias.is_some());
+    let id_count = remapper.num_gids() + aliases.len() as u16;
     let printable = usize::from(id_count) <= PRINTABLE_CODES;
     let code = |id: u16| if printable { printable_code(id) } else { id };
     for id in char_to_gid.values_mut().chain(gid_remap.values_mut()) {
@@ -238,11 +276,11 @@ pub(super) fn embed_truetype(
         .stem_v(80.0)
         .font_file2(font_file);
 
-    let cid_to_gid_ref = (printable || hyphen_alias.is_some()).then(|| {
+    let cid_to_gid_ref = (printable || !aliases.is_empty()).then(|| {
         let mut mapping = vec![0u16; usize::from(code(id_count - 1)) + 1];
         for (id, gid) in (0..remapper.num_gids())
             .map(|gid| (gid, gid))
-            .chain(hyphen_alias)
+            .chain(aliases.iter().copied())
         {
             mapping[usize::from(code(id))] = gid;
         }
@@ -326,7 +364,7 @@ pub(super) fn embed_truetype(
         code_text.insert(cid, chars);
     }
     // A ligature's one code reads as the letters it joins, as Word writes it.
-    for (stand_in, letters, _) in &ligature_glyphs {
+    for (stand_in, letters, _) in ligature_glyphs.iter().chain(&composition_glyphs) {
         code_text
             .entry(char_to_gid[stand_in])
             .or_insert_with(|| letters.chars().collect());
@@ -407,6 +445,11 @@ pub(super) fn embed_truetype(
         drop_slack_ratio: lm.leading_ratio + 1.0 / units,
         ligatures: super::ligature_table(
             ligature_glyphs
+                .iter()
+                .map(|(stand_in, letters, _)| (letters.clone(), *stand_in)),
+        ),
+        compositions: super::ligature_table(
+            composition_glyphs
                 .iter()
                 .map(|(stand_in, letters, _)| (letters.clone(), *stand_in)),
         ),
@@ -951,6 +994,15 @@ mod tests {
     }
 
     fn embed(data: &[u8], chars: &str, ligature_text: &str) -> (FontMetrics, String) {
+        embed_texts(data, chars, ligature_text, "")
+    }
+
+    fn embed_texts(
+        data: &[u8],
+        chars: &str,
+        ligature_text: &str,
+        composition_text: &str,
+    ) -> (FontMetrics, String) {
         let mut pdf = Pdf::new();
         let refs = FontRefs {
             font: Ref::new(1),
@@ -970,6 +1022,7 @@ mod tests {
                 word_text: true,
                 extra_glyphs: None,
                 ligature_text,
+                composition_text,
                 font_index: crate::fonts::discovery::test_index(),
                 font_files: &Default::default(),
             },
@@ -1109,5 +1162,37 @@ mod tests {
                 .keys()
                 .all(|&c| !crate::fonts::is_ligature_stand_in(c))
         );
+    }
+
+    const COMPOSE: &[u8] = include_bytes!("testdata/compose.ttf");
+
+    #[test]
+    fn a_letter_and_its_mark_draw_as_the_precomposed_glyph() {
+        let text = "co\u{301}c\u{317}\n";
+        let (m, pdf) = embed_texts(COMPOSE, text, "", text);
+        let &(_, stand_in) = m.compositions[&'o']
+            .iter()
+            .find(|(l, _)| &**l == "o\u{301}")
+            .unwrap();
+        let code = m.char_to_gid[&stand_in];
+        assert_eq!(m.char_widths_1000[&stand_in], 500.0);
+        // oacute's glyph, read as the letter and the mark, as in Word's PDFs.
+        let face = Face::parse(COMPOSE, 0).unwrap();
+        assert_eq!(m.code_glyphs[&code].gid, face.glyph_index('ó').unwrap().0);
+        assert_eq!(m.code_glyphs[&code].text, "o\u{301}");
+        assert!(pdf.contains("<006F0301>"));
+        // No precomposed c with an acute below: the mark keeps its own glyph.
+        assert_eq!(m.compositions.len(), 1);
+    }
+
+    #[test]
+    fn a_composition_beside_its_precomposed_character_gets_a_code_of_its_own() {
+        let (m, _) = embed_texts(COMPOSE, "o\u{301}ó", "", "o\u{301}\n");
+        let &(_, stand_in) = &m.compositions[&'o'][0];
+        let (code, precomposed) = (m.char_to_gid[&stand_in], m.char_to_gid[&'ó']);
+        assert_ne!(code, precomposed);
+        assert_eq!(m.code_glyphs[&code].gid, m.code_glyphs[&precomposed].gid);
+        assert_eq!(m.code_glyphs[&code].text, "o\u{301}");
+        assert_eq!(m.code_glyphs[&precomposed].text, "ó");
     }
 }

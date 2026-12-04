@@ -1,4 +1,5 @@
 mod cache;
+pub(crate) mod composition;
 mod discovery;
 mod embed;
 mod encoding;
@@ -58,6 +59,8 @@ pub(crate) struct FontMetrics {
     pub(crate) kern_pairs: FastMap<(u16, u16), f32>,
     /// See `FontEntry::ligatures`.
     pub(crate) ligatures: Ligatures,
+    /// See `FontEntry::compositions`.
+    pub(crate) compositions: Ligatures,
     /// See `FontEntry::code_glyphs`.
     pub(crate) code_glyphs: FastMap<u16, CodeGlyph>,
     /// The name the PDF gives the font (`BaseFont`).
@@ -138,6 +141,10 @@ pub(crate) struct FontEntry {
     /// stand-in character the font tables above hold like any other
     /// (`FontEntry::ligate`).
     pub(crate) ligatures: Ligatures,
+    /// Each letter and combining mark of the text that the font has a
+    /// precomposed glyph for, drawn as a stand-in the same way
+    /// (`FontEntry::compose`).
+    pub(crate) compositions: Ligatures,
     pub(crate) synthetic_bold: bool,
     /// The face found has no italic: Word shears it (`pdf::layout`).
     pub(crate) synthetic_italic: bool,
@@ -211,6 +218,7 @@ impl FontEntry {
             char_ink_1000: None,
             kern_pairs: None,
             ligatures: Ligatures::default(),
+            compositions: Ligatures::default(),
             synthetic_bold: false,
             synthetic_italic: false,
             is_substituted: true,
@@ -232,27 +240,16 @@ impl FontEntry {
     /// stand-in character, which every width, kerning and encoding lookup
     /// then treats as one glyph.
     pub(crate) fn ligate<'t>(&self, text: &'t str) -> std::borrow::Cow<'t, str> {
-        if self.ligatures.is_empty() {
-            return text.into();
-        }
-        let mut out: Option<String> = None;
-        let mut i = 0;
-        while let Some(ch) = text[i..].chars().next() {
-            match ligature_at(&self.ligatures, &text[i..]) {
-                Some((letters, stand_in)) => {
-                    out.get_or_insert_with(|| text[..i].to_string())
-                        .push(*stand_in);
-                    i += letters.len();
-                }
-                None => {
-                    if let Some(out) = &mut out {
-                        out.push(ch);
-                    }
-                    i += ch.len_utf8();
-                }
-            }
-        }
-        out.map_or(text.into(), Into::into)
+        substitute(&self.ligatures, text)
+    }
+
+    /// `text` with each letter and combining mark the font has a precomposed
+    /// glyph for replaced by its stand-in. Word draws "o" U+0301 as the
+    /// font's oacute, the code still reading as both characters
+    /// (lead_service_line_replacement_notice), where the mark's own glyph
+    /// sits after the letter and too high.
+    pub(crate) fn compose<'t>(&self, text: &'t str) -> std::borrow::Cow<'t, str> {
+        substitute(&self.compositions, text)
     }
 
     /// The letters a ligature stand-in joins.
@@ -279,6 +276,7 @@ impl FontEntry {
         }
         self.ligatures
             .values()
+            .chain(self.compositions.values())
             .flatten()
             .find(|&&(_, stand_in)| stand_in == ch)
             .map(|(letters, _)| &**letters)
@@ -534,6 +532,31 @@ fn ligature_table<V>(ligatures: impl Iterator<Item = (String, V)>) -> LigatureTa
     table
 }
 
+/// `text` with each of `table`'s letter sequences replaced by its stand-in.
+fn substitute<'t>(table: &Ligatures, text: &'t str) -> std::borrow::Cow<'t, str> {
+    if table.is_empty() {
+        return text.into();
+    }
+    let mut out: Option<String> = None;
+    let mut i = 0;
+    while let Some(ch) = text[i..].chars().next() {
+        match ligature_at(table, &text[i..]) {
+            Some((letters, stand_in)) => {
+                out.get_or_insert_with(|| text[..i].to_string())
+                    .push(*stand_in);
+                i += letters.len();
+            }
+            None => {
+                if let Some(out) = &mut out {
+                    out.push(ch);
+                }
+                i += ch.len_utf8();
+            }
+        }
+    }
+    out.map_or(text.into(), Into::into)
+}
+
 /// The ligature `text` starts with, if any.
 fn ligature_at<'t, V>(table: &'t LigatureTable<V>, text: &str) -> Option<&'t (Box<str>, V)> {
     let first = text.chars().next()?;
@@ -608,6 +631,22 @@ mod tests {
         let saved = entry.word_width("ti", 12.0, false)
             - entry.word_width(&entry.ligate("ti"), 12.0, false);
         assert!((saved - 0.0879).abs() < 1e-3, "{saved}");
+    }
+
+    #[test]
+    fn composed_text_reads_as_the_letter_and_its_mark() {
+        let composed = '\u{F0000}';
+        let entry = FontEntry {
+            compositions: ligature_table([("o\u{301}".to_string(), composed)].into_iter()),
+            ..FontEntry::stub()
+        };
+        assert_eq!(entry.compose("informacio\u{301}n"), "informaci\u{F0000}n");
+        assert!(matches!(
+            entry.compose("o\u{302}"),
+            std::borrow::Cow::Borrowed(_)
+        ));
+        assert_eq!(entry.ligature_letters(composed), Some("o\u{301}"));
+        assert_eq!(entry.unligated(&entry.compose("io\u{301}n")), "io\u{301}n");
     }
 
     #[test]

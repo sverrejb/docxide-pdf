@@ -28,6 +28,9 @@ pub(crate) struct FontContext<'a> {
     /// The text of the runs that draw standard ligatures in this font, one
     /// run per line: only the ligatures it holds are embedded.
     pub(crate) ligature_text: &'a str,
+    /// The text of the runs with combining marks in this font, one run per
+    /// line: only the compositions it holds are embedded.
+    pub(crate) composition_text: &'a str,
     /// The installed fonts, scanned for this conversion's directories.
     pub(crate) font_index: &'a FontIndex,
     pub(crate) font_files: &'a FontFiles,
@@ -828,6 +831,7 @@ pub(crate) fn register_font(
                 Some(r.metrics.kern_pairs)
             },
             ligatures: r.metrics.ligatures,
+            compositions: r.metrics.compositions,
             synthetic_bold: r.synthetic_bold,
             synthetic_italic: r.synthetic_italic,
             is_substituted: substituted.get(),
@@ -923,6 +927,7 @@ mod tests {
             word_text: true,
             extra_glyphs: None,
             ligature_text: "",
+            composition_text: "",
             font_index: discovery::test_index(),
             font_files: &FontFiles::default(),
         };
@@ -1091,6 +1096,7 @@ mod tests {
                 word_text: true,
                 extra_glyphs: None,
                 ligature_text: "",
+                composition_text: "",
                 font_index: discovery::test_index(),
                 font_files: &FontFiles::default(),
             };
@@ -1194,6 +1200,7 @@ mod tests {
                 used_chars: &chars,
                 word_text: true,
                 ligature_text: "",
+                composition_text: "",
                 extra_glyphs: None,
                 font_index: empty_index,
                 font_files: &FontFiles::default(),

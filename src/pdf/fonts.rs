@@ -519,6 +519,7 @@ pub(super) fn collect_and_register_fonts(
         word_text: false,
         extra_glyphs: None,
         ligature_text: "",
+        composition_text: "",
         font_index,
         font_files,
     };
@@ -599,6 +600,18 @@ pub(super) fn collect_and_register_fonts(
         extend_cased(text, run, run.text.chars());
         text.push('\n');
     }
+    let mut composition_text: HashMap<String, String> = HashMap::new();
+    for run in all_runs.iter().filter(|r| {
+        r.text
+            .chars()
+            .any(crate::fonts::composition::is_combining_mark)
+    }) {
+        let text = composition_text
+            .entry(font_key_buf(run, &mut key_buf).to_string())
+            .or_default();
+        extend_cased(text, run, run.text.chars());
+        text.push('\n');
+    }
 
     for run in all_runs.iter().copied().chain(&sizing_marks) {
         let key = font_key_buf(run, &mut key_buf);
@@ -612,6 +625,7 @@ pub(super) fn collect_and_register_fonts(
             let ctx = FontContext {
                 used_chars: &used,
                 ligature_text: ligature_text.get(&key_owned).map_or("", String::as_str),
+                composition_text: composition_text.get(&key_owned).map_or("", String::as_str),
                 word_text: true,
                 ..base_ctx
             };
