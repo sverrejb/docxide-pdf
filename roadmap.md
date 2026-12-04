@@ -8,8 +8,6 @@ Open work only. Finished rounds, their rules and evidence live in git history
 **Palette comparison leads (2026-12-04, `run-tests.sh --palette`; score, then
 page):**
 - Wrong colour:
-  - connector-paragraph-anchor-0/-240/-plain-0/-plain-240 (0.0): Word draws
-    the rule green (#3A7C22), we draw it black.
   - tokyo_welfare_infrastructure_briefing (39.8): the rounded box outline is
     #385D89 in Word, #4F81BD in ours (ΔE 16): a theme-colour shade missed.
   - alpharetta_school_governance_council (36.0) p1: the member table's
@@ -143,7 +141,7 @@ by ≥3pp J (120 on 2026-11-07), ours vs the best engine:
   (dxpdf 49.7), case60 75.0 (office2pdf 97.6),
   nested-floats-spaced-text-bottom-cell 42.8 (LO 63.2).
 - 10–17pp: candidate_reference_check_form 73.8, case145 58.2, case140 56.2,
-  line-anchor-overrides 76.6, connector-paragraph-anchor-plain-0/-240 83.0,
+  line-anchor-overrides 76.6,
   case64 72.0, hyphen-opening-guillemet-nonbreaking-hyphen 70.8,
   period-after-space-filler-period-normal/small-compat15 75.8/79.4,
   czech_village_budget_commentary 62.1,
@@ -283,7 +281,7 @@ Leads from the 2026-11-07/08 triage round, still open:
 - case140/case148 nested-table cell rules sit 0.36pt high and start 0.7pt
   right of Word's (rules present, not missing).
 - Not worth chasing: sparse probe fixtures whose text is within 0.5pt and
-  whose gap is 1–2px (connector-paragraph-anchor, picture-mark-leading-*,
+  whose gap is 1–2px (picture-mark-leading-*,
   nested-percent-*, dutch_council_member_resignation).
 
 **torture_test** (two-page fixture built from features absent from `src/`,

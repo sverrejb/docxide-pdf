@@ -107,7 +107,25 @@ pub(super) fn parse_theme<R: Read + Seek>(
     let mut minor_east_asia = String::new();
     let mut major_cs = String::new();
     let mut minor_cs = String::new();
-    let mut colors = HashMap::new();
+    // A package without a theme part gets Word's default (Office 2023) theme,
+    // the same one the Aptos font defaults above come from.
+    let mut colors: HashMap<String, [u8; 3]> = [
+        ("dk1", [0x00, 0x00, 0x00]),
+        ("lt1", [0xFF, 0xFF, 0xFF]),
+        ("dk2", [0x0E, 0x28, 0x41]),
+        ("lt2", [0xE8, 0xE8, 0xE8]),
+        ("accent1", [0x15, 0x60, 0x82]),
+        ("accent2", [0xE9, 0x71, 0x32]),
+        ("accent3", [0x19, 0x6B, 0x24]),
+        ("accent4", [0x0F, 0x9E, 0xD5]),
+        ("accent5", [0xA0, 0x2B, 0x93]),
+        ("accent6", [0x4E, 0xA7, 0x2E]),
+        ("hlink", [0x46, 0x78, 0x86]),
+        ("folHlink", [0x96, 0x60, 0x7D]),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v))
+    .collect();
     let mut fill_styles = Vec::new();
     let mut line_widths = Vec::new();
 
