@@ -742,10 +742,11 @@ pub(super) fn resolve_indents(
     }
     if let Some(v) = first {
         indent_first_line = v;
-    } else if numbering_ind && hanging.is_none() && numbering.indent_hanging != 0.0 {
-        // firstLine and hanging are one value (§17.3.1.12): the level's hanging
-        // replaces an inherited first-line indent (CV's docDefaults firstLine=360
-        // under a 284/284 bullet level puts its label at the margin in Word).
+    } else if hanging.is_some() || (numbering_ind && numbering.indent_hanging != 0.0) {
+        // firstLine and hanging are one value (§17.3.1.12): a hanging from the
+        // style or the level replaces an inherited first-line indent (CV's
+        // docDefaults firstLine=360 under a 284/284 bullet level, swedish_family's
+        // firstLine=284 under its list style's 397/397, put the label at the margin).
         indent_first_line = 0.0;
     }
     (
@@ -789,6 +790,30 @@ mod tests {
             assert!((p.indent_hanging - hanging).abs() < 0.001, "{ind}");
             assert!((p.indent_first_line - first).abs() < 0.001, "{ind}");
         }
+    }
+
+    #[test]
+    fn style_hanging_replaces_default_first_line() {
+        let document = format!(
+            r#"<w:document xmlns:w="{WML_NS}"><w:body><w:p><w:pPr><w:pStyle w:val="Yrkande"/></w:pPr><w:r><w:t>x</w:t></w:r></w:p><w:sectPr/></w:body></w:document>"#
+        );
+        let styles = format!(
+            r#"<w:styles xmlns:w="{WML_NS}"><w:docDefaults><w:pPrDefault><w:pPr><w:ind w:firstLine="284"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Yrkande"><w:name w:val="Yrkande"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr><w:ind w:left="397" w:hanging="397"/></w:pPr></w:style></w:styles>"#
+        );
+        let numbering = format!(
+            r#"<w:numbering xmlns:w="{WML_NS}"><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:pStyle w:val="Yrkande"/><w:lvlText w:val="%1."/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>"#
+        );
+        let parsed = crate::docx::parse_parts(&[
+            ("word/document.xml", &document),
+            ("word/styles.xml", &styles),
+            ("word/numbering.xml", &numbering),
+        ]);
+        let crate::model::Block::Paragraph(p) = &parsed.sections[0].blocks[0] else {
+            panic!("expected a paragraph");
+        };
+        assert!((p.indent_left - 19.85).abs() < 0.001);
+        assert!((p.indent_hanging - 19.85).abs() < 0.001);
+        assert_eq!(p.indent_first_line, 0.0);
     }
 
     /// Word online probe 2026-11-13 (kit named in roadmap.md): every gap
