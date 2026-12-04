@@ -523,6 +523,7 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
                 },
                 own_top: None,
                 own_bottom: None,
+                ..Default::default()
             });
 
             // Apply conditional formatting overrides from tblStylePr.
@@ -602,8 +603,26 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
                     right: border_or_fallback(parse_cell_border_right(bdr), cond.borders.right),
                     own_top: None,
                     own_bottom: None,
+                    ..Default::default()
                 })
                 .unwrap_or(cond.borders);
+            // A row starting or ending a page its table breaks across draws
+            // the table's outer edge there, or the cell's own.
+            let tc_borders = tc_pr.and_then(|pr| wml(pr, "tcBorders"));
+            let outer = |edge: &str, table_edge: Option<CellBorder>| {
+                let table_edge = table_edge.unwrap_or_default();
+                tc_borders.map_or(table_edge, |bdr| {
+                    border_or_fallback(parse_cell_border(bdr, edge), table_edge)
+                })
+            };
+            let borders = CellBorders {
+                page_top: outer("top", row_effective_tbl_borders.as_ref().map(|tb| tb.top)),
+                page_bottom: outer(
+                    "bottom",
+                    row_effective_tbl_borders.as_ref().map(|tb| tb.bottom),
+                ),
+                ..borders
+            };
 
             // Inline shading overrides conditional shading. An explicit fill
             // color wins; otherwise a pattern fill (stripes/cross/pctNN) with an

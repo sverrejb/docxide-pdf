@@ -50,15 +50,11 @@ page):**
   pixel (oahu 197×194 against 198×195).
 
 **Scrape round 2026-12-04b (10 new scraped fixtures, all passing):**
-- A table split across pages: Word draws the row that ends a page with the
-  table's bottom border and the row that starts the next page with its top
-  border, the whole band inside the row (Word online probe, 40-row table,
-  1.5pt outer and 0.5pt inside borders, compat 14 and 15: page 1 ends with
-  a 1.5pt rule whose top edge is the row boundary, page 2 starts with a
-  1.5pt rule from the margin down and text 1.25pt lower than ours). We draw
-  insideH at both edges. taiwanese_university_student_wage_form (50.1):
-  all of page 2 sits 1.2pt high. Needs the page-top row's top band in the
-  pagination as well as the drawing (`row_half_bands`, `render_table_row`).
+- A table split across pages draws its outer borders at the break
+  (`table::settle_row_bottoms`), but a row split across the break still
+  tops page 2 with its own top border, and the page-start row's extra band
+  is not in the fit check (it only moves the row down). Unprobed: a cell
+  whose tcBorders top differs from the table's at a page start.
 - italian_special_needs_plan_review (71.6) is set in Calibri Light: Word
   embeds 6.0.24, our fonts/ has 6.0.23 (different glyph ids,
   `font_builds.py`); positions match within 0.4pt. Find the 6.0.24 build.

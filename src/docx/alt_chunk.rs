@@ -670,6 +670,7 @@ fn convert_table(
             let colspan = cell_colspan(td);
             let w_pt = td_css.width_pt.unwrap_or(75.0);
 
+            // HTML borders are the cells' own, page edges included.
             let borders = CellBorders {
                 top: td_css.border_top.unwrap_or_default(),
                 right: td_css.border_right.unwrap_or_default(),
@@ -677,6 +678,8 @@ fn convert_table(
                 left: td_css.border_left.unwrap_or_default(),
                 own_top: None,
                 own_bottom: None,
+                page_top: td_css.border_top.unwrap_or_default(),
+                page_bottom: td_css.border_bottom.unwrap_or_default(),
             };
 
             let v_align = match td_css.vertical_align.as_deref() {

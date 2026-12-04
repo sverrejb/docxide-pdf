@@ -1516,7 +1516,7 @@ pub(super) fn compute_row_layouts(
 /// table's own (polish_municipal's logo cell draws the table's double bottom
 /// border under row 2, which must not deepen the title row; covid_insomnia's
 /// and geneva's merges ending mid-table do count theirs).
-fn row_half_bands(row: &crate::model::TableRow) -> (f32, f32) {
+pub(super) fn row_half_bands(row: &crate::model::TableRow) -> (f32, f32) {
     row.cells.iter().fold((0.0f32, 0.0f32), |(t, b), c| {
         let bottom = c.borders.own_bottom.unwrap_or(c.borders.bottom);
         (

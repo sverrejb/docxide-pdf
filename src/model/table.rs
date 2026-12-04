@@ -131,6 +131,13 @@ pub struct CellBorders {
     /// cell's own bottom here while `bottom` takes the table's to draw (None
     /// otherwise): the row it starts in is sized by its own.
     pub own_bottom: Option<CellBorder>,
+    /// What the cell draws where its table breaks across pages: the table's
+    /// top border (or the cell's own top) on a row that starts a page, its
+    /// bottom border on a row that ends one, each band wholly inside the row
+    /// (Word online probe: 1.5pt outer and 0.5pt inside borders close page 1
+    /// and open page 2 with 1.5pt rules; no outer borders, no rules there).
+    pub page_top: CellBorder,
+    pub page_bottom: CellBorder,
 }
 
 #[derive(Clone, Copy, Debug)]

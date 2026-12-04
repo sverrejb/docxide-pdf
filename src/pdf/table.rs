@@ -887,6 +887,44 @@ fn note_cell_bookmarks(row: &TableRow, pb: &mut super::PageBuilder) {
     }
 }
 
+/// A cell's bottom edge, held back until it is known whether the next row
+/// shares the page.
+pub(super) struct RowBottom {
+    left: f32,
+    right: f32,
+    /// The row's bottom, where the edge is centred when the next row follows.
+    y: f32,
+    border: crate::model::CellBorder,
+    /// The table's bottom border, drawn below the row's content edge
+    /// (`y` plus the row's bottom half band) when the row ends the page.
+    page_border: crate::model::CellBorder,
+    content_edge: f32,
+}
+
+/// Draw the held-back bottom edges of the last table row: as they are when
+/// the row drawn next shares its page, else as the table's bottom border on
+/// the page the row ended.
+fn settle_row_bottoms(pb: &mut super::PageBuilder, ctx: &RenderContext) {
+    let Some((page, edges)) = pb.table_row_bottoms.take() else {
+        return;
+    };
+    let page_h = ctx.page_height.get();
+    let same_page = page == pb.all_contents.len();
+    let content = if same_page {
+        &mut pb.content
+    } else {
+        &mut pb.all_contents[page]
+    };
+    for e in edges {
+        if same_page {
+            draw_border(content, &e.border, page_h, e.left, e.y, e.right, e.y);
+        } else {
+            let y = e.content_edge - e.page_border.band() / 2.0;
+            draw_border(content, &e.page_border, page_h, e.left, y, e.right, y);
+        }
+    }
+}
+
 fn render_table_row(
     row: &TableRow,
     layout: &RowLayout,
@@ -897,10 +935,25 @@ fn render_table_row(
     row_idx: usize,
     merge_spans: &HashMap<(usize, usize), f32>,
 ) {
+    settle_row_bottoms(pb, ctx);
     note_cell_bookmarks(row, pb);
+    // A row that starts a page its table breaks across opens it with the
+    // table's top border, the whole band inside the row.
+    let page = pb.all_contents.len();
+    let page_top = (row_idx > 0 && !pb.table_row_above.is_some_and(|(p, _, _)| p == page))
+        .then_some(pb.slot_top);
+    if let Some(top) = page_top {
+        let band = row
+            .cells
+            .iter()
+            .map(|c| c.borders.page_top.band())
+            .fold(0.0, f32::max);
+        pb.slot_top = top - (band - super::table_layout::row_half_bands(row).0);
+    }
     let row_h = layout.height;
     let row_top = pb.slot_top;
     let row_bottom = row_top - row_h;
+    let bottom_half_band = super::table_layout::row_half_bands(row).1;
     let bars_before = super::layout::change_bars_len();
 
     for (ci, ((grid_col, span, cell), cell_layout)) in
@@ -999,6 +1052,7 @@ fn render_table_row(
             .table_row_above
             .is_some_and(|(p, ri, y)| p == page && ri + 1 == row_idx && (y - row_top).abs() < 0.01);
     let mut prev_right = None;
+    let mut bottoms = Vec::new();
     for (grid_col, span, cell) in row.grid_cells() {
         let col_w = cell_span_width(col_widths, grid_col, span);
         let bx = cell_x_offset(col_widths, table_left, grid_col);
@@ -1010,24 +1064,53 @@ fn render_table_row(
             .get(&(row_idx, grid_col))
             .copied()
             .unwrap_or(0.0);
+        let draws_top = cell.v_merge != VMerge::Continue
+            && !(follows_row_above
+                && cell.borders.own_top.is_some()
+                && cell.shading.is_none()
+                && cell.hatch.is_none());
+        let top = match page_top {
+            Some(top) if draws_top => {
+                let edge = &cell.borders.page_top;
+                let y = top - edge.band() / 2.0;
+                draw_border(
+                    &mut pb.content,
+                    edge,
+                    ctx.page_height.get(),
+                    bx,
+                    y,
+                    bx + col_w,
+                    y,
+                );
+                top
+            }
+            _ => row_top,
+        };
         draw_cell_borders(
             &mut pb.content,
             &cell.borders,
             ctx.page_height.get(),
             bx,
-            row_top,
+            top,
             row_bottom,
             col_w,
-            cell.v_merge != VMerge::Continue
-                && !(follows_row_above
-                    && cell.borders.own_top.is_some()
-                    && cell.shading.is_none()
-                    && cell.hatch.is_none()),
-            span_below == 0.0,
+            draws_top && page_top.is_none(),
+            false,
             !left_is_neighbours_right(prev_right, bx, &cell.borders.left),
         );
+        if span_below == 0.0 {
+            bottoms.push(RowBottom {
+                left: bx,
+                right: bx + col_w,
+                y: row_bottom,
+                border: cell.borders.bottom,
+                page_border: cell.borders.page_bottom,
+                content_edge: row_bottom + bottom_half_band,
+            });
+        }
         prev_right = Some((bx + col_w, cell.borders.right));
     }
+    pb.table_row_bottoms = Some((page, bottoms));
     pb.table_row_above = Some((page, row_idx, row_bottom));
 
     super::layout::collapse_change_bars_from(bars_before, row_bottom, row_top);
@@ -1633,6 +1716,7 @@ pub(super) fn render_table(
                                   ri: usize,
                                   did_flush: &mut bool,
                                   emb: &mut f32| {
+        settle_row_bottoms(pb, ctx);
         let ncells = layout.cells.len();
         let mut starts = vec![CellCursor::default(); ncells];
         // A page that follows one nothing fitted on must take something.
@@ -2064,6 +2148,7 @@ pub(super) fn render_table(
             );
         }
     }
+    settle_row_bottoms(pb, ctx);
     pb.slot_top -= outer_band(table.rows.last(), false) / 2.0;
 
     if let Some((saved, table_top_y)) = saved_slot_top {
