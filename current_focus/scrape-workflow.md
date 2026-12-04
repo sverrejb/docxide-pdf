@@ -35,6 +35,22 @@ lists 566k, Word export takes ~3 s each).
 - `font_builds.py` needs the sandbox off (uv cache); run it at triage start,
   it would have named the Garamond Bold Italic mismatch at once.
 
+### Third round (2026-12-04b): what still cost time
+
+- One document failed Word's save twice ("doesn't understand the save as
+  message" after the watchdog pressed OK): deleted and replaced with one more
+  download, as the skill says.
+- Shell commands run with `tests/fixtures` as the working directory leave a
+  `.claude/.cc-writes` directory there, and the visual suite then panics
+  ("conversion failed in: .claude/.cc-writes"). Run everything from the
+  worktree root; delete stray `tests/**/.claude` before a suite.
+- Subagents share the session scratchpad: one overwrote the lead's commit
+  message file. Give each its own subdirectory in the brief.
+- New fixtures are untracked until the end, so a subagent worktree branched
+  from the round needs them copied in.
+- A per-case run that rewrites `generated.stamp` but leaves `generated.pdf`
+  untouched means the bytes were identical, not that the case was skipped.
+
 ## Part A — fix the round's friction (do first, in this order)
 
 1. **`tools/word_export.py`: retry pass and `--name`.** ~30 min.

@@ -52,6 +52,39 @@ page):**
   cyprus_ucits 1423×283 against 1429×294) and some sizes differ by one
   pixel (oahu 197×194 against 198×195).
 
+**Scrape round 2026-12-04b (10 new scraped fixtures, all passing):**
+- A table split across pages: Word draws the row that ends a page with the
+  table's bottom border and the row that starts the next page with its top
+  border, the whole band inside the row (Word online probe, 40-row table,
+  1.5pt outer and 0.5pt inside borders, compat 14 and 15: page 1 ends with
+  a 1.5pt rule whose top edge is the row boundary, page 2 starts with a
+  1.5pt rule from the margin down and text 1.25pt lower than ours). We draw
+  insideH at both edges. taiwanese_university_student_wage_form (50.1):
+  all of page 2 sits 1.2pt high. Needs the page-top row's top band in the
+  pagination as well as the drawing (`row_half_bands`, `render_table_row`).
+- italian_special_needs_plan_review (71.6) is set in Calibri Light: Word
+  embeds 6.0.24, our fonts/ has 6.0.23 (different glyph ids,
+  `font_builds.py`); positions match within 0.4pt. Find the 6.0.24 build.
+- italian_school_exit_authorization (71.4): the group text box's last
+  paragraph loses the thick-underlined tab under "Firma"; items 9-10 on
+  page 2 run to 546.9pt where Word stops at 539.4. A freeform VML
+  `v:shape path=` outside a group is still dropped (`vml_path_shape` is
+  only reached from `walk_vml_group`); `build_tabbed_line` still glues a
+  word after a space whose letter spacing flattens it.
+- compat 14 + compressPunctuation keeps a hyphenated word whole only inside
+  one run: `is_continuation` still breaks a hyphen at a run boundary.
+- A combining mark with no precomposed glyph (lead_service_line "Pec" +
+  U+0317, TNR Italic 9pt) sits where the font's mark anchors put it in
+  Word's PDF, 2.259pt right of the c's origin (anchors give 2.197pt, so Word
+  seems to round to device pixels); we draw it at the c's end. Composition
+  takes one base and one mark inside one run only. Word draws some runs from
+  an Identity-H subset where a composed letter reads precomposed
+  (air_pollution_permit_form); which runs is not known.
+- Automatic text colour on dark shading is applied to body text only;
+  headers, footers and text boxes are unprobed.
+- slovenian_fishing_board_minutes (86.4): every word within 0.6pt of Word;
+  no layout cause found.
+
 **Scrape round 2026-12-04 (10 new scraped fixtures, all passing):**
 - japanese_summer_memories_lesson_report (70.1): its last cell line
   "・「順序・五感を表す言葉」に…声を" is justified with Word trimming
