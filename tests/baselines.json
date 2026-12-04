@@ -9670,7 +9670,7 @@
     "a11y_missing": 0,
     "ua_deficit": 0,
     "a11y_struct": 0.7731,
-    "a11y_text": 0.9844
+    "a11y_text": 1.0
   },
   "cases/textbox-wrap-beside": {
     "jaccard": 0.9654,
@@ -10512,6 +10512,16 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "cases/zero-width-fallback-line-height": {
+    "jaccard": 0.8416,
+    "ssim": 0.9881,
+    "text_boundary": 0.8947,
+    "ua_fail": 0,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
   "fonts/arial": {
     "jaccard": 0.9518,
     "ssim": 0.9838,
@@ -10652,12 +10662,12 @@
   "hyphenation/spanish": {
     "jaccard": 0.9205,
     "ssim": 0.9765,
-    "text_boundary": 0.9778,
+    "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 0,
     "a11y_struct": 1.0,
-    "a11y_text": 0.5636
+    "a11y_text": 1.0
   },
   "scraped/CV": {
     "jaccard": 0.9387,
@@ -10793,12 +10803,12 @@
   "scraped/bosch_software_ai_announcement": {
     "jaccard": 0.8724,
     "ssim": 0.9634,
-    "text_boundary": 0.9631,
+    "text_boundary": 0.9672,
     "ua_fail": 0,
     "a11y_missing": 0,
     "ua_deficit": 0,
     "a11y_struct": 0.9398,
-    "a11y_text": 0.9937
+    "a11y_text": 0.9972
   },
   "scraped/brazilian_logistics_study": {
     "jaccard": 0.8845,
@@ -11260,12 +11270,12 @@
   "scraped/dutch_government_budget_letter": {
     "jaccard": 0.8925,
     "ssim": 0.9576,
-    "text_boundary": 0.9697,
+    "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
     "ua_deficit": 0,
     "a11y_struct": 0.6765,
-    "a11y_text": 0.9807
+    "a11y_text": 1.0
   },
   "scraped/dutch_school_evaluation_form": {
     "jaccard": 0.8736,

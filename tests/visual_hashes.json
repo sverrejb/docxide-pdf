@@ -3688,6 +3688,9 @@
   "cases/wrap-top-bottom-two-floats": [
     "25db1d5a4e017355aa04081a27deb27160ab3510e13adc21384dd131896e33d4"
   ],
+  "cases/zero-width-fallback-line-height": [
+    "8fa6211700075bf742f7cdedc3453db6d1a95b1ca73a0fea2fc83de441d6536e"
+  ],
   "fonts/arial": [
     "ee4bf6e11256009a56ba06f79fea1c2863e8e9f3578a4e4b1c423b9dd7e117ff",
     "d870e12427c23773e79bd454b952efc5ba1f02b5fbbc3d8d4ceb99b5cd385644"
