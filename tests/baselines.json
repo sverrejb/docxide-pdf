@@ -1248,8 +1248,8 @@
     "a11y_text": 1.0
   },
   "cases/case18": {
-    "jaccard": 0.8311,
-    "ssim": 0.9553,
+    "jaccard": 0.8359,
+    "ssim": 0.959,
     "text_boundary": 1.0,
     "convert_ms": 8.4,
     "ua_fail": 2,
@@ -2378,8 +2378,8 @@
     "a11y_text": 1.0
   },
   "cases/case82": {
-    "jaccard": 0.2277,
-    "ssim": 0.3549,
+    "jaccard": 0.3029,
+    "ssim": 0.4632,
     "text_boundary": 0.3016,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -8784,11 +8784,23 @@
   },
   "cases/simple-page-fields-footer": {
     "jaccard": 0.9027,
-    "ssim": 0.9727
+    "ssim": 0.9727,
+    "text_boundary": 1.0,
+    "ua_fail": 0,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
   },
   "cases/simple-pageref-fields": {
     "jaccard": 0.9329,
-    "ssim": 0.9832
+    "ssim": 0.9832,
+    "text_boundary": 1.0,
+    "ua_fail": 0,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
   },
   "cases/soft-hyphen": {
     "jaccard": 0.9339,
@@ -9661,9 +9673,9 @@
     "a11y_text": 0.9844
   },
   "cases/textbox-wrap-beside": {
-    "jaccard": 0.9651,
-    "ssim": 0.9794,
-    "text_boundary": 0.9955,
+    "jaccard": 0.9654,
+    "ssim": 0.9797,
+    "text_boundary": 0.9985,
     "ua_fail": 3,
     "a11y_missing": 0,
     "ua_deficit": 0,
@@ -10658,8 +10670,8 @@
     "a11y_text": 1.0
   },
   "scraped/advocacy_initiative_newsletter_2013": {
-    "jaccard": 0.538,
-    "ssim": 0.6546,
+    "jaccard": 0.7579,
+    "ssim": 0.8971,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -10779,9 +10791,9 @@
     "a11y_text": 1.0
   },
   "scraped/bosch_software_ai_announcement": {
-    "jaccard": 0.8717,
-    "ssim": 0.9628,
-    "text_boundary": 0.959,
+    "jaccard": 0.8724,
+    "ssim": 0.9634,
+    "text_boundary": 0.9631,
     "ua_fail": 0,
     "a11y_missing": 0,
     "ua_deficit": 0,
@@ -10789,8 +10801,8 @@
     "a11y_text": 0.9937
   },
   "scraped/brazilian_logistics_study": {
-    "jaccard": 0.8848,
-    "ssim": 0.9557,
+    "jaccard": 0.8845,
+    "ssim": 0.9555,
     "text_boundary": 0.9939,
     "convert_ms": 744.0,
     "ua_fail": 3,
@@ -10841,9 +10853,9 @@
     "a11y_text": 1.0
   },
   "scraped/carbon_farming_initiative_rule": {
-    "jaccard": 0.7177,
+    "jaccard": 0.7178,
     "ssim": 0.8297,
-    "text_boundary": 0.9623,
+    "text_boundary": 0.963,
     "ua_fail": 3,
     "a11y_missing": 0,
     "ua_deficit": 0,
@@ -11066,8 +11078,8 @@
     "a11y_text": 1.0
   },
   "scraped/czech_crisis_measure_notice": {
-    "jaccard": 0.8711,
-    "ssim": 0.9573,
+    "jaccard": 0.8709,
+    "ssim": 0.9571,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11087,13 +11099,23 @@
     "a11y_text": 1.0
   },
   "scraped/czech_health_statement_form": {
-    "jaccard": 0.8246,
-    "ssim": 0.915,
+    "jaccard": 0.8197,
+    "ssim": 0.9089,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 0,
     "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "scraped/czech_kindergarten_catchment_streets": {
+    "jaccard": 0.886,
+    "ssim": 0.9729,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 0.9444,
     "a11y_text": 1.0
   },
   "scraped/czech_maturita_oral_reading_list": {
@@ -11139,9 +11161,9 @@
     "a11y_text": 1.0
   },
   "scraped/czech_village_council_minutes_2025": {
-    "jaccard": 0.8929,
-    "ssim": 0.9519,
-    "text_boundary": 0.9866,
+    "jaccard": 0.8982,
+    "ssim": 0.9549,
+    "text_boundary": 1.0,
     "ua_fail": 0,
     "a11y_missing": 0,
     "ua_deficit": 0,
@@ -11215,6 +11237,16 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "scraped/dreher_student_achievement_awards": {
+    "jaccard": 0.8586,
+    "ssim": 0.9323,
+    "text_boundary": 0.9918,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 0.9744,
+    "a11y_text": 0.2476
+  },
   "scraped/dutch_council_member_resignation": {
     "jaccard": 0.9285,
     "ssim": 0.9789,
@@ -11267,9 +11299,9 @@
     "a11y_text": 1.0
   },
   "scraped/education_consultant_posting": {
-    "jaccard": 0.6547,
-    "ssim": 0.8872,
-    "text_boundary": 0.9415,
+    "jaccard": 0.7015,
+    "ssim": 0.936,
+    "text_boundary": 1.0,
     "convert_ms": 47.1,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11288,8 +11320,8 @@
     "a11y_text": 1.0
   },
   "scraped/environmental_law_clinic_china": {
-    "jaccard": 0.8162,
-    "ssim": 0.9339,
+    "jaccard": 0.816,
+    "ssim": 0.9338,
     "text_boundary": 0.9877,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11349,9 +11381,9 @@
     "a11y_text": 1.0
   },
   "scraped/feminist_voice_dissertation": {
-    "jaccard": 0.9116,
-    "ssim": 0.9722,
-    "text_boundary": 0.999,
+    "jaccard": 0.9123,
+    "ssim": 0.9726,
+    "text_boundary": 1.0,
     "convert_ms": 305.8,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11401,9 +11433,9 @@
     "a11y_text": 1.0
   },
   "scraped/go_math_grade4_guide": {
-    "jaccard": 0.7813,
-    "ssim": 0.9293,
-    "text_boundary": 0.9959,
+    "jaccard": 0.8147,
+    "ssim": 0.9554,
+    "text_boundary": 0.9961,
     "convert_ms": 70.6,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -11439,6 +11471,16 @@
     "a11y_missing": 0,
     "ua_deficit": 0,
     "a11y_struct": 0.9911,
+    "a11y_text": 1.0
+  },
+  "scraped/hertfordshire_schools_cross_country": {
+    "jaccard": 0.7368,
+    "ssim": 0.9046,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 0.9995,
     "a11y_text": 1.0
   },
   "scraped/indigenous_innovation_sandbox_agreement": {
@@ -11616,9 +11658,9 @@
     "a11y_text": 1.0
   },
   "scraped/learning_cultures_dissertation": {
-    "jaccard": 0.6678,
-    "ssim": 0.767,
-    "text_boundary": 0.9688,
+    "jaccard": 0.6676,
+    "ssim": 0.7668,
+    "text_boundary": 0.9691,
     "convert_ms": 1027.5,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -11668,10 +11710,20 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "scraped/lithuanian_income_tax_committee_finding": {
+    "jaccard": 0.7711,
+    "ssim": 0.9375,
+    "text_boundary": 0.9861,
+    "ua_fail": 0,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.9355,
+    "a11y_text": 0.6871
+  },
   "scraped/lithuanian_public_information_law": {
-    "jaccard": 0.877,
-    "ssim": 0.9515,
-    "text_boundary": 0.9825,
+    "jaccard": 0.9006,
+    "ssim": 0.9688,
+    "text_boundary": 0.9924,
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 0,
@@ -11709,9 +11761,9 @@
     "a11y_text": 1.0
   },
   "scraped/mandated_reporter_child_abuse": {
-    "jaccard": 0.8594,
-    "ssim": 0.9636,
-    "text_boundary": 0.9789,
+    "jaccard": 0.862,
+    "ssim": 0.965,
+    "text_boundary": 0.9895,
     "convert_ms": 43.3,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11751,8 +11803,8 @@
     "a11y_text": 1.0
   },
   "scraped/nabl_lab_preassessment_guidelines": {
-    "jaccard": 0.7557,
-    "ssim": 0.9049,
+    "jaccard": 0.7555,
+    "ssim": 0.9047,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -11876,7 +11928,7 @@
   },
   "scraped/polish_ministry_accessibility_report": {
     "jaccard": 0.6824,
-    "ssim": 0.913,
+    "ssim": 0.9131,
     "text_boundary": 0.9402,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11937,9 +11989,9 @@
     "a11y_text": 0.9896
   },
   "scraped/primary_care_safeguarding_annual_review": {
-    "jaccard": 0.7535,
-    "ssim": 0.9009,
-    "text_boundary": 0.9936,
+    "jaccard": 0.7543,
+    "ssim": 0.9019,
+    "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 0,
@@ -11988,9 +12040,9 @@
     "a11y_text": 1.0
   },
   "scraped/romanian_quality_evaluation_strategy": {
-    "jaccard": 0.762,
-    "ssim": 0.8395,
-    "text_boundary": 0.9761,
+    "jaccard": 0.7634,
+    "ssim": 0.8411,
+    "text_boundary": 0.9821,
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 0,
@@ -11998,12 +12050,22 @@
     "a11y_text": 0.9785
   },
   "scraped/run-borders": {
-    "jaccard": 0.7503,
-    "ssim": 0.84,
-    "text_boundary": 0.9753,
+    "jaccard": 0.7505,
+    "ssim": 0.8403,
+    "text_boundary": 0.9778,
     "ua_fail": 0,
     "a11y_missing": 0,
     "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "scraped/russian_board_meeting_disclosure": {
+    "jaccard": 0.88,
+    "ssim": 0.9497,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
@@ -12027,6 +12089,16 @@
     "a11y_struct": 0.6923,
     "a11y_text": 1.0
   },
+  "scraped/russian_extremism_prevention_program": {
+    "jaccard": 0.8121,
+    "ssim": 0.9413,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 0.9698,
+    "a11y_text": 0.9653
+  },
   "scraped/russian_municipal_council_draft": {
     "jaccard": 0.8538,
     "ssim": 0.9377,
@@ -12044,6 +12116,16 @@
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "scraped/russian_school_uniform_requirements": {
+    "jaccard": 0.8837,
+    "ssim": 0.952,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
@@ -12080,9 +12162,9 @@
     "a11y_text": 1.0
   },
   "scraped/russian_volunteerism_essay": {
-    "jaccard": 0.8189,
-    "ssim": 0.9101,
-    "text_boundary": 0.9604,
+    "jaccard": 0.826,
+    "ssim": 0.9161,
+    "text_boundary": 0.9689,
     "ua_fail": 3,
     "a11y_missing": 0,
     "ua_deficit": 0,
@@ -12152,6 +12234,16 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "scraped/slovak_bidder_declaration_annex": {
+    "jaccard": 0.8015,
+    "ssim": 0.9265,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
   "scraped/slovak_constitution_amendment_check": {
     "jaccard": 0.9134,
     "ssim": 0.9666,
@@ -12214,9 +12306,9 @@
     "a11y_text": 1.0
   },
   "scraped/spanish_constitutional_court_1985": {
-    "jaccard": 0.9218,
-    "ssim": 0.9635,
-    "text_boundary": 0.9917,
+    "jaccard": 0.9307,
+    "ssim": 0.9693,
+    "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 0,
@@ -12231,6 +12323,16 @@
     "a11y_missing": 0,
     "ua_deficit": 0,
     "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "scraped/spanish_secondary_school_program_form": {
+    "jaccard": 0.4237,
+    "ssim": 0.4651,
+    "text_boundary": 0.8333,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 0.9936,
     "a11y_text": 1.0
   },
   "scraped/stem_partnerships_guide": {
@@ -12294,6 +12396,16 @@
     "a11y_struct": 0.9721,
     "a11y_text": 0.9487
   },
+  "scraped/taiwan_image_exhibition_product_form": {
+    "jaccard": 0.764,
+    "ssim": 0.87,
+    "text_boundary": 0.9118,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
   "scraped/taiwanese_education_fraud_ruling": {
     "jaccard": 0.8643,
     "ssim": 0.9135,
@@ -12326,9 +12438,9 @@
     "a11y_text": 1.0
   },
   "scraped/transition_to_work_deed": {
-    "jaccard": 0.7931,
-    "ssim": 0.8976,
-    "text_boundary": 0.8963,
+    "jaccard": 0.7943,
+    "ssim": 0.8984,
+    "text_boundary": 0.8984,
     "convert_ms": 493.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12421,9 +12533,9 @@
     "a11y_text": 1.0
   },
   "scraped/usep_handbook": {
-    "jaccard": 0.9236,
-    "ssim": 0.9629,
-    "text_boundary": 0.9955,
+    "jaccard": 0.9239,
+    "ssim": 0.9632,
+    "text_boundary": 1.0,
     "convert_ms": 38.6,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12432,9 +12544,9 @@
     "a11y_text": 0.9579
   },
   "scraped/ut_koer_annual_meeting_minutes": {
-    "jaccard": 0.6888,
-    "ssim": 0.8736,
-    "text_boundary": 0.9655,
+    "jaccard": 0.7007,
+    "ssim": 0.8813,
+    "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
     "ua_deficit": 0,
