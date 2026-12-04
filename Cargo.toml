@@ -43,6 +43,7 @@ image = { version = "0.25", default-features = false, features = ["png", "bmp", 
 png = "0.18"  # direct dep for fallback decoding of interlaced/partial PNGs
 miniz_oxide = "0.8"
 unicode-linebreak = "0.1.5"
+fast_image_resize = { version = "6.2.0", default-features = false, features = ["std", "image"] }
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }

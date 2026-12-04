@@ -10975,7 +10975,7 @@
     "a11y_text": 0.9978
   },
   "scraped/cote_dazur_phd_grants_call": {
-    "jaccard": 0.78,
+    "jaccard": 0.7801,
     "ssim": 0.9021,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -11201,7 +11201,7 @@
     "a11y_text": 0.9083
   },
   "scraped/dental_amalgam_restoration_care": {
-    "jaccard": 0.8121,
+    "jaccard": 0.8122,
     "ssim": 0.9153,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -11494,7 +11494,7 @@
     "a11y_text": 1.0
   },
   "scraped/indigenous_innovation_sandbox_agreement": {
-    "jaccard": 0.8385,
+    "jaccard": 0.8386,
     "ssim": 0.9215,
     "text_boundary": 0.9733,
     "ua_fail": 2,
@@ -11854,7 +11854,7 @@
     "a11y_text": 1.0
   },
   "scraped/pasto_city_hall_press_bulletin": {
-    "jaccard": 0.9724,
+    "jaccard": 0.9725,
     "ssim": 0.9845,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -11968,7 +11968,7 @@
     "a11y_text": 1.0
   },
   "scraped/polish_tender_declaration": {
-    "jaccard": 0.8549,
+    "jaccard": 0.855,
     "ssim": 0.9251,
     "text_boundary": 1.0,
     "convert_ms": 19.0,

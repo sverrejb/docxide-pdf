@@ -1035,13 +1035,12 @@ All are meant to keep output identical unless the entry says otherwise.
 
 ## Performance
 
-- Image recompression is the converter hotspot (case59: ~5.1 s in
-  `embed_image_xobject`). Cheapest first: decode/resize in parallel then write
-  XObjects in order (rayon is a dev-dependency only today); faster resampling
-  (`fast_image_resize` or a cheaper filter than Lanczos3 for large
-  downscales); scaled JPEG decode. Passing JPEG bytes through as DCTDecode
-  would be a fidelity trade-off: Word always re-encodes, and `images.rs`
-  follows it on purpose.
+- JPEG decode is most of what pictures still cost (case59: five 5000-px
+  photos shown at 211×224). A scaled (DCT 1/2–1/8) decode for large
+  downscales would cut it; zune-jpeg has none. PNG/BMP resampling still
+  runs serially through the `image` crate's scalar filter. Passing JPEG bytes
+  through as DCTDecode would be a fidelity trade-off: Word always
+  re-encodes, and `images.rs` follows it on purpose.
 - Repeated WinAnsi conversion (line building, rendering, autofit);
   allocating `font_key()` at 9 sites; `WordChunk` clones font names.
 - Library is single-threaded: font scanning, metrics, per-paragraph wrapping

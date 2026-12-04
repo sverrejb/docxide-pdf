@@ -154,8 +154,27 @@ fn resize(img: &image::DynamicImage, (w, h): (u32, u32), fast: bool) -> image::D
     if fast {
         img.thumbnail_exact(w, h)
     } else {
-        img.resize_exact(w, h, image::imageops::FilterType::Lanczos3)
+        simd_lanczos(img, (w, h))
+            .unwrap_or_else(|| img.resize_exact(w, h, image::imageops::FilterType::Lanczos3))
     }
+}
+
+/// Lanczos3 through `fast_image_resize` for the alpha-free 8-bit pixels photos
+/// decode to: the `image` crate's scalar filter was ~60% of converting case59
+/// (five 5000-px photos), the SIMD one is several times faster for the same
+/// filter. Other pixel types return `None` and keep the `image` path, whose
+/// alpha handling (no premultiply) the PNG callers rely on.
+fn simd_lanczos(img: &image::DynamicImage, (w, h): (u32, u32)) -> Option<image::DynamicImage> {
+    use fast_image_resize as fr;
+    use image::DynamicImage::{ImageLuma8, ImageRgb8};
+    if !matches!(img, ImageRgb8(_) | ImageLuma8(_)) {
+        return None;
+    }
+    let mut dst = image::DynamicImage::new(w, h, img.color());
+    let options =
+        fr::ResizeOptions::new().resize_alg(fr::ResizeAlg::Convolution(fr::FilterType::Lanczos3));
+    fr::Resizer::new().resize(img, &mut dst, &options).ok()?;
+    Some(dst)
 }
 
 /// Office picture brightness/contrast (`a:lum`, fractions of ±1.0) on 8-bit
@@ -457,6 +476,124 @@ fn crop_matrix([l, t, r, b]: [f32; 4]) -> [f32; 6] {
     [sx, 0.0, 0.0, sy, -l * sx, -b * sy]
 }
 
+/// A JPEG whose XObject (and soft-edge mask) refs are handed out at embed time
+/// but whose pixels are written by `Embedder::finish_jpegs`: decoding, resizing
+/// and re-encoding photos is most of a photo-heavy conversion (case59), and
+/// queued they run on several cores.
+struct JpegJob {
+    img: EmbeddedImage,
+    xobj_ref: Ref,
+    /// The soft-edge mask's ref and radius per pixel of picture width.
+    soft_edge: Option<(Ref, f32)>,
+    target: Option<(u32, u32)>,
+    /// Embed the stored bytes as they are (fast compression, nothing to change).
+    keep_stored: bool,
+}
+
+/// A queued JPEG's pixel work, done off the writing thread: the stream to
+/// embed (re-encoded, or `None` for the stored bytes), its size and channel
+/// count, and the compressed soft-edge mask.
+struct PreparedJpeg {
+    reencoded: Option<Vec<u8>>,
+    size: (u32, u32),
+    components: u8,
+    mask: Option<Vec<u8>>,
+}
+
+/// Decode -> resize / recolour -> re-encode, unless the job keeps the stored
+/// bytes or the source does not decode.
+fn prepare_jpeg(job: &JpegJob, fast: bool) -> PreparedJpeg {
+    let img = &job.img;
+    let reencoded = (!job.keep_stored)
+        .then(|| reencode_jpeg(img, job.target, fast))
+        .flatten();
+    let (reencoded, size, components) = match reencoded {
+        Some((bytes, size)) => (Some(bytes), size, 3),
+        None => (
+            None,
+            (img.pixel_width, img.pixel_height),
+            img.jpeg_components,
+        ),
+    };
+    let mask = job.soft_edge.map(|(_, radius_per_px)| {
+        let (w, h) = size;
+        let mask = super::color::generate_soft_edge_mask(w, h, radius_per_px * w as f32);
+        crate::compression::zlib(&mask, 6)
+    });
+    PreparedJpeg {
+        reencoded,
+        size,
+        components,
+        mask,
+    }
+}
+
+fn reencode_jpeg(
+    img: &EmbeddedImage,
+    target: Option<(u32, u32)>,
+    fast: bool,
+) -> Option<(Vec<u8>, (u32, u32))> {
+    let decoded = image::load_from_memory_with_format(&img.data, image::ImageFormat::Jpeg).ok()?;
+    let resized = match target {
+        Some(size) => resize(&decoded, size, fast),
+        None => decoded,
+    };
+    let mut rgb = resized.into_rgb8();
+    // ponytail: a JPEG's alphaModFix is not applied.
+    apply_blip_colors(img, &mut rgb);
+    let bytes = encode_jpeg(&rgb)?;
+    log::debug!(
+        "Re-encoded JPEG {}x{} -> {:?} ({} -> {} bytes)",
+        img.pixel_width,
+        img.pixel_height,
+        rgb.dimensions(),
+        img.data.len(),
+        bytes.len()
+    );
+    Some((bytes, rgb.dimensions()))
+}
+
+/// `f` over `items`, results in order, with workers taking the next item as
+/// they free up (photos differ in size); on the calling thread alone where
+/// threads are unavailable (bare wasm).
+// ponytail: at most 4 workers, as each holds a whole decoded photo (~50 MB for
+// 5000×3500); a memory budget instead of a count if servers want more cores.
+fn parallel_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let workers = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(4)
+        .min(items.len());
+    if workers <= 1 {
+        return items.iter().map(f).collect();
+    }
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let mut done = Vec::new();
+        loop {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            let Some(item) = items.get(i) else {
+                return done;
+            };
+            done.push((i, f(item)));
+        }
+    };
+    let mut results: Vec<(usize, R)> = std::thread::scope(|scope| {
+        // A refused thread (a container's process limit) leaves its share to
+        // the workers that did start, the calling thread at least.
+        let helpers: Vec<_> = (1..workers)
+            .map_while(|_| std::thread::Builder::new().spawn_scoped(scope, work).ok())
+            .collect();
+        let mut results = work();
+        for helper in helpers {
+            results.extend(helper.join().expect("picture worker panicked"));
+        }
+        results
+    });
+    results.sort_unstable_by_key(|&(i, _)| i);
+    results.into_iter().map(|(_, r)| r).collect()
+}
+
 /// The embedding pass: the document being written, the handles every XObject
 /// needs, and the running registries that hand pictures and effects their names.
 struct Embedder<'a, A: FnMut() -> Ref> {
@@ -467,9 +604,37 @@ struct Embedder<'a, A: FnMut() -> Ref> {
     fast: bool,
     xobjects: ImageXObjects,
     effect_count: usize,
+    jpeg_jobs: Vec<JpegJob>,
 }
 
 impl<A: FnMut() -> Ref> Embedder<'_, A> {
+    /// Re-encode the queued JPEGs in parallel and write them in queue order.
+    fn finish_jpegs(&mut self) {
+        let jobs = std::mem::take(&mut self.jpeg_jobs);
+        let fast = self.fast;
+        for (job, prepared) in jobs
+            .iter()
+            .zip(parallel_map(&jobs, |job| prepare_jpeg(job, fast)))
+        {
+            let (w, h) = prepared.size;
+            let mask_ref = job.soft_edge.map(|(mask_ref, _)| mask_ref);
+            if let (Some(mask_ref), Some(mask)) = (mask_ref, &prepared.mask) {
+                write_gray_mask_xobject(self.pdf, mask_ref, mask, w, h, true);
+            }
+            let data = prepared.reencoded.as_deref().unwrap_or(&job.img.data);
+            let (filter, components) = (Filter::DctDecode, prepared.components);
+            write_image_xobject(
+                self.pdf,
+                job.xobj_ref,
+                data,
+                filter,
+                (w, h),
+                components,
+                mask_ref,
+            );
+        }
+    }
+
     fn next_ref(&mut self) -> Ref {
         (self.alloc)()
     }
@@ -545,18 +710,6 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
     ) -> Ref {
         let xobj_ref = self.next_ref();
 
-        // Helper: create soft-edge SMask for a given pixel size
-        let make_soft_edge_smask =
-            |w: u32, h: u32, pdf: &mut Pdf, alloc: &mut dyn FnMut() -> Ref| -> Option<Ref> {
-                let se = img.soft_edge.as_ref()?;
-                let radius_px = se.radius * w as f32 / display_width;
-                let mask_data = super::color::generate_soft_edge_mask(w, h, radius_px);
-                let compressed = crate::compression::zlib(&mask_data, 6);
-                let mask_ref = alloc();
-                write_gray_mask_xobject(pdf, mask_ref, &compressed, w, h, true);
-                Some(mask_ref)
-            };
-
         match img.format {
             ImageFormat::Jpeg => {
                 // Decode -> resize / recolour -> re-encode as JPEG. Word always
@@ -570,58 +723,15 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
                 // array for Adobe's inverted CMYK JPEGs.
                 let keep_stored =
                     self.fast && target.is_none() && !img.recolored() && img.jpeg_components != 4;
-                if !keep_stored {
-                    let cursor = std::io::Cursor::new(img.data.as_slice());
-                    let reader = image::ImageReader::with_format(
-                        std::io::BufReader::new(cursor),
-                        image::ImageFormat::Jpeg,
-                    );
-                    if let Ok(decoded) = reader.decode() {
-                        let resized = match target {
-                            Some(size) => resize(&decoded, size, self.fast),
-                            None => decoded,
-                        };
-                        let mut rgb = resized.into_rgb8();
-                        // ponytail: a JPEG's alphaModFix is not applied.
-                        apply_blip_colors(img, &mut rgb);
-                        let (tw, th) = rgb.dimensions();
-                        if let Some(jpeg_buf) = encode_jpeg(&rgb) {
-                            log::debug!(
-                                "Re-encoded JPEG {}x{} -> {}x{} ({} -> {} bytes)",
-                                img.pixel_width,
-                                img.pixel_height,
-                                tw,
-                                th,
-                                img.data.len(),
-                                jpeg_buf.len()
-                            );
-                            let se_mask = make_soft_edge_smask(tw, th, self.pdf, self.alloc);
-                            write_image_xobject(
-                                self.pdf,
-                                xobj_ref,
-                                &jpeg_buf,
-                                Filter::DctDecode,
-                                (tw, th),
-                                3,
-                                se_mask,
-                            );
-                            return xobj_ref;
-                        }
-                    }
-                    // Fall through to raw embed on failure
-                }
-                // Passthrough: embed original JPEG bytes directly
-                let se_mask =
-                    make_soft_edge_smask(img.pixel_width, img.pixel_height, self.pdf, self.alloc);
-                write_image_xobject(
-                    self.pdf,
+                let soft_edge = img.soft_edge.as_ref();
+                let job = JpegJob {
+                    img: img.clone(),
                     xobj_ref,
-                    &img.data,
-                    Filter::DctDecode,
-                    (img.pixel_width, img.pixel_height),
-                    img.jpeg_components,
-                    se_mask,
-                );
+                    soft_edge: soft_edge.map(|se| (self.next_ref(), se.radius / display_width)),
+                    target,
+                    keep_stored,
+                };
+                self.jpeg_jobs.push(job);
             }
             ImageFormat::Png | ImageFormat::Bmp => {
                 let untouched = target.is_none()
@@ -1087,6 +1197,7 @@ pub(super) fn embed_all_images(
         fast,
         xobjects: ImageXObjects::default(),
         effect_count: 0,
+        jpeg_jobs: Vec::new(),
     };
     let mut image_pdf_names: HashMap<usize, String> = HashMap::new();
     let mut inline_image_pdf_names: HashMap<(usize, usize), String> = HashMap::new();
@@ -1237,6 +1348,8 @@ pub(super) fn embed_all_images(
             }
         }
     }
+
+    em.finish_jpegs();
 
     EmbeddedImages {
         image_pdf_names,
@@ -1553,7 +1666,49 @@ fn push_textbox<'a>(tb: &'a Textbox, out: &mut Vec<&'a Textbox>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_lum, crop_matrix, is_bilevel, pack_bilevel, palette_png, stored_one_bit};
+    use super::{
+        apply_lum, crop_matrix, is_bilevel, pack_bilevel, palette_png, parallel_map, simd_lanczos,
+        stored_one_bit,
+    };
+
+    #[test]
+    fn parallel_map_keeps_order() {
+        let items: Vec<u32> = (0..37).collect();
+        let squares = parallel_map(&items, |x| x * x);
+        assert_eq!(squares, items.iter().map(|x| x * x).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn simd_lanczos_matches_image_crate() {
+        let src = image::RgbImage::from_fn(601, 413, |x, y| {
+            // Gradients plus hard-edged 50-px blocks, the content of real pictures.
+            let block = if (x / 50 + y / 50) % 2 == 0 { 255 } else { 0 };
+            image::Rgb([(x * 255 / 600) as u8, (y * 255 / 412) as u8, block])
+        });
+        let src = image::DynamicImage::ImageRgb8(src);
+        for size in [(211, 224), (600, 412)] {
+            let ours = simd_lanczos(&src, size).unwrap().into_rgb8();
+            let reference = src
+                .resize_exact(size.0, size.1, image::imageops::FilterType::Lanczos3)
+                .into_rgb8();
+            // Gradients agree to the level; at hard edges a few samples differ
+            // by up to 18 levels, so the edges are held to the mean: 0.02 here, against 0.23 for
+            // Catmull-Rom, the nearest other filter.
+            let diffs: Vec<u8> = ours
+                .as_raw()
+                .iter()
+                .zip(reference.as_raw())
+                .map(|(a, b)| a.abs_diff(*b))
+                .collect();
+            let gradient_max = diffs.chunks(3).map(|px| px[0].max(px[1])).max().unwrap();
+            let mean = diffs.iter().map(|&d| d as f64).sum::<f64>() / diffs.len() as f64;
+            assert!(
+                gradient_max <= 1,
+                "{size:?}: gradient difference {gradient_max}"
+            );
+            assert!(mean < 0.1, "{size:?}: mean difference {mean}");
+        }
+    }
 
     #[test]
     fn mixed_cell_paragraph_pictures_are_embedded_in_all_table_stories() {
