@@ -537,6 +537,26 @@ fn text_fits_above_nested_floats(
     width <= cell_text_w && height <= first_top
 }
 
+/// The line length of a rotated cell's text. Word wraps a btLr cell at its
+/// row's set height instead of growing the row: slovak_phd's "Terénne
+/// cvičenia (h/semester)" breaks in its 70.2pt header row, the second line
+/// lost past the 14.2pt column. A row without a height, a restart cell whose
+/// merge runs on below ("Záťaž študenta v hodinách", 92pt in a 47.9pt row)
+/// and tbRl cells keep their lines whole.
+fn rotated_line_length(
+    direction: TextDirection,
+    v_merge: VMerge,
+    row_height: Option<f32>,
+    ecm: &CellMargins,
+) -> f32 {
+    match row_height {
+        Some(h) if direction == TextDirection::BtLr && v_merge != VMerge::Restart => {
+            (h - ecm.top - ecm.bottom).max(0.0)
+        }
+        _ => 10000.0,
+    }
+}
+
 pub(super) fn compute_row_layouts(
     table: &Table,
     col_widths: &[f32],
@@ -593,7 +613,7 @@ pub(super) fn compute_row_layouts(
                     let ecm = &effective_margins;
                     let is_rotated = cell.text_direction != TextDirection::LrTb;
                     let cell_text_w = if is_rotated {
-                        10000.0
+                        rotated_line_length(cell.text_direction, cell.v_merge, row.height, ecm)
                     } else {
                         (col_w - ecm.left - ecm.right).max(0.0)
                     };
@@ -1545,6 +1565,28 @@ pub(super) fn outer_half_bands(table: &Table) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bottom_to_top_cell_wraps_at_its_rows_height() {
+        let ecm = CellMargins {
+            top: 1.0,
+            left: 3.5,
+            bottom: 2.0,
+            right: 3.5,
+        };
+        let length =
+            |direction, v_merge, height| rotated_line_length(direction, v_merge, height, &ecm);
+        assert_eq!(length(TextDirection::BtLr, VMerge::None, Some(70.2)), 67.2);
+        assert_eq!(length(TextDirection::BtLr, VMerge::None, None), 10000.0);
+        assert_eq!(
+            length(TextDirection::BtLr, VMerge::Restart, Some(47.9)),
+            10000.0
+        );
+        assert_eq!(
+            length(TextDirection::TbRl, VMerge::None, Some(70.2)),
+            10000.0
+        );
+    }
 
     #[test]
     fn text_above_float_requires_both_horizontal_and_vertical_room() {

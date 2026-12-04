@@ -727,6 +727,12 @@ fn render_bottom_to_top_cell(
     let content_h = cell_content_h_for_valign(&cell_layout.items);
     let v_offset = valign_offset(cell.v_align, col_w - ecm.top - ecm.bottom, content_h);
     content.save_state();
+    // Word keeps a rotated cell's text inside the cell: a wrapped line past
+    // the column's width is lost (slovak_phd's "(h/semester)").
+    content
+        .rect(cell_x, row_top - effective_h, col_w, effective_h)
+        .clip_nonzero()
+        .end_path();
     content.transform(matrix);
     // Link rectangles, bookmark positions and comment anchors would come out
     // in the rotated frame; dropped rather than placed wrongly.
