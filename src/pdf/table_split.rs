@@ -270,44 +270,54 @@ pub(super) fn partial_row_height(
 ) -> f32 {
     let mut max_h: f32 = layout.split_min.map_or(0.0, |m| m.min(room));
     for (ci, cell_layout) in layout.cells.iter().enumerate() {
-        let cm = &cell_layout.cm;
         let start = starts.get(ci).unwrap_or(&CELL_START);
         let done = CellCursor::at(cell_layout.items.len(), 0);
         let end = ends.get(ci).unwrap_or(&done);
-        let mut h = cm.top + cm.bottom;
-        let mut floating_extent: f32 = 0.0;
-        let mut reanchor_shift = 0.0;
-        for c in cursor_chunks(&cell_layout.items, start, end) {
-            let item = &cell_layout.items[c.item];
-            if let CellContentItem::NestedTable {
-                rows,
-                space_before,
-                floating_offset: Some(offset),
-                floating_x_offset,
-                ..
-            } = item
-            {
-                let anchor_gap = floating_anchor_gap(
-                    *space_before,
-                    *offset,
-                    floating_x_offset.is_some(),
-                    continues_whole(&c, start),
-                    &mut reanchor_shift,
-                );
-                floating_extent = floating_extent
-                    .max(h + anchor_gap + rows.iter().map(|r| r.height).sum::<f32>());
-            }
-            let sb = chunk_space_before(item, c.item, start);
-            h += sb + item_chunk_height(item, &c, start, room - h - sb);
-        }
-        // The chunk that finishes the cell keeps its last paragraph's space
-        // after, as an unsplit row does.
-        if end.item >= cell_layout.items.len() {
-            h += cell_layout.trailing_space_after;
-        }
-        max_h = max_h.max(h.max(floating_extent));
+        max_h = max_h.max(partial_cell_height(cell_layout, start, end, room));
     }
     max_h
+}
+
+/// One cell's share of `partial_row_height`, its margins included.
+pub(super) fn partial_cell_height(
+    cell_layout: &CellLayout,
+    start: &CellCursor,
+    end: &CellCursor,
+    room: f32,
+) -> f32 {
+    let cm = &cell_layout.cm;
+    let mut h = cm.top + cm.bottom;
+    let mut floating_extent: f32 = 0.0;
+    let mut reanchor_shift = 0.0;
+    for c in cursor_chunks(&cell_layout.items, start, end) {
+        let item = &cell_layout.items[c.item];
+        if let CellContentItem::NestedTable {
+            rows,
+            space_before,
+            floating_offset: Some(offset),
+            floating_x_offset,
+            ..
+        } = item
+        {
+            let anchor_gap = floating_anchor_gap(
+                *space_before,
+                *offset,
+                floating_x_offset.is_some(),
+                continues_whole(&c, start),
+                &mut reanchor_shift,
+            );
+            floating_extent =
+                floating_extent.max(h + anchor_gap + rows.iter().map(|r| r.height).sum::<f32>());
+        }
+        let sb = chunk_space_before(item, c.item, start);
+        h += sb + item_chunk_height(item, &c, start, room - h - sb);
+    }
+    // The chunk that finishes the cell keeps its last paragraph's space
+    // after, as an unsplit row does.
+    if end.item >= cell_layout.items.len() {
+        h += cell_layout.trailing_space_after;
+    }
+    h.max(floating_extent)
 }
 
 /// The paragraph's space_before as charged inside a chunk starting at

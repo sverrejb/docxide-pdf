@@ -32,8 +32,8 @@ use super::table_layout::{
 };
 use super::table_split::{
     CELL_START, CellCursor, Chunk, RowPiece, chunk_space_before, compute_merge_spans,
-    continues_whole, cursor_chunks, find_cell_split, item_chunk_height, partial_row_height,
-    row_pieces, skip_finished_row,
+    continues_whole, cursor_chunks, find_cell_split, item_chunk_height, partial_cell_height,
+    partial_row_height, row_pieces, skip_finished_row,
 };
 use super::tagging::{CellTagger, TableTags, Tags};
 
@@ -622,6 +622,28 @@ fn cell_tagger<'a>(
         cell: ci,
         col_span: row_tag_span(row, ci, span, col_widths.len(), grid_col + span),
     })
+}
+
+/// vAlign shift of a cell in a split row's first fragment. Word aligns what
+/// the cell draws there within that fragment (a cut cell by its fitted lines,
+/// a finished one as in an unsplit row) and starts every continuation at the
+/// top (probes: bottom and centre cells cut after 11 one-line paragraphs
+/// shift by their slack on page 1 and resume at page 2's top beside a longer
+/// top-aligned cell).
+fn first_fragment_valign_offset(
+    v_align: CellVAlign,
+    cell_layout: &CellLayout,
+    end: &CellCursor,
+    row_h: f32,
+    room: f32,
+) -> f32 {
+    let cm = &cell_layout.cm;
+    let content_h = if end.item >= cell_layout.items.len() {
+        cell_content_h_for_valign(&cell_layout.items)
+    } else {
+        partial_cell_height(cell_layout, &CELL_START, end, room) - cm.top - cm.bottom
+    };
+    valign_offset(v_align, row_h - cm.top - cm.bottom, content_h)
 }
 
 /// A cell's content from its top margin down, shifted for vAlign; an empty
@@ -1454,6 +1476,7 @@ fn render_partial_row(
     let row_h = partial_row_height(layout, starts, ends, row_top - floor);
     let row_bottom = row_top - row_h;
     let bars_before = super::layout::change_bars_len();
+    let continued = starts.iter().any(|s| *s != CELL_START);
 
     for (ci, ((grid_col, span, cell), cell_layout)) in
         row.grid_cells().zip(layout.cells.iter()).enumerate()
@@ -1497,6 +1520,11 @@ fn render_partial_row(
         );
 
         if has_content {
+            let v_offset = if continued {
+                0.0
+            } else {
+                first_fragment_valign_offset(cell.v_align, cell_layout, end, row_h, row_top - floor)
+            };
             render_cell_content(
                 content,
                 &cell_layout.items,
@@ -1505,8 +1533,8 @@ fn render_partial_row(
                 end,
                 cell_x,
                 col_w,
-                row_top - cell_layout.cm.top,
-                0.0,
+                row_top - cell_layout.cm.top - v_offset,
+                v_offset,
                 &cell_layout.cm,
                 ctx,
                 gradient_specs,
@@ -1514,7 +1542,8 @@ fn render_partial_row(
                 tagger,
                 None,
                 behind.as_deref_mut(),
-                floor + cell_layout.cm.bottom,
+                // Shifted with the content so nested rows keep their room.
+                floor + cell_layout.cm.bottom - v_offset,
                 false,
             );
         } else if let Some(t) = tagger.filter(|_| *start == CELL_START) {
@@ -1525,7 +1554,6 @@ fn render_partial_row(
     // A continued row tops its page with each cell's own top border, not the
     // edge it shares with the row above (radiographer's nested row, `nil` on
     // top, starts page 2 with no line).
-    let continued = starts.iter().any(|s| *s != CELL_START);
     let grid = rule_grid(ctx);
     let mut prev_right = None;
     let mut bottoms = Vec::new();
@@ -2843,6 +2871,40 @@ mod floating_nested_visibility_tests {
         assert_eq!(
             (vcm.left, vcm.right, vcm.top, vcm.bottom),
             (2.0, 1.0, 3.5, 4.5)
+        );
+    }
+
+    #[test]
+    fn split_row_first_fragment_aligns_what_it_draws() {
+        let para = |n: usize, space_after: f32| {
+            CellContentItem::Paragraph(CellParagraphLayout {
+                lines: (0..n)
+                    .map(|_| super::super::layout::TextLine::default())
+                    .collect(),
+                line_h: 10.0,
+                space_after,
+                ..Default::default()
+            })
+        };
+        let cell = |items: Vec<CellContentItem>| CellLayout {
+            items,
+            cm: CellMargins::default(),
+            total_height: 0.0,
+            trailing_space_after: 0.0,
+            text_direction: crate::model::TextDirection::default(),
+        };
+        let done = CellCursor::at(1, 0);
+        // A finished one-line cell keeps its space after, as unsplit.
+        let short = cell(vec![para(1, 10.0)]);
+        let offset = |v, c: &CellLayout, end| first_fragment_valign_offset(v, c, end, 50.0, 500.0);
+        assert_eq!(offset(CellVAlign::Bottom, &short, &done), 30.0);
+        assert_eq!(offset(CellVAlign::Center, &short, &done), 15.0);
+        assert_eq!(offset(CellVAlign::Top, &short, &done), 0.0);
+        // A cell cut after four of its eight lines aligns those four.
+        let long = cell(vec![para(8, 0.0)]);
+        assert_eq!(
+            offset(CellVAlign::Bottom, &long, &CellCursor::at(0, 4)),
+            10.0
         );
     }
 
