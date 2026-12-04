@@ -445,70 +445,70 @@ pub(super) fn parse_vml_path(
             continue;
         }
         let start = i;
-        let two = path.get(i..i + 2).filter(|s| {
-            matches!(
-                *s,
-                "nf" | "ns" | "ae" | "al" | "at" | "ar" | "wa" | "wr" | "qx" | "qy" | "qb"
-            ) || s.starts_with('h')
-        });
+        // The arc, quadrant and h-commands start with letters no one-letter
+        // command uses, so they fail below without being read whole.
+        let two = path.get(i..i + 2).filter(|s| matches!(*s, "nf" | "ns"));
         i += two.map_or(1, str::len);
         let cmd = &path[start..i];
         let params_end = path[i..]
             .find(|ch: char| ch.is_ascii_alphabetic())
             .map_or(path.len(), |n| i + n);
-        let params: Vec<f32> = path[i..params_end]
-            .split(',')
-            .map(|s| s.trim().parse().unwrap_or(0.0))
-            .collect();
-        let params = if path[i..params_end].trim().is_empty() {
-            Vec::new()
-        } else {
-            params
-        };
+        let raw = &path[i..params_end];
         i = params_end;
         let arity = match cmd {
+            "x" => {
+                commands.push(C::Close);
+                continue;
+            }
+            "e" => continue,
+            "nf" => {
+                fill = false;
+                continue;
+            }
+            "ns" => {
+                stroke = false;
+                continue;
+            }
             "m" | "l" | "t" | "r" => 2,
             "c" | "v" => 6,
-            "x" | "e" | "nf" | "ns" => 0,
             _ => return None,
         };
-        match cmd {
-            "x" => commands.push(C::Close),
-            "e" => {}
-            "nf" => fill = false,
-            "ns" => stroke = false,
-            _ => {
-                for p in params.chunks(arity) {
-                    let at = |k: usize| p.get(k).copied().unwrap_or(0.0);
-                    let rel = matches!(cmd, "t" | "r" | "v");
-                    let (bx, by) = if rel { (cx, cy) } else { (0.0, 0.0) };
-                    let (x, y) = (bx + at(arity - 2), by + at(arity - 1));
-                    match cmd {
-                        "m" | "t" => {
-                            let (x, y) = pt(x, y);
-                            commands.push(C::MoveTo { x, y });
-                        }
-                        "l" | "r" => {
-                            let (x, y) = pt(x, y);
-                            commands.push(C::LineTo { x, y });
-                        }
-                        _ => {
-                            let (x1, y1) = pt(bx + at(0), by + at(1));
-                            let (x2, y2) = pt(bx + at(2), by + at(3));
-                            let (x3, y3) = pt(x, y);
-                            commands.push(C::CubicBezTo {
-                                x1,
-                                y1,
-                                x2,
-                                y2,
-                                x3,
-                                y3,
-                            });
-                        }
-                    }
-                    (cx, cy) = (x, y);
+        let params: Vec<f32> = if raw.trim().is_empty() {
+            Vec::new()
+        } else {
+            raw.split(',')
+                .map(|s| s.trim().parse().unwrap_or(0.0))
+                .collect()
+        };
+        let rel = matches!(cmd, "t" | "r" | "v");
+        for p in params.chunks(arity) {
+            let at = |k: usize| p.get(k).copied().unwrap_or(0.0);
+            let (bx, by) = if rel { (cx, cy) } else { (0.0, 0.0) };
+            let (x, y) = (bx + at(arity - 2), by + at(arity - 1));
+            match cmd {
+                "m" | "t" => {
+                    let (x, y) = pt(x, y);
+                    commands.push(C::MoveTo { x, y });
+                }
+                "l" | "r" => {
+                    let (x, y) = pt(x, y);
+                    commands.push(C::LineTo { x, y });
+                }
+                _ => {
+                    let (x1, y1) = pt(bx + at(0), by + at(1));
+                    let (x2, y2) = pt(bx + at(2), by + at(3));
+                    let (x3, y3) = pt(x, y);
+                    commands.push(C::CubicBezTo {
+                        x1,
+                        y1,
+                        x2,
+                        y2,
+                        x3,
+                        y3,
+                    });
                 }
             }
+            (cx, cy) = (x, y);
         }
     }
     (!commands.is_empty()).then(|| crate::model::CustomGeometry {

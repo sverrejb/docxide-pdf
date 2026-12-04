@@ -249,6 +249,10 @@ impl FontEntry {
     /// (lead_service_line_replacement_notice), where the mark's own glyph
     /// sits after the letter and too high.
     pub(crate) fn compose<'t>(&self, text: &'t str) -> std::borrow::Cow<'t, str> {
+        // Every composition holds a mark: plain text skips the table walk.
+        if !text.chars().any(composition::is_combining_mark) {
+            return text.into();
+        }
         substitute(&self.compositions, text)
     }
 

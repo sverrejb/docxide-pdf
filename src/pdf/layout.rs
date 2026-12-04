@@ -1365,7 +1365,10 @@ fn shown_glyphs<'t>(entry: &FontEntry, run: &Run, text: &'t str) -> std::borrow:
     }
     match composed {
         std::borrow::Cow::Borrowed(text) => entry.ligate(text),
-        std::borrow::Cow::Owned(text) => entry.ligate(&text).into_owned().into(),
+        std::borrow::Cow::Owned(text) => match entry.ligate(&text) {
+            std::borrow::Cow::Owned(ligated) => ligated.into(),
+            std::borrow::Cow::Borrowed(_) => text.into(),
+        },
     }
 }
 

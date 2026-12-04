@@ -68,16 +68,22 @@ pub(super) fn embed_truetype(
         .filter(|&c| !super::encoding::is_non_drawing_format_char(c))
         .collect();
     chars.sort_unstable();
-    for ch in chars {
-        let gid = resolve_glyph(&face, ch);
-        if let Some(gid) = gid {
-            let new_gid = remapper.remap(gid.0);
-            char_to_gid.insert(ch, new_gid);
+    // A macro, not a closure: the ligature pass reads `char_glyph` between
+    // registrations.
+    macro_rules! register {
+        ($ch:expr, $gid:expr) => {{
+            let (ch, gid) = ($ch, $gid);
+            char_to_gid.insert(ch, remapper.remap(gid.0));
             char_glyph.insert(ch, gid.0);
             char_widths_1000.insert(ch, advance_1000(gid));
             if let Some(r) = face.glyph_bounding_box(gid) {
                 char_ink_1000.insert(ch, (to_1000(r.y_max as f32), to_1000(-r.y_min as f32)));
             }
+        }};
+    }
+    for ch in chars {
+        if let Some(gid) = resolve_glyph(&face, ch) {
+            register!(ch, gid);
         }
     }
 
@@ -112,15 +118,7 @@ pub(super) fn embed_truetype(
             let Some(stand_in) = stand_ins.next() else {
                 break;
             };
-            char_to_gid.insert(stand_in, remapper.remap(gid.0));
-            char_glyph.insert(stand_in, gid.0);
-            char_widths_1000.insert(stand_in, advance_1000(gid));
-            if let Some(r) = face.glyph_bounding_box(gid) {
-                char_ink_1000.insert(
-                    stand_in,
-                    (to_1000(r.y_max as f32), to_1000(-r.y_min as f32)),
-                );
-            }
+            register!(stand_in, gid);
             ligature_glyphs.push((stand_in, letters.to_string(), gid));
         }
     }
@@ -131,7 +129,8 @@ pub(super) fn embed_truetype(
     let mut compositions: BTreeMap<String, ttf_parser::GlyphId> = BTreeMap::new();
     let mut prev = '\n';
     for ch in ctx.composition_text.chars() {
-        if let Some(composed) = super::composition::compose(prev, ch)
+        if super::composition::is_combining_mark(ch)
+            && let Some(composed) = super::composition::compose(prev, ch)
             && let Some(gid) = face.glyph_index(composed)
         {
             compositions.entry(format!("{prev}{ch}")).or_insert(gid);
@@ -142,15 +141,7 @@ pub(super) fn embed_truetype(
         let Some(stand_in) = stand_ins.next() else {
             break;
         };
-        char_to_gid.insert(stand_in, remapper.remap(gid.0));
-        char_glyph.insert(stand_in, gid.0);
-        char_widths_1000.insert(stand_in, advance_1000(gid));
-        if let Some(r) = face.glyph_bounding_box(gid) {
-            char_ink_1000.insert(
-                stand_in,
-                (to_1000(r.y_max as f32), to_1000(-r.y_min as f32)),
-            );
-        }
+        register!(stand_in, gid);
         composition_glyphs.push((stand_in, letters, gid));
     }
     let ligature_glyph = |ch: char| {
@@ -182,11 +173,8 @@ pub(super) fn embed_truetype(
     // A composition reads as its letter and mark, as Word's PDFs read "si"
     // U+0301 "dlo" (air_pollution_permit_form), also where the text uses its
     // precomposed character: it then takes a code of its own.
-    let alias_chars: Vec<char> = std::iter::once('\u{2011}')
-        .chain(composition_glyphs.iter().map(|&(c, ..)| c))
-        .collect();
     let mut aliases: Vec<(u16, u16)> = Vec::new();
-    for ch in alias_chars {
+    for ch in std::iter::once('\u{2011}').chain(composition_glyphs.iter().map(|&(c, ..)| c)) {
         let Some(&gid) = char_to_gid.get(&ch) else {
             continue;
         };

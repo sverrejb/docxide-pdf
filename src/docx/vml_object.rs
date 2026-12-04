@@ -163,6 +163,30 @@ fn with_object_alt(obj: roxmltree::Node, mut img: EmbeddedImage) -> EmbeddedImag
     img
 }
 
+/// A VML shape's or group's `w10:wrap` type when it wraps text.
+pub(super) fn vml_wrap_type(node: roxmltree::Node) -> Option<WrapType> {
+    match node
+        .children()
+        .find(|n| n.has_tag_name((W10_NS, "wrap")))?
+        .attribute("type")?
+    {
+        "square" => Some(WrapType::Square),
+        "tight" => Some(WrapType::Tight),
+        "through" => Some(WrapType::Through),
+        "topAndBottom" => Some(WrapType::TopAndBottom),
+        _ => None,
+    }
+}
+
+/// The `mso-wrap-distance-*` of a VML style: top, bottom, left, right.
+pub(super) fn vml_wrap_dists(style: &str) -> [f32; 4] {
+    [("top", 0.0), ("bottom", 0.0), ("left", 9.0), ("right", 9.0)].map(|(side, default)| {
+        vml_style_prop(style, &format!("mso-wrap-distance-{side}"))
+            .and_then(parse_pt)
+            .unwrap_or(default)
+    })
+}
+
 /// Extract a *floating* image from a `<w:object>` whose VML shape is absolutely
 /// positioned (`style="position:absolute;margin-left:..;margin-top:.."`). Word
 /// uses this for OLE-embedded logos placed at a fixed page location (e.g. a
@@ -183,7 +207,7 @@ pub(super) fn parse_object_floating_image<R: Read + Seek>(
     let prop = |key| vml_style_prop(style, key);
     // Word's VML wrap distances default to 9pt at the sides, 0 above and below
     // (slovak_pedagogical's header logo: centred text stops 9pt short of it).
-    let dist = |key, default| prop(key).and_then(parse_pt).unwrap_or(default);
+    let [dist_top, dist_bottom, dist_left, dist_right] = vml_wrap_dists(style);
     // "absolute" (or no value) means the margin offsets place it.
     let h_align = match prop("mso-position-horizontal") {
         Some("left" | "inside") => Some(HorizontalPosition::AlignLeft),
@@ -202,18 +226,7 @@ pub(super) fn parse_object_floating_image<R: Read + Seek>(
     // An explicit <w10:wrap type="square"/> means the object reflows text
     // (Word wraps centered header text between such logos); without it the
     // logo sits over/beside the text and None keeps the text full-width.
-    let wrap_type = shape
-        .children()
-        .find(|n| n.has_tag_name((W10_NS, "wrap")))
-        .and_then(|n| n.attribute("type"))
-        .map(|t| match t {
-            "square" => WrapType::Square,
-            "tight" => WrapType::Tight,
-            "through" => WrapType::Through,
-            "topAndBottom" => WrapType::TopAndBottom,
-            _ => WrapType::None,
-        })
-        .unwrap_or(WrapType::None);
+    let wrap_type = vml_wrap_type(shape).unwrap_or(WrapType::None);
     Some(FloatingImage {
         image,
         h_position: h_align.unwrap_or(HorizontalPosition::Offset(b.margin_left)),
@@ -224,10 +237,10 @@ pub(super) fn parse_object_floating_image<R: Read + Seek>(
         wrap_text: WrapText::BothSides,
         wrap_polygon: None,
         behind_doc,
-        dist_top: dist("mso-wrap-distance-top", 0.0),
-        dist_bottom: dist("mso-wrap-distance-bottom", 0.0),
-        dist_left: dist("mso-wrap-distance-left", 9.0),
-        dist_right: dist("mso-wrap-distance-right", 9.0),
+        dist_top,
+        dist_bottom,
+        dist_left,
+        dist_right,
         z_index,
         anchor_seq: 0,
         anchor_at_start: false,

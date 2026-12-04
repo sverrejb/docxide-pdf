@@ -590,27 +590,25 @@ pub(super) fn collect_and_register_fonts(
         .collect();
 
     let mut ligature_text: HashMap<String, String> = HashMap::new();
-    for run in all_runs
-        .iter()
-        .filter(|r| r.ligatures && !r.text.is_empty())
-    {
-        let text = ligature_text
-            .entry(font_key_buf(run, &mut key_buf).to_string())
-            .or_default();
-        extend_cased(text, run, run.text.chars());
-        text.push('\n');
-    }
     let mut composition_text: HashMap<String, String> = HashMap::new();
-    for run in all_runs.iter().filter(|r| {
-        r.text
+    for run in &all_runs {
+        let ligated = run.ligatures && !run.text.is_empty();
+        let composed = run
+            .text
             .chars()
-            .any(crate::fonts::composition::is_combining_mark)
-    }) {
-        let text = composition_text
-            .entry(font_key_buf(run, &mut key_buf).to_string())
-            .or_default();
-        extend_cased(text, run, run.text.chars());
-        text.push('\n');
+            .any(crate::fonts::composition::is_combining_mark);
+        for (keep, texts) in [
+            (ligated, &mut ligature_text),
+            (composed, &mut composition_text),
+        ] {
+            if keep {
+                let text = texts
+                    .entry(font_key_buf(run, &mut key_buf).to_string())
+                    .or_default();
+                extend_cased(text, run, run.text.chars());
+                text.push('\n');
+            }
+        }
     }
 
     for run in all_runs.iter().copied().chain(&sizing_marks) {

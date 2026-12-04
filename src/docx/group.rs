@@ -22,7 +22,7 @@ use super::textbox::{find_sp_pr, is_connector_wsp, parse_connector_shape_node, p
 use super::vml_object::{vml_frame_fill_image, vml_imagedata_props, vml_off, vml_z_order};
 use super::vml_shape::{parse_vml_box_style, parse_vml_line, vml_style_prop};
 use super::{
-    PIC_NS, ParseContext, REL_NS, VML_NS, W10_NS, WPC_NS, WPG_NS, WPS_NS, dml, emu_attr, parse_pt,
+    PIC_NS, ParseContext, REL_NS, VML_NS, WPC_NS, WPG_NS, WPS_NS, dml, emu_attr, parse_pt,
 };
 
 /// Affine scale+translate mapping local shape coordinates to drawing
@@ -343,21 +343,11 @@ fn emit_wsp<R: Read + Seek>(
         return;
     }
     if let Some(shape) = parse_wsp_shape(wsp, ctx, (w, h)) {
-        out.push(RunDrawingResult::TextBox(Textbox {
-            width_pt: w,
-            height_pt: h,
-            h_position: base.h_position(x),
-            h_relative_from: base.h_rel,
-            v_offset_pt: base.y + y,
-            v_position: VerticalPosition::Offset(base.y + y),
-            v_relative_from: base.v_rel,
-            behind_doc: base.behind_doc,
-            z_index: base.z_index,
-            on_line: base.on_line,
-            in_group: true,
-            v_from_line: base.v_from_line,
-            ..shape
-        }));
+        out.push(RunDrawingResult::TextBox(group_textbox(
+            shape,
+            (x, y, w, h),
+            base,
+        )));
     }
 }
 
@@ -382,6 +372,24 @@ fn emit_pic<R: Read + Seek>(
         // Add it the way Textbox does if a fixture ever needs an indented
         // inline canvas with picture children.
         out.push(RunDrawingResult::Floating(group_image(img, x, y, base)));
+    }
+}
+
+fn group_textbox(shape: Textbox, (x, y, w, h): (f32, f32, f32, f32), base: &BaseAnchor) -> Textbox {
+    Textbox {
+        width_pt: w,
+        height_pt: h,
+        h_position: base.h_position(x),
+        h_relative_from: base.h_rel,
+        v_offset_pt: base.y + y,
+        v_position: VerticalPosition::Offset(base.y + y),
+        v_relative_from: base.v_rel,
+        behind_doc: base.behind_doc,
+        z_index: base.z_index,
+        on_line: base.on_line,
+        in_group: true,
+        v_from_line: base.v_from_line,
+        ..shape
     }
 }
 
@@ -448,23 +456,9 @@ pub(super) fn parse_vml_group<R: Read + Seek>(
     // A wrapping group moves text as one box over its extent, as an anchored
     // DrawingML group does (italian_school_exit_authorization's topAndBottom
     // box pushes the next paragraphs below it).
-    let wrap = group
-        .children()
-        .find(|n| n.has_tag_name((W10_NS, "wrap")))
-        .and_then(|n| n.attribute("type"))
-        .and_then(|t| match t {
-            "square" => Some(WrapType::Square),
-            "tight" => Some(WrapType::Tight),
-            "through" => Some(WrapType::Through),
-            "topAndBottom" => Some(WrapType::TopAndBottom),
-            _ => None,
-        });
-    if let Some(wrap_type) = wrap {
-        let dist = |key: &str, default: f32| {
-            vml_style_prop(style, key)
-                .and_then(parse_pt)
-                .unwrap_or(default)
-        };
+    if let Some(wrap_type) = super::vml_object::vml_wrap_type(group) {
+        let [dist_top, dist_bottom, dist_left, dist_right] =
+            super::vml_object::vml_wrap_dists(style);
         out.insert(
             0,
             RunDrawingResult::TextBox(Textbox {
@@ -476,10 +470,10 @@ pub(super) fn parse_vml_group<R: Read + Seek>(
                 v_position: VerticalPosition::Offset(box_style.margin_top),
                 v_relative_from: box_style.v_relative,
                 wrap_type,
-                dist_top: dist("mso-wrap-distance-top", 0.0),
-                dist_bottom: dist("mso-wrap-distance-bottom", 0.0),
-                dist_left: dist("mso-wrap-distance-left", 9.0),
-                dist_right: dist("mso-wrap-distance-right", 9.0),
+                dist_top,
+                dist_bottom,
+                dist_left,
+                dist_right,
                 no_text_wrap: true,
                 behind_doc,
                 ..Textbox::default()
@@ -562,23 +556,19 @@ fn walk_vml_group<R: Read + Seek>(
             out.push(RunDrawingResult::Floating(group_image(img, x, y, base)));
         } else if let Some(img) = vml_frame_fill_image(node, ctx, w, h) {
             out.push(RunDrawingResult::Floating(group_image(img, x, y, base)));
-        } else if let Some(shape) = super::vml_shape::vml_shape_textbox(node, ctx)
+        } else if let Some(shape) = node
+            .children()
+            .any(|n| n.has_tag_name((VML_NS, "textbox")) || n.has_tag_name((VML_NS, "textpath")))
+            .then(|| super::vml_shape::vml_shape_textbox(node, ctx))
+            .flatten()
             .filter(|tb| !tb.paragraphs.is_empty())
             .or_else(|| vml_path_shape(node))
         {
-            out.push(RunDrawingResult::TextBox(Textbox {
-                width_pt: w,
-                height_pt: h,
-                h_position: base.h_position(x),
-                h_relative_from: base.h_rel,
-                v_offset_pt: base.y + y,
-                v_position: VerticalPosition::Offset(base.y + y),
-                v_relative_from: base.v_rel,
-                behind_doc: base.behind_doc,
-                z_index: base.z_index,
-                in_group: true,
-                ..shape
-            }));
+            out.push(RunDrawingResult::TextBox(group_textbox(
+                shape,
+                (x, y, w, h),
+                base,
+            )));
         }
     }
 }
