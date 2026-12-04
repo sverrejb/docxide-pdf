@@ -520,6 +520,11 @@ pub(super) struct WordChunk {
     pub(super) space_after: bool,
     /// Literal break spaces before this chunk (more than one when typed so).
     pub(super) preceding_spaces: usize,
+    /// The break spaces before this chunk draw no gap, letter spacing having
+    /// taken their whole width; a justified line still stretches them like
+    /// any other (italian_school_exit_authorization: a 10pt Verdana space at
+    /// -3.75pt spacing opens to 2.27pt, the line's 2.25pt stretch on nothing).
+    pub(super) flat_space_before: bool,
     /// Characters of `text` that begin a source run (`Run::source_breaks`);
     /// 0 also when the run began in the spaces before the word.
     pub(super) source_starts: Vec<usize>,
@@ -640,6 +645,7 @@ impl WordChunk {
             punct_compressed: 0.0,
             space_after: false,
             preceding_spaces: 1,
+            flat_space_before: false,
             source_starts: Vec::new(),
             word_space_bridge: false,
             leader: None,
@@ -1860,7 +1866,9 @@ pub(super) fn spaces_before_each(chunks: &[WordChunk]) -> Vec<usize> {
     chunks
         .iter()
         .scan((0usize, None::<(f32, bool)>), |(n, prev), c| {
-            if prev.is_some_and(|(end, was_space)| was_space || c.x_offset > end + 0.01) {
+            if prev.is_some_and(|(end, was_space)| {
+                was_space || c.flat_space_before || c.x_offset > end + 0.01
+            }) {
                 *n += c.preceding_spaces;
             }
             let is_space = c.inline_image_name.is_none() && c.text.chars().all(is_break_space);
@@ -2748,6 +2756,7 @@ pub(super) fn build_paragraph_lines(
             }
 
             let need_space = !current_chunks.is_empty() && pending_space_w > 0.0;
+            let flat_space = !current_chunks.is_empty() && pending_space_w < 0.0;
 
             let proposed_x = if need_space {
                 current_x + pending_space_w
@@ -3161,6 +3170,12 @@ pub(super) fn build_paragraph_lines(
                 && let Some(c) = current_chunks.get_mut(chunk_start)
             {
                 c.preceding_spaces = literal_spaces;
+            }
+            if flat_space
+                && chunk_start > 0
+                && let Some(c) = current_chunks.get_mut(chunk_start)
+            {
+                c.flat_space_before = true;
             }
             if own_mark_cut > 0.0
                 && let Some(last) = current_chunks.last_mut()
@@ -4759,6 +4774,45 @@ mod tests {
         for line in lines {
             assert_eq!(spaces_before_each(&line.chunks)[0], 0);
         }
+    }
+
+    #[test]
+    fn space_letter_spacing_flattens_still_takes_justification_stretch() {
+        let fonts = HashMap::from([("Arial".to_string(), FontEntry::stub())]);
+        let run = |s: &str, char_spacing: f32| Run {
+            text: s.into(),
+            char_spacing,
+            ..make_run(10.0, VertAlign::Baseline, false)
+        };
+        let build = |runs: &[Run]| {
+            build_paragraph_lines(
+                runs,
+                &fonts,
+                200.0,
+                0.0,
+                &HashMap::new(),
+                &HashMap::new(),
+                None,
+                None,
+                None,
+                plain_layout(false),
+            )
+        };
+        let lines = build(&[
+            run("addestramento", 0.0),
+            run(" ", -20.0),
+            run("fornendo chiare", 0.0),
+        ]);
+        let chunks = &lines[0].chunks;
+        assert!((chunks[1].x_offset - (chunks[0].x_offset + chunks[0].width)).abs() < 1e-4);
+        assert_eq!(spaces_before_each(chunks), vec![0, 1, 2]);
+        // A word split over runs is still one word.
+        let lines = build(&[
+            run("adde", 0.0),
+            run("stramento", -0.5),
+            run(" fornendo", 0.0),
+        ]);
+        assert_eq!(spaces_before_each(&lines[0].chunks), vec![0, 0, 1]);
     }
 
     #[test]

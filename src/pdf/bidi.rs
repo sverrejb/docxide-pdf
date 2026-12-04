@@ -537,6 +537,7 @@ fn reorder_line(
             Some(src) if !whole => {
                 let mut piece = split_chunk(src, p.chars.clone(), fonts);
                 piece.space_after &= p.chars.end >= char_counts[ci];
+                piece.flat_space_before &= p.chars.start == 0;
                 piece
             }
             _ => old[ci].take().expect("a whole chunk is placed once"),
