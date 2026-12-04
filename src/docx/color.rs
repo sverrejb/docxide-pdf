@@ -40,7 +40,7 @@ pub(super) fn parse_color_transforms(scheme_clr: roxmltree::Node) -> ColorTransf
     t
 }
 
-fn srgb_to_linear(c: u8) -> f32 {
+pub(crate) fn srgb_to_linear(c: u8) -> f32 {
     let s = c as f32 / 255.0;
     if s <= 0.04045 {
         s / 12.92
@@ -101,23 +101,20 @@ pub(super) fn apply_color_transforms(base: [u8; 3], t: &ColorTransforms) -> [u8;
 
 /// Resolve a DrawingML color child (srgbClr or schemeClr with transforms).
 pub(super) fn resolve_dml_color(parent: roxmltree::Node, theme: &ThemeFonts) -> Option<[u8; 3]> {
-    if let Some(srgb) = find_dml(parent, "srgbClr") {
-        let base = srgb.attribute("val").and_then(parse_hex_color)?;
-        return Some(apply_color_transforms(base, &parse_color_transforms(srgb)));
-    }
-    if let Some(scheme) = find_dml(parent, "schemeClr") {
-        let val = scheme.attribute("val")?;
-        let theme_key = resolve_theme_color_key(val);
-        let base = *theme.colors.get(theme_key)?;
-        let transforms = parse_color_transforms(scheme);
-        return Some(apply_color_transforms(base, &transforms));
-    }
-    if let Some(prst) = find_dml(parent, "prstClr") {
-        let base = preset_color_rgb(prst.attribute("val")?)?;
-        let transforms = parse_color_transforms(prst);
-        return Some(apply_color_transforms(base, &transforms));
-    }
-    None
+    let (node, base) = if let Some(n) = find_dml(parent, "srgbClr") {
+        (n, parse_hex_color(n.attribute("val")?)?)
+    } else if let Some(n) = find_dml(parent, "schemeClr") {
+        (
+            n,
+            *theme
+                .colors
+                .get(resolve_theme_color_key(n.attribute("val")?))?,
+        )
+    } else {
+        let n = find_dml(parent, "prstClr")?;
+        (n, preset_color_rgb(n.attribute("val")?)?)
+    };
+    Some(apply_color_transforms(base, &parse_color_transforms(node)))
 }
 
 /// Map an OOXML `ST_PresetColorVal` name to an RGB triple. Covers the common

@@ -111,20 +111,8 @@ fn xmp_packet(doc: &Document, lang: &str, claims_ua: bool) -> String {
     )
 }
 
-fn srgb_to_linear(s: f32) -> f32 {
-    if s <= 0.04045 {
-        s / 12.92
-    } else {
-        ((s + 0.055) / 1.055).powf(2.4)
-    }
-}
-
 fn srgb_to_linear_rgb(c: [u8; 3]) -> [f32; 3] {
-    [
-        srgb_to_linear(c[0] as f32 / 255.0),
-        srgb_to_linear(c[1] as f32 / 255.0),
-        srgb_to_linear(c[2] as f32 / 255.0),
-    ]
+    c.map(crate::docx::color::srgb_to_linear)
 }
 
 #[allow(clippy::too_many_arguments)]

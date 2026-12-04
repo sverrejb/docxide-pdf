@@ -8,6 +8,12 @@ Open work only. Finished rounds, their rules and evidence live in git history
 **Palette comparison leads (2026-12-04, `run-tests.sh --palette`; score, then
 page):**
 - Wrong colour:
+  - DrawingML colour transforms: shade is linear-light (measured); tint
+    probably is too but is still gamma-space (unmeasured: find a tinted
+    swatch in a reference). Picture effect colours
+    (images.rs `parse_dml_color_alpha`: schemeClr → black, no transforms)
+    and classic chart colours (charts.rs `find_srgb_clr`: srgbClr only)
+    bypass `resolve_dml_color`.
   - alpharetta_school_governance_council (36.0) p1: the member table's
     borders (`w:color="auto"` in tblBorders) are black in Word and dark blue
     (#213A64) in ours, 5× Word's coloured ink.

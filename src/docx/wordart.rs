@@ -224,11 +224,12 @@ pub(super) fn parse_vml_wordart(
 }
 
 /// Resolve a `w14:srgbClr` or `w14:schemeClr` child of `fill_node`.
-/// Theme colors are looked up in `theme.colors` and modified by any
-/// `w14:lumMod`/`lumOff`/`tint`/`shade` transforms on the schemeClr node.
+/// Theme colors are looked up in `theme.colors`; either form is modified by
+/// its `w14:lumMod`/`lumOff`/`tint`/`shade` transforms.
 fn resolve_w14_color(fill_node: roxmltree::Node, theme: &ThemeFonts) -> Option<[u8; 3]> {
     if let Some(srgb) = find_w14(fill_node, "srgbClr") {
-        return srgb.attribute((W14_NS, "val")).and_then(parse_hex_color);
+        let base = parse_hex_color(srgb.attribute((W14_NS, "val"))?)?;
+        return Some(apply_color_transforms(base, &parse_color_transforms(srgb)));
     }
     if let Some(scheme) = find_w14(fill_node, "schemeClr") {
         let val = scheme.attribute((W14_NS, "val"))?;

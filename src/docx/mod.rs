@@ -2,7 +2,7 @@ mod alt_chunk;
 pub(crate) mod arabic;
 mod chartex;
 mod charts;
-mod color;
+pub(crate) mod color;
 mod comments;
 mod doc_fields;
 mod embedded_fonts;
