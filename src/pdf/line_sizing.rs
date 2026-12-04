@@ -1060,8 +1060,9 @@ pub(super) fn grid_snapped_line_h(
     }
 }
 
-/// Whole docGrid cells for a line `h` tall, at least one. Word rounds up
-/// from 0.01pt over: 14pt MS Mincho (1.3 × 14 = 18.2pt) takes two 18pt cells.
+/// Whole docGrid cells for a line `h` tall, at least one. Word takes another
+/// cell for text 0.2pt over (14pt MS Mincho, 1.3 × 14 = 18.2pt, takes two
+/// 18pt cells) as for pictures 0.01pt over (`picture_grid_cells`).
 pub(super) fn grid_cells(h: f32, pitch: f32) -> f32 {
     ((h - 0.001) / pitch).ceil().max(1.0) * pitch
 }
