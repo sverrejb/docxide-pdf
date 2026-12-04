@@ -316,6 +316,16 @@ pub(super) fn partial_cell_height(
     // after, as an unsplit row does.
     if end.item >= cell_layout.items.len() {
         h += cell_layout.trailing_space_after;
+    } else if end.line == 0
+        && end.nested.is_empty()
+        && end.item > start.item
+        && let CellContentItem::Paragraph(p) = &cell_layout.items[end.item - 1]
+    {
+        // So does one cut between paragraphs: the fragment's bottom border
+        // sits the fitted paragraph's space after below its last line (probe:
+        // 10pt-after paragraphs, border 13pt below the last baseline; our
+        // later paragraph's space before carries that gap, and it moved on).
+        h += p.space_after;
     }
     h.max(floating_extent)
 }
@@ -555,6 +565,28 @@ mod tests {
 
     /// stem_partnerships p4 (annotation #237): a 10-line cell paragraph after a
     /// heading must break between lines, two lines minimum on either side.
+    #[test]
+    fn fragment_cut_between_paragraphs_keeps_the_fitted_ones_space_after() {
+        let para = || {
+            CellContentItem::Paragraph(CellParagraphLayout {
+                lines: vec![TextLine::default()],
+                line_h: 10.0,
+                space_after: 4.0,
+                ..Default::default()
+            })
+        };
+        let cell = CellLayout {
+            items: vec![para(), para(), para()],
+            cm: CellMargins::default(),
+            total_height: 0.0,
+            trailing_space_after: 4.0,
+            text_direction: TextDirection::default(),
+        };
+        let h = |start, end| partial_cell_height(&cell, &start, &end, f32::INFINITY);
+        assert_eq!(h(CellCursor::at(0, 0), CellCursor::at(2, 0)), 24.0);
+        assert_eq!(h(CellCursor::at(2, 0), CellCursor::at(3, 0)), 14.0);
+    }
+
     #[test]
     fn row_split_breaks_inside_a_long_paragraph() {
         let para = |n: usize, two_line_widow: bool| {
