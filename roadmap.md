@@ -5,6 +5,24 @@ Open work only. Finished rounds, their rules and evidence live in git history
 
 ## Open fixture leads
 
+**Scrape round 2026-12-03 (10 new scraped fixtures):**
+- spanish_secondary_school_program_form (42.4): its header holds a floating
+  table (tblpYSpec top, margin-relative, 42.5-121.8pt), a wrapSquare logo
+  beside it and a wrapTight picture below; Word sets the header's next
+  paragraphs (SOLICITUD, RETOMEMOS) below the table, centred in the strip
+  right of the picture (baseline 154.8pt, 33pt below the table bottom: not
+  yet explained), and the taller header pushes the body down ~70pt. We give a
+  header floating table no room in the flow (`header_footer.rs`
+  `compute_header_height`) and header text does not wrap around it. Needs
+  probes: header float table + following paragraph, with and without a
+  beside-float.
+- taiwan_image_exhibition_product_form (76.4), slovak_bidder_declaration_annex
+  (80.2), dreher_student_achievement_awards (85.9; uses Segoe UI 5.0.62, we
+  have the 5.67 cloud build, vertical metrics equal): not triaged.
+- "Times New Roman CE" draws as Calibri at any charset and "Times New
+  RomanZqx" as Times while "Times New Roman Zqx" falls back (code-page probes,
+  `windows_core_family`); unmodelled.
+
 **East Asian layout and float leads (2026-11-16):**
 - compat-14 `compressPunctuation` past the marks: once each mark has given
   0.5 em, the autoSpaceDE gap before the pulled Latin word shrinks from
@@ -542,6 +560,12 @@ Open queue from the large-corpus and focus-fixture rounds:
 - Labels hanging outside a cell (probe Word first).
 
 ## Floats, frames and wrapping
+
+- Lines with text on BOTH sides of a bothSides float still take the dual-region
+  path, which justifies only when the left part has gaps and lacks the
+  single-region breaker's rules (an over-wide word leaving the line empty);
+  per-line shading beside a float covers single-region lines only, not hanging
+  indents or a first line moved below a float (no Word example yet).
 
 - Text-box lines on the page grid (2026-11-26) still miss by one 0.25pt
   cell in some boxes; the misses follow page position, not shape, so a
