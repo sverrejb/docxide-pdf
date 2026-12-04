@@ -1971,9 +1971,14 @@ fn compress_punctuation(
             let end = c.text.chars().last().is_some_and(|ch| {
                 is_compressible_punct(ch) || (c.east_asia_hint && hinted_closing(ch))
             });
-            let start = c.text.chars().next().is_some_and(|ch| {
-                is_compressible_opening(ch) || (c.east_asia_hint && hinted_opening(ch))
-            });
+            // An opening bracket that starts the line gives nothing (wenzhou_
+            // job_application_form probes, compat 12-15: "（从高中" wraps 起）
+            // that the bracket's half would have fitted, while 高，（中起
+            // pulls its 来 on the comma's and the mid-line bracket's).
+            let start = i > 0
+                && c.text.chars().next().is_some_and(|ch| {
+                    is_compressible_opening(ch) || (c.east_asia_hint && hinted_opening(ch))
+                });
             (i, end as u8 as f32 + start as u8 as f32, start)
         })
         .filter(|&(_, sides, _)| sides > 0.0)
@@ -4376,6 +4381,12 @@ mod tests {
         assert!((fresh[2].x_offset - 60.0).abs() < 1e-4);
         let mut plain = vec![chunk("任負", 0.0)];
         assert_eq!(compress_punctuation(&mut plain, 1.0, None), None);
+        // A line-initial opening bracket keeps its blank: only the incoming
+        // word's own mark is left, short of the 6pt needed.
+        let mut opening = vec![chunk("（从", 0.0), chunk("高", 32.0)];
+        assert_eq!(compress_punctuation(&mut opening, 9.0, Some(16.0)), None);
+        let mut mid = vec![chunk("从", 0.0), chunk("（高", 32.0)];
+        assert!(compress_punctuation(&mut mid, 9.0, Some(16.0)).is_some());
     }
 
     #[test]
