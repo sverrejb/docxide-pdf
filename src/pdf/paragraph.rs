@@ -3152,9 +3152,11 @@ pub(super) fn render_paragraph_block(
         // (Word's bar runs unbroken over a decree's empty inserted paragraphs).
         let top = state.pb.slot_top - bdr_top_pad;
         layout::record_change_bar(top - content_h, top);
-    } else if !lines.is_empty() || !para.list_label.is_empty() {
+    } else if !lines.is_empty() || (!para.list_label.is_empty() && !para.paragraph_mark_vanish) {
         // An empty numbered paragraph still shows its label: uk_commercial's
         // "SCHEDULE 1" headings are empty paragraphs whose style numbers them.
+        // One whose mark is hidden shows nothing (slovak_public_procurement's
+        // vanished list items before "Článok V.").
         // When the document grid snaps line heights, align the first
         // baseline one linePitch below the slot top so text sits on
         // the grid rather than at a font-metric-dependent offset.
