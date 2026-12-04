@@ -839,6 +839,13 @@ Backlog (details in `current_focus/A11Y.md`):
   stays unligated; vertical stacked cell text stacks a ligature as one glyph;
   contextual/historical/discretional values change nothing for Calibri and
   Aptos, unchecked for other faces.
+- Glyph grid with ligatures: Word's writer seems to aim at ideal positions
+  built from the ligature's component letters (t + i, 6.773pt) while drawing
+  the ligature glyph (6.684pt); we aim at the ligature's own advance, so dot
+  leaders after a ligature catch up one device pixel less (czech_health
+  "Objektivní nález" dots: Word pitch 8.278, unligated 8.2725, ours 8.2666;
+  "Duševní" 8.261 / 8.262 / 8.250). czech_health 82.5 -> 82.0 J. Probe a "ti"
+  + 40 "…" line before changing `glyph_grid::drawn_positions`.
 - An at-least line whose minimum wins bottom-aligns at the deepest descent
   of all its faces in Word (Arial 20pt at-least 30 with ☑: baseline 0.78pt
   higher, Segoe UI Symbol's deeper descent); `boxed_line_ascent` only looks
