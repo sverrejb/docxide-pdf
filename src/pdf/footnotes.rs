@@ -360,7 +360,6 @@ fn draw_note_separator(
         (margin_left, sep_y),
         (margin_left + sep_width, sep_y),
         thickness,
-        None,
     );
 }
 

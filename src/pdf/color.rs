@@ -111,20 +111,17 @@ fn stroke_wave(
     content.restore_state();
 }
 
-/// Stroke one straight line in its own graphics state; `None` keeps the
-/// current stroke color.
+/// Stroke one straight black line in its own graphics state; black is set,
+/// not inherited, since an outlined or synthetic-bold run leaves its colour.
 pub(super) fn stroke_segment(
     content: &mut Content,
     (x0, y0): (f32, f32),
     (x1, y1): (f32, f32),
     width: f32,
-    color: Option<[u8; 3]>,
 ) {
     content.save_state();
     content.set_line_width(width);
-    if let Some(c) = color {
-        stroke_rgb(content, c);
-    }
+    content.set_stroke_gray(0.0);
     content.move_to(x0, y0);
     content.line_to(x1, y1);
     content.stroke();

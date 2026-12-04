@@ -9,7 +9,7 @@ use crate::fonts::FontEntry;
 use crate::model::{Alignment, BorderStyle, CellBorder, CellMargins, CellVAlign};
 
 use super::RenderContext;
-use super::color::{fill_rgb, set_border_dashes, stroke_rgb};
+use super::color::{fill_rgb, set_border_dashes, stroke_color_or_black, stroke_rgb};
 use super::layout::LinkAnnotation;
 use super::table_layout::{CellFloatingImageLayout, CellParagraphLayout, HfSubstitution};
 use super::tagging::CellTagger;
@@ -40,9 +40,9 @@ pub(super) fn draw_border(
     let w = border.width;
     content.save_state();
     content.set_line_width(w);
-    if let Some(c) = border.color {
-        stroke_rgb(content, c);
-    }
+    // `auto` is black; leaving the stroke colour unset would inherit an
+    // outlined or synthetic-bold run's (alpharetta_school_governance_council).
+    stroke_color_or_black(content, border.color);
     // Word strokes a dotted/dashed cell border butt-capped in the same dash
     // arrays as a paragraph border (turkish_ancient_religions_plan, geneva:
     // dotted sz 4 = 0.5 on, 0.5 off; paragraph-border-styles at 1.5pt).

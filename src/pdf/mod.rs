@@ -1753,7 +1753,7 @@ fn render_pass(
         for (xs, top, bottom) in seps {
             for &x in xs {
                 // Word's separator is a 0.75pt bar.
-                stroke_segment(content, (x, *bottom), (x, *top), 0.75, None);
+                stroke_segment(content, (x, *bottom), (x, *top), 0.75);
             }
         }
     }
