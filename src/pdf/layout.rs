@@ -4222,12 +4222,18 @@ mod tests {
     #[test]
     fn legacy_compressed_layout_keeps_hyphenated_words_whole() {
         let words = |hyphen_breaks| {
-            line_words("трудовой гражданско-правовой", &CjkLayout {
-                hyphen_breaks,
-                ..plain_layout(false)
-            })
+            line_words(
+                "трудовой гражданско-правовой",
+                &CjkLayout {
+                    hyphen_breaks,
+                    ..plain_layout(false)
+                },
+            )
         };
-        assert_eq!(words(true), [(0, "трудовой"), (1, "гражданско-"), (0, "правовой")]);
+        assert_eq!(
+            words(true),
+            [(0, "трудовой"), (1, "гражданско-"), (0, "правовой")]
+        );
         assert_eq!(words(false), [(0, "трудовой"), (1, "гражданско-правовой")]);
     }
     use crate::model::{LineSpacing, VertAlign};

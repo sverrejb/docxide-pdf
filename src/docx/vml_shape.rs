@@ -432,7 +432,12 @@ pub(super) fn parse_vml_path(
     let (mut cx, mut cy) = (0.0f32, 0.0f32);
     let (mut fill, mut stroke) = (true, true);
     let mut commands = Vec::new();
-    let pt = |x: f32, y: f32| ((x - origin.0).round().to_string(), (y - origin.1).round().to_string());
+    let pt = |x: f32, y: f32| {
+        (
+            (x - origin.0).round().to_string(),
+            (y - origin.1).round().to_string(),
+        )
+    };
     while i < bytes.len() {
         let c = bytes[i];
         if !c.is_ascii_alphabetic() {
@@ -441,17 +446,25 @@ pub(super) fn parse_vml_path(
         }
         let start = i;
         let two = path.get(i..i + 2).filter(|s| {
-            matches!(*s, "nf" | "ns" | "ae" | "al" | "at" | "ar" | "wa" | "wr" | "qx" | "qy" | "qb")
-                || s.starts_with('h')
+            matches!(
+                *s,
+                "nf" | "ns" | "ae" | "al" | "at" | "ar" | "wa" | "wr" | "qx" | "qy" | "qb"
+            ) || s.starts_with('h')
         });
         i += two.map_or(1, str::len);
         let cmd = &path[start..i];
-        let params_end = path[i..].find(|ch: char| ch.is_ascii_alphabetic()).map_or(path.len(), |n| i + n);
+        let params_end = path[i..]
+            .find(|ch: char| ch.is_ascii_alphabetic())
+            .map_or(path.len(), |n| i + n);
         let params: Vec<f32> = path[i..params_end]
             .split(',')
             .map(|s| s.trim().parse().unwrap_or(0.0))
             .collect();
-        let params = if path[i..params_end].trim().is_empty() { Vec::new() } else { params };
+        let params = if path[i..params_end].trim().is_empty() {
+            Vec::new()
+        } else {
+            params
+        };
         i = params_end;
         let arity = match cmd {
             "m" | "l" | "t" | "r" => 2,
@@ -483,7 +496,14 @@ pub(super) fn parse_vml_path(
                             let (x1, y1) = pt(bx + at(0), by + at(1));
                             let (x2, y2) = pt(bx + at(2), by + at(3));
                             let (x3, y3) = pt(x, y);
-                            commands.push(C::CubicBezTo { x1, y1, x2, y2, x3, y3 });
+                            commands.push(C::CubicBezTo {
+                                x1,
+                                y1,
+                                x2,
+                                y2,
+                                x3,
+                                y3,
+                            });
                         }
                     }
                     (cx, cy) = (x, y);
@@ -569,8 +589,12 @@ mod tests {
     fn vml_path_reads_relative_runs_and_glued_commands() {
         // italian_school_exit_authorization's frame: "r,295" is a 0,295 step,
         // "xm" closes one strip and starts the next.
-        let g = parse_vml_path("m1090,1791r-10,l1080,2079r,295xm10,20l30,40xe", (1080.0, 261.0), (9744.0, 2696.0))
-            .unwrap();
+        let g = parse_vml_path(
+            "m1090,1791r-10,l1080,2079r,295xm10,20l30,40xe",
+            (1080.0, 261.0),
+            (9744.0, 2696.0),
+        )
+        .unwrap();
         let p = &g.paths[0];
         assert_eq!((p.w, p.h), (Some(9744), Some(2696)));
         let pts: Vec<_> = p
@@ -583,7 +607,19 @@ mod tests {
                 _ => "?".into(),
             })
             .collect();
-        assert_eq!(pts, ["M10,1530", "L0,1530", "L0,1818", "L0,2113", "Z", "M-1070,-241", "L-1050,-221", "Z"]);
+        assert_eq!(
+            pts,
+            [
+                "M10,1530",
+                "L0,1530",
+                "L0,1818",
+                "L0,2113",
+                "Z",
+                "M-1070,-241",
+                "L-1050,-221",
+                "Z"
+            ]
+        );
         assert!(parse_vml_path("m0,0ar0,0,10,10,0,0,10,10e", (0.0, 0.0), (10.0, 10.0)).is_none());
     }
 

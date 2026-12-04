@@ -460,7 +460,11 @@ pub(super) fn parse_vml_group<R: Read + Seek>(
             _ => None,
         });
     if let Some(wrap_type) = wrap {
-        let dist = |key: &str, default: f32| vml_style_prop(style, key).and_then(parse_pt).unwrap_or(default);
+        let dist = |key: &str, default: f32| {
+            vml_style_prop(style, key)
+                .and_then(parse_pt)
+                .unwrap_or(default)
+        };
         out.insert(
             0,
             RunDrawingResult::TextBox(Textbox {
@@ -583,11 +587,20 @@ fn walk_vml_group<R: Read + Seek>(
 /// and stroke, e.g. italian_school_exit_authorization's box outline built
 /// from thin filled strips.
 fn vml_path_shape(node: roxmltree::Node) -> Option<Textbox> {
-    let size = node.attribute("coordsize").and_then(pair).unwrap_or((1000.0, 1000.0));
-    let origin = node.attribute("coordorigin").and_then(pair).unwrap_or((0.0, 0.0));
+    let size = node
+        .attribute("coordsize")
+        .and_then(pair)
+        .unwrap_or((1000.0, 1000.0));
+    let origin = node
+        .attribute("coordorigin")
+        .and_then(pair)
+        .unwrap_or((0.0, 0.0));
     let custom = super::vml_shape::parse_vml_path(node.attribute("path")?, origin, size)?;
     let fill = (!vml_off(node.attribute("filled")))
-        .then(|| node.attribute("fillcolor").map_or(Some([255, 255, 255]), super::vml_shape::parse_vml_color))
+        .then(|| {
+            node.attribute("fillcolor")
+                .map_or(Some([255, 255, 255]), super::vml_shape::parse_vml_color)
+        })
         .flatten()
         .map(crate::model::ShapeFill::Solid);
     let stroked = !vml_off(node.attribute("stroked"));
