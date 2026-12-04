@@ -61,6 +61,8 @@ pub(crate) struct FontMetrics {
     pub(crate) ligatures: Ligatures,
     /// See `FontEntry::compositions`.
     pub(crate) compositions: Ligatures,
+    /// See `FontEntry::figures`.
+    pub(crate) figures: Vec<(crate::model::NumberForms, Ligatures)>,
     /// See `FontEntry::code_glyphs`.
     pub(crate) code_glyphs: FastMap<u16, CodeGlyph>,
     /// The name the PDF gives the font (`BaseFont`).
@@ -145,6 +147,10 @@ pub(crate) struct FontEntry {
     /// precomposed glyph for, drawn as a stand-in the same way
     /// (`FontEntry::compose`).
     pub(crate) compositions: Ligatures,
+    /// The figures the font substitutes for each set of number features
+    /// runs ask for, each digit's glyph drawn as a stand-in the same way
+    /// (`FontEntry::figures`).
+    pub(crate) figures: Vec<(crate::model::NumberForms, Ligatures)>,
     pub(crate) synthetic_bold: bool,
     /// The face found has no italic: Word shears it (`pdf::layout`).
     pub(crate) synthetic_italic: bool,
@@ -219,6 +225,7 @@ impl FontEntry {
             kern_pairs: None,
             ligatures: Ligatures::default(),
             compositions: Ligatures::default(),
+            figures: Vec::new(),
             synthetic_bold: false,
             synthetic_italic: false,
             is_substituted: true,
@@ -256,6 +263,18 @@ impl FontEntry {
         substitute(&self.compositions, text)
     }
 
+    /// `text` with each figure `forms` substitutes replaced by its stand-in.
+    pub(crate) fn figures<'t>(
+        &self,
+        text: &'t str,
+        forms: crate::model::NumberForms,
+    ) -> std::borrow::Cow<'t, str> {
+        match self.figures.iter().find(|(f, _)| *f == forms) {
+            Some((_, table)) => substitute(table, text),
+            None => text.into(),
+        }
+    }
+
     /// The letters a ligature stand-in joins.
     /// `text` with each ligature stand-in back as its letters, for text a
     /// reader gets rather than glyphs to draw (a link's description).
@@ -281,6 +300,7 @@ impl FontEntry {
         self.ligatures
             .values()
             .chain(self.compositions.values())
+            .chain(self.figures.iter().flat_map(|(_, table)| table.values()))
             .flatten()
             .find(|&&(_, stand_in)| stand_in == ch)
             .map(|(letters, _)| &**letters)

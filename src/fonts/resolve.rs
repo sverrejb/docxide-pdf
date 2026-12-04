@@ -28,6 +28,9 @@ pub(crate) struct FontContext<'a> {
     /// The text of the runs that draw standard ligatures in this font, one
     /// run per line: only the ligatures it holds are embedded.
     pub(crate) ligature_text: &'a str,
+    /// The text of the runs in this font that ask for number features, by
+    /// the features: only the figures it holds are embedded.
+    pub(crate) figure_text: &'a [(crate::model::NumberForms, String)],
     /// The text of the runs with combining marks in this font, one run per
     /// line: only the compositions it holds are embedded.
     pub(crate) composition_text: &'a str,
@@ -831,6 +834,7 @@ pub(crate) fn register_font(
                 Some(r.metrics.kern_pairs)
             },
             ligatures: r.metrics.ligatures,
+            figures: r.metrics.figures,
             compositions: r.metrics.compositions,
             synthetic_bold: r.synthetic_bold,
             synthetic_italic: r.synthetic_italic,
@@ -927,6 +931,7 @@ mod tests {
             word_text: true,
             extra_glyphs: None,
             ligature_text: "",
+            figure_text: &[],
             composition_text: "",
             font_index: discovery::test_index(),
             font_files: &FontFiles::default(),
@@ -1096,6 +1101,7 @@ mod tests {
                 word_text: true,
                 extra_glyphs: None,
                 ligature_text: "",
+                figure_text: &[],
                 composition_text: "",
                 font_index: discovery::test_index(),
                 font_files: &FontFiles::default(),
@@ -1200,6 +1206,7 @@ mod tests {
                 used_chars: &chars,
                 word_text: true,
                 ligature_text: "",
+                figure_text: &[],
                 composition_text: "",
                 extra_glyphs: None,
                 font_index: empty_index,

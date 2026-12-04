@@ -1521,9 +1521,14 @@ pub(super) fn render_paragraph_lines(
                 // space's advance moves nothing; it only marks the word boundary.
                 let boundary_space = chunk.boundary_space(primary_entry.copied());
                 if let Some(lt) = link_tags.as_mut()
-                    && lt.chunk(content, chunk, link_url, boundary_space, &mut |c| {
-                        run.flush(c)
-                    })
+                    && lt.chunk(
+                        content,
+                        chunk,
+                        primary_entry.copied(),
+                        link_url,
+                        boundary_space,
+                        &mut |c| run.flush(c),
+                    )
                 {
                     td_x = 0.0;
                     td_y = 0.0;

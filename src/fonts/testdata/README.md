@@ -22,3 +22,10 @@ with fontTools' FontBuilder and feaLib; 1000 units/em.
 `compose.ttf` has rectangles for o (advance 500), c (450), the precomposed
 U+00F3 (500) and the zero-advance combining marks U+0301 and U+0317, with no
 precomposed c + U+0317. Built with fontTools' FontBuilder; 1000 units/em.
+
+# Synthetic figures font
+
+`figures.ttf` has rectangles for 0, 1, 2 (advance 500) and space (250),
+`pnum` substitutes for 0 (550) and 1 (300), and an `onum` 1 (400), for the
+Latin and default scripts. Built with fontTools' FontBuilder and feaLib;
+1000 units/em.

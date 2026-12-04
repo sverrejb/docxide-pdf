@@ -110,6 +110,7 @@ impl<'a> LinkTagger<'a> {
         &mut self,
         content: &mut Content,
         chunk: &WordChunk,
+        entry: Option<&crate::fonts::FontEntry>,
         link_url: Option<&str>,
         boundary_space: bool,
         before_switch: &mut dyn FnMut(&mut Content),
@@ -131,10 +132,14 @@ impl<'a> LinkTagger<'a> {
             // language Span (the commas between Arabic words aren't English).
             let neutral = formula.is_none()
                 && actual.is_none()
-                && !chunk
-                    .text
-                    .chars()
-                    .any(|c| c.is_alphabetic() || crate::fonts::is_ligature_stand_in(c));
+                && !chunk.text.chars().any(|c| {
+                    c.is_alphabetic()
+                            // A figure's stand-in reads as its digit.
+                            || crate::fonts::is_ligature_stand_in(c)
+                                && entry
+                                    .and_then(|e| e.ligature_letters(c))
+                                    .is_none_or(|l| l.chars().any(char::is_alphabetic))
+                });
             let lang = match &self.inline {
                 None if neutral => None,
                 Some((

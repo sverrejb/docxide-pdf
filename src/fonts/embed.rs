@@ -144,10 +144,49 @@ pub(super) fn embed_truetype(
         register!(stand_in, gid);
         composition_glyphs.push((stand_in, letters, gid));
     }
+    // Each figure the number-feature runs hold that their features change
+    // becomes a stand-in the same way (`FontEntry::figures`): Word draws
+    // Times New Roman 7's proportional "1" 705 units wide, not 1024
+    // (swedish_family_economic_security_bill).
+    let mut figure_glyphs: Vec<(char, String, ttf_parser::GlyphId)> = Vec::new();
+    let mut figures = Vec::new();
+    for (forms, text) in ctx.figure_text {
+        let lookups = feature_lookups(&face, forms.features());
+        let mut chars: Vec<char> = text.chars().collect();
+        chars.sort_unstable();
+        chars.dedup();
+        let mut table = Vec::new();
+        for ch in chars {
+            let Some(gid) = face.glyph_index(ch) else {
+                continue;
+            };
+            let figure = single_substitutions(&face, &lookups, gid);
+            if figure == gid {
+                continue;
+            }
+            let stand_in = match figure_glyphs.iter().find(|&&(.., g)| g == figure) {
+                Some(&(stand_in, ..)) => stand_in,
+                // As for ligatures: a glyph the text uses as a character
+                // stays that character's.
+                None if char_glyph.values().any(|&g| g == figure.0) => continue,
+                None => {
+                    let Some(stand_in) = stand_ins.next() else {
+                        break;
+                    };
+                    register!(stand_in, figure);
+                    figure_glyphs.push((stand_in, ch.to_string(), figure));
+                    stand_in
+                }
+            };
+            table.push((ch.to_string(), stand_in));
+        }
+        figures.push((*forms, super::ligature_table(table.into_iter())));
+    }
     let ligature_glyph = |ch: char| {
         ligature_glyphs
             .iter()
             .chain(&composition_glyphs)
+            .chain(&figure_glyphs)
             .find(|&&(c, ..)| c == ch)
             .map(|&(.., gid)| gid)
     };
@@ -352,7 +391,11 @@ pub(super) fn embed_truetype(
         code_text.insert(cid, chars);
     }
     // A ligature's one code reads as the letters it joins, as Word writes it.
-    for (stand_in, letters, _) in ligature_glyphs.iter().chain(&composition_glyphs) {
+    for (stand_in, letters, _) in ligature_glyphs
+        .iter()
+        .chain(&composition_glyphs)
+        .chain(&figure_glyphs)
+    {
         code_text
             .entry(char_to_gid[stand_in])
             .or_insert_with(|| letters.chars().collect());
@@ -441,6 +484,7 @@ pub(super) fn embed_truetype(
                 .iter()
                 .map(|(stand_in, letters, _)| (letters.clone(), *stand_in)),
         ),
+        figures,
         char_to_gid,
         char_widths_1000,
         char_ink_1000,
@@ -659,6 +703,69 @@ fn resolve_glyph(face: &Face, ch: char) -> Option<ttf_parser::GlyphId> {
         .or_else(|| face.glyph_index(crate::docx::arabic::source_letters(ch)?.0))
 }
 
+/// The GSUB lookups of `features` in the face's Latin (or default) script's
+/// default language system, in the order they apply.
+fn feature_lookups(face: &Face, features: impl IntoIterator<Item = [u8; 4]>) -> Vec<u16> {
+    use ttf_parser::Tag;
+    let Some(gsub) = face.tables().gsub else {
+        return Vec::new();
+    };
+    let Some(lang) = [b"latn", b"DFLT"]
+        .into_iter()
+        .find_map(|tag| gsub.scripts.find(Tag::from_bytes(tag)))
+        .and_then(|script| script.default_language)
+    else {
+        return Vec::new();
+    };
+    let tags: Vec<Tag> = features.into_iter().map(|t| Tag::from_bytes(&t)).collect();
+    let mut lookups: Vec<u16> = lang
+        .feature_indices
+        .into_iter()
+        .filter_map(|i| gsub.features.get(i))
+        .filter(|f| tags.contains(&f.tag))
+        .flat_map(|f| f.lookup_indices)
+        .collect();
+    // Lookups apply in LookupList order, whatever order the features list them.
+    lookups.sort_unstable();
+    lookups.dedup();
+    lookups
+}
+
+/// `gid` after the single substitutions of `lookups`, in turn.
+fn single_substitutions(
+    face: &Face,
+    lookups: &[u16],
+    gid: ttf_parser::GlyphId,
+) -> ttf_parser::GlyphId {
+    use ttf_parser::gsub::{SingleSubstitution, SubstitutionSubtable};
+    let Some(gsub) = face.tables().gsub else {
+        return gid;
+    };
+    lookups
+        .iter()
+        .filter_map(|&i| gsub.lookups.get(i))
+        .fold(gid, |gid, lookup| {
+            lookup
+                .subtables
+                .into_iter::<SubstitutionSubtable>()
+                .find_map(|subtable| match subtable {
+                    SubstitutionSubtable::Single(SingleSubstitution::Format1 {
+                        coverage,
+                        delta,
+                    }) => {
+                        coverage.get(gid)?;
+                        Some(ttf_parser::GlyphId(gid.0.wrapping_add_signed(delta)))
+                    }
+                    SubstitutionSubtable::Single(SingleSubstitution::Format2 {
+                        coverage,
+                        substitutes,
+                    }) => substitutes.get(coverage.get(gid)?),
+                    _ => None,
+                })
+                .unwrap_or(gid)
+        })
+}
+
 /// The standard ligatures (`liga`) of the face's Latin script, as the letters
 /// each joins and its glyph, in lookup order, for the characters in `used`.
 /// Only plain ligature lookups count: Word drew none of Cambria's, whose
@@ -670,28 +777,11 @@ fn standard_ligatures(
     face: &Face,
     used: &crate::fast_hash::FastSet<char>,
 ) -> Vec<(String, ttf_parser::GlyphId)> {
-    use ttf_parser::Tag;
     use ttf_parser::gsub::SubstitutionSubtable;
     let Some(gsub) = face.tables().gsub else {
         return Vec::new();
     };
-    let Some(lang) = [b"latn", b"DFLT"]
-        .into_iter()
-        .find_map(|tag| gsub.scripts.find(Tag::from_bytes(tag)))
-        .and_then(|script| script.default_language)
-    else {
-        return Vec::new();
-    };
-    let mut lookups: Vec<u16> = lang
-        .feature_indices
-        .into_iter()
-        .filter_map(|i| gsub.features.get(i))
-        .filter(|f| f.tag == Tag::from_bytes(b"liga"))
-        .flat_map(|f| f.lookup_indices)
-        .collect();
-    // Lookups apply in LookupList order, whatever order the features list them.
-    lookups.sort_unstable();
-    lookups.dedup();
+    let lookups = feature_lookups(face, [*b"liga"]);
 
     // The text each glyph reads as: the used characters', then each
     // ligature's once an earlier lookup made it.
@@ -997,6 +1087,16 @@ mod tests {
         ligature_text: &str,
         composition_text: &str,
     ) -> (FontMetrics, String) {
+        embed_with_figures(data, chars, ligature_text, composition_text, &[])
+    }
+
+    fn embed_with_figures(
+        data: &[u8],
+        chars: &str,
+        ligature_text: &str,
+        composition_text: &str,
+        figure_text: &[(crate::model::NumberForms, String)],
+    ) -> (FontMetrics, String) {
         let mut pdf = Pdf::new();
         let refs = FontRefs {
             font: Ref::new(1),
@@ -1016,6 +1116,7 @@ mod tests {
                 word_text: true,
                 extra_glyphs: None,
                 ligature_text,
+                figure_text,
                 composition_text,
                 font_index: crate::fonts::discovery::test_index(),
                 font_files: &Default::default(),
@@ -1156,6 +1257,43 @@ mod tests {
                 .keys()
                 .all(|&c| !crate::fonts::is_ligature_stand_in(c))
         );
+    }
+
+    const FIGURES: &[u8] = include_bytes!("testdata/figures.ttf");
+
+    #[test]
+    fn number_features_draw_the_figures_they_substitute() {
+        use crate::model::NumberForms;
+        let pnum = NumberForms {
+            spacing: Some(*b"pnum"),
+            form: None,
+        };
+        let onum = NumberForms {
+            spacing: None,
+            form: Some(*b"onum"),
+        };
+        let (m, pdf) = embed_with_figures(
+            FIGURES,
+            "2010",
+            "",
+            "",
+            &[(pnum, "2010".into()), (onum, "1".into())],
+        );
+        let figure = |forms: NumberForms, ch: char| {
+            let (_, table) = m.figures.iter().find(|(f, _)| *f == forms)?;
+            table.get(&ch).map(|entries| entries[0].1)
+        };
+        let one = figure(pnum, '1').unwrap();
+        assert!(crate::fonts::is_ligature_stand_in(one));
+        assert_eq!(m.char_widths_1000[&one], 300.0);
+        assert_eq!(m.char_widths_1000[&figure(pnum, '0').unwrap()], 550.0);
+        assert_eq!(m.char_widths_1000[&figure(onum, '1').unwrap()], 400.0);
+        // A figure the feature has no substitute for stays the character.
+        assert_eq!(figure(pnum, '2'), None);
+        assert_eq!(m.char_widths_1000[&'1'], 500.0);
+        // The figure's code reads as its digit.
+        assert_eq!(m.code_glyphs[&m.char_to_gid[&one]].text, "1");
+        assert!(pdf.contains("<0031>"));
     }
 
     const COMPOSE: &[u8] = include_bytes!("testdata/compose.ttf");

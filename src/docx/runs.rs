@@ -270,6 +270,7 @@ struct ParagraphRunDefaults {
     char_spacing: f32,
     kern_threshold: Option<f32>,
     ligatures: bool,
+    number_forms: crate::model::NumberForms,
     ligatures_allowed: bool,
     position: Option<f32>,
     east_asia_font: Option<String>,
@@ -340,6 +341,14 @@ impl ParagraphRunDefaults {
                 .and_then(|r| r.kern_threshold)
                 .or(defaults.kern_threshold),
             ligatures: style_or(|r| r.ligatures, defaults.ligatures),
+            number_forms: crate::model::NumberForms {
+                spacing: run
+                    .and_then(|r| r.num_spacing)
+                    .unwrap_or(defaults.number_forms.spacing),
+                form: run
+                    .and_then(|r| r.num_form)
+                    .unwrap_or(defaults.number_forms.form),
+            },
             ligatures_allowed: defaults.ligatures_allowed,
             position: run.and_then(|r| r.position).or(defaults.position),
             east_asia_font: style_or_clone(|r| r.east_asia_font.as_ref(), &defaults.east_asia_font),
@@ -465,6 +474,23 @@ impl ParagraphRunDefaults {
                     .ligatures
                     .or_else(|| cs(|c| c.ligatures))
                     .unwrap_or(self.ligatures),
+            // ponytail: the number features take the ligatures' gate, both
+            // being OpenType features; only compatibility mode 15 with
+            // enableOpenTypeFeatures is measured (swedish_family_economic_security_bill).
+            number_forms: if self.ligatures_allowed {
+                crate::model::NumberForms {
+                    spacing: own
+                        .num_spacing
+                        .or_else(|| char_style.and_then(|c| c.num_spacing))
+                        .unwrap_or(self.number_forms.spacing),
+                    form: own
+                        .num_form
+                        .or_else(|| char_style.and_then(|c| c.num_form))
+                        .unwrap_or(self.number_forms.form),
+                }
+            } else {
+                Default::default()
+            },
             fit_text: rpr.and_then(|n| wml(n, "fitText")).and_then(|ft| {
                 Some(FitText {
                     width: Some(twips_attr(ft, "val")?),
@@ -1134,6 +1160,7 @@ fn merge_compatible_runs(runs: Vec<Run>) -> Vec<Run> {
                 && prev.dstrike == run.dstrike
                 && prev.char_spacing == run.char_spacing
                 && prev.ligatures == run.ligatures
+                && prev.number_forms == run.number_forms
                 && prev.text_scale == run.text_scale
                 && prev.caps == run.caps
                 && prev.small_caps == run.small_caps

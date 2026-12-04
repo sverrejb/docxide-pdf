@@ -903,6 +903,24 @@ pub struct HorizontalRule {
     pub is_standard: bool,
 }
 
+/// The figures a run draws (`w14:numSpacing`, `w14:numForm`): the OpenType
+/// features `pnum`/`tnum` and `lnum`/`onum`, `None` for the font's own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct NumberForms {
+    pub spacing: Option<[u8; 4]>,
+    pub form: Option<[u8; 4]>,
+}
+
+impl NumberForms {
+    pub fn features(self) -> impl Iterator<Item = [u8; 4]> {
+        self.spacing.into_iter().chain(self.form)
+    }
+
+    pub fn is_default(self) -> bool {
+        self == Self::default()
+    }
+}
+
 #[derive(Clone)]
 pub struct Run {
     pub text: String,
@@ -964,6 +982,7 @@ pub struct Run {
     /// Standard ligatures (`w14:ligatures`) are drawn: see
     /// `docx::styles::StyleDefaults::ligatures_allowed` for when Word does.
     pub ligatures: bool,
+    pub number_forms: NumberForms,
     /// Points the run is raised above the baseline (`w:position`; negative: lowered).
     pub position: f32,
     pub char_style_id: Option<String>,
@@ -1152,6 +1171,7 @@ impl Default for Run {
             custom_note_mark: false,
             kern_threshold: None,
             ligatures: false,
+            number_forms: NumberForms::default(),
             position: 0.0,
             char_style_id: None,
             text_outline: None,

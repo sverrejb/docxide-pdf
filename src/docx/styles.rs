@@ -59,6 +59,7 @@ pub(super) struct StyleDefaults {
     pub(super) kern_threshold: Option<f32>,
     /// `w14:ligatures` with standard ligatures on.
     pub(super) ligatures: bool,
+    pub(super) number_forms: crate::model::NumberForms,
     /// Whether Word draws `w14:ligatures` at all: in Word 2013+ layout
     /// (compatibilityMode 15) or with `enableOpenTypeFeatures`, not in modes
     /// 12 and 14 alone nor without a settings part (Word online probes
@@ -185,6 +186,9 @@ pub(super) struct RunProps {
     pub(super) kern_threshold: Option<f32>,
     /// `w14:ligatures`: whether its value includes standard ligatures.
     pub(super) ligatures: Option<bool>,
+    /// `w14:numSpacing` and `w14:numForm` (`parse_number_feature`).
+    pub(super) num_spacing: Option<Option<[u8; 4]>>,
+    pub(super) num_form: Option<Option<[u8; 4]>>,
     /// `w:position`: points the run is raised (negative: lowered).
     pub(super) position: Option<f32>,
     pub(super) text_outline: Option<TextOutline>,
@@ -270,6 +274,16 @@ pub(super) fn parse_run_props(rpr: roxmltree::Node, theme: &ThemeFonts) -> RunPr
         char_spacing: parse_char_spacing(rpr),
         kern_threshold: parse_kern(rpr),
         ligatures: parse_ligatures(rpr),
+        num_spacing: parse_number_feature(
+            rpr,
+            "numSpacing",
+            [("proportional", *b"pnum"), ("tabular", *b"tnum")],
+        ),
+        num_form: parse_number_feature(
+            rpr,
+            "numForm",
+            [("lining", *b"lnum"), ("oldStyle", *b"onum")],
+        ),
         position: half_points(rpr, "position"),
         text_outline: parse_text_outline(rpr, theme),
         text_fill: parse_text_fill(rpr, theme),
@@ -316,6 +330,8 @@ impl RunProps {
             char_spacing,
             kern_threshold,
             ligatures,
+            num_spacing,
+            num_form,
             position,
             text_outline,
             text_fill,
@@ -479,6 +495,24 @@ fn parse_ligatures(rpr: roxmltree::Node) -> Option<bool> {
     let node = super::xml::find_child(rpr, "ligatures", super::xml::W14_NS)?;
     let val = node.attribute((super::xml::W14_NS, "val"))?;
     Some(val.starts_with("standard") || val == "all")
+}
+
+/// `w14:numSpacing` / `w14:numForm`: the OpenType feature its value turns
+/// on, `Some(None)` for `default` (the font's own figures), which a style
+/// below can set to undo one inherited.
+fn parse_number_feature(
+    rpr: roxmltree::Node,
+    name: &str,
+    features: [(&str, [u8; 4]); 2],
+) -> Option<Option<[u8; 4]>> {
+    let node = super::xml::find_child(rpr, name, super::xml::W14_NS)?;
+    let val = node.attribute((super::xml::W14_NS, "val"))?;
+    Some(
+        features
+            .iter()
+            .find(|(v, _)| *v == val)
+            .map(|&(_, tag)| tag),
+    )
 }
 
 /// rFonts ascii (falling back to hAnsi) typeface name. Deliberately ignores
@@ -683,6 +717,10 @@ pub(super) fn parse_styles<R: Read + Seek>(
             defaults.cs_font = r.cs_font;
             defaults.kern_threshold = r.kern_threshold;
             defaults.ligatures = r.ligatures.unwrap_or(false);
+            defaults.number_forms = crate::model::NumberForms {
+                spacing: r.num_spacing.flatten(),
+                form: r.num_form.flatten(),
+            };
             defaults.position = r.position;
             defaults.bold = r.bold.unwrap_or(false);
             defaults.italic = r.italic.unwrap_or(false);
@@ -1224,6 +1262,26 @@ mod tests {
         assert!(out.contains(r#"<w:sz w:val="24"/>"#) && out.contains(r#"w:line="278""#));
         assert!(!out.contains(r#"w:val="20""#) && !out.contains(r#"w:val="22""#));
         assert!(!out.contains(r#"w:line="259""#) && out.contains(r#"<w:sz w:val="56"/>"#));
+    }
+
+    #[test]
+    fn number_features_parse_with_default_as_an_explicit_reset() {
+        let parse = |val: &str| {
+            let xml = format!(
+                r#"<w:rPr xmlns:w="{WML_NS}" xmlns:w14="{}"><w14:numSpacing w14:val="{val}"/></w:rPr>"#,
+                super::super::xml::W14_NS
+            );
+            let doc = roxmltree::Document::parse(&xml).unwrap();
+            let rpr = doc.root_element();
+            let features = [("proportional", *b"pnum"), ("tabular", *b"tnum")];
+            (
+                parse_number_feature(rpr, "numSpacing", features),
+                parse_number_feature(rpr, "numForm", features),
+            )
+        };
+        assert_eq!(parse("proportional"), (Some(Some(*b"pnum")), None));
+        assert_eq!(parse("tabular"), (Some(Some(*b"tnum")), None));
+        assert_eq!(parse("default"), (Some(None), None));
     }
 
     #[test]

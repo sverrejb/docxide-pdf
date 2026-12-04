@@ -1361,18 +1361,26 @@ fn spaced_width(entry: &FontEntry, run: &Run, text: &str, fs: f32) -> f32 {
 /// make it fit (czech_health_statement_form: Calibri "ti" is 0.088pt
 /// narrower at 12pt than t + i, and the line fits by less than two of them).
 /// Precomposed letters' stand-ins replace their letter and mark in every run.
+/// A run's number features replace its figures (`FontEntry::figures`).
 fn shown_glyphs<'t>(entry: &FontEntry, run: &Run, text: &'t str) -> std::borrow::Cow<'t, str> {
-    let composed = entry.compose(text);
-    if !run.ligatures {
-        return composed;
+    fn then<'t>(
+        text: std::borrow::Cow<'t, str>,
+        f: impl FnOnce(&str) -> std::borrow::Cow<'_, str>,
+    ) -> std::borrow::Cow<'t, str> {
+        let changed = match f(&text) {
+            std::borrow::Cow::Owned(changed) => Some(changed),
+            std::borrow::Cow::Borrowed(_) => None,
+        };
+        changed.map_or(text, Into::into)
     }
-    match composed {
-        std::borrow::Cow::Borrowed(text) => entry.ligate(text),
-        std::borrow::Cow::Owned(text) => match entry.ligate(&text) {
-            std::borrow::Cow::Owned(ligated) => ligated.into(),
-            std::borrow::Cow::Borrowed(_) => text.into(),
-        },
+    let mut shown = entry.compose(text);
+    if !run.number_forms.is_default() {
+        shown = then(shown, |t| entry.figures(t, run.number_forms));
     }
+    if run.ligatures {
+        shown = then(shown, |t| entry.ligate(t));
+    }
+    shown
 }
 
 /// Width in the run font, size, kerning and spacing.

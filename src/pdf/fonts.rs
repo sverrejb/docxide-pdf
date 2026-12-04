@@ -519,6 +519,7 @@ pub(super) fn collect_and_register_fonts(
         word_text: false,
         extra_glyphs: None,
         ligature_text: "",
+        figure_text: &[],
         composition_text: "",
         font_index,
         font_files,
@@ -591,7 +592,21 @@ pub(super) fn collect_and_register_fonts(
 
     let mut ligature_text: HashMap<String, String> = HashMap::new();
     let mut composition_text: HashMap<String, String> = HashMap::new();
+    let mut figure_text: HashMap<String, Vec<(crate::model::NumberForms, String)>> = HashMap::new();
     for run in &all_runs {
+        if !run.number_forms.is_default() && !run.text.is_empty() {
+            let texts = figure_text
+                .entry(font_key_buf(run, &mut key_buf).to_string())
+                .or_default();
+            let at = match texts.iter().position(|(f, _)| *f == run.number_forms) {
+                Some(at) => at,
+                None => {
+                    texts.push((run.number_forms, String::new()));
+                    texts.len() - 1
+                }
+            };
+            extend_cased(&mut texts[at].1, run, run.text.chars());
+        }
         let ligated = run.ligatures && !run.text.is_empty();
         let composed = run
             .text
@@ -623,6 +638,7 @@ pub(super) fn collect_and_register_fonts(
             let ctx = FontContext {
                 used_chars: &used,
                 ligature_text: ligature_text.get(&key_owned).map_or("", String::as_str),
+                figure_text: figure_text.get(&key_owned).map_or(&[], Vec::as_slice),
                 composition_text: composition_text.get(&key_owned).map_or("", String::as_str),
                 word_text: true,
                 ..base_ctx
