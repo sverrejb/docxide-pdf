@@ -1492,7 +1492,9 @@ mod tests {
             match block {
                 crate::model::Block::Table(t) => {
                     for c in &t.rows[0].cells {
-                        let crate::model::Block::Paragraph(p) = &c.content[0] else { panic!() };
+                        let crate::model::Block::Paragraph(p) = &c.content[0] else {
+                            panic!()
+                        };
                         colors.extend(p.runs.iter().map(|r| r.color));
                     }
                 }

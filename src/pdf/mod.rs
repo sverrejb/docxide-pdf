@@ -277,11 +277,16 @@ impl RenderContext<'_> {
             },
             punct_pull_free_em: if self.compat_mode < 15 { 0.5 } else { 0.0 },
             // The 2010 layout narrows spaces too once compressPunctuation is
-            // on, and then no longer breaks after a hyphen (Word online probe of
+            // on, whatever the alignment (as it pulls punctuation), and then no
+            // longer breaks after a hyphen (Word online probe of
             // russian_anticorruption: "При этом," fits on 2.75pt spaces and
-            // "гражданско-правовой" wraps whole; doNotCompress does neither).
-            squeeze_spaces: (self.compat_mode >= 15 || self.compress_punctuation)
-                && matches!(para.alignment, crate::model::Alignment::Justify),
+            // "гражданско-правовой" wraps whole; doNotCompress does neither;
+            // its left-aligned cells keep "ближайший" on 2.76pt spaces).
+            squeeze_spaces: squeezes_spaces(
+                self.compat_mode,
+                self.compress_punctuation,
+                para.alignment,
+            ),
             hyphen_breaks: self.compat_mode >= 15 || !self.compress_punctuation,
             punct_half_out: self.east_asian_lang,
             squeeze_line: self.wp_justification
@@ -298,6 +303,31 @@ impl RenderContext<'_> {
             // they keep ideograph breaks until that cut exists.
             ideograph_breaks: !self.cjk_space_breaks || self.east_asian_lang,
         }
+    }
+}
+
+fn squeezes_spaces(
+    compat_mode: u32,
+    compress_punctuation: bool,
+    alignment: crate::model::Alignment,
+) -> bool {
+    if compat_mode >= 15 {
+        matches!(alignment, crate::model::Alignment::Justify)
+    } else {
+        compress_punctuation
+    }
+}
+
+#[cfg(test)]
+mod squeeze_policy_tests {
+    use crate::model::Alignment::{Justify, Left};
+
+    #[test]
+    fn the_2010_layout_squeezes_any_alignment_only_with_compress_punctuation() {
+        assert!(super::squeezes_spaces(15, false, Justify));
+        assert!(!super::squeezes_spaces(15, true, Left));
+        assert!(super::squeezes_spaces(14, true, Left));
+        assert!(!super::squeezes_spaces(14, false, Justify));
     }
 }
 

@@ -1145,12 +1145,14 @@ pub(super) fn render_paragraph_lines(
         // word by squeezing spaces (`SPACE_SQUEEZE`); Word paints those spaces
         // narrower even on the paragraph's last line (mongolian_human_rights).
         let squeezed = line.squeezed && left_gaps > 0;
+        // A squeezed line fills the measure whatever its alignment (the 2010
+        // layout squeezes left-aligned lines too).
         let can_justify = match *alignment {
             Alignment::Justify => {
                 (global_line_idx != last_line_idx || squeezed) && !line.natural_width
             }
             Alignment::Distribute => true,
-            _ => false,
+            _ => squeezed && !line.natural_width,
         };
 
         let mixed = (can_justify
