@@ -172,6 +172,9 @@ pub(super) struct PageBuilder {
 
     // Layout position state
     pub(super) slot_top: f32,
+    /// (page, row index, bottom y) of the body table row drawn last: the next
+    /// row's top is the same edge when it starts right there.
+    pub(super) table_row_above: Option<(usize, usize, f32)>,
     /// Y-position at which the current column on this page begins. For a
     /// continuous 2-column section that starts mid-page, both the left and
     /// right columns share this top-y so advancing from left to right returns
@@ -355,6 +358,7 @@ impl PageBuilder {
             styleref_running: HashMap::new(),
             styleref_page_first: HashMap::new(),
             slot_top,
+            table_row_above: None,
             column_top_y: slot_top,
             page_top_y: slot_top,
             is_first_page_of_section: true,

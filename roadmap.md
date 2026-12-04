@@ -14,9 +14,6 @@ page):**
     (images.rs `parse_dml_color_alpha`: schemeClr → black, no transforms)
     and classic chart colours (charts.rs `find_srgb_clr`: srgbClr only)
     bypass `resolve_dml_color`.
-  - alpharetta_school_governance_council (36.0) p1: the member table's
-    borders (`w:color="auto"` in tblBorders) are black in Word and dark blue
-    (#213A64) in ours, 5× Word's coloured ink.
   - vaccines_history_chapter (79.9) p1: the timeline arrow is lavender grey
     #CFD4EA in Word, #B3C5E7 in ours (ΔE 10).
   - case38 (71.8): the 3-stop red-green-blue gradient keeps pure stops and
@@ -631,6 +628,11 @@ Open queue from the large-corpus and focus-fixture rounds:
   9.6: they place glyphs at exact positions; best-effort, not tuned for.
 
 ## Tables
+
+- **Table rules 0.1pt high**: case193–199 (746.12 vs Word's 746.22) and
+  czech_maturita_oral_reading_list (160.95 vs 161.05). Word's 0.5pt rules
+  land on the 150 dpi pixel grid there and ours spread over two pixel rows,
+  which costs case193–199 1.5pp Jaccard now that shared edges draw once.
 
 - **Autofit vs Word** (2026-10-05 x-drift survey): case45 (tblW 4000, tcW 4680
   per cell) keeps Word's saved grid 2091/1909, we split 100/100; case61's

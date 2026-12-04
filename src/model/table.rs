@@ -74,7 +74,7 @@ impl BorderStyle {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CellBorder {
     pub present: bool,
     pub color: Option<[u8; 3]>,

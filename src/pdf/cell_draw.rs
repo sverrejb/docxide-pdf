@@ -75,6 +75,18 @@ pub(super) fn draw_border(
     content.restore_state();
 }
 
+/// Whether a cell at `bx` leaves its left border to its row neighbour's right:
+/// the same line at the same place. Stroking a shared edge twice darkens its
+/// antialiased rows (alpharetta_school_governance_council: Word's inner rules
+/// cover 1 px, a double stroke 1.5).
+pub(super) fn left_is_neighbours_right(
+    prev_right: Option<(f32, crate::model::CellBorder)>,
+    bx: f32,
+    left: &crate::model::CellBorder,
+) -> bool {
+    prev_right.is_some_and(|(x, b)| (x - bx).abs() < 0.01 && b == *left)
+}
+
 pub(super) fn draw_cell_borders(
     content: &mut Content,
     borders: &crate::model::CellBorders,
@@ -85,6 +97,7 @@ pub(super) fn draw_cell_borders(
     col_w: f32,
     draw_top: bool,
     draw_bottom: bool,
+    draw_left: bool,
 ) {
     if draw_top {
         draw_border(content, &borders.top, page_top, bx, top, bx + col_w, top);
@@ -100,7 +113,9 @@ pub(super) fn draw_cell_borders(
             bottom,
         );
     }
-    draw_border(content, &borders.left, page_top, bx, top, bx, bottom);
+    if draw_left {
+        draw_border(content, &borders.left, page_top, bx, top, bx, bottom);
+    }
     draw_border(
         content,
         &borders.right,

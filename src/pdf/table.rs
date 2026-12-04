@@ -12,8 +12,8 @@ use crate::model::{
 use super::cell_draw::{
     beside_float_geometry, cell_label_alignment_offset, clip_fixed_cell_pictures, draw_border,
     draw_cell_borders, draw_cell_float, draw_cell_label, draw_cell_paragraph_bottom,
-    draw_cell_paragraph_shading, draw_cell_shading, render_cell_inline_image,
-    render_simple_textbox, valign_offset,
+    draw_cell_paragraph_shading, draw_cell_shading, left_is_neighbours_right,
+    render_cell_inline_image, render_simple_textbox, valign_offset,
 };
 use super::color::fill_rgb;
 use super::header_footer::effective_slot_top;
@@ -732,11 +732,13 @@ fn render_table_rows(
             );
         }
 
+        let mut prev_right = None;
         for (grid_col, span, cell) in row.grid_cells() {
             let col_w = cell_span_width(col_widths, grid_col, span);
             let bx = cell_x_offset(col_widths, table_left, grid_col);
 
             if cell.v_merge == VMerge::Continue {
+                prev_right = None;
                 continue;
             }
 
@@ -753,7 +755,9 @@ fn render_table_rows(
                 col_w,
                 ri == 0,
                 true,
+                !left_is_neighbours_right(prev_right, bx, &cell.borders.left),
             );
+            prev_right = Some((bx + col_w, cell.borders.right));
         }
 
         super::layout::collapse_change_bars_from(bars_before, row_bottom, row_top);
@@ -985,6 +989,16 @@ fn render_table_row(
         }
     }
 
+    // The edge this row shares with the row drawn just above it was resolved
+    // into one border (`own_top` set) and stroked as that row's bottom. A
+    // shaded cell strokes it again: its fill, painted after that row, covers
+    // the line's antialiased edge (scottish_fundraising_awards_campaign).
+    let page = pb.all_contents.len();
+    let follows_row_above = row_idx > 0
+        && pb
+            .table_row_above
+            .is_some_and(|(p, ri, y)| p == page && ri + 1 == row_idx && (y - row_top).abs() < 0.01);
+    let mut prev_right = None;
     for (grid_col, span, cell) in row.grid_cells() {
         let col_w = cell_span_width(col_widths, grid_col, span);
         let bx = cell_x_offset(col_widths, table_left, grid_col);
@@ -1004,10 +1018,17 @@ fn render_table_row(
             row_top,
             row_bottom,
             col_w,
-            cell.v_merge != VMerge::Continue,
+            cell.v_merge != VMerge::Continue
+                && !(follows_row_above
+                    && cell.borders.own_top.is_some()
+                    && cell.shading.is_none()
+                    && cell.hatch.is_none()),
             span_below == 0.0,
+            !left_is_neighbours_right(prev_right, bx, &cell.borders.left),
         );
+        prev_right = Some((bx + col_w, cell.borders.right));
     }
+    pb.table_row_above = Some((page, row_idx, row_bottom));
 
     super::layout::collapse_change_bars_from(bars_before, row_bottom, row_top);
 
@@ -1231,6 +1252,7 @@ fn render_partial_row(
     // edge it shares with the row above (radiographer's nested row, `nil` on
     // top, starts page 2 with no line).
     let continued = starts.iter().any(|s| *s != CELL_START);
+    let mut prev_right = None;
     for (grid_col, span, cell) in row.grid_cells() {
         let col_w = cell_span_width(col_widths, grid_col, span);
         let bx = cell_x_offset(col_widths, table_left, grid_col);
@@ -1251,7 +1273,9 @@ fn render_partial_row(
             col_w,
             cell.v_merge != VMerge::Continue,
             true,
+            !left_is_neighbours_right(prev_right, bx, &borders.left),
         );
+        prev_right = Some((bx + col_w, borders.right));
     }
 
     super::layout::collapse_change_bars_from(bars_before, row_bottom, row_top);
