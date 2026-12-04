@@ -78,8 +78,11 @@ fn cell_content_h_for_valign(items: &[CellContentItem]) -> f32 {
         // when the font is a metric-changing fallback (e.g. a CJK substitute
         // with a large lineGap): there the dangling leading is our artifact,
         // whereas with the document's real font the full line box matches
-        // Word's own centering.
+        // Word's own centering. A grid-snapped line's box is the grid's, not
+        // the font's (taiwanese_university's substituted 標楷體 labels centre
+        // in two 18pt cells).
         if last_para.font_substituted
+            && !last_para.line_grid.is_some_and(|g| g.snapped)
             && (!last_para.lines.is_empty()
                 || (last_para.content_height <= 0.0 && !last_para.paragraph_mark_vanish))
         {
@@ -2357,6 +2360,36 @@ fn move_cell_comment_anchors(ctx: &RenderContext, page: &mut Vec<(u32, f32, f32,
 #[cfg(test)]
 mod floating_nested_visibility_tests {
     use super::*;
+
+    #[test]
+    fn grid_snapped_substituted_line_keeps_its_box_for_valign() {
+        // taiwanese_university: a substituted 12pt face in a 36pt grid line
+        // centres in the whole box; unsnapped, its dangling leading goes.
+        let para = |snapped| {
+            let grid = super::super::layout::LineGrid {
+                snapped,
+                ..super::super::layout::LineGrid::new(
+                    0.0,
+                    22.8,
+                    crate::model::LineSpacing::AtLeast(7.0),
+                    36.0,
+                    15.0,
+                    0.0,
+                    0.0,
+                )
+            };
+            vec![CellContentItem::Paragraph(CellParagraphLayout {
+                line_h: 36.0,
+                font_size: 12.0,
+                descender_ratio: 0.25,
+                font_substituted: true,
+                line_grid: Some(grid),
+                ..Default::default()
+            })]
+        };
+        let snapped = cell_content_h_for_valign(&para(true));
+        assert!(cell_content_h_for_valign(&para(false)) < snapped - 20.0);
+    }
 
     #[test]
     fn zero_flow_height_does_not_hide_nested_fields() {

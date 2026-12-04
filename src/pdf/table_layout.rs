@@ -768,15 +768,16 @@ pub(super) fn compute_row_layouts(
                                     });
                                 let line_h = relocated_anchor_line.unwrap_or(line_h);
 
-                                // Auto-spaced cell lines snap to the section's line grid
-                                // like body lines: japanese_medical's ten empty cell
-                                // paragraphs step 18pt (the grid), not their 15pt
-                                // natural height; chinese_student's at-least-0 cell
+                                // Cell lines snap to the section's line grid like body
+                                // lines: japanese_medical's ten empty cell paragraphs
+                                // step 18pt (the grid), not their 15pt natural height;
+                                // taiwanese_university's at-least 16pt date rows step
+                                // two 18pt cells; chinese_student's at-least-0 cell
                                 // lines keep their own height.
                                 let grid_pitch = ctx.cell_grid_pitch.get();
                                 let grid_snapped = para.snap_to_grid
                                     && grid_pitch > 0.0
-                                    && matches!(effective_ls, crate::model::LineSpacing::Auto(_));
+                                    && effective_ls.snaps_to_grid();
                                 let line_h = if grid_snapped {
                                     super::layout::grid_snapped_line_h(
                                         runs,
