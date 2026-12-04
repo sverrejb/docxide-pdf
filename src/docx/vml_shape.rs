@@ -264,7 +264,7 @@ pub(super) fn parse_connector_from_vml(pict: roxmltree::Node) -> Option<Connecto
 }
 
 /// A VML shape's outline colour and width, black 0.75pt unless written out.
-fn vml_stroke(shape: roxmltree::Node) -> ([u8; 3], f32) {
+pub(super) fn vml_stroke(shape: roxmltree::Node) -> ([u8; 3], f32) {
     let color = shape.attribute("strokecolor").and_then(parse_vml_color);
     let width = shape
         .attribute("strokeweight")
@@ -321,7 +321,14 @@ pub(super) fn parse_textbox_from_vml<R: Read + std::io::Seek>(
     let shape = pict_node.children().find(|n| {
         n.tag_name().namespace() == Some(VML_NS) && matches!(n.tag_name().name(), "shape" | "rect")
     })?;
+    vml_shape_textbox(shape, ctx)
+}
 
+/// A VML shape's text box, WordArt or preset geometry, placed by its own style.
+pub(super) fn vml_shape_textbox<R: Read + std::io::Seek>(
+    shape: roxmltree::Node,
+    ctx: &mut ParseContext<'_, R>,
+) -> Option<Textbox> {
     // VML WordArt uses v:textpath instead of v:textbox
     let Some(textbox_node) = shape
         .children()
@@ -371,6 +378,7 @@ pub(super) fn parse_textbox_from_vml<R: Read + std::io::Seek>(
     if paragraphs.is_empty() {
         return None;
     }
+    let inset = vml_inset(textbox_node);
     Some(Textbox {
         paragraphs,
         tables,
@@ -387,11 +395,116 @@ pub(super) fn parse_textbox_from_vml<R: Read + std::io::Seek>(
         z_index,
         fill: parse_vml_textbox_fill(shape),
         picture_fill: vml_frame_fill_image(shape, ctx, width, height),
-        margin_left: 7.2,
-        margin_right: 7.2,
-        margin_top: 3.6,
-        margin_bottom: 3.6,
+        margin_left: inset[0],
+        margin_top: inset[1],
+        margin_right: inset[2],
+        margin_bottom: inset[3],
         ..Textbox::default()
+    })
+}
+
+/// `v:textbox@inset` (left, top, right, bottom); an omitted or empty side
+/// keeps VML's default 0.1in / 0.05in.
+fn vml_inset(textbox: roxmltree::Node) -> [f32; 4] {
+    let mut inset = [7.2, 3.6, 7.2, 3.6];
+    if let Some(v) = textbox.attribute("inset") {
+        for (side, s) in inset.iter_mut().zip(v.split(',')) {
+            if let Some(pt) = parse_pt(s).filter(|_| !s.trim().is_empty()) {
+                *side = pt;
+            }
+        }
+    }
+    inset
+}
+
+/// A VML `path` in the shape's coordinate space (`coordorigin`, `coordsize`)
+/// as one custom-geometry path. VML path commands: m/l/c absolute, t/r/v
+/// relative, x close, e end, nf/ns no fill/stroke; a missing value is 0 and
+/// extra values repeat the command. None for the arc and quadrant commands.
+pub(super) fn parse_vml_path(
+    path: &str,
+    origin: (f32, f32),
+    size: (f32, f32),
+) -> Option<crate::model::CustomGeometry> {
+    use crate::model::{CustomPathCommand as C, CustomPathDef};
+    let bytes = path.as_bytes();
+    let mut i = 0;
+    let (mut cx, mut cy) = (0.0f32, 0.0f32);
+    let (mut fill, mut stroke) = (true, true);
+    let mut commands = Vec::new();
+    let pt = |x: f32, y: f32| ((x - origin.0).round().to_string(), (y - origin.1).round().to_string());
+    while i < bytes.len() {
+        let c = bytes[i];
+        if !c.is_ascii_alphabetic() {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        let two = path.get(i..i + 2).filter(|s| {
+            matches!(*s, "nf" | "ns" | "ae" | "al" | "at" | "ar" | "wa" | "wr" | "qx" | "qy" | "qb")
+                || s.starts_with('h')
+        });
+        i += two.map_or(1, str::len);
+        let cmd = &path[start..i];
+        let params_end = path[i..].find(|ch: char| ch.is_ascii_alphabetic()).map_or(path.len(), |n| i + n);
+        let params: Vec<f32> = path[i..params_end]
+            .split(',')
+            .map(|s| s.trim().parse().unwrap_or(0.0))
+            .collect();
+        let params = if path[i..params_end].trim().is_empty() { Vec::new() } else { params };
+        i = params_end;
+        let arity = match cmd {
+            "m" | "l" | "t" | "r" => 2,
+            "c" | "v" => 6,
+            "x" | "e" | "nf" | "ns" => 0,
+            _ => return None,
+        };
+        match cmd {
+            "x" => commands.push(C::Close),
+            "e" => {}
+            "nf" => fill = false,
+            "ns" => stroke = false,
+            _ => {
+                for p in params.chunks(arity) {
+                    let at = |k: usize| p.get(k).copied().unwrap_or(0.0);
+                    let rel = matches!(cmd, "t" | "r" | "v");
+                    let (bx, by) = if rel { (cx, cy) } else { (0.0, 0.0) };
+                    let (x, y) = (bx + at(arity - 2), by + at(arity - 1));
+                    match cmd {
+                        "m" | "t" => {
+                            let (x, y) = pt(x, y);
+                            commands.push(C::MoveTo { x, y });
+                        }
+                        "l" | "r" => {
+                            let (x, y) = pt(x, y);
+                            commands.push(C::LineTo { x, y });
+                        }
+                        _ => {
+                            let (x1, y1) = pt(bx + at(0), by + at(1));
+                            let (x2, y2) = pt(bx + at(2), by + at(3));
+                            let (x3, y3) = pt(x, y);
+                            commands.push(C::CubicBezTo { x1, y1, x2, y2, x3, y3 });
+                        }
+                    }
+                    (cx, cy) = (x, y);
+                }
+            }
+        }
+    }
+    (!commands.is_empty()).then(|| crate::model::CustomGeometry {
+        adjust_defaults: Vec::new(),
+        guides: Vec::new(),
+        paths: vec![CustomPathDef {
+            commands,
+            w: Some(size.0.round() as i64),
+            h: Some(size.1.round() as i64),
+            fill: if fill {
+                crate::geometry::PathFill::Norm
+            } else {
+                crate::geometry::PathFill::None
+            },
+            stroke,
+        }],
     })
 }
 
@@ -451,6 +564,28 @@ pub(super) fn collect_textboxes_from_paragraph<R: Read + std::io::Seek>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vml_path_reads_relative_runs_and_glued_commands() {
+        // italian_school_exit_authorization's frame: "r,295" is a 0,295 step,
+        // "xm" closes one strip and starts the next.
+        let g = parse_vml_path("m1090,1791r-10,l1080,2079r,295xm10,20l30,40xe", (1080.0, 261.0), (9744.0, 2696.0))
+            .unwrap();
+        let p = &g.paths[0];
+        assert_eq!((p.w, p.h), (Some(9744), Some(2696)));
+        let pts: Vec<_> = p
+            .commands
+            .iter()
+            .map(|c| match c {
+                crate::model::CustomPathCommand::MoveTo { x, y } => format!("M{x},{y}"),
+                crate::model::CustomPathCommand::LineTo { x, y } => format!("L{x},{y}"),
+                crate::model::CustomPathCommand::Close => "Z".into(),
+                _ => "?".into(),
+            })
+            .collect();
+        assert_eq!(pts, ["M10,1530", "L0,1530", "L0,1818", "L0,2113", "Z", "M-1070,-241", "L-1050,-221", "Z"]);
+        assert!(parse_vml_path("m0,0ar0,0,10,10,0,0,10,10e", (0.0, 0.0), (10.0, 10.0)).is_none());
+    }
 
     #[test]
     fn legacy_zero_height_line_keeps_style_and_rejects_non_lines() {

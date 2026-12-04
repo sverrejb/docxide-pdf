@@ -19,10 +19,10 @@ use super::images::{
 };
 use super::media::read_image_from_zip;
 use super::textbox::{find_sp_pr, is_connector_wsp, parse_connector_shape_node, parse_wsp_shape};
-use super::vml_object::{vml_frame_fill_image, vml_imagedata_props, vml_z_order};
+use super::vml_object::{vml_frame_fill_image, vml_imagedata_props, vml_off, vml_z_order};
 use super::vml_shape::{parse_vml_box_style, parse_vml_line, vml_style_prop};
 use super::{
-    PIC_NS, ParseContext, REL_NS, VML_NS, WPC_NS, WPG_NS, WPS_NS, dml, emu_attr, parse_pt,
+    PIC_NS, ParseContext, REL_NS, VML_NS, W10_NS, WPC_NS, WPG_NS, WPS_NS, dml, emu_attr, parse_pt,
 };
 
 /// Affine scale+translate mapping local shape coordinates to drawing
@@ -442,7 +442,47 @@ pub(super) fn parse_vml_group<R: Read + Seek>(
     };
     let mut out = Vec::new();
     walk_vml_group(group, GroupTransform::IDENTITY, &base, 0, ctx, &mut out);
-    (!out.is_empty()).then_some(RunDrawingResult::Group(out))
+    if out.is_empty() {
+        return None;
+    }
+    // A wrapping group moves text as one box over its extent, as an anchored
+    // DrawingML group does (italian_school_exit_authorization's topAndBottom
+    // box pushes the next paragraphs below it).
+    let wrap = group
+        .children()
+        .find(|n| n.has_tag_name((W10_NS, "wrap")))
+        .and_then(|n| n.attribute("type"))
+        .and_then(|t| match t {
+            "square" => Some(WrapType::Square),
+            "tight" => Some(WrapType::Tight),
+            "through" => Some(WrapType::Through),
+            "topAndBottom" => Some(WrapType::TopAndBottom),
+            _ => None,
+        });
+    if let Some(wrap_type) = wrap {
+        let dist = |key: &str, default: f32| vml_style_prop(style, key).and_then(parse_pt).unwrap_or(default);
+        out.insert(
+            0,
+            RunDrawingResult::TextBox(Textbox {
+                width_pt: box_style.width,
+                height_pt: box_style.height,
+                h_position: HorizontalPosition::Offset(box_style.margin_left),
+                h_relative_from: box_style.h_relative,
+                v_offset_pt: box_style.margin_top,
+                v_position: VerticalPosition::Offset(box_style.margin_top),
+                v_relative_from: box_style.v_relative,
+                wrap_type,
+                dist_top: dist("mso-wrap-distance-top", 0.0),
+                dist_bottom: dist("mso-wrap-distance-bottom", 0.0),
+                dist_left: dist("mso-wrap-distance-left", 9.0),
+                dist_right: dist("mso-wrap-distance-right", 9.0),
+                no_text_wrap: true,
+                behind_doc,
+                ..Textbox::default()
+            }),
+        );
+    }
+    Some(RunDrawingResult::Group(out))
 }
 
 fn walk_vml_group<R: Read + Seek>(
@@ -518,8 +558,51 @@ fn walk_vml_group<R: Read + Seek>(
             out.push(RunDrawingResult::Floating(group_image(img, x, y, base)));
         } else if let Some(img) = vml_frame_fill_image(node, ctx, w, h) {
             out.push(RunDrawingResult::Floating(group_image(img, x, y, base)));
+        } else if let Some(shape) = super::vml_shape::vml_shape_textbox(node, ctx)
+            .filter(|tb| !tb.paragraphs.is_empty())
+            .or_else(|| vml_path_shape(node))
+        {
+            out.push(RunDrawingResult::TextBox(Textbox {
+                width_pt: w,
+                height_pt: h,
+                h_position: base.h_position(x),
+                h_relative_from: base.h_rel,
+                v_offset_pt: base.y + y,
+                v_position: VerticalPosition::Offset(base.y + y),
+                v_relative_from: base.v_rel,
+                behind_doc: base.behind_doc,
+                z_index: base.z_index,
+                in_group: true,
+                ..shape
+            }));
         }
     }
+}
+
+/// A freeform VML shape (`path` in its `coordsize` space) drawn with its fill
+/// and stroke, e.g. italian_school_exit_authorization's box outline built
+/// from thin filled strips.
+fn vml_path_shape(node: roxmltree::Node) -> Option<Textbox> {
+    let size = node.attribute("coordsize").and_then(pair).unwrap_or((1000.0, 1000.0));
+    let origin = node.attribute("coordorigin").and_then(pair).unwrap_or((0.0, 0.0));
+    let custom = super::vml_shape::parse_vml_path(node.attribute("path")?, origin, size)?;
+    let fill = (!vml_off(node.attribute("filled")))
+        .then(|| node.attribute("fillcolor").map_or(Some([255, 255, 255]), super::vml_shape::parse_vml_color))
+        .flatten()
+        .map(crate::model::ShapeFill::Solid);
+    let stroked = !vml_off(node.attribute("stroked"));
+    let (stroke_color, stroke_width) = super::vml_shape::vml_stroke(node);
+    Some(Textbox {
+        shape_type: crate::model::ShapeGeometry {
+            preset: None,
+            adjustments: Vec::new(),
+            custom: Some(custom),
+        },
+        fill,
+        stroke_color: stroked.then_some(stroke_color),
+        stroke_width: if stroked { stroke_width } else { 0.0 },
+        ..Textbox::default()
+    })
 }
 
 fn pair(value: &str) -> Option<(f32, f32)> {
