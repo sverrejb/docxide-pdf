@@ -680,11 +680,7 @@ impl WordChunk {
                     at
                 })
                 .collect();
-            starts = starts
-                .into_iter()
-                .filter_map(|s| firsts.iter().position(|&f| f >= s))
-                .collect();
-            starts.dedup();
+            starts = remap_starts(&starts, &firsts);
         }
         Self {
             source_starts: starts,
@@ -2110,17 +2106,19 @@ fn fit_text_regions(runs: &[Run], fonts: &HashMap<String, FontEntry>, line_width
                 .find(|&(_, c)| !is_non_drawing_format_char(c))
                 .map(|(i, _)| (idx, i))
         });
-        if let Some((idx, i)) = last {
-            if i > 0 {
-                let prefix = Run {
-                    text: out[idx].text[..i].to_string(),
-                    ..out[idx].clone()
-                };
-                out[idx].text.drain(..i);
-                out.insert(idx, prefix);
-            }
-            out[idx + usize::from(i > 0)].char_spacing = 0.0;
+        let Some((mut idx, i)) = last else {
+            continue;
+        };
+        if i > 0 {
+            let prefix = Run {
+                text: out[idx].text[..i].to_string(),
+                ..out[idx].clone()
+            };
+            out[idx].text.drain(..i);
+            out.insert(idx, prefix);
+            idx += 1;
         }
+        out[idx].char_spacing = 0.0;
     }
     out
 }
@@ -3291,22 +3289,26 @@ fn strip_non_drawing_chars(chunk: &mut WordChunk) {
     if !chunk.text.chars().any(is_non_drawing_format_char) {
         return;
     }
-    let mut kept = String::with_capacity(chunk.text.len());
-    let mut starts = Vec::with_capacity(chunk.source_starts.len());
-    let mut out_idx = 0usize;
-    for (i, ch) in chunk.text.chars().enumerate() {
-        if chunk.source_starts.contains(&i) {
-            starts.push(out_idx);
-        }
-        if !is_non_drawing_format_char(ch) {
-            kept.push(ch);
-            out_idx += 1;
-        }
-    }
-    starts.retain(|&idx| idx < out_idx);
-    starts.dedup();
-    chunk.text = kept;
-    chunk.source_starts = starts;
+    let firsts: Vec<usize> = chunk
+        .text
+        .chars()
+        .enumerate()
+        .filter(|&(_, c)| !is_non_drawing_format_char(c))
+        .map(|(i, _)| i)
+        .collect();
+    chunk.source_starts = remap_starts(&chunk.source_starts, &firsts);
+    chunk.text.retain(|c| !is_non_drawing_format_char(c));
+}
+
+/// Each source run start moved to the first shown char at or after it;
+/// `firsts` holds the source char index each shown char starts at.
+fn remap_starts(starts: &[usize], firsts: &[usize]) -> Vec<usize> {
+    let mut out: Vec<usize> = starts
+        .iter()
+        .filter_map(|&s| firsts.iter().position(|&f| f >= s))
+        .collect();
+    out.dedup();
+    out
 }
 
 fn find_next_tab_stop(
