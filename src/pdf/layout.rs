@@ -1752,6 +1752,9 @@ pub(super) struct CjkLayout {
     /// word that overflows stays on the line when `squeeze_keeps` allows it
     /// and the line's spaces can shrink to make room (see `SPACE_SQUEEZE`).
     pub(super) squeeze_spaces: bool,
+    /// Whether a line may end after a hyphen. The 2010 layout with
+    /// `compressPunctuation` breaks Latin and Cyrillic text at spaces only.
+    pub(super) hyphen_breaks: bool,
     /// Chinese, Japanese or Korean document: a word ending in a Latin mark
     /// may overflow by half the mark on top of what `squeeze_keeps` allows
     /// (Word online probes 2026-10-28: "barn." stays 1.5pt longer with
@@ -1788,7 +1791,7 @@ pub(super) struct CjkLayout {
 /// A run's words for the line breaker, see `CjkLayout::ideograph_breaks`.
 fn line_words<'a>(text: &'a str, cjk: &CjkLayout) -> Vec<(usize, &'a str)> {
     let words = split_preserving_spaces(text);
-    if cjk.ideograph_breaks {
+    if cjk.ideograph_breaks && cjk.hyphen_breaks {
         return words;
     }
     let ea = |c: Option<char>| c.is_some_and(crate::docx::is_east_asian_char);
@@ -1797,7 +1800,8 @@ fn line_words<'a>(text: &'a str, cjk: &CjkLayout) -> Vec<(usize, &'a str)> {
     for (spaces, w) in words {
         if spaces == 0
             && let Some((_, last)) = out.last_mut()
-            && (ea(last.chars().next_back()) || ea(w.chars().next()))
+            && ((!cjk.ideograph_breaks && (ea(last.chars().next_back()) || ea(w.chars().next())))
+                || (!cjk.hyphen_breaks && last.ends_with('-')))
         {
             *last = &text[offset(last)..offset(w) + w.len()];
             continue;
@@ -2765,7 +2769,8 @@ pub(super) fn build_paragraph_lines(
             // line's spaces, judged like a word after a space: Word 2013+ keeps
             // "x", "12-", "based", "and/or" and "12345/2026" alike, within the
             // same midpoint and budget (Word probe 2026-10-26).
-            let after_hyphen = current_chunks.last().is_some_and(|c| c.text.ends_with('-'));
+            let after_hyphen =
+                cjk.hyphen_breaks && current_chunks.last().is_some_and(|c| c.text.ends_with('-'));
             // A word glued to the previous run's word is judged as one word.
             let (word_x, word_w) = if is_continuation && word_start < current_chunks.len() {
                 let x = current_chunks[word_start].x_offset;
@@ -4202,6 +4207,7 @@ mod tests {
             punct_pull_free_ratio: 0.0,
             punct_pull_free_em: 0.0,
             squeeze_spaces,
+            hyphen_breaks: true,
             squeeze_line: false,
             line_reserve: 0.0,
             expand_shift_return: true,
@@ -4211,6 +4217,18 @@ mod tests {
             break_words: false,
             ideograph_breaks: true,
         }
+    }
+
+    #[test]
+    fn legacy_compressed_layout_keeps_hyphenated_words_whole() {
+        let words = |hyphen_breaks| {
+            line_words("трудовой гражданско-правовой", &CjkLayout {
+                hyphen_breaks,
+                ..plain_layout(false)
+            })
+        };
+        assert_eq!(words(true), [(0, "трудовой"), (1, "гражданско-"), (0, "правовой")]);
+        assert_eq!(words(false), [(0, "трудовой"), (1, "гражданско-правовой")]);
     }
     use crate::model::{LineSpacing, VertAlign};
 
@@ -4278,6 +4296,7 @@ mod tests {
                     punct_pull_free_ratio: 0.0,
                     punct_pull_free_em: 0.0,
                     squeeze_spaces: true,
+                    hyphen_breaks: true,
                     punct_half_out: false,
                     expand_shift_return: true,
                     ul_trail_space: false,

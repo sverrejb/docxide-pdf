@@ -276,8 +276,13 @@ impl RenderContext<'_> {
                 PUNCT_PULL_FREE
             },
             punct_pull_free_em: if self.compat_mode < 15 { 0.5 } else { 0.0 },
-            squeeze_spaces: self.compat_mode >= 15
+            // The 2010 layout narrows spaces too once compressPunctuation is
+            // on, and then no longer breaks after a hyphen (Word online probe of
+            // russian_anticorruption: "При этом," fits on 2.75pt spaces and
+            // "гражданско-правовой" wraps whole; doNotCompress does neither).
+            squeeze_spaces: (self.compat_mode >= 15 || self.compress_punctuation)
                 && matches!(para.alignment, crate::model::Alignment::Justify),
+            hyphen_breaks: self.compat_mode >= 15 || !self.compress_punctuation,
             punct_half_out: self.east_asian_lang,
             squeeze_line: self.wp_justification
                 && matches!(para.alignment, crate::model::Alignment::Justify),
