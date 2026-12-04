@@ -155,6 +155,13 @@ pub(super) struct CellParagraphLayout {
 }
 
 impl CellParagraphLayout {
+    /// Lines a row break keeps of this paragraph on each side.
+    pub(super) fn min_lines(&self) -> usize {
+        if self.two_line_widow { 2 } else { 1 }
+    }
+}
+
+impl CellParagraphLayout {
     pub(super) fn tag_kind(&self) -> StructType {
         if self.sole_formula {
             StructType::Formula

@@ -373,7 +373,7 @@ fn page_number_chars(fc: &FieldCode, page_num_formats: &[&str]) -> FastSet<char>
 }
 
 /// Caps and small caps draw every letter as a capital.
-fn extend_cased(chars: &mut FastSet<char>, run: &Run, text: impl IntoIterator<Item = char>) {
+fn extend_cased(chars: &mut impl Extend<char>, run: &Run, text: impl IntoIterator<Item = char>) {
     if run.caps || run.small_caps {
         chars.extend(text.into_iter().flat_map(char::to_uppercase));
     } else {
@@ -596,11 +596,7 @@ pub(super) fn collect_and_register_fonts(
         let text = ligature_text
             .entry(font_key_buf(run, &mut key_buf).to_string())
             .or_default();
-        if run.caps || run.small_caps {
-            text.extend(run.text.chars().flat_map(char::to_uppercase));
-        } else {
-            text.push_str(&run.text);
-        }
+        extend_cased(text, run, run.text.chars());
         text.push('\n');
     }
 

@@ -82,21 +82,18 @@ pub(super) fn embed_truetype(
     let mut ligature_glyphs: Vec<(char, String, ttf_parser::GlyphId)> = Vec::new();
     if !ctx.ligature_text.is_empty() {
         let table = super::ligature_table(standard_ligatures(&face, used_chars).into_iter());
-        let mut found: Vec<(&str, ttf_parser::GlyphId)> = Vec::new();
+        let mut found: BTreeMap<&str, ttf_parser::GlyphId> = BTreeMap::new();
         let text = ctx.ligature_text;
         let mut i = 0;
         while let Some(ch) = text[i..].chars().next() {
             match super::ligature_at(&table, &text[i..]) {
                 Some((letters, gid)) => {
-                    if !found.iter().any(|(f, _)| *f == &**letters) {
-                        found.push((letters, *gid));
-                    }
+                    found.entry(letters).or_insert(*gid);
                     i += letters.len();
                 }
                 None => i += ch.len_utf8(),
             }
         }
-        found.sort_unstable();
         let mut stand_ins = (super::LIGATURE_STAND_INS..)
             .filter_map(char::from_u32)
             .filter(|c| !used_chars.contains(c));

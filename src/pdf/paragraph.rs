@@ -2845,27 +2845,24 @@ pub(super) fn render_paragraph_block(
             (shd_left_outset, shd_right_outset),
             &regions,
         );
-        let text_top = state.pb.slot_top - bdr_top_pad;
-        let advances: Vec<f32> = lines
-            .iter()
-            .skip(1)
-            .map(|l| l.pitch.unwrap_or(line_h))
-            .collect();
-        let rects = if strips.len() == regions.len()
-            && strips.iter().any(|&s| s != (shd_left, shd_right))
-        {
+        let rects: Vec<_> = if strips.iter().any(|&s| s != (shd_left, shd_right)) {
+            let advances: Vec<f32> = lines
+                .iter()
+                .skip(1)
+                .map(|l| l.pitch.unwrap_or(line_h))
+                .collect();
             let first_h = (content_h.min(lines_h) - advances.iter().sum::<f32>()).max(0.0);
-            let mut y = text_top - first_h;
-            let mut tops = vec![shd_top];
-            for &adv in advances.iter().take(strips.len().saturating_sub(1)) {
-                tops.push(y);
-                y -= adv;
-            }
-            let bottoms = tops.iter().skip(1).copied().chain([shd_bottom]);
+            let (mut top, mut y) = (shd_top, state.pb.slot_top - bdr_top_pad - first_h);
+            let last = strips.len() - 1;
             strips
                 .iter()
-                .zip(tops.iter().zip(bottoms))
-                .map(|(&(l, r), (&t, b))| (l, r, t, b))
+                .enumerate()
+                .map(|(k, &(l, r))| {
+                    let rect = (l, r, top, if k == last { shd_bottom } else { y });
+                    top = y;
+                    y -= advances.get(k).copied().unwrap_or(0.0);
+                    rect
+                })
                 .collect()
         } else {
             vec![(shd_left, shd_right, shd_top, shd_bottom)]

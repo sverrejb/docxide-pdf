@@ -667,7 +667,7 @@ impl WordChunk {
     ) -> Self {
         let shown = shown_glyphs(entry, run, word);
         let mut starts = source_starts(run, word);
-        if shown != word {
+        if matches!(shown, std::borrow::Cow::Owned(_)) {
             // Source runs of one formatting ligate across their boundary
             // (Word online probe 2026-12-03: "kolekt" + "ivní" draws the
             // "ti" ligature); a run starting inside one starts after it.

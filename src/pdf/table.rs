@@ -1791,11 +1791,12 @@ pub(super) fn render_table(
         // instead).
         // Word 2013+ layout keeps two lines of a paragraph on each side of a
         // row break, Word 2010 layout one (`find_cell_split`).
-        let widow = |p: &CellParagraphLayout| if p.two_line_widow { 2 } else { 1 };
         let any_cell_multi_item = layout.cells.iter().any(|c| {
             c.items.len() > 1
                 || c.items.iter().any(|it| match it {
-                    CellContentItem::Paragraph(p) => p.lines.len() >= 2 * widow(p) && !p.keep_lines,
+                    CellContentItem::Paragraph(p) => {
+                        p.lines.len() >= 2 * p.min_lines() && !p.keep_lines
+                    }
                     CellContentItem::NestedTable { rows, .. } => {
                         rows.len() >= 2 || rows.iter().any(|r| r.split_min.is_some())
                     }
@@ -1805,8 +1806,13 @@ pub(super) fn render_table(
         // two in Word 2013+ layout or for a row taller than the page
         // (croatian_grant's 776pt row waits for the next page rather than put
         // one line in the 21.8pt above a footnote), else one.
-        let start_lines =
-            |p: &CellParagraphLayout| if row_h > page_content_h { 2 } else { widow(p) };
+        let start_lines = |p: &CellParagraphLayout| {
+            if row_h > page_content_h {
+                2
+            } else {
+                p.min_lines()
+            }
+        };
         // Whether every cell's first chunk fits in the room left: its first
         // paragraph (`start_lines` of a longer one) or first nested row, with
         // the opening space before that find_cell_split charges.

@@ -688,14 +688,14 @@ const DEFAULT_CS_FONT: &str = "Arial";
 /// Arial CYR, Times New Roman CYR, Courier New CE and Arial Baltic is all
 /// Calibri; "Arial Zqx" keeps Cyrillic in Arial).
 fn is_code_page_variant(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    ["cyr", "ce", "baltic", "greek", "tur"]
-        .iter()
-        .any(|suffix| {
-            lower
-                .strip_suffix(suffix)
-                .is_some_and(|base| ["arial ", "courier new ", "times new roman "].contains(&base))
-        })
+    name.rsplit_once(' ').is_some_and(|(base, suffix)| {
+        ["cyr", "ce", "baltic", "greek", "tur"]
+            .iter()
+            .any(|s| suffix.eq_ignore_ascii_case(s))
+            && ["arial", "courier new", "times new roman"]
+                .iter()
+                .any(|b| base.eq_ignore_ascii_case(b))
+    })
 }
 
 fn is_non_latin_letter(ch: char) -> bool {
@@ -726,7 +726,7 @@ fn split_run_by_script(run: Run) -> Vec<Run> {
             Some(&cs_font)
         } else if is_east_asian_char(ch) {
             ea_font.as_ref()
-        } else if is_non_latin_letter(ch) {
+        } else if code_page_fallback.is_some() && is_non_latin_letter(ch) {
             code_page_fallback.as_ref()
         } else {
             None

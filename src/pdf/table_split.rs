@@ -441,7 +441,7 @@ pub(super) fn find_cell_split(
             // The one-line minimum holds for a cell's later paragraphs too:
             // lithuanian_income_tax_committee_finding (mode 14) ends page 1
             // with the first line of its cell's second paragraph.
-            let keep = if p.two_line_widow { 2 } else { 1 };
+            let keep = p.min_lines();
             let fit = room.min(remaining.saturating_sub(keep));
             if fit >= keep && !p.keep_lines {
                 return CellCursor::at(pi, l0 + fit);

@@ -476,9 +476,7 @@ fn parse_kern(rpr: roxmltree::Node) -> Option<f32> {
 /// parts are left out: Word online drew Calibri "fi ti" alike with
 /// `contextual`, `historicalDiscretional` and `none` (probes 2026-12-03).
 fn parse_ligatures(rpr: roxmltree::Node) -> Option<bool> {
-    let node = rpr
-        .children()
-        .find(|n| n.has_tag_name((super::xml::W14_NS, "ligatures")))?;
+    let node = super::xml::find_child(rpr, "ligatures", super::xml::W14_NS)?;
     let val = node.attribute((super::xml::W14_NS, "val"))?;
     Some(val.starts_with("standard") || val == "all")
 }
