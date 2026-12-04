@@ -292,7 +292,7 @@ impl RenderContext<'_> {
                 self.compress_punctuation,
                 para.alignment,
             ),
-            hyphen_breaks: self.compat_mode >= 15 || !self.compress_punctuation,
+            hyphen_breaks: breaks_after_hyphens(self.compat_mode, self.compress_punctuation),
             punct_half_out: self.east_asian_lang,
             squeeze_line: self.wp_justification
                 && matches!(para.alignment, crate::model::Alignment::Justify),
@@ -311,6 +311,15 @@ impl RenderContext<'_> {
     }
 }
 
+/// Only the 2010 layout with `compressPunctuation` keeps hyphenated words
+/// whole (russian_anticorruption, mode 14); a settings part without a mode
+/// breaks after the hyphen in Latin, Cyrillic and URL words alike (Word
+/// online probe of kartaly_council 2026-12-05: "pravo-", "право-",
+/// "гражданско-" end the line).
+fn breaks_after_hyphens(compat_mode: u32, compress_punctuation: bool) -> bool {
+    compat_mode != 14 || !compress_punctuation
+}
+
 fn squeezes_spaces(
     compat_mode: u32,
     compress_punctuation: bool,
@@ -326,6 +335,14 @@ fn squeezes_spaces(
 #[cfg(test)]
 mod squeeze_policy_tests {
     use crate::model::Alignment::{Justify, Left};
+
+    #[test]
+    fn only_the_2010_layout_with_compression_keeps_hyphenated_words_whole() {
+        assert!(!super::breaks_after_hyphens(14, true));
+        assert!(super::breaks_after_hyphens(14, false));
+        assert!(super::breaks_after_hyphens(15, true));
+        assert!(super::breaks_after_hyphens(0, true));
+    }
 
     #[test]
     fn the_2010_layout_squeezes_any_alignment_only_with_compress_punctuation() {
