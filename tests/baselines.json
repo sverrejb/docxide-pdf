@@ -11585,8 +11585,8 @@
     "a11y_text": 1.0
   },
   "scraped/italian_evaluation_minutes": {
-    "jaccard": 0.8436,
-    "ssim": 0.8925,
+    "jaccard": 0.8437,
+    "ssim": 0.8926,
     "text_boundary": 1.0,
     "convert_ms": 115.1,
     "ua_fail": 2,
@@ -12397,7 +12397,7 @@
     "a11y_text": 1.0
   },
   "scraped/swiss_materials_extraction_zone_guidance": {
-    "jaccard": 0.591,
+    "jaccard": 0.5909,
     "ssim": 0.8024,
     "text_boundary": 1.0,
     "ua_fail": 2,

@@ -178,21 +178,22 @@ fn simd_lanczos(img: &image::DynamicImage, (w, h): (u32, u32)) -> Option<image::
 }
 
 /// Office picture brightness/contrast (`a:lum`, fractions of ±1.0) on 8-bit
-/// samples: contrast scales about mid-grey, brightness offsets, then clamp. Same
-/// mapping LibreOffice uses for its DrawingML import; Word's exact curve is
-/// undocumented, but this reproduces the washed-out stamp on
-/// italian_evaluation_minutes p7 (annotation #229).
+/// samples, as Word exports them (online probe 2026-12-04: grey steps under 30
+/// bright × contrast pairs, 263 of 270 samples exact, the rest off by one).
+/// Contrast scales about 127.5 by 1 + c below zero and 1 / (1 − c) above;
+/// half the brightness offset (b × 127.5) goes in before the scaling and half
+/// after, so Washout (+70%/−70%) lifts black to 205 instead of past white.
 pub(super) fn apply_lum(samples: &mut [u8], bright: f32, contrast: f32) {
-    let c = contrast.clamp(-1.0, 1.0) * 127.0;
+    let c = contrast.clamp(-1.0, 1.0) as f64;
     let scale = if c >= 0.0 {
-        128.0 / (128.0 - c)
+        1.0 / (1.0 - c).max(1e-6)
     } else {
-        (128.0 + c) / 128.0
+        1.0 + c
     };
-    let offset = bright.clamp(-1.0, 1.0) * 255.0;
+    let half_offset = bright.clamp(-1.0, 1.0) as f64 * 127.5;
     let lut: [u8; 256] = std::array::from_fn(|v| {
-        ((v as f32 - 128.0) * scale + 128.0 + offset)
-            .round()
+        ((v as f64 - 127.5 + half_offset) * scale + 127.5 + half_offset)
+            .floor()
             .clamp(0.0, 255.0) as u8
     });
     for s in samples {
@@ -1874,16 +1875,25 @@ mod tests {
     }
 
     #[test]
-    fn lum_washes_out_faint_ink_but_keeps_dark_ink() {
-        // The stamp on the italian_evaluation_minutes signature scan is a pale
-        // purple; +30%/+30% pushes it to white while the blue ink stays visible.
-        let mut px = [200u8, 190, 220, 60, 60, 150, 128, 0, 255];
-        apply_lum(&mut px, 0.3, 0.3);
-        assert_eq!(&px[..3], &[255, 255, 255]);
-        assert!(px[3] < 140 && px[5] < 240, "{px:?}");
-        assert_eq!(px[6], 205); // mid-grey: unchanged by contrast, +76.5 brightness
-        assert_eq!(px[7], 22); // (0-128)*1.424+128+76.5
-        assert_eq!(px[8], 255);
+    fn lum_matches_word_probe() {
+        // Rows of the 2026-12-04 online probe: grey steps through a:lum (bright, contrast).
+        let steps = [0u8, 32, 64, 96, 128, 160, 192, 224, 255];
+        let rows: [(f32, f32, [u8; 9]); 5] = [
+            (0.7, -0.7, [205, 214, 224, 234, 243, 253, 255, 255, 255]),
+            (0.4, -0.4, [132, 151, 171, 190, 209, 228, 247, 255, 255]),
+            (0.0, 0.3, [0, 0, 36, 82, 128, 173, 219, 255, 255]),
+            (0.2, 0.3, [7, 53, 98, 144, 190, 235, 255, 255, 255]),
+            (-0.5, 0.6, [0, 0, 0, 0, 0, 0, 65, 145, 223]),
+        ];
+        for (bright, contrast, word) in rows {
+            let mut px = steps;
+            apply_lum(&mut px, bright, contrast);
+            let off = px.iter().zip(word).map(|(&a, b)| a.abs_diff(b)).max();
+            assert!(
+                off <= Some(1),
+                "bright {bright} contrast {contrast}: {px:?} vs {word:?}"
+            );
+        }
     }
 
     #[test]
