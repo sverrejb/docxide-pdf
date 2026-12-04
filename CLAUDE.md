@@ -13,7 +13,7 @@ cargo build | cargo check | cargo fmt | cargo clippy
 ./tools/run-tests.sh --test visual_comparison     # one suite (a module of tests/suite/main.rs)
 ./tools/run-tests.sh --case case5                 # one fixture, full directory name
 ./tools/run-tests.sh --test accessibility         # PDF/UA-1 + structure parity (brew install verapdf poppler)
-./tools/run-tests.sh --test palette_comparison --palette  # colour palettes vs Word (opt-in, not a baseline)
+./tools/run-tests.sh --palette                    # colour palettes vs Word (opt-in, not a baseline)
 ./tools/check-wasm-host.sh                        # actual bare-wasm conversion in Node (Rust target required)
 ./tools/run-tests.sh --verbose                    # full cargo output, debugging only
 tools/worktree.sh new|remove|list                 # worktree lifecycle (see "Working alongside other sessions")

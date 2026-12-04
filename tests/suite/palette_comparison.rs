@@ -127,13 +127,18 @@ fn add_page(path: &Path, bins: &mut HashMap<[i32; 3], Bin>) -> Result<(), String
     Ok(())
 }
 
-/// A document's palette, heaviest colour first.
-fn palette(pages: &[PathBuf]) -> Result<Vec<Bin>, String> {
+/// A document's coloured ink in CIELAB bins 3 units wide.
+fn fine_bins(pages: &[PathBuf]) -> Result<HashMap<[i32; 3], Bin>, String> {
     let mut bins = HashMap::new();
     for p in pages {
         add_page(p, &mut bins)?;
     }
-    let mut bins: Vec<Bin> = bins.into_values().collect();
+    Ok(bins)
+}
+
+/// Palette entries, heaviest colour first.
+fn cluster(bins: impl IntoIterator<Item = Bin>) -> Vec<Bin> {
+    let mut bins: Vec<Bin> = bins.into_iter().filter(|b| b.mass > 0).collect();
     bins.sort_by_key(|b| std::cmp::Reverse(b.mass));
     // ponytail: greedy leader clustering by mass; k-means if gradients ever need a finer palette.
     let mut leaders: Vec<Bin> = Vec::new();
@@ -147,7 +152,51 @@ fn palette(pages: &[PathBuf]) -> Result<Vec<Bin>, String> {
         }
     }
     leaders.sort_by_key(|b| std::cmp::Reverse(b.mass));
-    Ok(leaders)
+    leaders
+}
+
+/// Mean cost per unit of coloured ink. Ink in the same fine bin on both sides cancels first:
+/// clustering the two sides separately places their palette entries differently in a smooth
+/// gradient, which cost case12 (pixels within ΔE 0.5 of Word's) 4 units.
+fn cost(word: &HashMap<[i32; 3], Bin>, ours: &HashMap<[i32; 3], Bin>) -> f64 {
+    let total = word
+        .values()
+        .map(|b| b.mass)
+        .sum::<u64>()
+        .max(ours.values().map(|b| b.mass).sum());
+    if total == 0 {
+        return 0.0;
+    }
+    let shrink = |b: &Bin, f: u64| {
+        let k = (b.mass - f) as f64 / b.mass as f64;
+        Bin {
+            lab: b.lab.map(|v| v * k),
+            rgb: b.rgb.map(|v| v * k),
+            mass: b.mass - f,
+        }
+    };
+    let (mut shared, mut word_rest, mut ours_rest) = (0.0, Vec::new(), Vec::new());
+    for (key, w) in word {
+        match ours.get(key) {
+            Some(o) => {
+                let f = w.mass.min(o.mass);
+                shared += f as f64 * de(w.centre(), o.centre()) as f64;
+                word_rest.push(shrink(w, f));
+            }
+            None => word_rest.push(*w),
+        }
+    }
+    for (key, o) in ours {
+        let f = word.get(key).map_or(0, |w| w.mass.min(o.mass));
+        ours_rest.push(shrink(o, f));
+    }
+    let (word_rest, ours_rest) = (cluster(word_rest), cluster(ours_rest));
+    let rest_total = word_rest
+        .iter()
+        .map(|b| b.mass)
+        .sum::<u64>()
+        .max(ours_rest.iter().map(|b| b.mass).sum());
+    (shared + transport(&word_rest, &ours_rest).0 * rest_total as f64) / total as f64
 }
 
 /// Mean cost per unit of coloured ink (0..=MISSING_DE) and the flows (word, ours, mass).
@@ -202,13 +251,23 @@ struct Row {
     ours_only: Vec<(String, f64)>,
 }
 
-fn compare(case: &str, word: &[Bin], ours: &[Bin]) -> Option<Row> {
+fn compare(
+    case: &str,
+    word_bins: &HashMap<[i32; 3], Bin>,
+    ours_bins: &HashMap<[i32; 3], Bin>,
+) -> Option<Row> {
+    let (word, ours) = (
+        cluster(word_bins.values().copied()),
+        cluster(ours_bins.values().copied()),
+    );
+    let (word, ours) = (&word[..], &ours[..]);
     let wmass: u64 = word.iter().map(|b| b.mass).sum();
     let omass: u64 = ours.iter().map(|b| b.mass).sum();
     if wmass.max(omass) < MIN_MASS {
         return None;
     }
-    let (cost, flows) = transport(word, ours);
+    let cost = cost(word_bins, ours_bins);
+    let (_, flows) = transport(word, ours);
     let share = |m: u64| m as f64 / wmass.max(1) as f64;
     let colours = word
         .iter()
@@ -318,7 +377,7 @@ fn palette_comparison() {
         .par_iter()
         .filter_map(|f| {
             let pal = |p| {
-                palette(p)
+                fine_bins(p)
                     .map_err(|e| println!("  [ERROR] {}: {e}", f.name))
                     .ok()
             };
@@ -345,6 +404,19 @@ mod tests {
             rgb: [0.0; 3],
             mass,
         }
+    }
+
+    #[test]
+    fn identical_gradient_costs_nothing() {
+        let ramp: HashMap<[i32; 3], Bin> = (0..40)
+            .map(|i| {
+                (
+                    [20 + i, 10, -10],
+                    bin([60.0 + i as f32 * 3.0, 30.0, -30.0], 50 + i as u64 * 7),
+                )
+            })
+            .collect();
+        assert!(cost(&ramp, &ramp) < 1e-6);
     }
 
     #[test]

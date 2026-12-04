@@ -7,7 +7,7 @@
 #   ./tools/run-tests.sh --test visual_comparison  # one suite (a module of tests/suite)
 #   ./tools/run-tests.sh --case case5           # one fixture
 #   ./tools/run-tests.sh --libreoffice          # include LibreOffice comparison (opt-in)
-#   ./tools/run-tests.sh --palette              # include the palette (colour) comparison (opt-in)
+#   ./tools/run-tests.sh --palette              # the palette (colour) comparison only (opt-in)
 #   ./tools/run-tests.sh --verbose              # show full cargo output
 
 set -euo pipefail
@@ -31,6 +31,7 @@ while [[ $# -gt 0 ]]; do
         *) echo "Unknown arg: $1"; exit 1 ;;
     esac
 done
+[[ $PALETTE -eq 1 && -z $TEST_NAME ]] && TEST_NAME=palette_comparison
 
 # Build cargo command. --no-fail-fast: one failing suite (e.g. accessibility)
 # must not skip the others, or their scores silently go missing.

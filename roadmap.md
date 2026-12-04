@@ -5,17 +5,50 @@ Open work only. Finished rounds, their rules and evidence live in git history
 
 ## Open fixture leads
 
-**Palette comparison leads (2026-12-04, `run-tests.sh --palette`):**
-- connector-paragraph-anchor-0/-240/-plain-0/-plain-240 (0.0): Word draws
-  the rule green (#3A7C22), we draw it black.
-- tokyo_welfare_infrastructure_briefing (39.8): the rounded box outline is
-  #385D89 in Word, #4F81BD in ours (ΔE 16): a theme-colour shade missed.
-- border-group-between-bands (45.4): page 3, the yellow shading of the
-  paragraph split across the page break is not drawn on its continuation.
-- australian_higher_education_guidelines (0.0): Word's faint cream cell fill
-  (#FEFEE3) is missing; its table borders are light where ours are black.
-- case139–case150: the same grey-blue rules carry ~80% more ink in ours
-  (heavier stroke?); under the score's ink cutoff, seen in the prototype.
+**Palette comparison leads (2026-12-04, `run-tests.sh --palette`; score, then
+page):**
+- Wrong colour:
+  - connector-paragraph-anchor-0/-240/-plain-0/-plain-240 (0.0): Word draws
+    the rule green (#3A7C22), we draw it black.
+  - tokyo_welfare_infrastructure_briefing (39.8): the rounded box outline is
+    #385D89 in Word, #4F81BD in ours (ΔE 16): a theme-colour shade missed.
+  - alpharetta_school_governance_council (36.0) p1: the member table's
+    borders (`w:color="auto"` in tblBorders) are black in Word and dark blue
+    (#213A64) in ours, 5× Word's coloured ink.
+  - vaccines_history_chapter (79.9) p1: the timeline arrow is lavender grey
+    #CFD4EA in Word, #B3C5E7 in ours (ΔE 10).
+  - case38 (71.8): the 3-stop red-green-blue gradient keeps pure stops and
+    short blends in Word; ours blends through orange, yellow and cyan
+    (#1AD70C → #74EA00, ΔE 15). The 45° dark-blue-to-yellow corner differs too.
+- Missing or extra ink:
+  - border-group-between-bands (45.4) p3: the yellow shading of the
+    paragraph split across the page break is not drawn on its continuation.
+  - australian_higher_education_guidelines (0.0) p21: Word's faint cream cell
+    fill (#FEFEE3) is missing; its table borders are light where ours are black.
+    Its reference is a desktop Word 2024 export, not online: re-export first.
+  - dreher_student_achievement_awards (58.4) p1: the WordArt title is a blue
+    gradient in Word and clipped at its top in ours; the "AAAA" WordArt is
+    large gradient blue in Word, small plain black in ours.
+  - paragraph-border-styles (83.3): the wave border is thin and light
+    (#89B0C8) in Word, full weight in the border colour in ours.
+  - run-borders (77.0) p10: Word's cyan highlight boxes are taller than ours
+    (73% against 51% of the coloured ink) on lines that mix font sizes.
+  - textbox-oversized-inline-image (81.2) p2: Word smooths the upscaled
+    checkerboard picture, ours draws hard pixels.
+  - text-box-table-autofit-pictures (89.4): P5's blue picture overflows the
+    text box in Word; ours clips it at the box edge.
+  - spanish_secondary_school_program_form (89.4) p1: the cartoon picture
+    (#F08459) is missing besides the header layout (lead above).
+  - case139–case150: the same grey-blue rules carry ~80% more ink in ours
+    (heavier stroke?); under the score's ink cutoff, seen in the prototype.
+- Pictures: logos stored as PNG lose 10–25 points where Word keeps them
+  Flate and we write JPEG at the same size (croatian_thesis_topic 72.6,
+  americas_counter_terrorism 78.1, cote_dazur 73.7): JPEG fringes on thin
+  coloured lines (see the palette-PNG entry under Other features). Word
+  also stores cropped pixels where we store more (cote_dazur 478×161 against
+  our 479×202; massachusetts_community_sanitation p1 116×92 against 116×495;
+  cyprus_ucits 1423×283 against 1429×294) and some sizes differ by one
+  pixel (oahu 197×194 against 198×195).
 
 **Scrape round 2026-12-03 (10 new scraped fixtures):**
 - spanish_secondary_school_program_form (42.4): its header holds a floating
@@ -819,7 +852,9 @@ Backlog (details in `current_focus/A11Y.md`):
   (indigenous_innovation's 1889×9 strip, learning_cultures' 14×16 4-bit
   icon) while it resamples dutch_government's 3072×2078 one to RGB; find
   that threshold. Palette PNGs with tRNS go RGB + SMask in Word, always
-  Flate; ours pick JPEG when smaller (ut_koer, polish_municipal).
+  Flate; ours pick JPEG when smaller (ut_koer, polish_municipal). Opaque RGB
+  PNG logos too: croatian_thesis_topic and americas_counter_terrorism are
+  Flate in Word, JPEG in ours (palette comparison, 2026-12-04).
 - altChunk HTML: `ul`/`ol`/`li` are dropped by the converter.
 - `tblGrid`-less column inference (`row_widths`) doesn't add `gridBefore`
   columns (Word always writes a tblGrid).
@@ -1067,8 +1102,11 @@ All are meant to keep output identical unless the entry says otherwise.
 
 - Palette comparison (`tests/suite/palette_comparison.rs`, opt-in): not a
   baseline and not on the comparison site yet. Decide after some use whether
-  it earns a baseline column; greedy transport approximates the earth mover's
-  distance and gradients split into many palette entries.
+  it earns a baseline column. Greedy transport approximates the earth mover's
+  distance. Photos and logos keep a floor of a few points from JPEG and
+  resampling differences (mongolian_human_rights_law 78.5 and oahu 84.6 with
+  the same DCT sizes as Word); a pixel-aligned colour check inside pictures
+  would separate encoder noise from wrong colours.
 - Engine-comparison site: veraPDF already runs once per fixture; if runs
   grow, batch it per shard via a `page-metrics` pre-pass.
   `engine_compare.py` `pdf_creator()` truncates Quartz producers at the
