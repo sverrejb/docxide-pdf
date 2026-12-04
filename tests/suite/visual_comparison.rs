@@ -54,10 +54,10 @@ fn save_side_by_side(img_a: &DynamicImage, img_b: &DynamicImage, out: &Path) -> 
         .map_err(|e| e.to_string())
 }
 
-struct FixturePages {
-    name: String,
-    ref_pages: Vec<PathBuf>,
-    gen_pages: Vec<PathBuf>,
+pub(crate) struct FixturePages {
+    pub(crate) name: String,
+    pub(crate) ref_pages: Vec<PathBuf>,
+    pub(crate) gen_pages: Vec<PathBuf>,
     output_base: PathBuf,
     diffs_fresh: bool,
     pdf_bytes: Option<u64>,
@@ -138,7 +138,7 @@ fn prepare_entry(
     })
 }
 
-fn prepared_fixtures() -> &'static Vec<FixturePages> {
+pub(crate) fn prepared_fixtures() -> &'static Vec<FixturePages> {
     static FIXTURES: OnceLock<Vec<FixturePages>> = OnceLock::new();
     FIXTURES.get_or_init(|| {
         let fixture_dirs = common::discover_fixtures().expect("Failed to read tests/fixtures");

@@ -5,6 +5,18 @@ Open work only. Finished rounds, their rules and evidence live in git history
 
 ## Open fixture leads
 
+**Palette comparison leads (2026-12-04, `run-tests.sh --palette`):**
+- connector-paragraph-anchor-0/-240/-plain-0/-plain-240 (0.0): Word draws
+  the rule green (#3A7C22), we draw it black.
+- tokyo_welfare_infrastructure_briefing (39.8): the rounded box outline is
+  #385D89 in Word, #4F81BD in ours (ΔE 16): a theme-colour shade missed.
+- border-group-between-bands (45.4): page 3, the yellow shading of the
+  paragraph split across the page break is not drawn on its continuation.
+- australian_higher_education_guidelines (0.0): Word's faint cream cell fill
+  (#FEFEE3) is missing; its table borders are light where ours are black.
+- case139–case150: the same grey-blue rules carry ~80% more ink in ours
+  (heavier stroke?); under the score's ink cutoff, seen in the prototype.
+
 **Scrape round 2026-12-03 (10 new scraped fixtures):**
 - spanish_secondary_school_program_form (42.4): its header holds a floating
   table (tblpYSpec top, margin-relative, 42.5-121.8pt), a wrapSquare logo
@@ -1053,6 +1065,10 @@ All are meant to keep output identical unless the entry says otherwise.
 
 ## Test harness and tooling
 
+- Palette comparison (`tests/suite/palette_comparison.rs`, opt-in): not a
+  baseline and not on the comparison site yet. Decide after some use whether
+  it earns a baseline column; greedy transport approximates the earth mover's
+  distance and gradients split into many palette entries.
 - Engine-comparison site: veraPDF already runs once per fixture; if runs
   grow, batch it per shard via a `page-metrics` pre-pass.
   `engine_compare.py` `pdf_creator()` truncates Quartz producers at the

@@ -7,6 +7,7 @@
 #   ./tools/run-tests.sh --test visual_comparison  # one suite (a module of tests/suite)
 #   ./tools/run-tests.sh --case case5           # one fixture
 #   ./tools/run-tests.sh --libreoffice          # include LibreOffice comparison (opt-in)
+#   ./tools/run-tests.sh --palette              # include the palette (colour) comparison (opt-in)
 #   ./tools/run-tests.sh --verbose              # show full cargo output
 
 set -euo pipefail
@@ -17,6 +18,7 @@ TEST_NAME=""
 CASE_FILTER=""
 GROUP_FILTER=""
 LO_COMPARE=0
+PALETTE=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -25,6 +27,7 @@ while [[ $# -gt 0 ]]; do
         --case) CASE_FILTER="$2"; shift 2 ;;
         --group) GROUP_FILTER="$2"; shift 2 ;;
         --libreoffice|--lo) LO_COMPARE=1; shift ;;
+        --palette) PALETTE=1; shift ;;
         *) echo "Unknown arg: $1"; exit 1 ;;
     esac
 done
@@ -43,6 +46,7 @@ CARGO_ARGS+=("--" "--nocapture")
 [[ -n "$CASE_FILTER" ]] && export DOCXIDE_CASE="$CASE_FILTER"
 [[ -n "$GROUP_FILTER" ]] && export DOCXIDE_GROUP="$GROUP_FILTER"
 [[ "$LO_COMPARE" -eq 1 ]] && export DOCXIDE_LO_COMPARE=1
+[[ "$PALETTE" -eq 1 ]] && export DOCXIDE_PALETTE=1
 
 # The harness reuses a generated.pdf that is newer than every src/ file, so a src/ edit made while
 # a run converts leaves PDFs from the old code that look current. Touching lib.rs makes them stale.
@@ -82,6 +86,7 @@ fi
 # Clean slate for scores and hashes
 rm -f tests/output/latest_scores.json
 rm -f tests/output/latest_hashes.json
+rm -f tests/output/palette_report.txt
 
 # Run tests, capture output
 TMPFILE=$(mktemp tests/output/.run-log.XXXXXX) # inside the repo: the sandbox may refuse the system temp dir
@@ -147,5 +152,7 @@ if [[ -f tests/output/latest_scores.json ]]; then
 elif [[ $CARGO_EXIT -ne 0 && -z "$COMPILE_ERRORS" ]]; then
     echo "Tests failed but no scores produced. Run with --verbose for details."
 fi
+
+[[ -f tests/output/palette_report.txt ]] && { echo; cat tests/output/palette_report.txt; }
 
 exit $CARGO_EXIT
