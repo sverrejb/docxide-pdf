@@ -10690,9 +10690,9 @@
     "a11y_text": 0.8929
   },
   "scraped/air_pollution_permit_form": {
-    "jaccard": 0.6854,
-    "ssim": 0.8246,
-    "text_boundary": 0.9143,
+    "jaccard": 0.8682,
+    "ssim": 0.9446,
+    "text_boundary": 0.9714,
     "convert_ms": 12.0,
     "ua_fail": 2,
     "a11y_missing": 18,
@@ -10914,8 +10914,8 @@
     "a11y_text": 1.0
   },
   "scraped/chinese_costume_design_course": {
-    "jaccard": 0.5998,
-    "ssim": 0.8589,
+    "jaccard": 0.6002,
+    "ssim": 0.8592,
     "text_boundary": 0.8193,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -10924,8 +10924,8 @@
     "a11y_text": 0.7054
   },
   "scraped/chinese_student_union_nomination_form": {
-    "jaccard": 0.6216,
-    "ssim": 0.9164,
+    "jaccard": 0.6214,
+    "ssim": 0.9163,
     "text_boundary": 0.9672,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11421,6 +11421,16 @@
     "a11y_struct": 0.9925,
     "a11y_text": 0.9805
   },
+  "scraped/florida_fast_progress_parent_letter": {
+    "jaccard": 0.876,
+    "ssim": 0.9627,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 0.977,
+    "a11y_text": 1.0
+  },
   "scraped/french_lease_early_termination_form": {
     "jaccard": 0.8048,
     "ssim": 0.9653,
@@ -11522,6 +11532,16 @@
     "ua_deficit": 0,
     "a11y_struct": 0.7535,
     "a11y_text": 0.8992
+  },
+  "scraped/indonesian_banking_law_reflection": {
+    "jaccard": 0.9214,
+    "ssim": 0.9715,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
   },
   "scraped/indonesian_benchmarking_guide": {
     "jaccard": 0.8625,
@@ -11626,6 +11646,26 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "scraped/italian_school_exit_authorization": {
+    "jaccard": 0.7143,
+    "ssim": 0.8356,
+    "text_boundary": 0.9231,
+    "ua_fail": 4,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 0.901,
+    "a11y_text": 1.0
+  },
+  "scraped/italian_special_needs_plan_review": {
+    "jaccard": 0.7157,
+    "ssim": 0.8901,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 0.9422,
+    "a11y_text": 1.0
+  },
   "scraped/italian_teacher_hiring_preferences": {
     "jaccard": 0.8782,
     "ssim": 0.9371,
@@ -11695,6 +11735,16 @@
     "a11y_missing": 0,
     "ua_deficit": 0,
     "a11y_struct": 0.7826,
+    "a11y_text": 1.0
+  },
+  "scraped/lead_service_line_replacement_notice": {
+    "jaccard": 0.8813,
+    "ssim": 0.9319,
+    "text_boundary": 0.9744,
+    "ua_fail": 4,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
   "scraped/learning_cultures_dissertation": {
@@ -12068,9 +12118,19 @@
     "a11y_struct": 0.9779,
     "a11y_text": 0.9956
   },
+  "scraped/psap_backup_plan_approval_request": {
+    "jaccard": 0.9433,
+    "ssim": 0.9814,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 0.9946,
+    "a11y_text": 1.0
+  },
   "scraped/radiographer_interventional_job_desc": {
-    "jaccard": 0.8714,
-    "ssim": 0.932,
+    "jaccard": 0.883,
+    "ssim": 0.9566,
     "text_boundary": 0.9917,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12129,6 +12189,16 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "scraped/russian_anticorruption_law_guidance": {
+    "jaccard": 0.7555,
+    "ssim": 0.8617,
+    "text_boundary": 0.9337,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 0.9588,
+    "a11y_text": 1.0
+  },
   "scraped/russian_board_meeting_disclosure": {
     "jaccard": 0.88,
     "ssim": 0.9497,
@@ -12147,6 +12217,16 @@
     "a11y_missing": 0,
     "ua_deficit": 0,
     "a11y_struct": 0.9792,
+    "a11y_text": 1.0
+  },
+  "scraped/russian_conference_application_form": {
+    "jaccard": 0.9325,
+    "ssim": 0.9775,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 0.9893,
     "a11y_text": 1.0
   },
   "scraped/russian_construction_org_council_minutes": {
@@ -12395,6 +12475,16 @@
     "a11y_struct": 0.9846,
     "a11y_text": 0.8662
   },
+  "scraped/slovenian_fishing_board_minutes": {
+    "jaccard": 0.8638,
+    "ssim": 0.9501,
+    "text_boundary": 0.973,
+    "ua_fail": 3,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 0.776,
+    "a11y_text": 1.0
+  },
   "scraped/spanish_constitutional_court_1985": {
     "jaccard": 0.9307,
     "ssim": 0.9693,
@@ -12514,6 +12604,16 @@
     "a11y_missing": 0,
     "ua_deficit": 0,
     "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "scraped/taiwanese_university_student_wage_form": {
+    "jaccard": 0.5012,
+    "ssim": 0.8231,
+    "text_boundary": 0.8947,
+    "ua_fail": 0,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.9944,
     "a11y_text": 1.0
   },
   "scraped/tokyo_welfare_infrastructure_briefing": {
