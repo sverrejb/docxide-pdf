@@ -1903,12 +1903,12 @@ pub(super) fn render_paragraph_block(
             &[],
             &chain_notes,
             &state.pb.footnote_ids_set,
-            if opens_note_area {
+            if opens_note_area && state.pb.note_flow.is_none() {
                 ctx.note_separator.height
             } else {
                 0.0
             },
-            |id| footnote_height(id, &doc.footnotes, ctx, col_geometry[state.current_col].1),
+            |id| super::note_charge(state, doc, ctx, col_geometry, id),
         );
         // A chain no page can hold starts on a new page and flows from
         // there: its later paragraphs keep only their own link to the next,
@@ -2003,6 +2003,7 @@ pub(super) fn render_paragraph_block(
         fit >= if para.widow_control { 2 } else { 1 }
     };
     let split_note = if para_fn_extra > 0.0
+        && state.pb.note_flow.is_none()
         && !fits_with_notes(para_fn_extra)
         && (keep_next_extra > 0.0 || !body_splits())
     {

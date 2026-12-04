@@ -346,6 +346,133 @@ pub(super) fn render_page_footnotes(
     )
 }
 
+/// Notes and the line ranges of each a column shows.
+type NoteParts = Vec<(u32, Range<usize>)>;
+
+/// A multi-column page's notes as Word sets them: one flow through the
+/// columns, filled in order from a shared top (case82: a 5-line note runs 3
+/// lines under column 1 and 2 under column 2; notes cited in columns 2 and 3
+/// start under column 1). The area is the least height that takes the note
+/// lines in order into the columns (case82: 3 + 2, 2 + 2 and 6 / 5 / 5
+/// lines). Returns the area's height below the separator and each column's
+/// note parts.
+// ponytail: every column takes the first one's width; unequal columns would need per-column line heights
+pub(super) fn flow_notes(
+    ids: &[u32],
+    footnotes: &HashMap<u32, Footnote>,
+    ctx: &RenderContext,
+    cols: usize,
+    width: f32,
+) -> (f32, Vec<NoteParts>) {
+    let lines: Vec<(u32, usize, f32)> = ids
+        .iter()
+        .flat_map(|&id| {
+            footnote_line_heights(id, footnotes, ctx, width)
+                .into_iter()
+                .enumerate()
+                .map(move |(i, h)| (id, i, h))
+        })
+        .collect();
+    if lines.is_empty() {
+        return (0.0, Vec::new());
+    }
+    let heights: Vec<f32> = lines.iter().map(|l| l.2).collect();
+    let (height, spans) = fill_columns(&heights, cols);
+    let columns = spans
+        .into_iter()
+        .map(|span| {
+            let mut parts: NoteParts = Vec::new();
+            for &(id, i, _) in &lines[span] {
+                match parts.last_mut() {
+                    Some((last, part)) if *last == id && part.end == i => part.end = i + 1,
+                    _ => parts.push((id, i..i + 1)),
+                }
+            }
+            parts
+        })
+        .collect();
+    (height, columns)
+}
+
+/// Lines of `heights` filled in order into at most `cols` columns of the
+/// least height `flow_notes` finds: that height (the fullest column's) and
+/// each column's lines.
+fn fill_columns(heights: &[f32], cols: usize) -> (f32, Vec<Range<usize>>) {
+    let total: f32 = heights.iter().sum();
+    let tallest = heights.iter().copied().fold(0.0, f32::max);
+    let mut h = (total / cols.max(1) as f32).max(tallest);
+    loop {
+        let mut starts = vec![0];
+        let (mut fill, mut height, mut grow) = (0.0f32, 0.0f32, f32::INFINITY);
+        for (i, &lh) in heights.iter().enumerate() {
+            if fill > 0.0 && fill + lh > h + 0.01 {
+                grow = grow.min(fill + lh - h);
+                starts.push(i);
+                fill = 0.0;
+            }
+            fill += lh;
+            height = height.max(fill);
+        }
+        if starts.len() <= cols {
+            let ends = starts[1..].iter().copied().chain([heights.len()]);
+            return (
+                height,
+                starts.iter().zip(ends).map(|(&a, b)| a..b).collect(),
+            );
+        }
+        h += grow;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+/// `flow_notes` drawn: the separator over the first column only (case82), each
+/// column's notes from the area's shared top down.
+pub(super) fn render_flowed_footnotes(
+    content: &mut Content,
+    fn_ids: &[u32],
+    footnotes: &HashMap<u32, Footnote>,
+    footnote_display_order: &HashMap<u32, String>,
+    ctx: &RenderContext,
+    cols: &[(f32, f32)],
+    margin_bottom: f32,
+    gradient_specs: &mut Vec<super::GradientSpec>,
+    notes: NoteTagger<'_>,
+) -> Vec<(u32, f32)> {
+    let width = cols.first().map_or(0.0, |c| c.1);
+    let (height, parts) = flow_notes(fn_ids, footnotes, ctx, cols.len(), width);
+    if parts.is_empty() {
+        return Vec::new();
+    }
+    let top = margin_bottom + height;
+    let separator = &ctx.note_separator;
+    let (rule_centre, thickness) = separator.rule;
+    let sep_y = top + separator.height - rule_centre;
+    // The rule keeps its 144pt past a narrower first column (case82's three).
+    let span = cols.last().map_or(width, |c| c.0 + c.1 - cols[0].0);
+    draw_note_separator(content, cols[0].0, sep_y, span, thickness);
+    let mut tops = Vec::new();
+    for (col, part) in cols.iter().zip(&parts) {
+        tops.extend(render_notes_downward(
+            content,
+            top,
+            part,
+            footnotes,
+            footnote_display_order,
+            ctx,
+            col.0,
+            col.1,
+            gradient_specs,
+            NoteTagger {
+                tags: &mut *notes.tags,
+                page: notes.page,
+                endnote: notes.endnote,
+                links: &mut *notes.links,
+            },
+        ));
+    }
+    tops
+}
+
 fn draw_note_separator(
     content: &mut Content,
     margin_left: f32,
@@ -510,4 +637,22 @@ fn render_notes_downward(
         }
     }
     tops
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notes_fill_columns_from_a_shared_top() {
+        // case82 p1: one 5-line note over two columns runs 3 + 2.
+        let (h, spans) = fill_columns(&[15.0; 5], 2);
+        assert_eq!((h, spans), (45.0, vec![0..3, 3..5]));
+        // p3: 9 + 7 lines with a 10pt gap after the first note over three
+        // columns: 6 lines, then 3 + gap + 2, then 5, as in Word.
+        let mut heights = vec![15.0; 16];
+        heights[8] += 10.0;
+        let (h, spans) = fill_columns(&heights, 3);
+        assert_eq!((h, spans), (90.0, vec![0..6, 6..11, 11..16]));
+    }
 }

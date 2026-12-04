@@ -171,8 +171,7 @@ origin/gh-pages:report.json`):** 48 fixtures where another engine beats us
 by ≥3pp J (120 on 2026-11-07), ours vs the best engine:
 - ≥20pp: empty-margin-frame-long-prefix 47.5 (office2pdf 88.9),
   italian_academic_cv_form 52.9 (LibreOffice 85.6), vaccines_history_chapter
-  46.4 (LO 78.2), slovak_pedagogical_practice 27.2 (LO 57.5), case82 22.6
-  (dxpdf 49.7), case60 75.0 (office2pdf 97.6),
+  46.4 (LO 78.2), slovak_pedagogical_practice 27.2 (LO 57.5), case60 75.0 (office2pdf 97.6),
   nested-floats-spaced-text-bottom-cell 42.8 (LO 63.2).
 - 10–17pp: candidate_reference_check_form 73.8, case145 58.2, case140 56.2,
   line-anchor-overrides 76.6,
@@ -757,15 +756,17 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 ## Columns and sections
 
-- Footnotes in a multi-column section (case82 J 22.8): Word sets a page's
-  notes as one flow through a note area split into the section's columns,
-  every column's notes starting at one top: p1's 5-line note 1 (referenced
-  in column 1) runs 3 lines under column 1 and 2 under column 2, p2's
-  4-line note 2 runs 2 + 2, and p3's notes 3 and 4 (referenced in columns 2
-  and 3) start under column 1, whose body ends early to make room. We put
-  each note whole under its reference's column. Needs a per-page relayout
-  (a later column's note shortens an earlier column); the line-range note
-  bookings (`book_footnote_part`) can carry a note into the next column.
+- Footnotes in a multi-column section flow through the columns
+  (`footnotes::flow_notes`, case82), but not yet: notes cited in tables,
+  unequal column widths, a balanced region (continuous break after it) or a
+  page whose notes need its whole body (no split to the next page in a
+  flow; such a region falls back to per-column notes). No fixture has any
+  of these. A page whose area cycles (the larger area pushes a reference
+  off, the smaller keeps it) takes the larger and leaves space above the
+  notes; Word's choice is unprobed (60-paragraph two-column stress copy of
+  case82's generate.py; the Word export failed this session). case82's
+  note marks sit 1.6pt above Word's (637.62 vs 639.20 on p3) and note
+  lines drift 0.2–0.4pt, which keeps its pages near J 85.
 - case80's 4-column region: Word's separator runs one line (15pt) below
   column 1's last space after; unexplained. The table probe's region ends
   1.6pt off. Each balancing trial lays the region out again.

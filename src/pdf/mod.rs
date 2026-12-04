@@ -463,10 +463,13 @@ fn track_page_footnote(
     col: (f32, f32),
     id: u32,
 ) {
-    let height = doc
-        .footnotes
-        .contains_key(&id)
-        .then(|| footnote_height(id, &doc.footnotes, ctx, col.1));
+    let height = doc.footnotes.contains_key(&id).then(|| {
+        if state.pb.note_flow.is_some() {
+            state.pb.note_flow_growth(id, &doc.footnotes, ctx)
+        } else {
+            footnote_height(id, &doc.footnotes, ctx, col.1)
+        }
+    });
     state.pb.book_footnote(
         id,
         col,
@@ -559,13 +562,35 @@ fn page_footnote_extra(
         line_refs,
         run_refs,
         &state.pb.footnote_ids_set,
-        if state.pb.col_fn_reserved == 0.0 {
+        if state.pb.col_fn_reserved == 0.0 && state.pb.note_flow.is_none() {
             ctx.note_separator.height
         } else {
             0.0
         },
-        |id| footnote_height(id, &doc.footnotes, ctx, col_geometry[state.current_col].1),
+        |id| note_charge(state, doc, ctx, col_geometry, id),
     )
+}
+
+/// The room footnote `id` takes from the current column: in a note flow,
+/// what the page's shared note area grows by (separator included).
+fn note_charge(
+    state: &LayoutState,
+    doc: &Document,
+    ctx: &RenderContext,
+    col_geometry: &[(f32, f32)],
+    id: u32,
+) -> f32 {
+    if state.pb.note_flow.is_some() {
+        state.pb.note_flow_growth(id, &doc.footnotes, ctx)
+    } else {
+        footnote_height(id, &doc.footnotes, ctx, col_geometry[state.current_col].1)
+    }
+}
+
+/// Whether note areas differ, a missing page's being none.
+fn note_areas_differ(a: &[f32], b: &[f32]) -> bool {
+    (0..a.len().max(b.len()))
+        .any(|i| (a.get(i).unwrap_or(&0.0) - b.get(i).unwrap_or(&0.0)).abs() > 0.01)
 }
 
 /// How many of `lines` fit in `room`, `fn_extra[i]` being the footnote room
@@ -1699,6 +1724,77 @@ fn render_pass(
             // Keep footnote space booked while the region was laid out.
             state.effective_margin_bottom += page_bottom - lo;
             Some(h.min(top - page_bottom))
+        } else if col_count > 1
+            && section.blocks.iter().any(
+                |b| matches!(b, Block::Paragraph(p) if p.runs.iter().any(|r| r.footnote_id.is_some())),
+            )
+        {
+            // Each page's note area depends on the notes its text cites, and
+            // the text on the room the area leaves: lay the region out again,
+            // growing the first page whose notes outgrow their area and
+            // finding the pages after it anew. An area only grows, so a
+            // reference pushed off a page leaves it room to spare, never notes
+            // over text.
+            // ponytail: one full region layout per round; start trials at the page being settled if regions get long
+            let body_h = state.pb.page_top_y - state.effective_margin_bottom;
+            // Settled pages' areas, then the area tried for page `settled`;
+            // `tried` holds its (area, need) pairs.
+            let mut areas: Vec<f32> = Vec::new();
+            let (mut settled, mut tried, mut least) = (0, Vec::<(f32, f32)>::new(), false);
+            let mut rounds = 0;
+            let flows = loop {
+                rounds += 1;
+                let mut trial = state.trial(state.effective_margin_bottom);
+                trial.pb.begin_note_flow(
+                    areas.clone(),
+                    &col_geometry,
+                    &mut trial.effective_margin_bottom,
+                );
+                layout_blocks(&mut trial);
+                let need = trial.pb.note_flow_needs(&doc.footnotes, &ctx);
+                let Some(&f) = need.get(settled) else {
+                    break true;
+                };
+                // Notes a page cannot hold must split across pages, which only
+                // the per-column booking does.
+                if f >= body_h || rounds > 10 * (need.len() + 1) {
+                    break false;
+                }
+                let a = areas.get(settled).copied().unwrap_or(0.0);
+                if f <= a + 0.01 && (a - f <= 0.01 || least) {
+                    areas.resize(settled, 0.0);
+                    areas.push(a);
+                    (settled, least) = (settled + 1, false);
+                    tried.clear();
+                    continue;
+                }
+                tried.push((a, f));
+                // Back at an area already tried: the page cycles (a bigger
+                // area pushes a reference off it, a smaller one keeps it), so
+                // take the least area that held its own notes.
+                let next = if tried.iter().any(|&(t, _)| (t - f).abs() <= 0.01) {
+                    let holds = tried.iter().filter(|&&(t, n)| n <= t + 0.01).map(|p| p.0);
+                    match holds.reduce(f32::min) {
+                        Some(t) => {
+                            least = true;
+                            t
+                        }
+                        None => tried.iter().map(|p| p.1).fold(f, f32::max),
+                    }
+                } else {
+                    f
+                };
+                areas.resize(settled, 0.0);
+                areas.push(next);
+            };
+            if flows {
+                state
+                    .pb
+                    .begin_note_flow(areas, &col_geometry, &mut state.effective_margin_bottom);
+            }
+            layout_blocks(&mut state);
+            state.pb.note_flow = None;
+            None
         } else {
             layout_blocks(&mut state);
             None
@@ -1796,12 +1892,31 @@ fn render_pass(
         let content_sp = &doc.sections[si].properties;
         let text_width = content_sp.text_width();
         let bottom = eff_bottom;
-        // One block per column, at its foot and in its width.
+        // Outside a note flow, one block per column, at its foot and in its width.
         let ids = &state.pb.all_footnote_ids[page_idx];
         let cols = &state.pb.all_footnote_cols[page_idx];
         let parts = &state.pb.all_footnote_parts[page_idx];
         let mut tops = Vec::new();
         let mut done: Vec<(f32, f32)> = Vec::new();
+        if let Some(flow_cols) = &state.pb.all_note_flow_cols[page_idx] {
+            tops = footnotes::render_flowed_footnotes(
+                content,
+                ids,
+                &doc.footnotes,
+                &footnote_display_order,
+                &ctx,
+                flow_cols,
+                bottom,
+                &mut state.pb.all_gradient_specs[page_idx],
+                tagging::NoteTagger {
+                    tags: &mut state.pb.tags,
+                    page: page_idx,
+                    endnote: false,
+                    links: &mut state.pb.all_links[page_idx],
+                },
+            );
+            done.extend(cols.iter().copied());
+        }
         for &col in cols {
             if done.contains(&col) {
                 continue;

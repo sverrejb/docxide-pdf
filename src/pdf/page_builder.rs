@@ -237,8 +237,8 @@ pub(super) struct PageBuilder {
     pub(super) all_comment_anchors: Vec<Vec<(u32, f32, f32, f32)>>,
     pub(super) all_footnote_ids: Vec<Vec<u32>>,
     /// Each booked footnote's column (x, width), parallel to `footnote_ids`:
-    /// Word sets a multi-column section's footnotes at the foot of the column
-    /// that cites them, in its width.
+    /// outside a note flow (`NoteFlow`), a note sits at the foot of the
+    /// column that cites it, in its width.
     footnote_cols: Vec<(f32, f32)>,
     pub(super) all_footnote_cols: Vec<Vec<(f32, f32)>>,
     /// The lines of each booked footnote this page shows, parallel to
@@ -248,6 +248,11 @@ pub(super) struct PageBuilder {
     pub(super) all_footnote_parts: Vec<Vec<Range<usize>>>,
     /// Footnote space booked in the current column.
     pub(super) col_fn_reserved: f32,
+    /// The note flow of the multi-column region being laid out.
+    pub(super) note_flow: Option<NoteFlow>,
+    /// The columns the open page's notes flow through, once a note flow booked one.
+    note_flow_cols: Option<Vec<(f32, f32)>>,
+    pub(super) all_note_flow_cols: Vec<Option<Vec<(f32, f32)>>>,
     /// Footnotes (id, column, height, separator) cited on this page with no
     /// room left for them: the next page books them.
     carried_footnotes: Vec<(u32, (f32, f32), Option<f32>, f32, Range<usize>)>,
@@ -387,6 +392,9 @@ impl PageBuilder {
             footnote_parts: Vec::new(),
             all_footnote_parts: Vec::new(),
             col_fn_reserved: 0.0,
+            note_flow: None,
+            note_flow_cols: None,
+            all_note_flow_cols: Vec::new(),
             carried_footnotes: Vec::new(),
             line_number_counter: 0,
             line_numbers_restart_each_page: false,
@@ -527,6 +535,7 @@ impl PageBuilder {
             .push(std::mem::take(&mut self.footnote_cols));
         self.all_footnote_parts
             .push(std::mem::take(&mut self.footnote_parts));
+        self.all_note_flow_cols.push(self.note_flow_cols.take());
         self.col_fn_reserved = 0.0;
         if self.line_numbers_restart_each_page {
             self.line_number_counter = 0;
@@ -574,6 +583,7 @@ impl PageBuilder {
         self.all_footnote_ids.push(Vec::new());
         self.all_footnote_cols.push(Vec::new());
         self.all_footnote_parts.push(Vec::new());
+        self.all_note_flow_cols.push(None);
         self.all_alpha_states.push(HashSet::new());
         self.all_gradient_specs.push(Vec::new());
         self.page_section_indices
@@ -634,8 +644,12 @@ impl PageBuilder {
         self.footnote_ids.push(id);
         self.footnote_cols.push(col);
         self.footnote_parts.push(part);
+        // A note flow charges what the shared area grows by, separator included.
+        if let Some(flow) = &self.note_flow {
+            self.note_flow_cols = Some(flow.cols.clone());
+        }
         if let Some(h) = height {
-            let sep = if self.col_fn_reserved == 0.0 {
+            let sep = if self.col_fn_reserved == 0.0 && self.note_flow.is_none() {
                 separator_h
             } else {
                 0.0
@@ -643,6 +657,75 @@ impl PageBuilder {
             *effective_margin_bottom += sep + h;
             self.col_fn_reserved += sep + h;
         }
+    }
+
+    /// Lay the region out as a note flow with these page note areas.
+    pub(super) fn begin_note_flow(
+        &mut self,
+        areas: Vec<f32>,
+        cols: &[(f32, f32)],
+        effective_margin_bottom: &mut f32,
+    ) {
+        self.note_flow = Some(NoteFlow {
+            start: self.page_count(),
+            first_ids: self.all_footnote_ids.len(),
+            areas,
+            cols: cols.to_vec(),
+        });
+        self.reserve_note_flow_area(effective_margin_bottom);
+    }
+
+    /// Reserve the open page's note area under every column of a note flow.
+    pub(super) fn reserve_note_flow_area(&mut self, effective_margin_bottom: &mut f32) {
+        let Some(flow) = &self.note_flow else {
+            return;
+        };
+        let page = self.page_count().saturating_sub(flow.start);
+        let area = flow.areas.get(page).copied().unwrap_or(0.0);
+        *effective_margin_bottom += area;
+        self.col_fn_reserved += area;
+    }
+
+    /// How much the open page's note area grows when note `id` joins it.
+    pub(super) fn note_flow_growth(
+        &self,
+        id: u32,
+        footnotes: &std::collections::HashMap<u32, crate::model::Footnote>,
+        ctx: &RenderContext,
+    ) -> f32 {
+        let Some(flow) = &self.note_flow else {
+            return 0.0;
+        };
+        let ids: Vec<u32> = self.footnote_ids.iter().copied().chain([id]).collect();
+        let width = flow.cols.first().map_or(0.0, |c| c.1);
+        let (h, _) = super::footnotes::flow_notes(&ids, footnotes, ctx, flow.cols.len(), width);
+        (ctx.note_separator.height + h - self.col_fn_reserved).max(0.0)
+    }
+
+    /// Each page's note area (separator included) that the notes booked
+    /// since the flow began need, for `NoteFlow::areas`.
+    pub(super) fn note_flow_needs(
+        &self,
+        footnotes: &std::collections::HashMap<u32, crate::model::Footnote>,
+        ctx: &RenderContext,
+    ) -> Vec<f32> {
+        let Some(flow) = &self.note_flow else {
+            return Vec::new();
+        };
+        let width = flow.cols.first().map_or(0.0, |c| c.1);
+        self.all_footnote_ids[flow.first_ids.min(self.all_footnote_ids.len())..]
+            .iter()
+            .chain([&self.footnote_ids])
+            .map(|ids| {
+                let (h, parts) =
+                    super::footnotes::flow_notes(ids, footnotes, ctx, flow.cols.len(), width);
+                if parts.is_empty() {
+                    0.0
+                } else {
+                    ctx.note_separator.height + h
+                }
+            })
+            .collect()
     }
 
     /// Leave footnote `id` for the next page, as `book_footnote` takes it.
@@ -833,8 +916,11 @@ impl PageBuilder {
             self.last_col = self.last_col.max(*current_col);
             self.col_bottom = self.col_bottom.min(self.slot_top);
             self.col_heights += self.column_top_y - self.slot_top;
-            *effective_margin_bottom -= self.col_fn_reserved;
-            self.col_fn_reserved = 0.0;
+            // A note flow's area spans every column.
+            if self.note_flow.is_none() {
+                *effective_margin_bottom -= self.col_fn_reserved;
+                self.col_fn_reserved = 0.0;
+            }
             self.slot_top = self.column_top_y;
             self.pending_float_anchor = None;
         } else {
@@ -915,10 +1001,24 @@ impl PageBuilder {
         self.page_top_y = self.slot_top;
         *effective_margin_bottom =
             compute_effective_margin_bottom(sp, first_page, page, ctx) + self.col_fn_reserved;
+        self.reserve_note_flow_area(effective_margin_bottom);
         self.is_first_page_of_section = first_page;
         let bands = hf_page_bands(sp, first_page, page, *effective_margin_bottom, ctx);
         add_bands(&mut self.frame_bands, bands);
     }
+}
+
+/// Word sets a multi-column page's footnotes as one flow through all its
+/// columns (`footnotes::flow_notes`), every column's text ending above that
+/// area: case82's note cited in column 2 shortens column 1 too.
+pub(super) struct NoteFlow {
+    /// The page the region starts on.
+    pub(super) start: usize,
+    /// `all_footnote_ids`' length then (a trial's pages start with a placeholder).
+    pub(super) first_ids: usize,
+    /// Each page's note area, separator included, from `start` on.
+    pub(super) areas: Vec<f32>,
+    pub(super) cols: Vec<(f32, f32)>,
 }
 
 /// Bundles the mutable render loop state so it can be passed to extracted functions.

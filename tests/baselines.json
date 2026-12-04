@@ -2378,14 +2378,14 @@
     "a11y_text": 1.0
   },
   "cases/case82": {
-    "jaccard": 0.3029,
-    "ssim": 0.4632,
-    "text_boundary": 0.3016,
+    "jaccard": 0.8774,
+    "ssim": 0.9758,
+    "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 0,
-    "a11y_struct": 0.8298,
-    "a11y_text": 0.902
+    "a11y_struct": 0.9149,
+    "a11y_text": 1.0
   },
   "cases/case83": {
     "jaccard": 0.807,

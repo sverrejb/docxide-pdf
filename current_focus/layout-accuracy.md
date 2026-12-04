@@ -284,7 +284,7 @@ Ordered roughly by expected gain. Corpus counts are clean documents.
 
 **Lowest fixtures** (J 2026-11-08 after the worst-fixtures rounds; scraped/
 unless noted; blockers in roadmap.md): sample500kB 13.0 (fonts),
-cases/case82 21.6 (4 vs 3 pages), slovak_pedagogical_practice_agreement
+slovak_pedagogical_practice_agreement
 27.1, uk_commercial_lease_template 30.8 (79 vs 78 pages, baseline grid),
 chinese_costume_design_course 36.2, advocacy_initiative_newsletter_2013
 36.6, cases/case113 38.2, fonts/missing_font_substitution 40.3,
