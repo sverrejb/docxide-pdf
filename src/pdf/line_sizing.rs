@@ -1060,10 +1060,10 @@ pub(super) fn grid_snapped_line_h(
     }
 }
 
-/// Whole docGrid cells for a line `h` tall, at least one. Tolerance so an
-/// exact fit stays one cell despite f32 error.
+/// Whole docGrid cells for a line `h` tall, at least one. Word rounds up
+/// from 0.01pt over: 14pt MS Mincho (1.3 × 14 = 18.2pt) takes two 18pt cells.
 pub(super) fn grid_cells(h: f32, pitch: f32) -> f32 {
-    ((h / pitch) - 0.02).ceil().max(1.0) * pitch
+    ((h - 0.001) / pitch).ceil().max(1.0) * pitch
 }
 
 /// Whole docGrid cells for a picture line `h` tall: Word rounds up from
@@ -1309,6 +1309,8 @@ mod tests {
         assert!(close(grid, (46.8, 23.4 - 1.16, -4.31, -15.825)), "{grid:?}");
         assert!((picture_grid_cells(31.21, 15.6) - 46.8).abs() < 0.01);
         assert!((picture_grid_cells(31.2, 15.6) - 31.2).abs() < 0.01);
+        assert!((grid_cells(14.0 * 1.3, 18.0) - 36.0).abs() < 0.01);
+        assert!((grid_cells(12.0 * 1.5, 18.0) - 18.0).abs() < 0.01);
     }
 
     /// Word's rules in paragraph-border-indents (Letter) and
