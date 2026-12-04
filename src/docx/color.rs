@@ -40,13 +40,33 @@ pub(super) fn parse_color_transforms(scheme_clr: roxmltree::Node) -> ColorTransf
     t
 }
 
+fn srgb_to_linear(c: u8) -> f32 {
+    let s = c as f32 / 255.0;
+    if s <= 0.04045 {
+        s / 12.92
+    } else {
+        ((s + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn linear_to_srgb(l: f32) -> u8 {
+    let s = if l <= 0.003_130_8 {
+        l * 12.92
+    } else {
+        1.055 * l.powf(1.0 / 2.4) - 0.055
+    };
+    (s * 255.0).round().clamp(0.0, 255.0) as u8
+}
+
 pub(super) fn apply_color_transforms(base: [u8; 3], t: &ColorTransforms) -> [u8; 3] {
     let mut color = base;
     if let Some(tint) = t.tint {
         color = color.map(|c| (255.0 - tint * (255.0 - c as f32)).clamp(0.0, 255.0) as u8);
     }
+    // Word darkens in linear RGB: 4F81BD at shade 50% prints #385D8A
+    // (tokyo_welfare_infrastructure_briefing), not the gamma-space #28405E.
     if let Some(shade) = t.shade {
-        color = color.map(|c| (c as f32 * shade).clamp(0.0, 255.0) as u8);
+        color = color.map(|c| linear_to_srgb(srgb_to_linear(c) * shade));
     }
     if let Some(sat_mod) = t.sat_mod
         && (sat_mod - 1.0).abs() > 0.001
