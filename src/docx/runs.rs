@@ -682,13 +682,36 @@ fn ensure_nonempty_paragraph(
 /// The cs font of a document that names none (see `split_run_by_script`).
 const DEFAULT_CS_FONT: &str = "Arial";
 
+/// A Windows code-page variant name such as "Arial CYR" or "Courier New CE":
+/// Word online draws its Latin text in the core face but its other letters
+/// in Calibri, whatever the fontTable family (probe 2026-12-03: Cyrillic in
+/// Arial CYR, Times New Roman CYR, Courier New CE and Arial Baltic is all
+/// Calibri; "Arial Zqx" keeps Cyrillic in Arial).
+fn is_code_page_variant(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    ["cyr", "ce", "baltic", "greek", "tur"]
+        .iter()
+        .any(|suffix| {
+            lower
+                .strip_suffix(suffix)
+                .is_some_and(|base| ["arial ", "courier new ", "times new roman "].contains(&base))
+        })
+}
+
+fn is_non_latin_letter(ch: char) -> bool {
+    ch.is_alphabetic() && !matches!(ch, '\u{0}'..='\u{24F}' | '\u{1E00}'..='\u{1EFF}')
+}
+
 fn split_run_by_script(run: Run) -> Vec<Run> {
     let ea_font = run
         .east_asia_font_name
         .clone()
         .filter(|f| f != &run.font_name);
     let has_cs = run.text.chars().any(is_complex_script_char);
-    if run.text.is_empty() || (ea_font.is_none() && !has_cs) {
+    let code_page_fallback = (is_code_page_variant(&run.font_name)
+        && run.text.chars().any(is_non_latin_letter))
+    .then(|| "Calibri".to_string());
+    if run.text.is_empty() || (ea_font.is_none() && !has_cs && code_page_fallback.is_none()) {
         return vec![run];
     }
     // Word draws complex-script letters in the cs font, in Arial when the
@@ -703,6 +726,8 @@ fn split_run_by_script(run: Run) -> Vec<Run> {
             Some(&cs_font)
         } else if is_east_asian_char(ch) {
             ea_font.as_ref()
+        } else if is_non_latin_letter(ch) {
+            code_page_fallback.as_ref()
         } else {
             None
         }
@@ -2062,6 +2087,34 @@ mod tests {
         };
         assert_eq!(split(None), expect("Arial"));
         assert_eq!(split(Some("Tahoma")), expect("Tahoma"));
+    }
+
+    #[test]
+    fn code_page_variants_draw_other_scripts_in_calibri() {
+        let split = |font: &str, text: &str| {
+            let mut r = run(text, None, None);
+            r.font_name = font.into();
+            split_run_by_script(r)
+                .into_iter()
+                .map(|r| (r.text, r.font_name))
+                .collect::<Vec<_>>()
+        };
+        let seg = |t: &str, f: &str| (t.to_string(), f.to_string());
+        assert_eq!(
+            split("Arial CYR", "01 Ожидаемые конечные"),
+            vec![
+                seg("01 ", "Arial CYR"),
+                seg("Ожидаемые конечные", "Calibri")
+            ]
+        );
+        assert_eq!(
+            split("Arial CYR", "Hamburg"),
+            vec![seg("Hamburg", "Arial CYR")]
+        );
+        assert_eq!(
+            split("Arial Zqx", "Ожидаемые"),
+            vec![seg("Ожидаемые", "Arial Zqx")]
+        );
     }
 
     #[test]
