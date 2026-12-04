@@ -2087,7 +2087,10 @@ pub(super) fn render_paragraph_lines(
                             links.last_mut().unwrap()
                         }
                     };
-                    link.text.push_str(&chunk.text);
+                    match primary_entry {
+                        Some(e) => link.text.push_str(&e.unligated(&chunk.text)),
+                        None => link.text.push_str(&chunk.text),
+                    }
                     if chunk.space_after {
                         link.text.push(' ');
                     }

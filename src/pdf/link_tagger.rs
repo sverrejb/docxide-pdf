@@ -131,7 +131,10 @@ impl<'a> LinkTagger<'a> {
             // language Span (the commas between Arabic words aren't English).
             let neutral = formula.is_none()
                 && actual.is_none()
-                && !chunk.text.chars().any(char::is_alphabetic);
+                && !chunk
+                    .text
+                    .chars()
+                    .any(|c| c.is_alphabetic() || crate::fonts::is_ligature_stand_in(c));
             let lang = match &self.inline {
                 None if neutral => None,
                 Some((

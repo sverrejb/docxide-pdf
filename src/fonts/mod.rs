@@ -254,6 +254,23 @@ impl FontEntry {
     }
 
     /// The letters a ligature stand-in joins.
+    /// `text` with each ligature stand-in back as its letters, for text a
+    /// reader gets rather than glyphs to draw (a link's description).
+    pub(crate) fn unligated<'t>(&self, text: &'t str) -> std::borrow::Cow<'t, str> {
+        if !text.chars().any(is_ligature_stand_in) {
+            return text.into();
+        }
+        text.chars()
+            .fold(String::with_capacity(text.len()), |mut out, c| {
+                match self.ligature_letters(c) {
+                    Some(letters) => out.push_str(letters),
+                    None => out.push(c),
+                }
+                out
+            })
+            .into()
+    }
+
     pub(crate) fn ligature_letters(&self, ch: char) -> Option<&str> {
         if !is_ligature_stand_in(ch) {
             return None;
@@ -581,6 +598,8 @@ mod tests {
         assert_eq!(entry.ligate("tivti"), "\u{F0000}v\u{F0000}");
         assert!(matches!(entry.ligate("vvt"), std::borrow::Cow::Borrowed(_)));
         assert_eq!(entry.ligature_letters(lig), Some("ti"));
+        // A reader's text (a link's description) gets the letters back.
+        assert_eq!(entry.unligated(&entry.ligate("tivti")), "tivti");
         let saved = entry.word_width("ti", 12.0, false)
             - entry.word_width(&entry.ligate("ti"), 12.0, false);
         assert!((saved - 0.0879).abs() < 1e-3, "{saved}");
