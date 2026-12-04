@@ -328,7 +328,9 @@ fn squeezes_spaces(
     if compat_mode >= 15 {
         matches!(alignment, crate::model::Alignment::Justify)
     } else {
-        compress_punctuation
+        // Older layouts don't squeeze: kartaly_council (no mode) wraps a word
+        // that overflows by 0.5pt over eight spaces.
+        compat_mode == 14 && compress_punctuation
     }
 }
 
@@ -350,6 +352,7 @@ mod squeeze_policy_tests {
         assert!(!super::squeezes_spaces(15, true, Left));
         assert!(super::squeezes_spaces(14, true, Left));
         assert!(!super::squeezes_spaces(14, false, Justify));
+        assert!(!super::squeezes_spaces(0, true, Justify));
     }
 }
 
