@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
 use crate::fast_hash::FastMap;
-use crate::fonts::{FontEntry, font_key_buf};
+use crate::fonts::{FontEntry, drawn_char_count, font_key_buf, is_non_drawing_format_char};
 use crate::model::{
     Alignment, FormCheckbox, ParagraphBorder, Run, TabAlignment, TabStop, TextFill, TextOutline,
     TextShadow, VertAlign,
@@ -1348,7 +1348,7 @@ pub(super) fn word_width_for_run(entry: &FontEntry, run: &Run, word: &str, eff_f
 fn spaced_width(entry: &FontEntry, run: &Run, text: &str, fs: f32) -> f32 {
     let text = shown_glyphs(entry, run, text);
     entry.scaled_word_width(&text, fs, run.kerns_at(fs), run.text_scale)
-        + run.char_spacing * text.chars().count() as f32
+        + run.char_spacing * drawn_char_count(&text) as f32
 }
 
 /// `text` as the run draws it in `entry`: with its ligatures' stand-ins
@@ -2070,7 +2070,7 @@ fn widen_ruby_bases(runs: &[Run], fonts: &HashMap<String, FontEntry>) -> Vec<Run
         let (Some(ruby), Some(entry)) = (&run.ruby, fonts.get(&crate::fonts::font_key(run))) else {
             continue;
         };
-        let n = run.text.chars().count() as f32;
+        let n = drawn_char_count(&run.text) as f32;
         let free =
             entry.word_width(&ruby.text, ruby.font_size, false) - segment_width(&[run], fonts);
         if free > 0.0 && n > 0.0 {
@@ -2086,7 +2086,7 @@ fn widen_ruby_bases(runs: &[Run], fonts: &HashMap<String, FontEntry>) -> Vec<Run
 fn fit_text_regions(runs: &[Run], fonts: &HashMap<String, FontEntry>, line_width: f32) -> Vec<Run> {
     let mut out = Vec::with_capacity(runs.len() + 1);
     for region in runs.chunk_by(|a, b| a.fit_text.is_some() && a.fit_text == b.fit_text) {
-        let n: usize = region.iter().map(|r| r.text.chars().count()).sum();
+        let n: usize = region.iter().map(|r| drawn_char_count(&r.text)).sum();
         let Some(fit) = region[0].fit_text.filter(|_| n > 1) else {
             out.extend_from_slice(region);
             continue;
@@ -2101,18 +2101,26 @@ fn fit_text_regions(runs: &[Run], fonts: &HashMap<String, FontEntry>, line_width
         for run in &mut out[start..] {
             run.char_spacing = gap;
         }
-        // The last letter takes no gap after it.
-        let mut tail = out.pop().expect("region is non-empty");
-        let i = tail.text.char_indices().last().map_or(0, |(i, _)| i);
-        if i > 0 {
-            out.push(Run {
-                text: tail.text[..i].to_string(),
-                ..tail.clone()
-            });
-            tail.text.drain(..i);
+        // The last drawn letter takes no gap after it.
+        let last = (start..out.len()).rev().find_map(|idx| {
+            out[idx]
+                .text
+                .char_indices()
+                .rev()
+                .find(|&(_, c)| !is_non_drawing_format_char(c))
+                .map(|(i, _)| (idx, i))
+        });
+        if let Some((idx, i)) = last {
+            if i > 0 {
+                let prefix = Run {
+                    text: out[idx].text[..i].to_string(),
+                    ..out[idx].clone()
+                };
+                out[idx].text.drain(..i);
+                out.insert(idx, prefix);
+            }
+            out[idx + usize::from(i > 0)].char_spacing = 0.0;
         }
-        tail.char_spacing = 0.0;
-        out.push(tail);
     }
     out
 }
@@ -3263,7 +3271,8 @@ fn push_trailing_break_line(lines: &mut Vec<TextLine>, runs: &[Run]) {
     }
 }
 
-/// The paragraph-wide flags every line carries (see `TextLine`).
+/// The paragraph-wide flags every line carries (see `TextLine`), and stripping
+/// non-drawing format controls once shaping, line breaking and bidi have run.
 fn finish_lines(lines: &mut [TextLine], cjk: &CjkLayout) {
     for line in lines.iter_mut() {
         line.rtl_paragraph = cjk.bidi;
@@ -3272,7 +3281,32 @@ fn finish_lines(lines: &mut [TextLine], cjk: &CjkLayout) {
         if !cjk.expand_shift_return && line.ends_with_break {
             line.natural_width = true;
         }
+        for chunk in &mut line.chunks {
+            strip_non_drawing_chars(chunk);
+        }
     }
+}
+
+fn strip_non_drawing_chars(chunk: &mut WordChunk) {
+    if !chunk.text.chars().any(is_non_drawing_format_char) {
+        return;
+    }
+    let mut kept = String::with_capacity(chunk.text.len());
+    let mut starts = Vec::with_capacity(chunk.source_starts.len());
+    let mut out_idx = 0usize;
+    for (i, ch) in chunk.text.chars().enumerate() {
+        if chunk.source_starts.contains(&i) {
+            starts.push(out_idx);
+        }
+        if !is_non_drawing_format_char(ch) {
+            kept.push(ch);
+            out_idx += 1;
+        }
+    }
+    starts.retain(|&idx| idx < out_idx);
+    starts.dedup();
+    chunk.text = kept;
+    chunk.source_starts = starts;
 }
 
 fn find_next_tab_stop(
@@ -5248,5 +5282,62 @@ mod tests {
         let mut run = make_run(12.0, VertAlign::Superscript, false);
         run.position = -3.0;
         assert!((vert_y_offset(&run) - (12.0 * 0.35 - 3.0)).abs() < 0.01);
+    }
+
+    #[test]
+    fn strip_non_drawing_chars_remaps_source_starts() {
+        let mut chunk = WordChunk::blank("F1".into(), 12.0, 0.0, 20.0);
+        chunk.text = "A\u{200B}B\u{FEFF}\u{2060}C\u{200F}".into();
+        chunk.source_starts = vec![0, 1, 2, 4, 6];
+        strip_non_drawing_chars(&mut chunk);
+        assert_eq!(chunk.text, "AB\u{2060}C");
+        assert_eq!(chunk.source_starts, vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn spaced_width_ignores_non_drawing_controls_for_kerning_and_spacing() {
+        let entry = FontEntry {
+            char_to_gid: Some([('A', 1), ('V', 2)].into_iter().collect()),
+            char_widths_1000: Some([('A', 600.0), ('V', 600.0)].into_iter().collect()),
+            kern_pairs: Some([((1, 2), -80.0)].into_iter().collect()),
+            ..FontEntry::stub()
+        };
+        let run = Run {
+            font_size: 10.0,
+            char_spacing: 1.5,
+            kern_threshold: Some(2.0),
+            ..Run::default()
+        };
+        let plain = spaced_width(&entry, &run, "AV", 10.0);
+        let with_zw = spaced_width(&entry, &run, "A\u{200B}\u{FEFF}V", 10.0);
+        assert!((plain - with_zw).abs() < 1e-4, "{plain} vs {with_zw}");
+    }
+
+    #[test]
+    fn fit_text_regions_ignores_non_drawing_controls() {
+        let entry = FontEntry {
+            char_to_gid: Some([('A', 1), ('V', 2)].into_iter().collect()),
+            char_widths_1000: Some([('A', 600.0), ('V', 600.0)].into_iter().collect()),
+            ..FontEntry::stub()
+        };
+        let fit_run = Run {
+            font_name: "Test".into(),
+            font_size: 10.0,
+            text: "A\u{FEFF}V\u{200F}".into(),
+            fit_text: Some(crate::model::FitText {
+                id: 1,
+                width: Some(60.0),
+            }),
+            ..Run::default()
+        };
+        let fonts: HashMap<String, FontEntry> = [(crate::fonts::font_key(&fit_run), entry)]
+            .into_iter()
+            .collect();
+        let fitted = fit_text_regions(&[fit_run], &fonts, 100.0);
+        let total: f32 = fitted
+            .iter()
+            .map(|r| spaced_width(fonts.values().next().unwrap(), r, &r.text, 10.0))
+            .sum();
+        assert!((total - 60.0).abs() < 1e-3, "fitText width {total}");
     }
 }

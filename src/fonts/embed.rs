@@ -62,7 +62,11 @@ pub(super) fn embed_truetype(
 
     // HashSet order differs per process, and the remapper numbers glyphs in visit order:
     // sorting keeps the subset, and so the PDF bytes, the same from run to run.
-    let mut chars: Vec<char> = used_chars.iter().copied().collect();
+    let mut chars: Vec<char> = used_chars
+        .iter()
+        .copied()
+        .filter(|&c| !super::encoding::is_non_drawing_format_char(c))
+        .collect();
     chars.sort_unstable();
     for ch in chars {
         let gid = resolve_glyph(&face, ch);

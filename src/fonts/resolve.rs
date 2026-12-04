@@ -795,6 +795,7 @@ pub(crate) fn register_font(
         .used_chars
         .iter()
         .copied()
+        .filter(|&ch| !super::encoding::is_non_drawing_format_char(ch))
         .filter(|ch| match result.as_ref() {
             Some(r) => !r.metrics.char_to_gid.contains_key(ch) || r.metrics.stand_ins.contains(ch),
             None => crate::docx::is_east_asian_char(*ch),
@@ -1156,5 +1157,77 @@ mod tests {
             ),
             "courier new.ttf"
         );
+    }
+
+    #[test]
+    fn non_drawing_format_chars_are_not_missing_or_embedded() {
+        const UNMAPPED: &[u8] = include_bytes!("testdata/nb-hyphen-none.ttf");
+        const MAPPED: &[u8] = include_bytes!("testdata/zero-width-controls.ttf");
+        let ignored = [
+            '\u{200B}', '\u{200C}', '\u{200D}', '\u{200E}', '\u{200F}', '\u{FEFF}',
+        ];
+        let growing = ['\u{2060}', '\u{2064}'];
+        let chars: FastSet<char> = ['1', '2']
+            .into_iter()
+            .chain(ignored)
+            .chain(growing)
+            .collect();
+        let empty_index = FontIndex::for_setup(
+            &crate::ConvertOptions::new()
+                .system_fonts(false)
+                .font_setup(),
+        );
+
+        // Test both a face lacking all six controls and one that maps all six.
+        for font_bytes in [UNMAPPED, MAPPED] {
+            let mut mem = super::memory::MemoryFonts::default();
+            assert_eq!(mem.add(font_bytes.to_vec()), 1);
+            let _guard = super::memory::install(&std::sync::Arc::new(mem));
+            let mut next = 0;
+            let mut alloc = || {
+                next += 1;
+                Ref::new(next)
+            };
+            let ctx = FontContext {
+                embedded_fonts: &EmbeddedFonts::new(),
+                font_table: &FontTable::default(),
+                used_chars: &chars,
+                word_text: true,
+                ligature_text: "",
+                extra_glyphs: None,
+                font_index: empty_index,
+                font_files: &FontFiles::default(),
+            };
+            let entry = register_font(
+                &mut Pdf::new(),
+                "NB Hyphen Fixture none",
+                false,
+                false,
+                "F1".into(),
+                &mut alloc,
+                &ctx,
+            );
+            let cmap = entry.char_to_gid.as_ref().expect("resolved synthetic font");
+            for ch in ignored {
+                assert!(
+                    !entry.missing_chars.contains(&ch),
+                    "U+{:04X} should not trigger fallback",
+                    ch as u32
+                );
+                assert!(
+                    !cmap.contains_key(&ch),
+                    "U+{:04X} should not be embedded in cmap",
+                    ch as u32
+                );
+                assert_eq!(entry.char_width_1000(ch), 0.0);
+            }
+            for ch in growing {
+                assert!(
+                    entry.missing_chars.contains(&ch),
+                    "U+{:04X} should still trigger fallback",
+                    ch as u32
+                );
+            }
+        }
     }
 }

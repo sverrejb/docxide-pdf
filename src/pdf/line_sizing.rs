@@ -957,7 +957,7 @@ pub(super) fn picture_line_bottom(
     let glyph_runs = text_runs().filter(|r| {
         r.text
             .chars()
-            .any(|c| !c.is_whitespace() && c != '\u{200B}')
+            .any(|c| !c.is_whitespace() && !crate::fonts::is_non_drawing_format_char(c))
     });
     // An underlined picture keeps its run font's descent: the underline goes there.
     let underlined_pictures = shown().filter(|r| r.underlined_picture());

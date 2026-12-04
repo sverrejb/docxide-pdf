@@ -612,6 +612,7 @@ impl<'a> Ctx<'a> {
             }
         }
         text.chars()
+            .filter(|&ch| !crate::fonts::is_non_drawing_format_char(ch))
             .map(|ch| {
                 // An ideographic space pads equations in Japanese papers; the
                 // math font has no glyph for it. It is an em of nothing.

@@ -387,16 +387,22 @@ fn show_placed(
 ) -> f32 {
     let mut items = Vec::new();
     for &(text, x, advance) in glyphs {
+        let encoded = entry.encode(text);
+        if encoded.is_empty() {
+            continue;
+        }
         let adjust = placed_move(&mut pen, x, advance);
         if adjust != 0.0 {
             items.push(TjItem::Adjust(adjust));
         }
-        items.push(TjItem::Text(entry.encode(text)));
+        items.push(TjItem::Text(encoded));
     }
     if let Some(t) = trailing {
         items.push(TjItem::Text(entry.encode(t)));
     }
-    content.show_array(&items);
+    if !items.is_empty() {
+        content.show_array(&items);
+    }
     pen
 }
 
