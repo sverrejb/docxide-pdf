@@ -10873,8 +10873,8 @@
     "a11y_text": 1.0
   },
   "scraped/carbon_farming_initiative_rule": {
-    "jaccard": 0.7191,
-    "ssim": 0.8302,
+    "jaccard": 0.7322,
+    "ssim": 0.8315,
     "text_boundary": 0.963,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -10956,7 +10956,7 @@
   },
   "scraped/clean_energy_regulator_act": {
     "jaccard": 0.8112,
-    "ssim": 0.9392,
+    "ssim": 0.9394,
     "text_boundary": 0.9636,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12537,8 +12537,8 @@
     "a11y_text": 1.0
   },
   "scraped/strategi_pengembangan_information_center_resort": {
-    "jaccard": 0.8655,
-    "ssim": 0.9402,
+    "jaccard": 0.868,
+    "ssim": 0.9413,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12775,7 +12775,7 @@
     "a11y_text": 0.8763
   },
   "scraped/wa_child_services_regulations": {
-    "jaccard": 0.7978,
+    "jaccard": 0.7993,
     "ssim": 0.9137,
     "text_boundary": 0.9825,
     "ua_fail": 2,

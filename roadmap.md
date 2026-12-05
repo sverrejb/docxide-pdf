@@ -39,16 +39,10 @@ page):**
   pixel (oahu 197×194 against 198×195).
 
 **Scrape round 2026-12-04b (10 new scraped fixtures, all passing):**
-- Rows under a repeated header now reserve the header's bottom band as on
-  page 1 (probes hdrprobe a–i and splitprobe/hdr_o, hdr_p agree, and so
-  does strategi's own table pasted into a fresh document, hdrprobe/hs).
-  strategi_pengembangan itself disagrees: on its p11 Word's first body row
-  sits 9.75pt below the header rule against 10.25 on p10, where the table
-  starts mid-page (ours now 10.25 on both). Unexplained; its pasted copy
-  also exposed column widths that differ from Word's (our STAS and
-  Prioritas headers wrap, Word's don't: pct widths in a Letter page).
-  A centred last row in a 14pt minimum height (hdrprobe/hh) draws its text
-  0.27pt below Word's, before this change too.
+- strategi's table pasted into a Letter page (probe hdrprobe/hs) gets
+  column widths that differ from Word's: our STAS and Prioritas headers
+  wrap, Word's don't (pct widths). A centred last row in a 14pt minimum
+  height (hdrprobe/hh) draws its text 0.27pt below Word's.
 - A table split across pages draws its outer borders at the break, whole
   rows and split rows alike (`table::settle_row_bottoms`, `PageEdges`;
   probes in tests/output/probes/2026-12-05/splitprobe). The page-end band

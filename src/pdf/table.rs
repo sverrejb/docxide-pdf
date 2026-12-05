@@ -1002,17 +1002,15 @@ fn render_table_row(
             .fold(0.0, f32::max);
         pb.slot_top = top - (band - super::table_layout::row_half_bands(row).0);
     }
-    // A row under a repeated header lies as the first body row does on the
-    // table's first page, the header's bottom band above it, whatever its own
-    // top (Word online probes hdrprobe a-h 2026-12-05: nil, none and single
-    // row tops, centred cells and minimum heights all repeat page 1's gap).
-    if pb
+    let header_gap = if pb
         .table_row_above
         .is_some_and(|(p, above, _)| p == page && above + 1 < row_idx)
     {
-        pb.slot_top -=
-            (pb.repeated_header_bottom - super::table_layout::row_half_bands(row).0).max(0.0);
-    }
+        repeated_header_gap(pb, row, ctx)
+    } else {
+        0.0
+    };
+    pb.slot_top -= header_gap;
     let row_h = layout.height;
     let row_top = pb.slot_top;
     let row_bottom = row_top - row_h;
@@ -1128,6 +1126,7 @@ fn render_table_row(
             .copied()
             .unwrap_or(0.0);
         let draws_top = cell.v_merge != VMerge::Continue
+            && header_gap == 0.0
             && !(follows_row_above
                 && cell.borders.own_top.is_some()
                 && cell.shading.is_none()
@@ -1147,7 +1146,7 @@ fn render_table_row(
                 );
                 top
             }
-            _ => row_top,
+            _ => row_top + header_gap,
         };
         draw_cell_borders(
             &mut pb.content,
@@ -1420,7 +1419,7 @@ fn render_partial_row(
         if continued && let Some(own) = borders.own_top {
             borders.top = own;
         }
-        let draws_top = cell.v_merge != VMerge::Continue;
+        let draws_top = cell.v_merge != VMerge::Continue && edges.header_gap == 0.0;
         let top = match edges.page_top {
             Some(top) if draws_top => {
                 let edge = &borders.page_top;
@@ -1428,7 +1427,7 @@ fn render_partial_row(
                 draw_border(content, edge, page_h, bx, y, bx + col_w, y);
                 top
             }
-            _ => row_top,
+            _ => row_top + edges.header_gap,
         };
         // A chunk that ends a page closes it with the table's bottom border
         // below its content edge (Word online probe 2026-12-05: an 80-line row
@@ -1473,6 +1472,23 @@ fn render_partial_row(
     bottoms
 }
 
+/// How far a row under a repeated header moves down from the header's
+/// bottom edge: by the part of the header's bottom band its own top band
+/// does not cover. Compat 14 and older leave that part to the row, so it
+/// lies as the first body row does on the table's first page; compat 15
+/// lets the row take it, moving up by as much (Word online probes hdrprobe
+/// a-k and hdr15 2026-12-05, each in both modes: nil, none, single and
+/// thinner inside tops; strategi, carbon and wa_child are compat 15).
+fn repeated_header_gap(pb: &super::PageBuilder, row: &TableRow, ctx: &RenderContext) -> f32 {
+    let uncovered =
+        (pb.repeated_header_bottom - super::table_layout::row_half_bands(row).0).max(0.0);
+    if ctx.compat_mode >= 15 {
+        -uncovered
+    } else {
+        uncovered
+    }
+}
+
 /// Where a split row's chunk meets a page break (`render_partial_row`).
 #[derive(Clone, Copy, Default)]
 struct PageEdges {
@@ -1482,6 +1498,9 @@ struct PageEdges {
     page_end: bool,
     /// The chunk ends the row on its page: its bottom edges wait for the next row.
     defer_bottom: bool,
+    /// `repeated_header_gap` when the chunk lies under a repeated header,
+    /// whose bottom band is then its top edge.
+    header_gap: f32,
 }
 
 fn render_header_rows(
@@ -1870,20 +1889,21 @@ pub(super) fn render_table(
             // the header keeps the shared inside edge).
             let opens_page =
                 (continued || ri > 0) && !pb.table_row_above.is_some_and(|(p, _, _)| p == page);
-            // A chunk under a repeated header lies as in render_table_row
-            // (hdrprobe f/g: a continued row under the header too).
-            if pb
+            // A continued row under the header too (hdrprobe f/g).
+            let header_gap = if pb
                 .table_row_above
                 .is_some_and(|(p, above, _)| p == page && (continued || above + 1 < ri))
             {
-                pb.slot_top -= (pb.repeated_header_bottom
-                    - super::table_layout::row_half_bands(row).0)
-                    .max(0.0);
-            }
+                repeated_header_gap(pb, row, ctx)
+            } else {
+                0.0
+            };
+            pb.slot_top -= header_gap;
             let edges = PageEdges {
                 page_top: opens_page.then_some(pb.slot_top),
                 page_end: !all_done,
                 defer_bottom: all_done,
+                header_gap,
             };
             let bottoms = render_partial_row(
                 row,
