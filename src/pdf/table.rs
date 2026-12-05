@@ -1913,7 +1913,11 @@ pub(super) fn render_table(
         // A page that follows one nothing fitted on must take something.
         let mut force = false;
         loop {
-            let avail = pb.slot_top - *emb;
+            let continued = starts.iter().any(|s| *s != CELL_START);
+            // A continued row under the header too (hdrprobe f/g), measured
+            // with it so the chunk still ends inside the page.
+            let header_gap = repeated_header_gap(pb, row, ctx, continued);
+            let avail = pb.slot_top - header_gap.max(0.0) - *emb;
             let mut ends = Vec::with_capacity(ncells);
             let mut all_done = true;
 
@@ -1932,14 +1936,11 @@ pub(super) fn render_table(
             // Header rows repeated on this page wait with their bottom edges too.
             settle_row_bottoms(pb, ctx);
             let page = pb.all_contents.len();
-            let continued = starts.iter().any(|s| *s != CELL_START);
             // A chunk opens its page unless a row of the table (a repeated
             // header) is already on it (same probe: the continued row under
             // the header keeps the shared inside edge).
             let opens_page =
                 (continued || ri > 0) && !pb.table_row_above.is_some_and(|(p, _, _)| p == page);
-            // A continued row under the header too (hdrprobe f/g).
-            let header_gap = repeated_header_gap(pb, row, ctx, continued);
             pb.slot_top -= header_gap;
             let edges = PageEdges {
                 page_top: opens_page.then_some(pb.slot_top),
