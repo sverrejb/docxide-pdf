@@ -520,10 +520,12 @@ Open queue from the large-corpus and focus-fixture rounds:
   #142's "introduction." still wraps: with Word's glyph advances the line
   sits 0.4pt inside the cap, with ours 0.4pt outside.
 - **Mixed East Asian + Latin line height**: usep_handbook's checkbox lines (☐
-  in MS Gothic, text in Calibri) are 1.53pt taller than Word's: we put
-  Calibri's win descent under MS Gothic's ascent, which already carries the
-  1.3× leading. Candidate: max(Latin ascent + descent, each East Asian run's
-  1.3× box); verify on case79 and the CJK fixtures.
+  in MS Gothic, text in Calibri) are 1.53pt taller than Word's. Not the
+  mixed-run rule: a Word online probe (2026-12-05, tests/output/probes/
+  2026-12-05/mixedlh: 11pt ☐ + Calibri with and without usep's tab and
+  hanging indent, Gothic 11/16 with Calibri 16/11, SimSun 10.5 with Times
+  12) matches ours within the 0.25pt grid. Look at usep's own styles and
+  fonts next.
 - **Per-line heights in headers** (japanese_land: 10.5pt CJK header lines pitch
   17.67 in ours, 15.12 in Word). Header/footer paragraphs are also measured
   twice (`compute_header_height` without line building, and
