@@ -10944,7 +10944,7 @@
     "a11y_text": 1.0
   },
   "scraped/classroom_weekly_newsletter": {
-    "jaccard": 0.9873,
+    "jaccard": 0.9872,
     "ssim": 0.9898,
     "text_boundary": 0.6923,
     "convert_ms": 59.6,
