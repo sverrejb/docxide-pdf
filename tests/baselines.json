@@ -10852,7 +10852,7 @@
     "a11y_text": 0.8826
   },
   "scraped/bush_fires_act_comparison": {
-    "jaccard": 0.8419,
+    "jaccard": 0.8504,
     "ssim": 0.9411,
     "text_boundary": 0.993,
     "convert_ms": 248.6,
@@ -10955,7 +10955,7 @@
     "a11y_text": 1.0
   },
   "scraped/clean_energy_regulator_act": {
-    "jaccard": 0.7974,
+    "jaccard": 0.8112,
     "ssim": 0.9392,
     "text_boundary": 0.9636,
     "ua_fail": 2,
@@ -12649,8 +12649,8 @@
     "a11y_text": 0.8991
   },
   "scraped/turkish_ancient_religions_plan": {
-    "jaccard": 0.5185,
-    "ssim": 0.8313,
+    "jaccard": 0.7756,
+    "ssim": 0.8396,
     "text_boundary": 1.0,
     "convert_ms": 4.2,
     "ua_fail": 3,

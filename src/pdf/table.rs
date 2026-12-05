@@ -1002,6 +1002,17 @@ fn render_table_row(
             .fold(0.0, f32::max);
         pb.slot_top = top - (band - super::table_layout::row_half_bands(row).0);
     }
+    // A row under a repeated header lies as the first body row does on the
+    // table's first page, the header's bottom band above it, whatever its own
+    // top (Word online probes hdrprobe a-h 2026-12-05: nil, none and single
+    // row tops, centred cells and minimum heights all repeat page 1's gap).
+    if pb
+        .table_row_above
+        .is_some_and(|(p, above, _)| p == page && above + 1 < row_idx)
+    {
+        pb.slot_top -=
+            (pb.repeated_header_bottom - super::table_layout::row_half_bands(row).0).max(0.0);
+    }
     let row_h = layout.height;
     let row_top = pb.slot_top;
     let row_bottom = row_top - row_h;
@@ -1499,6 +1510,9 @@ fn render_header_rows(
         );
     }
     pb.repeating_header = false;
+    pb.repeated_header_bottom = header_count.checked_sub(1).map_or(0.0, |last| {
+        super::table_layout::row_half_bands(&table.rows[last]).1
+    });
     pb.table_tags = table_tags;
 }
 
@@ -1856,6 +1870,16 @@ pub(super) fn render_table(
             // the header keeps the shared inside edge).
             let opens_page =
                 (continued || ri > 0) && !pb.table_row_above.is_some_and(|(p, _, _)| p == page);
+            // A chunk under a repeated header lies as in render_table_row
+            // (hdrprobe f/g: a continued row under the header too).
+            if pb
+                .table_row_above
+                .is_some_and(|(p, above, _)| p == page && (continued || above + 1 < ri))
+            {
+                pb.slot_top -= (pb.repeated_header_bottom
+                    - super::table_layout::row_half_bands(row).0)
+                    .max(0.0);
+            }
             let edges = PageEdges {
                 page_top: opens_page.then_some(pb.slot_top),
                 page_end: !all_done,
