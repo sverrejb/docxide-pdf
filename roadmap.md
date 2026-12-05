@@ -525,6 +525,9 @@ Open queue from the large-corpus and focus-fixture rounds:
   12) now matches line for line (the East Asian half-leadings are whole
   font units); usep gained 1.4pp from it but its own lines still need a
   look.
+- A line holding a Wingdings PUA symbol (U+F0EE in a teal heading band,
+  corpus clean/2261da4dae, online export in tests/output/probes/2026-12-05/
+  onlexp) sits 0.76pt above Word's, and everything below with it.
 - **Per-line heights in headers** (japanese_land: 10.5pt CJK header lines pitch
   17.67 in ours, 15.12 in Word). Header/footer paragraphs are also measured
   twice (`compute_header_height` without line building, and
