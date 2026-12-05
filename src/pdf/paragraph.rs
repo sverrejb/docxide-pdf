@@ -1729,8 +1729,11 @@ pub(super) fn render_paragraph_block(
     // there, though nothing is drawn in it; in a group going on, down to the
     // between border, the space below it being the next paragraph's (Word
     // probes 2026-12-05: a 12pt bottom space or a between band moves the
-    // page's last line on, a 1pt space does not).
-    let split_bottom_reserve = if bottom_collapses {
+    // page's last line on, a 1pt space does not). Compat 15 reserves none
+    // (the same probes in compat 15, split15/ps_b and ps_c).
+    let split_bottom_reserve = if ctx.compat_mode >= 15 {
+        0.0
+    } else if bottom_collapses {
         bdr_bottom_pad + bottom_bdr.map_or(0.0, |b| b.extent() / 2.0)
     } else {
         bdr_bottom_extent

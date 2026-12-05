@@ -1006,7 +1006,7 @@ fn render_table_row(
         .table_row_above
         .is_some_and(|(p, above, _)| p == page && above + 1 < row_idx)
     {
-        repeated_header_gap(pb, row, ctx)
+        repeated_header_gap(pb, row, ctx, false)
     } else {
         0.0
     };
@@ -1473,19 +1473,32 @@ fn render_partial_row(
 }
 
 /// How far a row under a repeated header moves down from the header's
-/// bottom edge: by the part of the header's bottom band its own top band
-/// does not cover. Compat 14 and older leave that part to the row, so it
-/// lies as the first body row does on the table's first page; compat 15
-/// lets the row take it, moving up by as much (Word online probes hdrprobe
-/// a-k and hdr15 2026-12-05, each in both modes: nil, none, single and
-/// thinner inside tops; strategi, carbon and wa_child are compat 15).
-fn repeated_header_gap(pb: &super::PageBuilder, row: &TableRow, ctx: &RenderContext) -> f32 {
-    let uncovered =
-        (pb.repeated_header_bottom - super::table_layout::row_half_bands(row).0).max(0.0);
-    if ctx.compat_mode >= 15 {
-        -uncovered
+/// bottom edge. Compat 14 and older move it by the part of the header's
+/// bottom band its own top band does not cover, so it lies as the first body
+/// row does on the table's first page. Compat 15 starts its content at the
+/// header rule's centre plus its own top band, whole; a row continued from
+/// the page before takes the table's top border band there, reserved but
+/// not drawn (Word online probes hdrprobe, hdr15 and split15 2026-12-05,
+/// each in both modes; strategi, carbon and wa_child are compat 15).
+fn repeated_header_gap(
+    pb: &super::PageBuilder,
+    row: &TableRow,
+    ctx: &RenderContext,
+    continued: bool,
+) -> f32 {
+    let own_half = super::table_layout::row_half_bands(row).0;
+    let header_half = pb.repeated_header_bottom;
+    if ctx.compat_mode < 15 {
+        (header_half - own_half).max(0.0)
+    } else if continued {
+        let page_top = row
+            .cells
+            .iter()
+            .map(|c| c.borders.page_top.band())
+            .fold(0.0, f32::max);
+        page_top - header_half - own_half
     } else {
-        uncovered
+        -(header_half - own_half).max(0.0)
     }
 }
 
@@ -1894,7 +1907,7 @@ pub(super) fn render_table(
                 .table_row_above
                 .is_some_and(|(p, above, _)| p == page && (continued || above + 1 < ri))
             {
-                repeated_header_gap(pb, row, ctx)
+                repeated_header_gap(pb, row, ctx, continued)
             } else {
                 0.0
             };
