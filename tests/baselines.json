@@ -10722,7 +10722,7 @@
   },
   "scraped/alpharetta_school_governance_council": {
     "jaccard": 0.8773,
-    "ssim": 0.9583,
+    "ssim": 0.9584,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -10944,7 +10944,7 @@
     "a11y_text": 1.0
   },
   "scraped/classroom_weekly_newsletter": {
-    "jaccard": 0.9872,
+    "jaccard": 0.9873,
     "ssim": 0.9898,
     "text_boundary": 0.6923,
     "convert_ms": 59.6,
@@ -12181,7 +12181,7 @@
   },
   "scraped/run-borders": {
     "jaccard": 0.7672,
-    "ssim": 0.8401,
+    "ssim": 0.8403,
     "text_boundary": 0.9778,
     "ua_fail": 0,
     "a11y_missing": 0,
