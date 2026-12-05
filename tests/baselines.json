@@ -11904,7 +11904,7 @@
   },
   "scraped/nabl_lab_preassessment_guidelines": {
     "jaccard": 0.7936,
-    "ssim": 0.9182,
+    "ssim": 0.9184,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12538,7 +12538,7 @@
   },
   "scraped/strategi_pengembangan_information_center_resort": {
     "jaccard": 0.8655,
-    "ssim": 0.94,
+    "ssim": 0.9402,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
