@@ -9293,8 +9293,8 @@
     "a11y_text": 1.0
   },
   "cases/table-row-split-lines": {
-    "jaccard": 0.8069,
-    "ssim": 0.8956,
+    "jaccard": 0.8102,
+    "ssim": 0.896,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12129,8 +12129,8 @@
     "a11y_text": 1.0
   },
   "scraped/radiographer_interventional_job_desc": {
-    "jaccard": 0.9272,
-    "ssim": 0.9619,
+    "jaccard": 0.9432,
+    "ssim": 0.9626,
     "text_boundary": 0.9917,
     "ua_fail": 3,
     "a11y_missing": 0,

@@ -54,10 +54,10 @@ page):**
   band is not in the fit check (it only moves the row down); a cell whose
   tcBorders top differs from the table's at a page start is unprobed.
   Exposed by it: isla_language_lesson_plan p4/p6 (67.3 → 63.8) has its body
-  top 0.24pt below Word's under the header (the old half band hid it);
-  radiographer_interventional_job_desc p2 (92.7 → 91.6) draws the page-top
-  rule where Word does but its nested-table text 0.25pt low, though a probe
-  of a nested table in a split row 0 matches Word.
+  top 0.24pt below Word's under its o:hr header (the old half band hid it).
+- Nested tables in a split cell (probes split_i/split_j): page edges match
+  Word now, but an autofit nested table with empty second column gets
+  79.5/216pt columns where Word splits 210/210.
 - italian_special_needs_plan_review (71.6) is set in Calibri Light: Word
   embeds 6.0.24, our fonts/ has 6.0.23 (different glyph ids,
   `font_builds.py`); positions match within 0.4pt. Find the 6.0.24 build.

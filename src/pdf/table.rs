@@ -688,6 +688,10 @@ fn render_table_rows(
     rows: std::ops::Range<usize>,
     hf_sub: Option<&HfSubstitution>,
     mut behind: BehindLayer<'_>,
+    // The first row opens the page: a nested table continued in a split
+    // cell (Word online probes 2026-12-05: its own top border, nil or 0.5pt,
+    // with the whole band inside, as a body row at a page top).
+    opens_page: bool,
 ) {
     for (ri, (row, layout)) in table
         .rows
@@ -697,6 +701,15 @@ fn render_table_rows(
         .skip(rows.start)
         .take(rows.len())
     {
+        let page_top = (opens_page && ri == rows.start).then_some(*cursor_y);
+        if let Some(top) = page_top {
+            let band = row
+                .cells
+                .iter()
+                .map(|c| c.borders.page_top.band())
+                .fold(0.0, f32::max);
+            *cursor_y = top - (band - super::table_layout::row_half_bands(row).0);
+        }
         let row_h = layout.height;
         let row_top = *cursor_y;
         let row_bottom = row_top - row_h;
@@ -758,16 +771,25 @@ fn render_table_rows(
 
             let merge_extra = merge_spans.get(&(ri, grid_col)).copied().unwrap_or(0.0);
             let effective_bottom = row_bottom - merge_extra;
+            let top = match page_top {
+                Some(top) => {
+                    let edge = &cell.borders.page_top;
+                    let y = top - edge.band() / 2.0;
+                    draw_border(content, edge, ctx.page_height.get(), bx, y, bx + col_w, y);
+                    top
+                }
+                None => row_top,
+            };
 
             draw_cell_borders(
                 content,
                 &cell.borders,
                 ctx.page_height.get(),
                 bx,
-                row_top,
+                top,
                 effective_bottom,
                 col_w,
-                ri == 0,
+                ri == 0 && page_top.is_none(),
                 true,
                 !left_is_neighbours_right(prev_right, bx, &cell.borders.left),
             );
@@ -860,9 +882,10 @@ fn render_nested_table(
                 gradient_specs,
                 links,
                 reborrow(&mut tag),
-                range,
+                range.clone(),
                 None,
                 behind.as_deref_mut(),
+                chunk.from.is_empty() && chunk.l0 > 0 && range.start == chunk.l0,
             ),
             RowPiece::Partial { row, starts, ends } => {
                 render_partial_row(
@@ -881,7 +904,14 @@ fn render_nested_table(
                     row,
                     behind.as_deref_mut(),
                     floor,
-                    PageEdges::default(),
+                    // A nested row continued from the page before opens the
+                    // cell on this one with its own table's top border, the
+                    // whole band inside (Word online probes 2026-12-05: a
+                    // bordered nested table in a split cell, top nil and 0.5pt).
+                    PageEdges {
+                        page_top: starts.iter().any(|s| *s != CELL_START).then_some(*cursor_y),
+                        ..PageEdges::default()
+                    },
                 );
             }
         }
@@ -2426,6 +2456,7 @@ pub(super) fn render_header_footer_table(
         0..usize::MAX,
         Some(&hf_sub),
         None,
+        false,
     );
     *y -= bottom_band;
     // ponytail: header/footer cells get no balloons (the pane anchors body text only).
@@ -2523,6 +2554,7 @@ impl<'t> TextboxTable<'t> {
                 0..usize::MAX,
                 hf_sub,
                 None,
+                false,
             )
         };
         match tag {
