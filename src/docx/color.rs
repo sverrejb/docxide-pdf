@@ -60,8 +60,11 @@ fn linear_to_srgb(l: f32) -> u8 {
 
 pub(super) fn apply_color_transforms(base: [u8; 3], t: &ColorTransforms) -> [u8; 3] {
     let mut color = base;
+    // Tint lightens in linear RGB too (Word online probe 2026-12-05:
+    // 000000 at tint 50% prints BCBCBC, 4F81BD at 25/50/75% E3E8F1, C2CDE1,
+    // 97ACD0, C00000 at 40% E8CBCB; the gamma-space blend gave 7F7F7F).
     if let Some(tint) = t.tint {
-        color = color.map(|c| (255.0 - tint * (255.0 - c as f32)).clamp(0.0, 255.0) as u8);
+        color = color.map(|c| linear_to_srgb(1.0 - tint * (1.0 - srgb_to_linear(c))));
     }
     // Word darkens in linear RGB: 4F81BD at shade 50% prints #385D8A
     // (tokyo_welfare_infrastructure_briefing), not the gamma-space #28405E.

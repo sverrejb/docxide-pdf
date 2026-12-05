@@ -8,9 +8,8 @@ Open work only. Finished rounds, their rules and evidence live in git history
 **Palette comparison leads (2026-12-04, `run-tests.sh --palette`; score, then
 page):**
 - Wrong colour:
-  - DrawingML colour transforms: shade is linear-light (measured); tint
-    probably is too but is still gamma-space (unmeasured: find a tinted
-    swatch in a reference). Picture effect colours
+  - DrawingML colour transforms: shade and tint are linear-light (both
+    measured, tint by probe 2026-12-05). Picture effect colours
     (images.rs `parse_dml_color_alpha`: schemeClr → black, no transforms)
     and classic chart colours (charts.rs `find_srgb_clr`: srgbClr only)
     bypass `resolve_dml_color`.
