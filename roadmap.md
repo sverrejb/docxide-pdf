@@ -413,6 +413,13 @@ between lines. Open:
   a new page Word's behaviour is unprobed.
 
 **WordCraft head-to-head leftovers (2026-10-13):**
+- **Nested floating tables in a cell, text below** (case142, J 51.5): the
+  three empty paragraphs after the cell's second floating table cannot sit in
+  the ~27pt strip beside it, so Word sets them below it and the row grows
+  (Word's "Body marker" 33.5pt below the table's last rule, ours 10.25pt);
+  we let them flow over the float. Belongs with the
+  `spacers_clear_nested_registration` special cases, which a general cell
+  float-zone model should replace.
 - **Nested floating tables in a cell** (case145/148): without a paragraph
   between two floating tables Word stacks the second below the first
   (`tblOverlap="never"`, cell 13.75pt taller); we let them overlap. Cell
@@ -490,11 +497,9 @@ Open queue from the large-corpus and focus-fixture rounds:
   Word's squeezed spaces come in 0.25pt steps and it let the repro's final
   period hang 2.9pt where we squeeze the spaces fully; `Distribute` keeps
   the old per-character spread.
-- **Tabbed lines skip autoSpaceDE** (issue #163 probes, fixtures
-  cjk_run_boundary_breaks / cjk_fullwidth_opener_breaks): `build_tabbed_line`
-  never adds the ~0.25 em ideograph↔Latin gap that `build_paragraph_lines`
-  does, so tabbed lines ending "…会57" or "…会ab" sit 3pt left of Word and
-  justified ones spread that gap over the line instead. Breaks already match.
+- **Tabbed lines and autoSpaceDE**: `build_tabbed_line` adds the quarter-em
+  gap now; whether a justified tabbed line stretches it like a space is
+  unprobed (it is not marked as one).
 - **`w:ind` character units** (issue #143, `apply_indent_chars`):
   numbering-level `*Chars` are not read (`docx/numbering.rs` reads only the
   twip values); headers and footnotes use no grid delta.

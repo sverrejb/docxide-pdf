@@ -2626,16 +2626,7 @@ pub(super) fn build_paragraph_lines(
                 && pending_space_w == 0.0
                 && space_count == 0
             {
-                // Only a letter or digit meets an ideograph: Word sets no gap
-                // after japanese_interlibrary's "〒" before "2", nor between
-                // chinese_costume's ")" and "格". An ideographic space is a
-                // space: japanese_medical's "　kg　" has no gap around "kg".
-                let ideograph =
-                    |c: char| crate::docx::is_east_asian_char(c) && !is_cjk_punctuation(c);
-                let latin = |c: char| c.is_alphanumeric() && !crate::docx::is_east_asian_char(c);
-                if (ideograph(prev_ch) && latin(first_ch))
-                    || (latin(prev_ch) && ideograph(first_ch))
-                {
+                if auto_space_gap(prev_ch, first_ch) {
                     pending_spaces.clear();
                     pending_space_w += eff_fs * 0.25;
                 }
@@ -3520,6 +3511,17 @@ fn wrap_tabbed_line(
 
 /// Build TextLines for a paragraph that contains tab characters.
 /// Wraps to new lines when content exceeds `max_width`.
+/// Whether autoSpaceDE/DN puts its quarter-em gap between `prev` and
+/// `next`. Only a letter or digit meets an ideograph: Word sets no gap
+/// after japanese_interlibrary's "〒" before "2", nor between
+/// chinese_costume's ")" and "格". An ideographic space is a space:
+/// japanese_medical's "　kg　" has no gap around "kg".
+fn auto_space_gap(prev: char, next: char) -> bool {
+    let ideograph = |c: char| crate::docx::is_east_asian_char(c) && !is_cjk_punctuation(c);
+    let latin = |c: char| c.is_alphanumeric() && !crate::docx::is_east_asian_char(c);
+    (ideograph(prev) && latin(next)) || (latin(prev) && ideograph(next))
+}
+
 pub(super) fn build_tabbed_line(
     runs: &[Run],
     seen_fonts: &HashMap<String, FontEntry>,
@@ -3983,6 +3985,21 @@ pub(super) fn build_tabbed_line(
                         space_w,
                     );
                 }
+                // The autoSpaceDE gap where Latin text meets ideographs, as in
+                // `build_paragraph_lines` (issue #163: "…会57" at a tab stop
+                // sat 3pt left of Word); a tab resets `prev_last_char`.
+                let mut auto_gap = false;
+                if cjk.auto_space
+                    && pending_space_w == 0.0
+                    && space_count == 0
+                    && let Some(prev_ch) = prev_last_char
+                    && let Some(first_ch) = shown.chars().next()
+                    && auto_space_gap(prev_ch, first_ch)
+                {
+                    pending_spaces.clear();
+                    pending_space_w = eff_fs * 0.25;
+                    auto_gap = true;
+                }
                 // Word advances over explicit spaces wherever they occur, including
                 // as the first content of a line or right after a tab. Whitespace
                 // that is alone in its run (e.g. "<w:tab/>   " at one size, then
@@ -3992,8 +4009,10 @@ pub(super) fn build_tabbed_line(
                 // tabs, so this never re-applies absorbed line-end spaces.
                 let applied_space = pending_space_w > 0.0;
                 if applied_space {
-                    mark_space_after(&mut all_chunks);
-                    if !all_chunks.is_empty() {
+                    if !auto_gap {
+                        mark_space_after(&mut all_chunks);
+                    }
+                    if !all_chunks.is_empty() && !auto_gap {
                         all_chunks.extend(space_underline(
                             pending_spaces.last().map(|s| s.run),
                             entry,
