@@ -48,11 +48,16 @@ page):**
   pixel (oahu 197×194 against 198×195).
 
 **Scrape round 2026-12-04b (10 new scraped fixtures, all passing):**
-- A table split across pages draws its outer borders at the break
-  (`table::settle_row_bottoms`), but a row split across the break still
-  tops page 2 with its own top border, and the page-start row's extra band
-  is not in the fit check (it only moves the row down). Unprobed: a cell
-  whose tcBorders top differs from the table's at a page start.
+- A table split across pages draws its outer borders at the break, whole
+  rows and split rows alike (`table::settle_row_bottoms`, `PageEdges`;
+  probes in tests/output/probes/2026-12-05/splitprobe). Open: the page-start
+  band is not in the fit check (it only moves the row down); a cell whose
+  tcBorders top differs from the table's at a page start is unprobed.
+  Exposed by it: isla_language_lesson_plan p4/p6 (67.3 → 63.8) has its body
+  top 0.24pt below Word's under the header (the old half band hid it);
+  radiographer_interventional_job_desc p2 (92.7 → 91.6) draws the page-top
+  rule where Word does but its nested-table text 0.25pt low, though a probe
+  of a nested table in a split row 0 matches Word.
 - italian_special_needs_plan_review (71.6) is set in Calibri Light: Word
   embeds 6.0.24, our fonts/ has 6.0.23 (different glyph ids,
   `font_builds.py`); positions match within 0.4pt. Find the 6.0.24 build.

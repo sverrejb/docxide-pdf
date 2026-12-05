@@ -360,8 +360,8 @@
     "a11y_text": 1.0
   },
   "cases/behind-text-layer": {
-    "jaccard": 0.7887,
-    "ssim": 0.9143,
+    "jaccard": 0.8184,
+    "ssim": 0.9167,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -370,8 +370,8 @@
     "a11y_text": 0.3823
   },
   "cases/border-group-between-bands": {
-    "jaccard": 0.985,
-    "ssim": 0.987,
+    "jaccard": 0.9873,
+    "ssim": 0.99,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9293,8 +9293,8 @@
     "a11y_text": 1.0
   },
   "cases/table-row-split-lines": {
-    "jaccard": 0.7751,
-    "ssim": 0.8884,
+    "jaccard": 0.8069,
+    "ssim": 0.8956,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9793,8 +9793,8 @@
     "a11y_text": 0.3122
   },
   "cases/toc_pageref_after_tall_table": {
-    "jaccard": 0.6486,
-    "ssim": 0.7692,
+    "jaccard": 0.6509,
+    "ssim": 0.7707,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -10842,8 +10842,8 @@
     "a11y_text": 1.0
   },
   "scraped/bulgarian_road_safety_program": {
-    "jaccard": 0.8844,
-    "ssim": 0.9509,
+    "jaccard": 0.9057,
+    "ssim": 0.9573,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -10873,8 +10873,8 @@
     "a11y_text": 1.0
   },
   "scraped/carbon_farming_initiative_rule": {
-    "jaccard": 0.7182,
-    "ssim": 0.8299,
+    "jaccard": 0.7191,
+    "ssim": 0.8301,
     "text_boundary": 0.963,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -11005,8 +11005,8 @@
     "a11y_text": 0.9895
   },
   "scraped/croatian_grant_guidelines": {
-    "jaccard": 0.8394,
-    "ssim": 0.9408,
+    "jaccard": 0.8704,
+    "ssim": 0.9429,
     "text_boundary": 0.9992,
     "convert_ms": 270.5,
     "ua_fail": 2,
@@ -11026,8 +11026,8 @@
     "a11y_text": 1.0
   },
   "scraped/croatian_regulations_altchunk": {
-    "jaccard": 0.69,
-    "ssim": 0.9434,
+    "jaccard": 0.6968,
+    "ssim": 0.9449,
     "text_boundary": 1.0,
     "convert_ms": 22.0,
     "ua_fail": 2,
@@ -11329,8 +11329,8 @@
     "a11y_text": 1.0
   },
   "scraped/education_consultant_posting": {
-    "jaccard": 0.713,
-    "ssim": 0.9376,
+    "jaccard": 0.8809,
+    "ssim": 0.9424,
     "text_boundary": 1.0,
     "convert_ms": 47.1,
     "ua_fail": 2,
@@ -11340,8 +11340,8 @@
     "a11y_text": 0.7072
   },
   "scraped/english_town_council_report": {
-    "jaccard": 0.9428,
-    "ssim": 0.9484,
+    "jaccard": 0.9449,
+    "ssim": 0.9497,
     "text_boundary": 0.9657,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11657,8 +11657,8 @@
     "a11y_text": 1.0
   },
   "scraped/italian_special_needs_plan_review": {
-    "jaccard": 0.7667,
-    "ssim": 0.9081,
+    "jaccard": 0.8241,
+    "ssim": 0.9198,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11748,7 +11748,7 @@
     "a11y_text": 1.0
   },
   "scraped/learning_cultures_dissertation": {
-    "jaccard": 0.6695,
+    "jaccard": 0.6697,
     "ssim": 0.7668,
     "text_boundary": 0.9691,
     "convert_ms": 1027.5,
@@ -11801,8 +11801,8 @@
     "a11y_text": 1.0
   },
   "scraped/lithuanian_income_tax_committee_finding": {
-    "jaccard": 0.7695,
-    "ssim": 0.9387,
+    "jaccard": 0.8216,
+    "ssim": 0.9425,
     "text_boundary": 0.9861,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -11872,8 +11872,8 @@
     "a11y_text": 1.0
   },
   "scraped/master_thesis_learning_agreement": {
-    "jaccard": 0.8348,
-    "ssim": 0.9227,
+    "jaccard": 0.8698,
+    "ssim": 0.9335,
     "text_boundary": 0.9773,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11903,8 +11903,8 @@
     "a11y_text": 1.0
   },
   "scraped/nabl_lab_preassessment_guidelines": {
-    "jaccard": 0.7639,
-    "ssim": 0.9083,
+    "jaccard": 0.7936,
+    "ssim": 0.9184,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12047,8 +12047,8 @@
     "a11y_text": 0.9562
   },
   "scraped/polish_ministry_accessibility_report": {
-    "jaccard": 0.6861,
-    "ssim": 0.9191,
+    "jaccard": 0.7029,
+    "ssim": 0.9206,
     "text_boundary": 0.9402,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12099,8 +12099,8 @@
     "a11y_text": 1.0
   },
   "scraped/premises_approval_registration_form": {
-    "jaccard": 0.8723,
-    "ssim": 0.951,
+    "jaccard": 0.8889,
+    "ssim": 0.9563,
     "text_boundary": 0.9446,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -12109,8 +12109,8 @@
     "a11y_text": 0.9896
   },
   "scraped/primary_care_safeguarding_annual_review": {
-    "jaccard": 0.8032,
-    "ssim": 0.9157,
+    "jaccard": 0.8062,
+    "ssim": 0.9162,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12250,8 +12250,8 @@
     "a11y_text": 1.0
   },
   "scraped/russian_extremism_prevention_program": {
-    "jaccard": 0.8547,
-    "ssim": 0.9499,
+    "jaccard": 0.8738,
+    "ssim": 0.9514,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12425,8 +12425,8 @@
     "a11y_text": 1.0
   },
   "scraped/slovak_eu_directive_compliance_table": {
-    "jaccard": 0.7109,
-    "ssim": 0.914,
+    "jaccard": 0.8365,
+    "ssim": 0.9295,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12516,8 +12516,8 @@
     "a11y_text": 1.0
   },
   "scraped/stem_partnerships_guide": {
-    "jaccard": 0.8299,
-    "ssim": 0.9314,
+    "jaccard": 0.8495,
+    "ssim": 0.934,
     "text_boundary": 0.9821,
     "convert_ms": 32.2,
     "ua_fail": 0,
@@ -12537,8 +12537,8 @@
     "a11y_text": 1.0
   },
   "scraped/strategi_pengembangan_information_center_resort": {
-    "jaccard": 0.8493,
-    "ssim": 0.9388,
+    "jaccard": 0.8655,
+    "ssim": 0.9402,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12638,7 +12638,7 @@
     "a11y_text": 1.0
   },
   "scraped/transition_to_work_deed": {
-    "jaccard": 0.7937,
+    "jaccard": 0.7984,
     "ssim": 0.8995,
     "text_boundary": 0.8984,
     "convert_ms": 493.0,
@@ -12765,8 +12765,8 @@
     "a11y_text": 1.0
   },
   "scraped/victorian_universal_design_policy": {
-    "jaccard": 0.8063,
-    "ssim": 0.8909,
+    "jaccard": 0.8077,
+    "ssim": 0.8916,
     "text_boundary": 0.9938,
     "ua_fail": 0,
     "a11y_missing": 0,

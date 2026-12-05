@@ -864,23 +864,26 @@ fn render_nested_table(
                 None,
                 behind.as_deref_mut(),
             ),
-            RowPiece::Partial { row, starts, ends } => render_partial_row(
-                &table.rows[row],
-                &row_layouts[row],
-                col_widths,
-                table_left,
-                content,
-                cursor_y,
-                ctx,
-                gradient_specs,
-                links,
-                reborrow(&mut tag),
-                starts,
-                ends,
-                row,
-                behind.as_deref_mut(),
-                floor,
-            ),
+            RowPiece::Partial { row, starts, ends } => {
+                render_partial_row(
+                    &table.rows[row],
+                    &row_layouts[row],
+                    col_widths,
+                    table_left,
+                    content,
+                    cursor_y,
+                    ctx,
+                    gradient_specs,
+                    links,
+                    reborrow(&mut tag),
+                    starts,
+                    ends,
+                    row,
+                    behind.as_deref_mut(),
+                    floor,
+                    PageEdges::default(),
+                );
+            }
         }
     }
     if let Some((tags, nested, _)) = tag {
@@ -1272,7 +1275,19 @@ fn render_partial_row(
     row_idx: usize,
     mut behind: BehindLayer<'_>,
     floor: f32,
-) {
+    edges: PageEdges,
+) -> Vec<RowBottom> {
+    // A chunk that starts a page opens it with the table's top border, the
+    // whole band inside the row, as a whole row does.
+    if let Some(top) = edges.page_top {
+        let band = row
+            .cells
+            .iter()
+            .map(|c| c.borders.page_top.band())
+            .fold(0.0, f32::max);
+        *cursor_y = top - (band - super::table_layout::row_half_bands(row).0);
+    }
+    let bottom_half_band = super::table_layout::row_half_bands(row).1;
     let row_top = *cursor_y;
     let row_h = partial_row_height(layout, starts, ends, row_top - floor);
     let row_bottom = row_top - row_h;
@@ -1349,7 +1364,9 @@ fn render_partial_row(
     // edge it shares with the row above (radiographer's nested row, `nil` on
     // top, starts page 2 with no line).
     let continued = starts.iter().any(|s| *s != CELL_START);
+    let page_h = ctx.page_height.get();
     let mut prev_right = None;
+    let mut bottoms = Vec::new();
     for (grid_col, span, cell) in row.grid_cells() {
         let col_w = cell_span_width(col_widths, grid_col, span);
         let bx = cell_x_offset(col_widths, table_left, grid_col);
@@ -1357,19 +1374,48 @@ fn render_partial_row(
         if continued && let Some(own) = borders.own_top {
             borders.top = own;
         }
+        let draws_top = cell.v_merge != VMerge::Continue;
+        let top = match edges.page_top {
+            Some(top) if draws_top => {
+                let edge = &borders.page_top;
+                let y = top - edge.band() / 2.0;
+                draw_border(content, edge, page_h, bx, y, bx + col_w, y);
+                top
+            }
+            _ => row_top,
+        };
+        // A chunk that ends a page closes it with the table's bottom border
+        // below its content edge (Word online probe 2026-12-05: an 80-line row
+        // split over two pages with 1.5pt outer and 0.5pt inside borders ends
+        // page 1 with the 1.5pt rule; without outer borders, with none).
+        let content_edge = row_bottom + bottom_half_band;
+        if edges.page_end {
+            let edge = &borders.page_bottom;
+            let y = content_edge - edge.band() / 2.0;
+            draw_border(content, edge, page_h, bx, y, bx + col_w, y);
+        } else if edges.defer_bottom {
+            bottoms.push(RowBottom {
+                left: bx,
+                right: bx + col_w,
+                y: row_bottom,
+                border: borders.bottom,
+                page_border: borders.page_bottom,
+                content_edge,
+            });
+        }
 
         // A merged cell's slice, as in render_table_row; every chunk of a
         // split row closes at its page bottom.
         draw_cell_borders(
             content,
             &borders,
-            ctx.page_height.get(),
+            page_h,
             bx,
-            row_top,
+            top,
             row_bottom,
             col_w,
-            cell.v_merge != VMerge::Continue,
-            true,
+            draws_top && edges.page_top.is_none(),
+            !edges.page_end && !edges.defer_bottom,
             !left_is_neighbours_right(prev_right, bx, &borders.left),
         );
         prev_right = Some((bx + col_w, borders.right));
@@ -1378,6 +1424,18 @@ fn render_partial_row(
     super::layout::collapse_change_bars_from(bars_before, row_bottom, row_top);
 
     *cursor_y = row_bottom;
+    bottoms
+}
+
+/// Where a split row's chunk meets a page break (`render_partial_row`).
+#[derive(Clone, Copy, Default)]
+struct PageEdges {
+    /// The chunk opens its page, whose top is here.
+    page_top: Option<f32>,
+    /// The chunk ends its page.
+    page_end: bool,
+    /// The chunk ends the row on its page: its bottom edges wait for the next row.
+    defer_bottom: bool,
 }
 
 fn render_header_rows(
@@ -1753,7 +1811,15 @@ pub(super) fn render_table(
             }
 
             let page = pb.all_contents.len();
-            render_partial_row(
+            let continued = starts.iter().any(|s| *s != CELL_START);
+            let opens_page =
+                continued || (ri > 0 && !pb.table_row_above.is_some_and(|(p, _, _)| p == page));
+            let edges = PageEdges {
+                page_top: opens_page.then_some(pb.slot_top),
+                page_end: !all_done,
+                defer_bottom: all_done,
+            };
+            let bottoms = render_partial_row(
                 row,
                 layout,
                 &col_widths,
@@ -1769,10 +1835,13 @@ pub(super) fn render_table(
                 ri,
                 Some(&mut pb.behind_shapes),
                 *emb,
+                edges,
             );
             move_cell_comment_anchors(ctx, &mut pb.comment_anchors);
 
             if all_done {
+                pb.table_row_bottoms = Some((page, bottoms));
+                pb.table_row_above = Some((page, ri, pb.slot_top));
                 break;
             }
 
