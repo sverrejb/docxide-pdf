@@ -1002,14 +1002,7 @@ fn render_table_row(
             .fold(0.0, f32::max);
         pb.slot_top = top - (band - super::table_layout::row_half_bands(row).0);
     }
-    let header_gap = if pb
-        .table_row_above
-        .is_some_and(|(p, above, _)| p == page && above + 1 < row_idx)
-    {
-        repeated_header_gap(pb, row, ctx, false)
-    } else {
-        0.0
-    };
+    let header_gap = repeated_header_gap(pb, row, ctx, false);
     pb.slot_top -= header_gap;
     let row_h = layout.height;
     let row_top = pb.slot_top;
@@ -1486,8 +1479,14 @@ fn repeated_header_gap(
     ctx: &RenderContext,
     continued: bool,
 ) -> f32 {
+    let Some(header_half) = pb
+        .repeated_header_end
+        .filter(|&(page, y, _)| page == pb.all_contents.len() && (pb.slot_top - y).abs() < 0.01)
+        .map(|(_, _, half)| half)
+    else {
+        return 0.0;
+    };
     let own_half = super::table_layout::row_half_bands(row).0;
-    let header_half = pb.repeated_header_bottom;
     if ctx.compat_mode < 15 {
         (header_half - own_half).max(0.0)
     } else if continued {
@@ -1542,8 +1541,12 @@ fn render_header_rows(
         );
     }
     pb.repeating_header = false;
-    pb.repeated_header_bottom = header_count.checked_sub(1).map_or(0.0, |last| {
-        super::table_layout::row_half_bands(&table.rows[last]).1
+    pb.repeated_header_end = header_count.checked_sub(1).map(|last| {
+        (
+            pb.all_contents.len(),
+            pb.slot_top,
+            super::table_layout::row_half_bands(&table.rows[last]).1,
+        )
     });
     pb.table_tags = table_tags;
 }
@@ -1666,6 +1669,8 @@ pub(super) fn render_table(
     footnotes: &std::collections::HashMap<u32, crate::model::Footnote>,
     effective_margin_bottom: &mut f32,
     column_bounds: Option<(f32, f32)>,
+    mut current_col: Option<&mut usize>,
+    columns: Option<&[(f32, f32)]>,
 ) {
     let col_widths = resolved_col_widths(table, sp, ctx, column_bounds);
     let total_w: f32 = col_widths.iter().sum();
@@ -1828,8 +1833,39 @@ pub(super) fn render_table(
     // below them on a fresh page (examples: a 30pt header over a
     // 250pt at-least row on a 260pt body).
     let header_h: f32 = row_layouts[..header_count].iter().map(|r| r.height).sum();
+    let table_x = std::cell::Cell::new(table_left);
+    let column = std::cell::Cell::new(current_col.as_deref().copied().unwrap_or(0));
     let flush_and_render_headers = |pb: &mut super::PageBuilder, ri: usize, emb: &mut f32| {
-        pb.begin_next_page(sect_idx, sp, emb, ctx);
+        // In a multi-column section the table goes on in the next column
+        // (Word online probe hcol2 2026-12-05: 90 rows fill both columns
+        // of a page, header rows repeated at each column's top).
+        match columns {
+            Some(geometry) if !is_floating => {
+                // A column ends like a page: the rows above close with the
+                // table's bottom border and the next column opens with its top.
+                if let Some((_, edges)) = pb.table_row_bottoms.take() {
+                    for e in edges {
+                        let y = e.content_edge - e.page_border.band() / 2.0;
+                        draw_border(
+                            &mut pb.content,
+                            &e.page_border,
+                            ctx.page_height.get(),
+                            e.left,
+                            y,
+                            e.right,
+                            y,
+                        );
+                    }
+                }
+                pb.table_row_above = None;
+                let mut col = column.get();
+                let from = geometry[col].0;
+                pb.advance_column_or_page(&mut col, geometry.len(), sect_idx, sp, emb, ctx);
+                table_x.set(table_x.get() + geometry[col].0 - from);
+                column.set(col);
+            }
+            _ => pb.begin_next_page(sect_idx, sp, emb, ctx),
+        }
         if header_count > 0
             && ri >= header_count
             && row_layouts[ri]
@@ -1840,7 +1876,7 @@ pub(super) fn render_table(
                 table,
                 &row_layouts,
                 &col_widths,
-                table_left,
+                table_x.get(),
                 pb,
                 ctx,
                 &merge_spans,
@@ -1903,14 +1939,7 @@ pub(super) fn render_table(
             let opens_page =
                 (continued || ri > 0) && !pb.table_row_above.is_some_and(|(p, _, _)| p == page);
             // A continued row under the header too (hdrprobe f/g).
-            let header_gap = if pb
-                .table_row_above
-                .is_some_and(|(p, above, _)| p == page && (continued || above + 1 < ri))
-            {
-                repeated_header_gap(pb, row, ctx, continued)
-            } else {
-                0.0
-            };
+            let header_gap = repeated_header_gap(pb, row, ctx, continued);
             pb.slot_top -= header_gap;
             let edges = PageEdges {
                 page_top: opens_page.then_some(pb.slot_top),
@@ -1922,7 +1951,7 @@ pub(super) fn render_table(
                 row,
                 layout,
                 &col_widths,
-                table_left,
+                table_x.get(),
                 &mut pb.content,
                 &mut pb.slot_top,
                 ctx,
@@ -2228,7 +2257,7 @@ pub(super) fn render_table(
                         .get(&(ri - 1, grid_col))
                         .is_some_and(|&below| below > 0.0)
                     {
-                        let bx = cell_x_offset(&col_widths, table_left, grid_col);
+                        let bx = cell_x_offset(&col_widths, table_x.get(), grid_col);
                         let right = bx + cell_span_width(&col_widths, grid_col, span);
                         let y = pb.slot_top;
                         draw_border(
@@ -2274,7 +2303,7 @@ pub(super) fn render_table(
                     row,
                     layout,
                     &col_widths,
-                    table_left,
+                    table_x.get(),
                     pb,
                     ctx,
                     ri,
@@ -2286,7 +2315,7 @@ pub(super) fn render_table(
                 row,
                 layout,
                 &col_widths,
-                table_left,
+                table_x.get(),
                 pb,
                 ctx,
                 ri,
@@ -2430,6 +2459,9 @@ pub(super) fn render_table(
                 }
             }
         }
+    }
+    if let Some(col) = current_col.as_deref_mut() {
+        *col = column.get();
     }
 }
 

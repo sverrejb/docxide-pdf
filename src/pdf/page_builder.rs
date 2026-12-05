@@ -180,9 +180,10 @@ pub(super) struct PageBuilder {
     pub(super) table_row_bottoms: Option<(usize, Vec<super::table::RowBottom>)>,
     /// Header rows are being repeated at the top of a new page.
     pub(super) repeating_header: bool,
-    /// Half the bottom band of the last header row repeated on this page: the
-    /// row under it reserves it as on the table's first page.
-    pub(super) repeated_header_bottom: f32,
+    /// Where the header rows last repeated end (page, PDF y) and half their
+    /// bottom band, for the row that starts right under them
+    /// (`table::repeated_header_gap`).
+    pub(super) repeated_header_end: Option<(usize, f32, f32)>,
     /// Y-position at which the current column on this page begins. For a
     /// continuous 2-column section that starts mid-page, both the left and
     /// right columns share this top-y so advancing from left to right returns
@@ -374,7 +375,7 @@ impl PageBuilder {
             table_row_above: None,
             table_row_bottoms: None,
             repeating_header: false,
-            repeated_header_bottom: 0.0,
+            repeated_header_end: None,
             column_top_y: slot_top,
             page_top_y: slot_top,
             is_first_page_of_section: true,

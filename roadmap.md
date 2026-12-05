@@ -39,6 +39,9 @@ page):**
   pixel (oahu 197×194 against 198×195).
 
 **Scrape round 2026-12-04b (10 new scraped fixtures, all passing):**
+- A table in a multi-column section now flows into the next column (probe
+  hdrprobe/hcol, hcol2): unequal column widths keep the first column's
+  table width, and a floating table still breaks to the next page.
 - strategi's table pasted into a Letter page (probe hdrprobe/hs) gets
   column widths that differ from Word's: our STAS and Prioritas headers
   wrap, Word's don't (pct widths). A centred last row in a 14pt minimum

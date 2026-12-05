@@ -1484,6 +1484,8 @@ fn render_pass(
                             &doc.footnotes,
                             &mut state.effective_margin_bottom,
                             col_bounds,
+                            (cols > 1).then_some(&mut state.current_col),
+                            (cols > 1 && frame.is_none()).then_some(&geometry[..]),
                         );
                         state
                             .bookmark_positions
