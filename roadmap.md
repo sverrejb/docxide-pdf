@@ -76,8 +76,6 @@ page):**
   takes one base and one mark inside one run only. Word draws some runs from
   an Identity-H subset where a composed letter reads precomposed
   (air_pollution_permit_form); which runs is not known.
-- Automatic text colour on dark shading is applied to body text only;
-  headers, footers and text boxes are unprobed.
 - slovenian_fishing_board_minutes (86.4): every word within 0.6pt of Word;
   no layout cause found.
 

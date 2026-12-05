@@ -49,33 +49,65 @@ pub(super) fn double_wide_char_spacing(doc: &mut Document) {
 /// own shading, else its paragraph's, else its cell's. Dark means Rec. 601
 /// luma under 59.5 (Word online probe of 70 fills, alike for all three:
 /// 3B3B3B and C40000 turn white, 3C3C3C, C80000 and 404040 stay black;
-/// florida_fast_progress's 17365D header row). ponytail: body text only;
-/// headers, footers and text boxes keep black until a fixture shows them.
+/// florida_fast_progress's 17365D header row). Headers, footers and text
+/// boxes alike, a text box's solid fill being the background of its story
+/// (Word online probe 2026-12-05: header paragraph, cell and run shading,
+/// footer paragraph shading, a 17365D-filled box and a shaded paragraph in a
+/// white box all turn white). ponytail: a gradient box fill counts as none.
 pub(super) fn whiten_auto_text_on_dark(doc: &mut Document) {
+    use crate::model::{Block, Paragraph, ShapeFill, Table};
     fn dark(c: [u8; 3]) -> bool {
         0.299 * f32::from(c[0]) + 0.587 * f32::from(c[1]) + 0.114 * f32::from(c[2]) < 59.5
     }
-    fn walk(blocks: &mut [crate::model::Block], behind: Option<[u8; 3]>) {
+    fn para(p: &mut Paragraph, behind: Option<[u8; 3]>) {
+        let behind = p.shading.or(behind);
+        for run in &mut p.runs {
+            if run.color.is_none() && run.shading.or(behind).is_some_and(dark) {
+                run.color = Some([255, 255, 255]);
+            }
+        }
+        for tb in &mut p.textboxes {
+            let fill = match tb.fill {
+                Some(ShapeFill::Solid(c)) => Some(c),
+                _ => None,
+            };
+            for q in &mut tb.paragraphs {
+                para(q, fill);
+            }
+            for (_, t) in &mut tb.tables {
+                table(t, fill);
+            }
+        }
+    }
+    fn table(t: &mut Table, behind: Option<[u8; 3]>) {
+        for cell in t.rows.iter_mut().flat_map(|r| r.cells.iter_mut()) {
+            walk(&mut cell.content, cell.shading.or(behind));
+        }
+    }
+    fn walk(blocks: &mut [Block], behind: Option<[u8; 3]>) {
         for block in blocks {
             match block {
-                crate::model::Block::Paragraph(p) => {
-                    let behind = p.shading.or(behind);
-                    for run in &mut p.runs {
-                        if run.color.is_none() && run.shading.or(behind).is_some_and(dark) {
-                            run.color = Some([255, 255, 255]);
-                        }
-                    }
-                }
-                crate::model::Block::Table(t) => {
-                    for cell in t.rows.iter_mut().flat_map(|r| r.cells.iter_mut()) {
-                        walk(&mut cell.content, cell.shading.or(behind));
-                    }
-                }
+                Block::Paragraph(p) => para(p, behind),
+                Block::Table(t) => table(t, behind),
             }
         }
     }
     for section in &mut doc.sections {
         walk(&mut section.blocks, None);
+        let sp = &mut section.properties;
+        for hf in [
+            &mut sp.header_default,
+            &mut sp.header_first,
+            &mut sp.header_even,
+            &mut sp.footer_default,
+            &mut sp.footer_first,
+            &mut sp.footer_even,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            walk(&mut hf.blocks, None);
+        }
     }
 }
 
