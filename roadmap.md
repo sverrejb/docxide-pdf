@@ -509,12 +509,9 @@ Open queue from the large-corpus and focus-fixture rounds:
 - **Paragraph shading bottom** (sao_paulo_procurement_contract p1,
   2026-11-15, one fixture, probe first): Word's F2F2F2 paragraph shading
   ends at 325.60, ours at 325.85 (0.25pt low); not ink at luma < 200.
-- **Label highlight from a numbering level's rPr**: a highlighted paragraph
-  mark highlights its label and tab (`fill_label_highlight`); a level's own
-  `w:highlight` is unprobed and ignored.
-- **Highlight under exact line spacing**: run backgrounds fill the line's
-  single-spaced text box (`line_text_box`); unmeasured whether Word clips
-  that to an exact line that is shorter.
+- **Highlight under exact line spacing**: body lines fill the exact line box
+  (probe 2026-12-05); cell, text-box and header paragraphs still fill the
+  single-spaced text box (`RenderOpts::exact_line` unset there).
 - **Paragraph borders** (issue #145): table cell borders keep their own dash arrays and draw wave and thin/thick pairs
   as one line (`pdf::table::draw_border` has no Wave or ThinThick arm).
 - **Trailing punctuation**: Word never lets a Latin mark hang past the margin

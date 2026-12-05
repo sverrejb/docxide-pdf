@@ -1336,6 +1336,8 @@ pub(super) fn render_paragraph_block(
                     text_left: col_x + para.indent_left,
                 }),
                 link_tags: Some(LinkTagger::new(&mut pb.tags, pb.all_contents.len(), tag)),
+                // ponytail: body paragraphs only; cells, boxes and headers keep the text box
+                exact_line: matches!(effective_ls, LineSpacing::Exact(_)).then_some(line_h),
                 picture_clip: None,
                 line_grid: grid,
             },

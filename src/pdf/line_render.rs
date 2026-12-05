@@ -952,6 +952,9 @@ pub(super) struct RenderOpts<'a> {
     /// (x, y, w, h) the inline pictures are clipped to.
     pub picture_clip: Option<(f32, f32, f32, f32)>,
     pub line_grid: Option<LineGrid>,
+    /// The height of an exact-spaced paragraph's lines: highlight and run
+    /// shading fill that box, its baseline 0.8 of it down.
+    pub exact_line: Option<f32>,
 }
 
 /// Render pre-built lines applying the paragraph alignment.
@@ -988,6 +991,7 @@ pub(super) fn render_paragraph_lines(
         mut link_tags,
         picture_clip,
         line_grid,
+        exact_line,
     } = opts;
     let mut current_color: Option<[u8; 3]> = None;
     let mut pattern_fill_active = false;
@@ -1280,9 +1284,15 @@ pub(super) fn render_paragraph_lines(
             .chunks
             .iter()
             .any(|c| c.shading.is_some() || c.highlight.is_some())
-            .then(|| line_text_box(line, &pdf_name_to_entry, &fallback_faces))
-            .flatten()
-            .map(|(above, below)| (raw_y - below, above.max(label_ascent) + below));
+            .then(|| match exact_line {
+                // An exact line's whole box, shorter or taller than the text
+                // (Word online probe 2026-12-05: 12pt text highlighted on
+                // exact 10, 20 and 30pt lines fills 10, 20 and 30pt).
+                Some(h) => Some((raw_y - 0.2 * h, h)),
+                None => line_text_box(line, &pdf_name_to_entry, &fallback_faces)
+                    .map(|(above, below)| (raw_y - below, above.max(label_ascent) + below)),
+            })
+            .flatten();
 
         // Draw run shading first (bottom layer), then run highlights on top.
         // Both use the same rectangle geometry; when a run sets both, highlight
