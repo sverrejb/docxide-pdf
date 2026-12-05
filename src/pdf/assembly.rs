@@ -119,7 +119,7 @@ fn srgb_unit(c: [u8; 3]) -> [f32; 3] {
 /// in linear RGB, written back as sRGB (case38's reference: 512 samples of
 /// 4472C4 to ED7D31 whose linear channels sit at 0.095, 0.33, 0.65 and 0.90
 /// of the way at a fifth, two, three and four fifths).
-fn eased_gradient_samples(c0: [u8; 3], c1: [u8; 3], n: usize) -> Vec<u8> {
+pub(super) fn eased_gradient_samples(c0: [u8; 3], c1: [u8; 3], n: usize) -> Vec<u8> {
     use crate::docx::color::{linear_to_srgb, srgb_to_linear};
     let (a, b) = (c0.map(srgb_to_linear), c1.map(srgb_to_linear));
     (0..n)

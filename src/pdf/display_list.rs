@@ -438,22 +438,38 @@ fn artifact(items: Vec<Item>, kind: Option<ArtifactKind>) -> Vec<Item> {
 }
 
 /// A shape's gradient as the PDF export writes its pattern: an axial shading along
-/// `GradientSpec::axis`, extended both ways, interpolated in linear light (`CalRGB`).
+/// `GradientSpec::axis`, extended both ways, sRGB stops blended straight; a
+/// two-stop gradient's eased curve (`assembly::eased_gradient_samples`) as 17
+/// sampled stops.
 fn gradient(spec: &GradientSpec) -> LinearGradient {
     let [x0, y0, x1, y1] = spec.axis();
-    LinearGradient {
-        start: [x0, y0],
-        end: [x1, y1],
-        stops: spec
-            .stops
+    let unit = |c: [u8; 3]| c.map(|v| f32::from(v) / 255.0);
+    let stops = if spec.stops.len() <= 2 {
+        let (c0, c1) = (spec.stops[0].0, spec.stops[spec.stops.len() - 1].0);
+        let n = 17;
+        super::assembly::eased_gradient_samples(c0, c1, n)
+            .chunks(3)
+            .enumerate()
+            .map(|(i, rgb)| GradientStop {
+                offset: i as f32 / (n - 1) as f32,
+                color: unit([rgb[0], rgb[1], rgb[2]]),
+            })
+            .collect()
+    } else {
+        spec.stops
             .iter()
             .map(|&(color, offset)| GradientStop {
                 offset,
-                color: color.map(|c| f32::from(c) / 255.0),
+                color: unit(color),
             })
-            .collect(),
+            .collect()
+    };
+    LinearGradient {
+        start: [x0, y0],
+        end: [x1, y1],
+        stops,
         extend: [true, true],
-        linear_light: true,
+        linear_light: false,
     }
 }
 
