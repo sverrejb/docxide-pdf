@@ -106,14 +106,25 @@ impl CellBorder {
         }
     }
 
-    /// Thickness of the band the border paints: two lines and the gap between
-    /// them for a double border (see `draw_border`), one line otherwise.
+    /// Thickness of the band the border paints: all its lines and the gaps
+    /// between them (Word online probes dbl6/dbl12/tt12: double 3×, thickThin
+    /// 2× the width, as `BorderStyle::layers`).
     pub fn band(&self) -> f32 {
-        match (self.present, self.style) {
-            (false, _) => 0.0,
-            (true, BorderStyle::Double) => 3.0 * self.width.max(0.25),
-            (true, _) => self.width,
+        if !self.present {
+            return 0.0;
         }
+        let (lo, hi) = self
+            .style
+            .layers()
+            .iter()
+            .fold((0.0f32, 0.0f32), |(lo, hi), &(off, w)| {
+                (lo.min(off - w / 2.0), hi.max(off + w / 2.0))
+            });
+        let w = match self.style {
+            BorderStyle::Double => self.width.max(0.25),
+            _ => self.width,
+        };
+        (hi - lo) * w
     }
 }
 
@@ -367,5 +378,19 @@ impl TableCell {
             }
         }
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn border_band_spans_every_line_and_gap() {
+        let band = |style, width| CellBorder::visible(None, width, style).band();
+        assert_eq!(band(BorderStyle::Single, 1.0), 1.0);
+        assert_eq!(band(BorderStyle::Double, 0.75), 2.25);
+        assert_eq!(band(BorderStyle::ThickThin, 1.5), 3.0);
+        assert_eq!(CellBorder::default().band(), 0.0);
     }
 }

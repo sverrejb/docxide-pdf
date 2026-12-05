@@ -54,21 +54,23 @@ pub(super) fn draw_border(
         // stroke spans ±width/2, and 2×width centers leave a width-wide gap
         // between their edges. (gap == width made the edges touch, so
         // antialiasing merged the pair into one thick line.)
+        // The pair straddles the given line, the centre of its band (Word
+        // online probe dbl6: lines at the band's centre ± width).
         let thin = w.max(0.25);
-        let gap = thin * 2.0;
         content.set_line_width(thin);
-        content.move_to(x1, y1);
-        content.line_to(x2, y2);
-        content.stroke();
-        let dx = if (x1 - x2).abs() < 0.01 { gap } else { 0.0 };
-        let dy = if (y1 - y2).abs() < 0.01 { gap } else { 0.0 };
-        content.move_to(x1 - dx, y1 - dy);
-        content.line_to(x2 - dx, y2 - dy);
-        content.stroke();
+        let dx = if (x1 - x2).abs() < 0.01 { thin } else { 0.0 };
+        let dy = if (y1 - y2).abs() < 0.01 { thin } else { 0.0 };
+        for s in [1.0, -1.0] {
+            content.move_to(x1 + s * dx, y1 + s * dy);
+            content.line_to(x2 + s * dx, y2 + s * dy);
+            content.stroke();
+        }
         content.restore_state();
         return;
     }
     // ponytail: cell borders draw wave and thin/thick pairs as one line
+    // (their band, `CellBorder::band`, is measured); drawing the pair needs
+    // the side the cell lies on
     content.move_to(x1, y1);
     content.line_to(x2, y2);
     content.stroke();

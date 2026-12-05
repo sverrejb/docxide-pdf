@@ -511,7 +511,9 @@ Open queue from the large-corpus and focus-fixture rounds:
   line box (probes 2026-12-05); text-box and header paragraphs still fill the
   single-spaced text box (`RenderOpts::exact_line` unset there, unprobed).
 - **Paragraph borders** (issue #145): table cell borders keep their own dash arrays and draw wave and thin/thick pairs
-  as one line (`pdf::table::draw_border` has no Wave or ThinThick arm).
+  as one line (`pdf::cell_draw::draw_border` has no Wave or ThinThick arm). Layout already uses
+  the measured band (thickThin = 2× width, probe dblprobe/tt12 2026-12-05: thin line outside,
+  thick inside, a half-width gap); drawing the pair needs the cell side passed in.
 - **Trailing punctuation**: Word never lets a Latin mark hang past the margin
   (`overflowPunct` is not what it does). The CJK half-mark allowance
   (`punct_half_out`) was probed with `.` only; `, ; : ! ?` assumed. Issue

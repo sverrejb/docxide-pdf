@@ -1989,7 +1989,18 @@ pub(super) fn render_table(
             pb.page_num(ctx.sections),
             ctx,
         );
-        let eff_bottom = *effective_margin_bottom + row_fn_extra;
+        // A row fits only with room for the band that closes the page below
+        // it, the table's bottom border (Word online probe dbl6: 2.25pt
+        // double outer borders keep a row off a page its 0.5pt inside rule
+        // left room for).
+        let page_bottom_band = row
+            .cells
+            .iter()
+            .map(|c| c.borders.page_bottom.band())
+            .fold(0.0f32, f32::max);
+        let page_end_extra =
+            (page_bottom_band - super::table_layout::row_half_bands(row).1).max(0.0);
+        let eff_bottom = *effective_margin_bottom + row_fn_extra + page_end_extra;
         let at_page_top = (pb.slot_top - eff_top).abs() < 1.0;
         let available_h = pb.slot_top - eff_bottom;
         let page_content_h = eff_top - eff_bottom;

@@ -11047,8 +11047,8 @@
     "a11y_text": 1.0
   },
   "scraped/cyprus_ucits_marketing_registry": {
-    "jaccard": 0.918,
-    "ssim": 0.9732,
+    "jaccard": 0.9263,
+    "ssim": 0.9734,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11191,8 +11191,8 @@
     "a11y_text": 1.0
   },
   "scraped/czech_wastewater_discharge_permit": {
-    "jaccard": 0.8321,
-    "ssim": 0.9249,
+    "jaccard": 0.8471,
+    "ssim": 0.9272,
     "text_boundary": 0.9878,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12047,8 +12047,8 @@
     "a11y_text": 0.9562
   },
   "scraped/polish_ministry_accessibility_report": {
-    "jaccard": 0.7029,
-    "ssim": 0.9206,
+    "jaccard": 0.7312,
+    "ssim": 0.9296,
     "text_boundary": 0.9402,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12057,8 +12057,8 @@
     "a11y_text": 0.9892
   },
   "scraped/polish_municipal_letter": {
-    "jaccard": 0.8192,
-    "ssim": 0.9279,
+    "jaccard": 0.8473,
+    "ssim": 0.9286,
     "text_boundary": 1.0,
     "convert_ms": 11.8,
     "ua_fail": 3,
@@ -12670,8 +12670,8 @@
     "a11y_text": 1.0
   },
   "scraped/turkish_chemistry_course_plan": {
-    "jaccard": 0.7519,
-    "ssim": 0.9218,
+    "jaccard": 0.8718,
+    "ssim": 0.9489,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,

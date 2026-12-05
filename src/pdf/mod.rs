@@ -589,12 +589,6 @@ fn note_charge(
     }
 }
 
-/// Whether note areas differ, a missing page's being none.
-fn note_areas_differ(a: &[f32], b: &[f32]) -> bool {
-    (0..a.len().max(b.len()))
-        .any(|i| (a.get(i).unwrap_or(&0.0) - b.get(i).unwrap_or(&0.0)).abs() > 0.01)
-}
-
 /// How many of `lines` fit in `room`, `fn_extra[i]` being the footnote room
 /// line i adds to the page. A line fits when the advances of the lines above
 /// it plus its own text height fit (its trailing leading may hang past the
