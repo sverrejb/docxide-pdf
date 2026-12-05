@@ -20,8 +20,6 @@ page):**
     short blends in Word; ours blends through orange, yellow and cyan
     (#1AD70C → #74EA00, ΔE 15). The 45° dark-blue-to-yellow corner differs too.
 - Missing or extra ink:
-  - border-group-between-bands (45.4) p3: the yellow shading of the
-    paragraph split across the page break is not drawn on its continuation.
   - australian_higher_education_guidelines (0.0) p21: Word's faint cream cell
     fill (#FEFEE3) is missing; its table borders are light where ours are black.
     Its reference is a desktop Word 2024 export, not online: re-export first.

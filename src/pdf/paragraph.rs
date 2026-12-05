@@ -1723,6 +1723,16 @@ pub(super) fn render_paragraph_block(
     let bdr_bottom_pad = bottom_band.0 + bottom_bdr.map_or(0.0, |b| b.extent() / 2.0);
     // Full extent of bottom border below content (to border bottom edge)
     let bdr_bottom_extent = bottom_band.1;
+    // A part that ends a page leaves room for the paragraph's bottom band
+    // there, though nothing is drawn in it; in a group going on, down to the
+    // between border, the space below it being the next paragraph's (Word
+    // probes 2026-12-05: a 12pt bottom space or a between band moves the
+    // page's last line on, a 1pt space does not).
+    let split_bottom_reserve = if bottom_collapses {
+        bdr_bottom_pad + bottom_bdr.map_or(0.0, |b| b.extent() / 2.0)
+    } else {
+        bdr_bottom_extent
+    };
 
     // Word measures the bottom border `space` attribute from
     // the full line-height content bottom, not from the text
@@ -2084,7 +2094,12 @@ pub(super) fn render_paragraph_block(
             lines_h += gaps - planned_gaps;
             planned_gaps = gaps;
         }
-        let available = state.pb.slot_top - inter_gap - text_drop - state.effective_margin_bottom;
+        let available = state.pb.slot_top
+            - inter_gap
+            - text_drop
+            - bdr_top_pad
+            - split_bottom_reserve
+            - state.effective_margin_bottom;
         let mut lines_that_fit = fit_in(
             &lines,
             &line_fn_extra,
@@ -2146,7 +2161,41 @@ pub(super) fn render_paragraph_block(
             } else {
                 first_baseline_offset
             };
-            let baseline_y = state.pb.slot_top - baseline_offset - text_drop;
+            let baseline_y = state.pb.slot_top - bdr_top_pad - baseline_offset - text_drop;
+            let rule_page_top = |pb: &super::PageBuilder| {
+                sp.page_height
+                    + ctx
+                        .valign_offsets
+                        .get(pb.all_contents.len())
+                        .copied()
+                        .unwrap_or(0.0)
+            };
+            {
+                let part_top = state.pb.slot_top;
+                let lines_bottom = part_top
+                    - bdr_top_pad
+                    - text_drop
+                    - lines_height(first_part, line_h, para_metrics);
+                let joins_above = if prev_borders_match { inter_gap } else { 0.0 };
+                let shade_joins =
+                    prev_borders_match && prev_para.is_some_and(|pp| pp.shading == para.shading);
+                let page_top = rule_page_top(&state.pb);
+                paint_split_part(
+                    &mut state.pb.content,
+                    para,
+                    (col_x, col_w),
+                    page_top,
+                    SplitPart {
+                        shade: (
+                            part_top + if shade_joins { inter_gap } else { 0.0 },
+                            lines_bottom,
+                        ),
+                        top_rule: (!prev_borders_match).then_some(part_top - bdr_top_half_band),
+                        bottom_rule: None,
+                        sides: (part_top - bdr_top_half_band + joins_above, lines_bottom),
+                    },
+                );
+            }
 
             // Its text boxes hang from its top on this page, as an unsplit
             // paragraph's do.
@@ -2224,7 +2273,8 @@ pub(super) fn render_paragraph_block(
             }
 
             // The column ends below the lines that stay (its separator reaches them).
-            state.pb.slot_top -= text_drop + lines_height(first_part, line_h, para_metrics);
+            state.pb.slot_top -=
+                bdr_top_pad + text_drop + lines_height(first_part, line_h, para_metrics);
             bookmarks::mark(
                 &mut state.pb.links,
                 &para.bookmarks,
@@ -2297,7 +2347,7 @@ pub(super) fn render_paragraph_block(
                 let mut fit = fit_in(
                     remaining,
                     &fn_extra,
-                    state.pb.slot_top - state.effective_margin_bottom,
+                    state.pb.slot_top - state.effective_margin_bottom - split_bottom_reserve,
                     state.pb.col_fn_reserved > 0.0,
                 );
                 if para.widow_control && fit < remaining.len() {
@@ -2492,6 +2542,52 @@ pub(super) fn render_paragraph_block(
                     }
                     _ => segments.push((0, chunk.len(), rest_text_x, rest_text_width, baseline_y2)),
                 }
+                {
+                    let part_top = state.pb.slot_top;
+                    let lines_bottom =
+                        part_top - lines_height(chunk, line_h, para_metrics) - extra_drop;
+                    let ends = start + chunk.len() >= lines.len();
+                    let box_bottom = lines_bottom - bdr_bottom_pad;
+                    let part = if ends {
+                        SplitPart {
+                            shade: (
+                                part_top,
+                                lines_bottom
+                                    - if bottom_collapses {
+                                        bottom_band.0
+                                    } else {
+                                        bdr_bottom_pad
+                                    },
+                            ),
+                            top_rule: None,
+                            bottom_rule: bottom_bdr.map(|b| (b, box_bottom)),
+                            sides: (
+                                part_top,
+                                box_bottom
+                                    - if bottom_collapses {
+                                        bdr_bottom_extent - bdr_bottom_pad
+                                    } else {
+                                        0.0
+                                    },
+                            ),
+                        }
+                    } else {
+                        SplitPart {
+                            shade: (part_top, lines_bottom),
+                            top_rule: None,
+                            bottom_rule: None,
+                            sides: (part_top, lines_bottom),
+                        }
+                    };
+                    let page_top = rule_page_top(&state.pb);
+                    paint_split_part(
+                        &mut state.pb.content,
+                        para,
+                        (rest_col_x, rest_col_w),
+                        page_top,
+                        part,
+                    );
+                }
                 state.pb.begin_tag(tag);
                 for &(from, to, seg_x, seg_w, seg_baseline) in segments.iter().filter(|s| s.1 > s.0)
                 {
@@ -2533,6 +2629,12 @@ pub(super) fn render_paragraph_block(
                 }
                 state.advance_column_or_page(col_count, sect_idx, sp, ctx);
             }
+            state.pb.slot_top -= bdr_bottom_extent;
+            state.prev_between_below = if bottom_collapses {
+                between_space(para)
+            } else {
+                0.0
+            };
             state.prev_space_after = effective_space_after;
             layout::set_change_bar_extension(0.0, 0.0);
 
@@ -3395,6 +3497,76 @@ pub(super) fn render_paragraph_block(
     }
 
     false
+}
+
+/// Where a paragraph splits across pages, each page's part is shaded and
+/// boxed on its own: down to its last line's box, the top border on the first
+/// part only, the bottom one (or the group's band below) on the last (Word
+/// online probes 2026-12-05: a 90-line boxed, shaded paragraph; no rule
+/// at the break, the side rules and fill end at the last line).
+struct SplitPart<'a> {
+    /// Fill from `shade.0` down to `shade.1`.
+    shade: (f32, f32),
+    /// The first part's top border, centred at this y.
+    top_rule: Option<f32>,
+    /// The last part's bottom border and the y it is centred at.
+    bottom_rule: Option<(&'a ParagraphBorder, f32)>,
+    /// The side borders' span.
+    sides: (f32, f32),
+}
+
+fn paint_split_part(
+    content: &mut Content,
+    para: &Paragraph,
+    (col_x, col_w): (f32, f32),
+    page_top: f32,
+    part: SplitPart<'_>,
+) {
+    let (box_left_in, box_right_in) = border_box_indents(para);
+    if let Some(shd_color) = para.shading {
+        let (l_out, r_out) = super::helpers::shading_outsets(&para.borders);
+        let (left, right) = (
+            col_x + box_left_in - l_out,
+            col_x + col_w - box_right_in + r_out,
+        );
+        let (top, bottom) = part.shade;
+        content.save_state();
+        fill_rgb(content, shd_color);
+        content.rect(left, bottom, right - left, top - bottom);
+        content.fill_nonzero();
+        content.restore_state();
+    }
+    let bdr = &para.borders;
+    let (l_out, r_out) = side_border_outsets(bdr, true);
+    let box_left = col_x + box_left_in - l_out;
+    let box_right = col_x + col_w - box_right_in + r_out;
+    let (h_left_ext, h_right_ext) = horizontal_border_ext(bdr);
+    let h_rule = |content: &mut Content, b: &ParagraphBorder, y: f32, inward: f32| {
+        let y = layout::rule_on_grid(y, page_top, b.extent());
+        stroke_border(
+            content,
+            b,
+            (box_left - h_left_ext, y),
+            (box_right + h_right_ext, y),
+            inward,
+        );
+    };
+    if let (Some(y), Some(b)) = (part.top_rule, &bdr.top) {
+        h_rule(content, b, y, -1.0);
+    }
+    if let Some((b, y)) = part.bottom_rule {
+        h_rule(content, b, y, 1.0);
+    }
+    let (top, bottom) = (
+        layout::rule_on_grid(part.sides.0, page_top, 0.0),
+        layout::rule_on_grid(part.sides.1, page_top, 0.0),
+    );
+    if let Some(b) = &bdr.left {
+        stroke_border(content, b, (box_left, top), (box_left, bottom), 1.0);
+    }
+    if let Some(b) = &bdr.right {
+        stroke_border(content, b, (box_right, top), (box_right, bottom), -1.0);
+    }
 }
 
 #[cfg(test)]
