@@ -152,6 +152,8 @@ pub(super) struct CellParagraphLayout {
     pub(super) space_after: f32,
     pub(super) has_textboxes: bool,
     pub(super) has_connectors: bool,
+    /// An exact-spaced paragraph's line height (`RenderOpts::exact_line`).
+    pub(super) exact_line: Option<f32>,
 }
 
 impl CellParagraphLayout {
@@ -1189,6 +1191,11 @@ pub(super) fn compute_row_layouts(
                                     )
                                 };
                                 items.push(CellContentItem::Paragraph(CellParagraphLayout {
+                                    exact_line: matches!(
+                                        effective_ls,
+                                        crate::model::LineSpacing::Exact(_)
+                                    )
+                                    .then_some(line_h),
                                     lines,
                                     line_h,
                                     line_grid: Some(line_grid),

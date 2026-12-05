@@ -388,6 +388,7 @@ fn render_cell_content(
                             page_height: ctx.page_height.get(),
                             ..g
                         }),
+                        exact_line: para.exact_line,
                         ..Default::default()
                     },
                 );
