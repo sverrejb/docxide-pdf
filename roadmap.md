@@ -522,10 +522,9 @@ Open queue from the large-corpus and focus-fixture rounds:
   mixed-run rule: a Word online probe (2026-12-05, tests/output/probes/
   2026-12-05/mixedlh: 11pt ☐ + Calibri with and without usep's tab and
   hanging indent, Gothic 11/16 with Calibri 16/11, SimSun 10.5 with Times
-  12) gives the same PDF in legacy and compat 15 (usep is compat 15), and
-  ours misses it in both by up to 0.5pt: the ☐ + Calibri paragraph's first
-  line pitch is 14.51 against Word's 14.25 (its later lines match), and
-  the SimSun + Times paragraph starts 0.24pt low then drifts 0.26pt more.
+  12) now matches line for line (the East Asian half-leadings are whole
+  font units); usep gained 1.4pp from it but its own lines still need a
+  look.
 - **Per-line heights in headers** (japanese_land: 10.5pt CJK header lines pitch
   17.67 in ours, 15.12 in Word). Header/footer paragraphs are also measured
   twice (`compute_header_height` without line building, and

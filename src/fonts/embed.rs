@@ -874,8 +874,14 @@ fn compute_line_metrics(face: &Face, units: f32) -> LineMetrics {
     let hhea = face.tables().hhea;
     let east_asian = (face.tables().os2.is_some() && is_east_asian_font(face)).then(|| {
         let desc = -(hhea.descender as f32) / units;
-        let box_h = (hhea.ascender - hhea.descender) as f32 / units;
-        let line_h = box_h * 1.3;
+        let box_units = i32::from(hhea.ascender) - i32::from(hhea.descender);
+        let box_h = box_units as f32 / units;
+        // Word adds the 0.3 box of leading as two halves in whole font units:
+        // 256-unit MS Gothic, SimSun and MS Mincho step 332/256 em, not 1.3;
+        // Yu Gothic and Malgun Gothic land within a hundredth of a point
+        // (online probe eaprobe 2026-12-05: 30-line paragraphs at 10.5-12pt).
+        let half_leading = (box_units as f32 * 0.15).round() as i32;
+        let line_h = (box_units + 2 * half_leading) as f32 / units;
         // The extra leading is split evenly above and below the glyphs:
         // online exports put SimSun/YaHei baselines (10.5-36pt) 0.15/0.19
         // em above where all-leading-above would (local Mac Word's way).

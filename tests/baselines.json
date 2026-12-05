@@ -3459,7 +3459,7 @@
     "a11y_text": 0.0
   },
   "cases/cjk_fullwidth_opener_breaks": {
-    "jaccard": 0.5507,
+    "jaccard": 0.9758,
     "ssim": 0.9993,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -3469,7 +3469,7 @@
     "a11y_text": 1.0
   },
   "cases/cjk_run_boundary_breaks": {
-    "jaccard": 0.5127,
+    "jaccard": 0.7712,
     "ssim": 0.8471,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -9273,8 +9273,8 @@
     "a11y_text": 1.0
   },
   "cases/tabbed_cjk_justify": {
-    "jaccard": 0.3975,
-    "ssim": 0.8501,
+    "jaccard": 0.7445,
+    "ssim": 0.8505,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9533,7 +9533,7 @@
     "a11y_text": 1.0
   },
   "cases/text_align_center_fonts": {
-    "jaccard": 0.9292,
+    "jaccard": 0.9337,
     "ssim": 0.9933,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -9583,7 +9583,7 @@
     "a11y_text": 1.0
   },
   "cases/text_align_grid_picture": {
-    "jaccard": 0.9091,
+    "jaccard": 0.9093,
     "ssim": 0.9722,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -9813,8 +9813,8 @@
     "a11y_text": 1.0
   },
   "cases/torture_test": {
-    "jaccard": 0.8933,
-    "ssim": 0.9451,
+    "jaccard": 0.8977,
+    "ssim": 0.9454,
     "text_boundary": 0.9821,
     "ua_fail": 3,
     "a11y_missing": 39,
@@ -10924,8 +10924,8 @@
     "a11y_text": 0.7054
   },
   "scraped/chinese_student_union_nomination_form": {
-    "jaccard": 0.6361,
-    "ssim": 0.9347,
+    "jaccard": 0.6428,
+    "ssim": 0.9384,
     "text_boundary": 0.9672,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -10985,8 +10985,8 @@
     "a11y_text": 0.9978
   },
   "scraped/cote_dazur_phd_grants_call": {
-    "jaccard": 0.8359,
-    "ssim": 0.9338,
+    "jaccard": 0.8391,
+    "ssim": 0.9341,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11360,8 +11360,8 @@
     "a11y_text": 0.9917
   },
   "scraped/erasmus_plus_staff_mobility_agreement": {
-    "jaccard": 0.8198,
-    "ssim": 0.939,
+    "jaccard": 0.8511,
+    "ssim": 0.944,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -11677,7 +11677,7 @@
     "a11y_text": 1.0
   },
   "scraped/japanese_hr_consultation_application": {
-    "jaccard": 0.7014,
+    "jaccard": 0.7027,
     "ssim": 0.7959,
     "text_boundary": 0.7556,
     "ua_fail": 0,
@@ -11687,8 +11687,8 @@
     "a11y_text": 1.0
   },
   "scraped/japanese_interlibrary_loan": {
-    "jaccard": 0.6775,
-    "ssim": 0.8052,
+    "jaccard": 0.7558,
+    "ssim": 0.8636,
     "text_boundary": 1.0,
     "convert_ms": 4.5,
     "ua_fail": 2,
@@ -11708,8 +11708,8 @@
     "a11y_text": 1.0
   },
   "scraped/japanese_medical_consultation_form": {
-    "jaccard": 0.7265,
-    "ssim": 0.944,
+    "jaccard": 0.7438,
+    "ssim": 0.9484,
     "text_boundary": 0.878,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12047,8 +12047,8 @@
     "a11y_text": 0.9562
   },
   "scraped/polish_ministry_accessibility_report": {
-    "jaccard": 0.7312,
-    "ssim": 0.9296,
+    "jaccard": 0.7505,
+    "ssim": 0.9325,
     "text_boundary": 0.9402,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12587,8 +12587,8 @@
     "a11y_text": 0.9487
   },
   "scraped/taiwan_image_exhibition_product_form": {
-    "jaccard": 0.7967,
-    "ssim": 0.8848,
+    "jaccard": 0.8212,
+    "ssim": 0.9034,
     "text_boundary": 0.9118,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12733,8 +12733,8 @@
     "a11y_text": 1.0
   },
   "scraped/usep_handbook": {
-    "jaccard": 0.9239,
-    "ssim": 0.9632,
+    "jaccard": 0.9383,
+    "ssim": 0.9635,
     "text_boundary": 1.0,
     "convert_ms": 38.6,
     "ua_fail": 3,
