@@ -7395,8 +7395,8 @@
     "a11y_text": 1.0
   },
   "cases/paragraph-border-styles": {
-    "jaccard": 0.888,
-    "ssim": 0.9238,
+    "jaccard": 0.9045,
+    "ssim": 0.9417,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,

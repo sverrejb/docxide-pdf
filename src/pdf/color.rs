@@ -66,9 +66,12 @@ pub(super) fn stroke_border(
     content.restore_state();
 }
 
-/// A wave border: half-period cubic arcs alternating across the line, the
-/// band `extent` tall and the waves five line widths long (7.5pt tiles at
-/// sz 12 in Word's export of `paragraph-border-styles`).
+/// A wave border: half-period cubic arcs alternating across the line. Word
+/// draws it from 1-bit tiles holding a one-pixel line (192 ppi): 7.5 x 3.75pt
+/// tiles at sz 12, 6 x 3pt at sz 4 and sz 24 (Word online probe 2026-12-05),
+/// so the wave is a hairline of a fixed size, not a stroke of the border's
+/// width.
+// ponytail: sizes other than sz 4, 12 and 24 are unprobed; they take the 6pt tiles
 fn stroke_wave(
     content: &mut Content,
     b: &ParagraphBorder,
@@ -85,12 +88,18 @@ fn stroke_wave(
     let (ux, uy) = (dx / len, dy / len);
     let at =
         |along: f32, across: f32| (x0 + ux * along + ix * across, y0 + uy * along + iy * across);
+    const HAIRLINE: f32 = 72.0 / 192.0;
+    let (period, height) = if (w - 1.5).abs() < 0.01 {
+        (7.5, 3.75)
+    } else {
+        (6.0, 3.0)
+    };
     // A cubic whose inner control points sit 4/3 of the amplitude out peaks
     // at the amplitude.
-    let bulge = (b.extent() - w) / 2.0 * 4.0 / 3.0;
-    let half = 5.0 * w / 2.0;
+    let bulge = (height - HAIRLINE) / 2.0 * 4.0 / 3.0;
+    let half = period / 2.0;
     content.save_state();
-    content.set_line_width(w);
+    content.set_line_width(HAIRLINE);
     stroke_rgb(content, b.color);
     content.move_to(x0, y0);
     let mut along = 0.0;
