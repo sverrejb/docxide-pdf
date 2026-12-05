@@ -22,8 +22,6 @@ page):**
   - dreher_student_achievement_awards (58.4) p1: the WordArt title is a blue
     gradient in Word and clipped at its top in ours; the "AAAA" WordArt is
     large gradient blue in Word, small plain black in ours.
-  - run-borders (77.0) p10: Word's cyan highlight boxes are taller than ours
-    (73% against 51% of the coloured ink) on lines that mix font sizes.
   - textbox-oversized-inline-image (81.2) p2: Word smooths the upscaled
     checkerboard picture, ours draws hard pixels.
   - text-box-table-autofit-pictures (89.4): P5's blue picture overflows the

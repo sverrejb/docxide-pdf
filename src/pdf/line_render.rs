@@ -1292,7 +1292,20 @@ pub(super) fn render_paragraph_lines(
                 None => line_text_box(line, &pdf_name_to_entry, &fallback_faces)
                     .map(|(above, below)| (raw_y - below, above.max(label_ascent) + below)),
             })
-            .flatten();
+            .flatten()
+            .map(|(bottom, height)| {
+                // A bordered run widens the line's backgrounds by its border's
+                // band, above and below (run-borders p10: Word's cyan boxes on
+                // lines with 1.5pt-bordered Emphasis runs are 17.75pt tall
+                // where the text box is 14.65, 1.5pt more each side).
+                let band = line
+                    .chunks
+                    .iter()
+                    .filter_map(|c| c.border.as_ref())
+                    .map(|b| b.width_pt + b.space_pt)
+                    .fold(0.0, f32::max);
+                (bottom - band, height + 2.0 * band)
+            });
 
         // Draw run shading first (bottom layer), then run highlights on top.
         // Both use the same rectangle geometry; when a run sets both, highlight

@@ -12180,8 +12180,8 @@
     "a11y_text": 0.9785
   },
   "scraped/run-borders": {
-    "jaccard": 0.7505,
-    "ssim": 0.8403,
+    "jaccard": 0.7672,
+    "ssim": 0.8401,
     "text_boundary": 0.9778,
     "ua_fail": 0,
     "a11y_missing": 0,
