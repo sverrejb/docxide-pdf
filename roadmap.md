@@ -503,9 +503,6 @@ Open queue from the large-corpus and focus-fixture rounds:
 - **`w:ind` character units** (issue #143, `apply_indent_chars`):
   numbering-level `*Chars` are not read (`docx/numbering.rs` reads only the
   twip values); headers and footnotes use no grid delta.
-- **Paragraph shading in cells**: two consecutive same-fill paragraphs in
-  a cell keep a white gap between them where the body closes it
-  (unmeasured in cells).
 - **Paragraph shading bottom** (sao_paulo_procurement_contract p1,
   2026-11-15, one fixture, probe first): Word's F2F2F2 paragraph shading
   ends at 325.60, ours at 325.85 (0.25pt low); not ink at luma < 200.

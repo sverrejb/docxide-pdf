@@ -221,7 +221,21 @@ fn render_cell_content(
                         let l1 = l1.unwrap_or(para.lines.len());
                         super::table_layout::cell_lines_h(para, l0..l1)
                     };
-                    draw_cell_paragraph_shading(content, src, cell_x, col_w, cm, cursor_y - sb, h);
+                    // The gap after an equally shaded paragraph of the same
+                    // group is shaded too, as in the body (Word online probe
+                    // 2026-12-05: 6pt and 12pt gaps between yellow cell
+                    // paragraphs leave no white band).
+                    let joins_above = l0 == 0
+                        && pi > 0
+                        && matches!(blocks.get(pi - 1), Some(Block::Paragraph(pp))
+                            if pp.shading == src.shading
+                                && super::helpers::joins_border_group(pp, src));
+                    let (top, h) = if joins_above {
+                        (cursor_y, h + sb)
+                    } else {
+                        (cursor_y - sb, h)
+                    };
+                    draw_cell_paragraph_shading(content, src, cell_x, col_w, cm, top, h);
                 }
                 if !para_has_visible_content(para) {
                     cursor_y -= sb + para_block_height(para);
