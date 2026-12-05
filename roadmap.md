@@ -54,6 +54,12 @@ page):**
   tcBorders top differs from the table's at a page start is unprobed.
   Exposed by it: isla_language_lesson_plan p4/p6 (67.3 → 63.8) has its body
   top 0.24pt below Word's under its o:hr header (the old half band hid it).
+  It is the header, on every page (compat 15): Word draws the standard
+  o:hr as a black 0.75pt outline of a 1.1pt box at 67.4-68.5 and starts
+  the body 0.25pt higher than ours; the same header over a one-line body
+  (probes/2026-12-05/islahdr/h0) gets a grey two-tone 0.5pt band at
+  66.53-67.03 instead and our body position exactly. What switches Word
+  between the two hr drawings is not known.
 - Nested tables in a split cell (probes split_i/split_j): page edges match
   Word now, but an autofit nested table with empty second column gets
   79.5/216pt columns where Word splits 210/210.
