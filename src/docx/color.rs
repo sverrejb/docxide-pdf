@@ -77,10 +77,14 @@ pub(super) fn apply_color_transforms(base: [u8; 3], t: &ColorTransforms) -> [u8;
         let (h, s, l) = rgb_to_hsl(color);
         color = hsl_to_rgb(h, (s * sat_mod).clamp(0.0, 1.0), l);
     }
+    // Luminance in HSL (Word online probe 2026-12-05: 4F81BD at lumMod 75%
+    // prints 376092 and C0504D at 50% 632523, where scaling each channel
+    // gave 3B608D and 602826; with a lumOff the two agree).
     if t.lum_mod.is_some() || t.lum_off.is_some() {
         let m = t.lum_mod.unwrap_or(1.0);
         let o = t.lum_off.unwrap_or(0.0);
-        color = color.map(|c| ((c as f32 / 255.0 * m + o) * 255.0).clamp(0.0, 255.0) as u8);
+        let (h, s, l) = rgb_to_hsl(color);
+        color = hsl_to_rgb(h, s, (l * m + o).clamp(0.0, 1.0));
     }
     // HSL offsets (used by SmartArt for per-shape color variation)
     if t.hue_off.is_some() || t.sat_off.is_some() {
@@ -200,7 +204,7 @@ fn rgb_to_hsl(c: [u8; 3]) -> (f32, f32, f32) {
 
 fn hsl_to_rgb(h: f32, s: f32, l: f32) -> [u8; 3] {
     if s.abs() < f32::EPSILON {
-        let v = (l * 255.0).clamp(0.0, 255.0) as u8;
+        let v = (l * 255.0).round().clamp(0.0, 255.0) as u8;
         return [v, v, v];
     }
     let q = if l < 0.5 {
@@ -222,8 +226,12 @@ fn hsl_to_rgb(h: f32, s: f32, l: f32) -> [u8; 3] {
         }
     };
     [
-        (hue_to_rgb(h + 1.0 / 3.0) * 255.0).clamp(0.0, 255.0) as u8,
-        (hue_to_rgb(h) * 255.0).clamp(0.0, 255.0) as u8,
-        (hue_to_rgb(h - 1.0 / 3.0) * 255.0).clamp(0.0, 255.0) as u8,
+        (hue_to_rgb(h + 1.0 / 3.0) * 255.0)
+            .round()
+            .clamp(0.0, 255.0) as u8,
+        (hue_to_rgb(h) * 255.0).round().clamp(0.0, 255.0) as u8,
+        (hue_to_rgb(h - 1.0 / 3.0) * 255.0)
+            .round()
+            .clamp(0.0, 255.0) as u8,
     ]
 }
