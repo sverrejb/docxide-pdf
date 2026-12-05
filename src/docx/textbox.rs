@@ -320,7 +320,7 @@ pub(super) fn parse_wsp_shape<R: Read + std::io::Seek>(
     display: (f32, f32),
 ) -> Option<Textbox> {
     let sp_pr = find_sp_pr(wsp);
-    let (glow, reflection, soft_edge) = super::images::parse_shape_effects(sp_pr);
+    let (glow, reflection, soft_edge) = super::images::parse_shape_effects(sp_pr, ctx.theme);
 
     // Connectors are declined so the caller falls through to the connector
     // parser, which renders flipH/flipV and arc sweep angles that the

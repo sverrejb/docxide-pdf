@@ -2123,7 +2123,7 @@
   },
   "cases/case57": {
     "jaccard": 0.9693,
-    "ssim": 0.9614,
+    "ssim": 0.9636,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,

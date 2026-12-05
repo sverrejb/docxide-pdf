@@ -8,31 +8,28 @@ use crate::model::{
 
 use super::{
     CHART_NS, DML_NS, chart_ns as chart_child, chart_ns_attr as chart_attr,
-    chart_ns_children as chart_children, dml as dml_child, frac_attr, parse_hex_color, part_path,
-    read_zip_text,
+    chart_ns_children as chart_children, dml as dml_child, frac_attr, part_path, read_zip_text,
+    styles::ThemeFonts,
 };
 
-fn find_srgb_clr<'a>(sp_pr: roxmltree::Node<'a, 'a>) -> Option<roxmltree::Node<'a, 'a>> {
-    dml_child(dml_child(sp_pr, "solidFill")?, "srgbClr")
-}
-
-fn extract_srgb_fill(sp_pr: roxmltree::Node) -> Option<[u8; 3]> {
-    find_srgb_clr(sp_pr)?
-        .attribute("val")
-        .and_then(parse_hex_color)
+fn extract_srgb_fill(sp_pr: roxmltree::Node, theme: &ThemeFonts) -> Option<[u8; 3]> {
+    super::color::resolve_dml_color(dml_child(sp_pr, "solidFill")?, theme)
 }
 
 fn extract_fill_alpha(sp_pr: roxmltree::Node) -> Option<f32> {
-    let alpha_node = dml_child(find_srgb_clr(sp_pr)?, "alpha")?;
-    frac_attr(alpha_node, "val")
+    let color = dml_child(sp_pr, "solidFill")?.children().find(|n| {
+        n.tag_name().namespace() == Some(DML_NS)
+            && matches!(n.tag_name().name(), "srgbClr" | "schemeClr" | "prstClr")
+    })?;
+    frac_attr(dml_child(color, "alpha")?, "val")
 }
 
-fn extract_line_color(sp_pr: roxmltree::Node) -> Option<[u8; 3]> {
+fn extract_line_color(sp_pr: roxmltree::Node, theme: &ThemeFonts) -> Option<[u8; 3]> {
     let ln = dml_child(sp_pr, "ln")?;
     if dml_child(ln, "noFill").is_some() {
         return None;
     }
-    extract_srgb_fill(ln)
+    extract_srgb_fill(ln, theme)
 }
 
 fn collect_indexed_pts<T: Clone>(
@@ -100,7 +97,10 @@ fn parse_marker_symbol(val: &str) -> Option<MarkerSymbol> {
     }
 }
 
-fn parse_series(ser_node: roxmltree::Node) -> (ChartSeries, Vec<String>, Option<String>) {
+fn parse_series(
+    ser_node: roxmltree::Node,
+    theme: &ThemeFonts,
+) -> (ChartSeries, Vec<String>, Option<String>) {
     let label = chart_child(ser_node, "tx")
         .and_then(|tx| chart_child(tx, "strRef"))
         .and_then(|sr| chart_child(sr, "strCache"))
@@ -114,12 +114,12 @@ fn parse_series(ser_node: roxmltree::Node) -> (ChartSeries, Vec<String>, Option<
 
     let sp_pr = chart_child(ser_node, "spPr");
     let color = sp_pr
-        .and_then(extract_srgb_fill)
-        .or_else(|| sp_pr.and_then(extract_line_color))
+        .and_then(|s| extract_srgb_fill(s, theme))
+        .or_else(|| sp_pr.and_then(|s| extract_line_color(s, theme)))
         .or_else(|| {
             marker_node
                 .and_then(|m| chart_child(m, "spPr"))
-                .and_then(extract_srgb_fill)
+                .and_then(|s| extract_srgb_fill(s, theme))
         });
     let fill_alpha = sp_pr.and_then(extract_fill_alpha);
 
@@ -163,7 +163,7 @@ fn parse_series(ser_node: roxmltree::Node) -> (ChartSeries, Vec<String>, Option<
             marker_size: marker_node
                 .and_then(|m| chart_attr(m, "size"))
                 .and_then(|v| v.parse().ok()),
-            marker_color: marker_sp_pr.and_then(extract_srgb_fill),
+            marker_color: marker_sp_pr.and_then(|s| extract_srgb_fill(s, theme)),
             marker_line_width: ln_width(marker_sp_pr),
         },
         cat_labels,
@@ -171,14 +171,16 @@ fn parse_series(ser_node: roxmltree::Node) -> (ChartSeries, Vec<String>, Option<
     )
 }
 
-fn parse_axis(ax_node: roxmltree::Node) -> ChartAxis {
+fn parse_axis(ax_node: roxmltree::Node, theme: &ThemeFonts) -> ChartAxis {
     // Lines with no `c:spPr` of their own draw black (the probes' 2-D and
     // 3-D charts, torture_test).
     const UNSTYLED: [u8; 3] = [0, 0, 0];
-    let gridline_color = chart_child(ax_node, "majorGridlines")
-        .and_then(|gl| chart_child(gl, "spPr").map_or(Some(UNSTYLED), extract_line_color));
+    let gridline_color = chart_child(ax_node, "majorGridlines").and_then(|gl| {
+        chart_child(gl, "spPr").map_or(Some(UNSTYLED), |s| extract_line_color(s, theme))
+    });
 
-    let line_color = chart_child(ax_node, "spPr").map_or(Some(UNSTYLED), extract_line_color);
+    let line_color =
+        chart_child(ax_node, "spPr").map_or(Some(UNSTYLED), |s| extract_line_color(s, theme));
 
     ChartAxis {
         labels: Vec::new(),
@@ -198,12 +200,15 @@ pub(super) fn legend_position(code: Option<&str>, default: LegendPosition) -> Le
     }
 }
 
-fn collect_series(type_node: roxmltree::Node) -> (Vec<ChartSeries>, Vec<String>, Option<String>) {
+fn collect_series(
+    type_node: roxmltree::Node,
+    theme: &ThemeFonts,
+) -> (Vec<ChartSeries>, Vec<String>, Option<String>) {
     let mut series_list = Vec::new();
     let mut cat_labels = Vec::new();
     let mut val_format_code = None;
     for ser_node in chart_children(type_node, "ser") {
-        let (series, labels, fmt) = parse_series(ser_node);
+        let (series, labels, fmt) = parse_series(ser_node, theme);
         if cat_labels.is_empty() && !labels.is_empty() {
             cat_labels = labels;
         }
@@ -229,7 +234,11 @@ fn assign_cat_labels(cat_axis: &mut Option<ChartAxis>, cat_labels: Vec<String>) 
     }
 }
 
-fn parse_chart_space(xml_content: &str, accent_colors: Vec<[u8; 3]>) -> Option<Chart> {
+fn parse_chart_space(
+    xml_content: &str,
+    accent_colors: Vec<[u8; 3]>,
+    theme: &ThemeFonts,
+) -> Option<Chart> {
     let doc = roxmltree::Document::parse(xml_content).ok()?;
     let chart_space = doc.root_element();
     let chart_node = chart_child(chart_space, "chart")?;
@@ -237,16 +246,18 @@ fn parse_chart_space(xml_content: &str, accent_colors: Vec<[u8; 3]>) -> Option<C
 
     let (type_node, chart_type, gap_width_pct) = detect_chart_type(plot_area)?;
 
-    let (series_list, cat_labels, val_format_code) = collect_series(type_node);
+    let (series_list, cat_labels, val_format_code) = collect_series(type_node, theme);
 
     // Scatter/bubble have two valAx; use first as cat_axis, second as val_axis
     let (mut cat_axis, val_axis) = if matches!(chart_type, ChartType::Scatter | ChartType::Bubble) {
-        let val_axes: Vec<_> = chart_children(plot_area, "valAx").map(parse_axis).collect();
+        let val_axes: Vec<_> = chart_children(plot_area, "valAx")
+            .map(|a| parse_axis(a, theme))
+            .collect();
         (val_axes.first().cloned(), val_axes.get(1).cloned())
     } else {
         (
-            chart_child(plot_area, "catAx").map(parse_axis),
-            chart_child(plot_area, "valAx").map(parse_axis),
+            chart_child(plot_area, "catAx").map(|a| parse_axis(a, theme)),
+            chart_child(plot_area, "valAx").map(|a| parse_axis(a, theme)),
         )
     };
 
@@ -261,7 +272,8 @@ fn parse_chart_space(xml_content: &str, accent_colors: Vec<[u8; 3]>) -> Option<C
             position: legend_position(chart_attr(legend, "legendPos"), LegendPosition::Right),
         }),
         gap_width_pct,
-        plot_border_color: chart_child(plot_area, "spPr").and_then(extract_line_color),
+        plot_border_color: chart_child(plot_area, "spPr")
+            .and_then(|s| extract_line_color(s, theme)),
         accent_colors,
         val_format_code,
         title: chart_child(chart_node, "title")
@@ -279,7 +291,8 @@ fn parse_chart_space(xml_content: &str, accent_colors: Vec<[u8; 3]>) -> Option<C
             .any(|d| chart_attr(d, "showVal") == Some("1")),
         data_table: chart_child(plot_area, "dTable").is_some(),
         // Word's default outline draws grey 133 at 600 dpi (torture_test).
-        frame: chart_child(chart_space, "spPr").map_or(Some([0x85; 3]), extract_line_color),
+        frame: chart_child(chart_space, "spPr")
+            .map_or(Some([0x85; 3]), |s| extract_line_color(s, theme)),
         view_3d: ["bar3DChart", "pie3DChart", "line3DChart", "area3DChart"]
             .iter()
             .any(|t| type_node.has_tag_name((CHART_NS, *t)))
@@ -397,7 +410,7 @@ pub(super) fn parse_chart_from_zip<R: Read + Seek>(
             .and_then(|p| read_zip_text(zip, &p));
         super::chartex::parse_chartex_space(&xml_content, accent_colors, theme, style.as_deref())?
     } else {
-        parse_chart_space(&xml_content, accent_colors)?
+        parse_chart_space(&xml_content, accent_colors, theme)?
     };
     Some(InlineChart {
         chart,

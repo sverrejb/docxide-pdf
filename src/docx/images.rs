@@ -210,7 +210,7 @@ fn apply_pic_props(img: &mut EmbeddedImage, container: roxmltree::Node, theme: &
     let (stroke_color, stroke_width) = parse_pic_outline(sp_pr, theme);
     img.stroke_color = stroke_color;
     img.stroke_width = stroke_width;
-    let effects = parse_pic_effects(sp_pr);
+    let effects = parse_pic_effects(sp_pr, theme);
     img.shadow = effects.shadow;
     img.soft_edge = effects.soft_edge;
     img.glow = effects.glow;
@@ -300,17 +300,12 @@ fn parse_pic_outline(sp_pr: Option<roxmltree::Node>, theme: &ThemeFonts) -> (Opt
 
 /// Parse color + alpha from a DML element that has `a:srgbClr` or `a:schemeClr`
 /// with optional `a:alpha` child.
-fn parse_dml_color_alpha(node: roxmltree::Node) -> ([u8; 3], f32) {
-    // Try srgbClr first, fall back to schemeClr (theme color — use black as fallback)
-    let color_node = node.descendants().find(|n| {
+fn parse_dml_color_alpha(node: roxmltree::Node, theme: &ThemeFonts) -> ([u8; 3], f32) {
+    let color_node = node.children().find(|n| {
         n.tag_name().namespace() == Some(DML_NS)
-            && (n.tag_name().name() == "srgbClr" || n.tag_name().name() == "schemeClr")
+            && matches!(n.tag_name().name(), "srgbClr" | "schemeClr" | "prstClr")
     });
-    let rgb = color_node
-        .filter(|n| n.tag_name().name() == "srgbClr")
-        .and_then(|n| n.attribute("val"))
-        .and_then(parse_hex_color)
-        .unwrap_or([0, 0, 0]);
+    let rgb = super::color::resolve_dml_color(node, theme).unwrap_or([0, 0, 0]);
     let alpha = color_node
         .and_then(|n| n.children().find(|c| c.has_tag_name((DML_NS, "alpha"))))
         .and_then(|a| frac_attr(a, "val"))
@@ -337,13 +332,14 @@ struct PicEffects {
 /// A shape's `a:effectLst` glow, reflection and soft edge.
 pub(super) fn parse_shape_effects(
     sp_pr: Option<roxmltree::Node>,
+    theme: &ThemeFonts,
 ) -> (Option<ImageGlow>, Option<ImageReflection>, Option<SoftEdge>) {
-    let fx = parse_pic_effects(sp_pr);
+    let fx = parse_pic_effects(sp_pr, theme);
     (fx.glow, fx.reflection, fx.soft_edge)
 }
 
 /// Parse all picture effects from `pic:spPr/a:effectLst`.
-fn parse_pic_effects(sp_pr: Option<roxmltree::Node>) -> PicEffects {
+fn parse_pic_effects(sp_pr: Option<roxmltree::Node>, theme: &ThemeFonts) -> PicEffects {
     let mut fx = PicEffects {
         shadow: None,
         soft_edge: None,
@@ -369,7 +365,7 @@ fn parse_pic_effects(sp_pr: Option<roxmltree::Node>) -> PicEffects {
             "outerShdw" => {
                 let blur_radius = emu_attr_opt(child, "blurRad").unwrap_or(0.0);
                 let (offset_x, offset_y) = parse_dist_dir(child);
-                let (color, alpha) = parse_dml_color_alpha(child);
+                let (color, alpha) = parse_dml_color_alpha(child, theme);
                 fx.shadow = Some(ImageShadow {
                     offset_x,
                     offset_y,
@@ -386,7 +382,7 @@ fn parse_pic_effects(sp_pr: Option<roxmltree::Node>) -> PicEffects {
             }
             "glow" => {
                 let radius = emu_attr_opt(child, "rad").unwrap_or(0.0);
-                let (color, alpha) = parse_dml_color_alpha(child);
+                let (color, alpha) = parse_dml_color_alpha(child, theme);
                 if radius > 0.0 {
                     fx.glow = Some(ImageGlow {
                         radius,
@@ -398,7 +394,7 @@ fn parse_pic_effects(sp_pr: Option<roxmltree::Node>) -> PicEffects {
             "innerShdw" => {
                 let blur_radius = emu_attr_opt(child, "blurRad").unwrap_or(0.0);
                 let (offset_x, offset_y) = parse_dist_dir(child);
-                let (color, alpha) = parse_dml_color_alpha(child);
+                let (color, alpha) = parse_dml_color_alpha(child, theme);
                 fx.inner_shadow = Some(InnerShadow {
                     offset_x,
                     offset_y,

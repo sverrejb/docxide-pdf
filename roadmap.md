@@ -9,10 +9,9 @@ Open work only. Finished rounds, their rules and evidence live in git history
 page):**
 - Wrong colour:
   - DrawingML colour transforms: shade and tint are linear-light (both
-    measured, tint by probe 2026-12-05). Picture effect colours
-    (images.rs `parse_dml_color_alpha`: schemeClr → black, no transforms)
-    and classic chart colours (charts.rs `find_srgb_clr`: srgbClr only)
-    bypass `resolve_dml_color`.
+    measured, tint by probe 2026-12-05). Picture effect and classic chart
+    colours go through `resolve_dml_color` too now; a chart's `c:style`
+    and chartStyle part colours are still not read for classic charts.
   - vaccines_history_chapter (79.9) p1: the timeline arrow is lavender grey
     #CFD4EA in Word, #B3C5E7 in ours (ΔE 10).
 - Missing or extra ink:
