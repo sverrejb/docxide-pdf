@@ -636,7 +636,10 @@ Open queue from the large-corpus and focus-fixture rounds:
   which spares some columns that rule would cut (−1.1 J); federal_procurement's
   merged-cell table is within 1.5pt.
 - Some rows run slightly short (slovak_eu_directive ~0.03pt per row); a
-  vMerge/colspan test table gets a far too narrow column.
+  vMerge/colspan test table gets a far too narrow column. Plain 30-row
+  tables (TNR 10.5, Arial 9, Calibri 13) match Word's rules within 0.01pt
+  (probe 2026-12-05, tests/output/probes/2026-12-05/rowq), so it is not row
+  height rounding.
 - Nested tables use neither compat rule for the outdent
   (`render_nested_table`); needs a compat 14/15 probe. A nested header table
   (logo beside a title table) can sit 5–7pt low.
