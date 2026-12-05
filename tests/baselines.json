@@ -1908,8 +1908,8 @@
     "a11y_text": 1.0
   },
   "cases/case38": {
-    "jaccard": 0.9929,
-    "ssim": 0.9559,
+    "jaccard": 0.9972,
+    "ssim": 0.9844,
     "text_boundary": 1.0,
     "convert_ms": 5.4,
     "ua_fail": 2,
@@ -10722,7 +10722,7 @@
   },
   "scraped/alpharetta_school_governance_council": {
     "jaccard": 0.8773,
-    "ssim": 0.9584,
+    "ssim": 0.9583,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12755,7 +12755,7 @@
   },
   "scraped/vaccines_history_chapter": {
     "jaccard": 0.475,
-    "ssim": 0.5455,
+    "ssim": 0.5456,
     "text_boundary": 0.975,
     "convert_ms": 23.3,
     "ua_fail": 2,

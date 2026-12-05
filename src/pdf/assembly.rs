@@ -111,8 +111,24 @@ fn xmp_packet(doc: &Document, lang: &str, claims_ua: bool) -> String {
     )
 }
 
-fn srgb_to_linear_rgb(c: [u8; 3]) -> [f32; 3] {
-    c.map(crate::docx::color::srgb_to_linear)
+fn srgb_unit(c: [u8; 3]) -> [f32; 3] {
+    c.map(|v| f32::from(v) / 255.0)
+}
+
+/// A two-stop gradient as Word samples it: a cosine ease between the stops
+/// in linear RGB, written back as sRGB (case38's reference: 512 samples of
+/// 4472C4 to ED7D31 whose linear channels sit at 0.095, 0.33, 0.65 and 0.90
+/// of the way at a fifth, two, three and four fifths).
+fn eased_gradient_samples(c0: [u8; 3], c1: [u8; 3], n: usize) -> Vec<u8> {
+    use crate::docx::color::{linear_to_srgb, srgb_to_linear};
+    let (a, b) = (c0.map(srgb_to_linear), c1.map(srgb_to_linear));
+    (0..n)
+        .flat_map(|i| {
+            let t = i as f32 / (n - 1) as f32;
+            let e = (1.0 - (std::f32::consts::PI * t).cos()) / 2.0;
+            (0..3).map(move |k| linear_to_srgb(a[k] + (b[k] - a[k]) * e))
+        })
+        .collect()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -226,14 +242,18 @@ pub(super) fn assemble_pdf_pages(
             specs
                 .iter()
                 .map(|spec| {
+                    // Word samples a two-stop gradient along an eased curve but
+                    // stitches more stops from straight sRGB segments (case38's
+                    // reference: red, green and blue meet in 807E00-like blends).
                     let func_ref = if spec.stops.len() <= 2 {
                         let (c0, c1) = (spec.stops[0].0, spec.stops[spec.stops.len() - 1].0);
                         let fref = alloc();
-                        pdf.exponential_function(fref)
+                        let samples = eased_gradient_samples(c0, c1, 256);
+                        pdf.sampled_function(fref, &samples)
                             .domain([0.0, 1.0])
-                            .c0(srgb_to_linear_rgb(c0))
-                            .c1(srgb_to_linear_rgb(c1))
-                            .n(1.0);
+                            .range([0.0, 1.0, 0.0, 1.0, 0.0, 1.0])
+                            .size([256])
+                            .bits_per_sample(8);
                         fref
                     } else {
                         let sub_refs: Vec<Ref> = spec
@@ -243,8 +263,8 @@ pub(super) fn assemble_pdf_pages(
                                 let fref = alloc();
                                 pdf.exponential_function(fref)
                                     .domain([0.0, 1.0])
-                                    .c0(srgb_to_linear_rgb(pair[0].0))
-                                    .c1(srgb_to_linear_rgb(pair[1].0))
+                                    .c0(srgb_unit(pair[0].0))
+                                    .c1(srgb_unit(pair[1].0))
                                     .n(1.0);
                                 fref
                             })
@@ -273,15 +293,7 @@ pub(super) fn assemble_pdf_pages(
                     shading
                         .shading_type(pdf_writer::types::FunctionShadingType::Axial)
                         .color_space()
-                        .cal_rgb(
-                            [0.9505, 1.0, 1.0890],
-                            None,
-                            None,
-                            Some([
-                                0.4124, 0.2126, 0.0193, 0.3576, 0.7152, 0.1192, 0.1805, 0.0722,
-                                0.9505,
-                            ]),
-                        );
+                        .device_rgb();
                     shading
                         .function(func_ref)
                         .coords([x0, y0, x1, y1])

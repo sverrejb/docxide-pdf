@@ -349,7 +349,9 @@ impl GradientSpec {
         let (sin_a, cos_a) = ang_rad.sin_cos();
         let cx = self.x + self.w / 2.0;
         let cy = self.y + self.h / 2.0;
-        let half_len = ((self.w / 2.0 * cos_a).powi(2) + (self.h / 2.0 * sin_a).powi(2)).sqrt();
+        // The box's projection on the axis, corner to corner (case38's 45°
+        // gradient on a 129.6 x 100.8pt box: Word's ramp spans 162.9pt).
+        let half_len = (self.w / 2.0 * cos_a).abs() + (self.h / 2.0 * sin_a).abs();
         [
             cx - half_len * cos_a,
             cy + half_len * sin_a,

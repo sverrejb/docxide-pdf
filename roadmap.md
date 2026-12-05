@@ -15,9 +15,6 @@ page):**
     bypass `resolve_dml_color`.
   - vaccines_history_chapter (79.9) p1: the timeline arrow is lavender grey
     #CFD4EA in Word, #B3C5E7 in ours (ΔE 10).
-  - case38 (71.8): the 3-stop red-green-blue gradient keeps pure stops and
-    short blends in Word; ours blends through orange, yellow and cyan
-    (#1AD70C → #74EA00, ΔE 15). The 45° dark-blue-to-yellow corner differs too.
 - Missing or extra ink:
   - australian_higher_education_guidelines (0.0) p21: Word's faint cream cell
     fill (#FEFEE3) is missing; its table borders are light where ours are black.
