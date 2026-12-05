@@ -988,8 +988,12 @@ fn render_table_row(
     // A row that starts a page its table breaks across opens it with the
     // table's top border, the whole band inside the row.
     let page = pb.all_contents.len();
-    let page_top = (row_idx > 0 && !pb.table_row_above.is_some_and(|(p, _, _)| p == page))
-        .then_some(pb.slot_top);
+    // A header row repeated on a new page opens it the same way (Word online
+    // probe 2026-12-05: a tblHeader row tops page 2 with the 1.5pt outer rule
+    // band inside, its text 0.75pt below a row-0 half band).
+    let page_top = ((row_idx > 0 || pb.repeating_header)
+        && !pb.table_row_above.is_some_and(|(p, _, _)| p == page))
+    .then_some(pb.slot_top);
     if let Some(top) = page_top {
         let band = row
             .cells
@@ -1481,6 +1485,7 @@ fn render_header_rows(
 ) {
     // Repeated header rows are page furniture: tagged once, where they first appear.
     let table_tags = pb.table_tags.take();
+    pb.repeating_header = true;
     for hi in 0..header_count {
         render_table_row(
             &table.rows[hi],
@@ -1493,6 +1498,7 @@ fn render_header_rows(
             merge_spans,
         );
     }
+    pb.repeating_header = false;
     pb.table_tags = table_tags;
 }
 
@@ -1845,8 +1851,11 @@ pub(super) fn render_table(
             settle_row_bottoms(pb, ctx);
             let page = pb.all_contents.len();
             let continued = starts.iter().any(|s| *s != CELL_START);
+            // A chunk opens its page unless a row of the table (a repeated
+            // header) is already on it (same probe: the continued row under
+            // the header keeps the shared inside edge).
             let opens_page =
-                continued || (ri > 0 && !pb.table_row_above.is_some_and(|(p, _, _)| p == page));
+                (continued || ri > 0) && !pb.table_row_above.is_some_and(|(p, _, _)| p == page);
             let edges = PageEdges {
                 page_top: opens_page.then_some(pb.slot_top),
                 page_end: !all_done,

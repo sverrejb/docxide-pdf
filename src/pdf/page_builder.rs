@@ -178,6 +178,8 @@ pub(super) struct PageBuilder {
     /// The bottom edges of the table row drawn last, held back until the
     /// next row shows whether they end a page (`table::settle_row_bottoms`).
     pub(super) table_row_bottoms: Option<(usize, Vec<super::table::RowBottom>)>,
+    /// Header rows are being repeated at the top of a new page.
+    pub(super) repeating_header: bool,
     /// Y-position at which the current column on this page begins. For a
     /// continuous 2-column section that starts mid-page, both the left and
     /// right columns share this top-y so advancing from left to right returns
@@ -368,6 +370,7 @@ impl PageBuilder {
             slot_top,
             table_row_above: None,
             table_row_bottoms: None,
+            repeating_header: false,
             column_top_y: slot_top,
             page_top_y: slot_top,
             is_first_page_of_section: true,

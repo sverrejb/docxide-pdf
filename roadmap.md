@@ -40,6 +40,12 @@ page):**
   pixel (oahu 197×194 against 198×195).
 
 **Scrape round 2026-12-04b (10 new scraped fixtures, all passing):**
+- A header row whose bottom rule is a cell border over rows without inside
+  borders (probe splitprobe/hdr_o, hdr_p): the first body row's text sits
+  0.25pt above Word's, before and after the repeated-header change.
+  strategi_pengembangan's p6 body runs 0.25pt below Word's under its
+  repeated header instead; the two may be one rule about whose band the
+  header's bottom border is.
 - A table split across pages draws its outer borders at the break, whole
   rows and split rows alike (`table::settle_row_bottoms`, `PageEdges`;
   probes in tests/output/probes/2026-12-05/splitprobe). Open: the page-start
