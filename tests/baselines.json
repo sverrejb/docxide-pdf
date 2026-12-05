@@ -10874,7 +10874,7 @@
   },
   "scraped/carbon_farming_initiative_rule": {
     "jaccard": 0.7191,
-    "ssim": 0.8301,
+    "ssim": 0.8302,
     "text_boundary": 0.963,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -11904,7 +11904,7 @@
   },
   "scraped/nabl_lab_preassessment_guidelines": {
     "jaccard": 0.7936,
-    "ssim": 0.9184,
+    "ssim": 0.9182,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12517,7 +12517,7 @@
   },
   "scraped/stem_partnerships_guide": {
     "jaccard": 0.8495,
-    "ssim": 0.934,
+    "ssim": 0.9341,
     "text_boundary": 0.9821,
     "convert_ms": 32.2,
     "ua_fail": 0,
@@ -12538,7 +12538,7 @@
   },
   "scraped/strategi_pengembangan_information_center_resort": {
     "jaccard": 0.8655,
-    "ssim": 0.9402,
+    "ssim": 0.94,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,

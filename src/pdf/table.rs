@@ -1841,6 +1841,8 @@ pub(super) fn render_table(
                 note_cell_bookmarks(row, pb);
             }
 
+            // Header rows repeated on this page wait with their bottom edges too.
+            settle_row_bottoms(pb, ctx);
             let page = pb.all_contents.len();
             let continued = starts.iter().any(|s| *s != CELL_START);
             let opens_page =

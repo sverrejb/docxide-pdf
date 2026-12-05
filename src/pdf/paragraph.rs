@@ -2182,12 +2182,29 @@ pub(super) fn render_paragraph_block(
                 let shade_joins =
                     prev_borders_match && prev_para.is_some_and(|pp| pp.shading == para.shading);
                 let page_top = rule_page_top(&state.pb);
+                let mut y = part_top - bdr_top_pad - text_drop;
+                let part_lines: Vec<(f32, f32, f32, f32)> = poly_line_geom
+                    .as_deref()
+                    .map(|g| {
+                        first_part
+                            .iter()
+                            .zip(g)
+                            .map(|(l, &(x, w))| {
+                                let adv =
+                                    lines_height(std::slice::from_ref(l), line_h, para_metrics);
+                                y -= adv;
+                                (x, w, y + adv, y)
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 paint_split_part(
                     &mut state.pb.content,
                     para,
                     (col_x, col_w),
                     page_top,
                     SplitPart {
+                        lines: part_lines,
                         shade: (
                             part_top + if shade_joins { inter_gap } else { 0.0 },
                             lines_bottom,
@@ -2552,6 +2569,7 @@ pub(super) fn render_paragraph_block(
                     let box_bottom = lines_bottom - bdr_bottom_pad;
                     let part = if ends {
                         SplitPart {
+                            lines: Vec::new(),
                             shade: (
                                 part_top,
                                 lines_bottom
@@ -2575,12 +2593,30 @@ pub(super) fn render_paragraph_block(
                         }
                     } else {
                         SplitPart {
+                            lines: Vec::new(),
                             shade: (part_top, lines_bottom),
                             top_rule: None,
                             bottom_rule: None,
                             sides: (part_top, lines_bottom),
                         }
                     };
+                    let mut part = part;
+                    part.lines = segments
+                        .iter()
+                        .filter(|s| s.1 > s.0)
+                        .flat_map(|&(from, to, seg_x, seg_w, seg_baseline)| {
+                            let mut y = seg_baseline + baseline_offset2;
+                            chunk[from..to]
+                                .iter()
+                                .map(move |l| {
+                                    let adv =
+                                        lines_height(std::slice::from_ref(l), line_h, para_metrics);
+                                    y -= adv;
+                                    (seg_x, seg_w, y + adv, y)
+                                })
+                                .collect::<Vec<_>>()
+                        })
+                        .collect();
                     let page_top = rule_page_top(&state.pb);
                     paint_split_part(
                         &mut state.pb.content,
@@ -3509,6 +3545,10 @@ pub(super) fn render_paragraph_block(
 struct SplitPart<'a> {
     /// Fill from `shade.0` down to `shade.1`.
     shade: (f32, f32),
+    /// Each line's text region and vertical span `(x, width, top, bottom)`:
+    /// a line beside a float is shaded over its strip only, as an unsplit
+    /// paragraph's (`shading_strips`); empty for one rectangle.
+    lines: Vec<(f32, f32, f32, f32)>,
     /// The first part's top border, centred at this y.
     top_rule: Option<f32>,
     /// The last part's bottom border and the y it is centred at.
@@ -3532,9 +3572,21 @@ fn paint_split_part(
             col_x + col_w - box_right_in + r_out,
         );
         let (top, bottom) = part.shade;
+        let para_box = (col_x + para.indent_left, col_x + col_w - para.indent_right);
+        let regions: Vec<(f32, f32)> = part.lines.iter().map(|l| (l.0, l.1)).collect();
+        let strips = shading_strips((left, right), para_box, (l_out, r_out), &regions);
         content.save_state();
         fill_rgb(content, shd_color);
-        content.rect(left, bottom, right - left, top - bottom);
+        if strips.iter().all(|&s| s == (left, right)) {
+            content.rect(left, bottom, right - left, top - bottom);
+        } else {
+            let last = strips.len() - 1;
+            for (k, (&(l, r), line)) in strips.iter().zip(&part.lines).enumerate() {
+                let t = if k == 0 { top } else { line.2 };
+                let b = if k == last { bottom } else { line.3 };
+                content.rect(l, b, r - l, t - b);
+            }
+        }
         content.fill_nonzero();
         content.restore_state();
     }
