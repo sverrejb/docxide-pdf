@@ -637,6 +637,9 @@ fn first_fragment_valign_offset(
     row_h: f32,
     room: f32,
 ) -> f32 {
+    if v_align == CellVAlign::Top {
+        return 0.0;
+    }
     let cm = &cell_layout.cm;
     let content_h = if end.item >= cell_layout.items.len() {
         cell_content_h_for_valign(&cell_layout.items)
@@ -663,9 +666,11 @@ fn render_cell_box(
     hf_sub: Option<&HfSubstitution>,
     behind: BehindLayer<'_>,
 ) {
-    if cell_layout.text_direction == TextDirection::BtLr
-        && cell_has_visible_content(&cell_layout.items)
-    {
+    if !cell_has_visible_content(&cell_layout.items) {
+        if let Some(t) = tagger {
+            t.empty_para(content);
+        }
+    } else if cell_layout.text_direction == TextDirection::BtLr {
         render_bottom_to_top_cell(
             content,
             cell,
@@ -679,7 +684,7 @@ fn render_cell_box(
             tagger,
             hf_sub,
         );
-    } else if cell_has_visible_content(&cell_layout.items) {
+    } else {
         let ecm = &cell_layout.cm;
         let content_h = cell_content_h_for_valign(&cell_layout.items);
         let avail = effective_h - ecm.top - ecm.bottom;
@@ -705,8 +710,6 @@ fn render_cell_box(
             f32::NEG_INFINITY,
             true,
         );
-    } else if let Some(t) = tagger {
-        t.empty_para(content);
     }
 }
 

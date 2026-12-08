@@ -317,7 +317,11 @@ impl RenderContext<'_> {
 /// online probe of kartaly_council 2026-12-05: "pravo-", "право-",
 /// "гражданско-" end the line).
 fn breaks_after_hyphens(compat_mode: u32, compress_punctuation: bool) -> bool {
-    compat_mode != 14 || !compress_punctuation
+    !compressed_2010_layout(compat_mode, compress_punctuation)
+}
+
+fn compressed_2010_layout(compat_mode: u32, compress_punctuation: bool) -> bool {
+    compat_mode == 14 && compress_punctuation
 }
 
 fn squeezes_spaces(
@@ -330,7 +334,7 @@ fn squeezes_spaces(
     } else {
         // Older layouts don't squeeze: kartaly_council (no mode) wraps a word
         // that overflows by 0.5pt over eight spaces.
-        compat_mode == 14 && compress_punctuation
+        compressed_2010_layout(compat_mode, compress_punctuation)
     }
 }
 

@@ -130,16 +130,13 @@ impl<'a> LinkTagger<'a> {
             let formula = chunk.formula.as_ref();
             // Punctuation and digits have no language: they stay in the open
             // language Span (the commas between Arabic words aren't English).
+            // A figure's stand-in reads as its digit.
+            let read = entry.map_or(chunk.text.as_str().into(), |e| e.unligated(&chunk.text));
             let neutral = formula.is_none()
                 && actual.is_none()
-                && !chunk.text.chars().any(|c| {
-                    c.is_alphabetic()
-                            // A figure's stand-in reads as its digit.
-                            || crate::fonts::is_ligature_stand_in(c)
-                                && entry
-                                    .and_then(|e| e.ligature_letters(c))
-                                    .is_none_or(|l| l.chars().any(char::is_alphabetic))
-                });
+                && !read
+                    .chars()
+                    .any(|c| c.is_alphabetic() || crate::fonts::is_ligature_stand_in(c));
             let lang = match &self.inline {
                 None if neutral => None,
                 Some((

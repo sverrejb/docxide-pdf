@@ -563,8 +563,6 @@ mod tests {
         }
     }
 
-    /// stem_partnerships p4 (annotation #237): a 10-line cell paragraph after a
-    /// heading must break between lines, two lines minimum on either side.
     #[test]
     fn fragment_cut_between_paragraphs_keeps_the_fitted_ones_space_after() {
         let para = || {
@@ -587,6 +585,8 @@ mod tests {
         assert_eq!(h(CellCursor::at(2, 0), CellCursor::at(3, 0)), 14.0);
     }
 
+    /// stem_partnerships p4 (annotation #237): a 10-line cell paragraph after a
+    /// heading must break between lines, two lines minimum on either side.
     #[test]
     fn row_split_breaks_inside_a_long_paragraph() {
         let para = |n: usize, two_line_widow: bool| {

@@ -637,11 +637,14 @@ pub(super) fn indent_char_widths(
     // The first run's letter spacing counts twice: Word's probes (2026-12-05,
     // tokyo_housing's 11pt label runs) put firstLineChars=500 at 16.3pt per
     // character with w:spacing 53, 31pt with 200 and 7pt with -40.
-    let first_run = runs.first().map(|r| r.font_size + 2.0 * r.char_spacing).unwrap_or_else(|| {
-        para_style
-            .and_then(|s| s.run.font_size)
-            .unwrap_or(defaults.font_size)
-    });
+    let first_run = runs
+        .first()
+        .map(|r| r.font_size + 2.0 * r.char_spacing)
+        .unwrap_or_else(|| {
+            para_style
+                .and_then(|s| s.run.font_size)
+                .unwrap_or(defaults.font_size)
+        });
     (normal + grid_char_delta, first_run + grid_char_delta)
 }
 
@@ -825,11 +828,14 @@ mod tests {
             let document = format!(
                 r#"<w:document xmlns:w="{WML_NS}"><w:body><w:p><w:pPr><w:ind w:firstLineChars="500"/></w:pPr><w:r><w:rPr><w:spacing w:val="{spacing}"/><w:sz w:val="22"/></w:rPr><w:t>x</w:t></w:r></w:p><w:sectPr/></w:body></w:document>"#
             );
-            let parsed = crate::docx::parse_parts(&[("word/document.xml", &document)]);
+            let parsed = crate::docx::parse_document_xml(&document);
             let crate::model::Block::Paragraph(p) = &parsed.sections[0].blocks[0] else {
                 panic!("expected a paragraph");
             };
-            assert!((p.indent_first_line - 5.0 * per_char).abs() < 0.001, "{spacing}");
+            assert!(
+                (p.indent_first_line - 5.0 * per_char).abs() < 0.001,
+                "{spacing}"
+            );
         }
     }
 

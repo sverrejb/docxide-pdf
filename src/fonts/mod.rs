@@ -148,8 +148,7 @@ pub(crate) struct FontEntry {
     /// (`FontEntry::compose`).
     pub(crate) compositions: Ligatures,
     /// The figures the font substitutes for each set of number features
-    /// runs ask for, each digit's glyph drawn as a stand-in the same way
-    /// (`FontEntry::figures`).
+    /// runs ask for, each digit's glyph drawn as a stand-in the same way.
     pub(crate) figures: Vec<(crate::model::NumberForms, Ligatures)>,
     pub(crate) synthetic_bold: bool,
     /// The face found has no italic: Word shears it (`pdf::layout`).
