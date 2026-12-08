@@ -729,12 +729,36 @@ pub(super) fn rule_on_grid(y: f32, page_top: f32, band: f32) -> f32 {
     page_top - writer_stretched(top_edge + band / 2.0, page_top)
 }
 
+/// Where Word draws a vertical rule of width `band` on the column boundary
+/// `x` of a table laid out from `origin` (its page column, text box or host
+/// cell), or the end of a horizontal one (`band` 0), stretched over the page
+/// width (case193's column rules at 172.08 and 272.13 for grid lines at 172
+/// and 272 on A4). Word puts the origin and the boundary's offset from it on
+/// the 0.25pt grid apart and centres the band on that grid line, an odd
+/// band's extra cell to the left; a horizontal rule ends on the line:
+/// lithuanian_income_tax_committee's 0.75pt rule 5.4pt left of a 57.6pt
+/// margin covers 51.5-52.25, not 51.75-52.5 as from rounding 52.2.
+pub(super) fn rule_x_on_grid(x: f32, origin: f32, page_width: f32, band: f32) -> f32 {
+    let cells = |v: f32| v as f64 * 4.0;
+    // 1e-3 keeps float noise in a half cell or a whole band from rounding the wrong way.
+    let edge = (cells(origin) + 0.5).floor() + (cells(x - origin) + 0.5 + 1e-3).floor();
+    let half_band = if band > 0.0 {
+        (cells(band) / 2.0 - 1e-3).ceil()
+    } else {
+        0.0
+    };
+    let left_edge = ((edge - half_band) / 4.0) as f32;
+    writer_stretched(left_edge, page_width) + band / 2.0
+}
+
 /// How far below the page top Word's PDF writer puts a baseline or rule the
 /// layout drew `y` below it: it stretches the page by one grid cell (0.25pt)
 /// over its height, the page first rounded to the grid (A4's 841.9pt box is
 /// 842), so a line 700pt down an A4 page lands 0.21pt lower (Word for Mac
 /// probes, fixture line-grid: 1pt lines down pages 500-1000pt tall). Pictures
-/// keep their place (case181's header pictures).
+/// keep their place (case181's header pictures). It stretches x the same way
+/// over the page width, from the left edge (probes at eight page widths,
+/// 300-1584pt: lines and table rules within 0.03pt).
 fn writer_stretched(y: f32, page_height: f32) -> f32 {
     let page = quarter_pt(page_height);
     if page <= 0.25 {
@@ -1143,6 +1167,15 @@ pub(super) fn grid_baseline_offset(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn column_rules_snap_origin_and_offset_apart() {
+        // Word's band centres: a 0.75pt rule 5.4pt left of a 57.6pt margin
+        // (lithuanian_income_tax_committee, page 841.7 wide) and a 0.5pt one
+        // 0.25pt right of a text box's 47.2pt text edge (text-box-table-header).
+        assert!((rule_x_on_grid(52.2, 57.6, 841.7, 0.75) - 51.9).abs() < 0.02);
+        assert!((rule_x_on_grid(47.45, 47.2, 612.0, 0.5) - 47.52).abs() < 0.02);
+    }
 
     #[test]
     fn line_text_box_spans_the_tallest_runs() {

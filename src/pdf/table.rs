@@ -776,7 +776,7 @@ fn render_table_rows(
                 Some(top) => {
                     let edge = &cell.borders.page_top;
                     let y = top - edge.band() / 2.0;
-                    draw_border(content, edge, ctx.page_height.get(), bx, y, bx + col_w, y);
+                    draw_border(content, edge, rule_grid(ctx), bx, y, bx + col_w, y);
                     top
                 }
                 None => row_top,
@@ -785,7 +785,7 @@ fn render_table_rows(
             draw_cell_borders(
                 content,
                 &cell.borders,
-                ctx.page_height.get(),
+                rule_grid(ctx),
                 bx,
                 top,
                 effective_bottom,
@@ -808,6 +808,39 @@ fn reborrow<'a>(
     tag: &'a mut Option<(&mut Tags, &mut TableTags, usize)>,
 ) -> Option<(&'a mut Tags, &'a mut TableTags, usize)> {
     tag.as_mut().map(|(t, n, p)| (&mut **t, &mut **n, *p))
+}
+
+/// Makes `x` the table origin until dropped: a nested, header or text box
+/// table draws in the middle of an outer table, whose rules follow after.
+struct TableOrigin<'a>(&'a std::cell::Cell<f32>, f32);
+
+impl Drop for TableOrigin<'_> {
+    fn drop(&mut self) {
+        self.0.set(self.1);
+    }
+}
+
+fn table_origin<'a>(ctx: &'a RenderContext, x: f32) -> TableOrigin<'a> {
+    TableOrigin(&ctx.table_origin_x, ctx.table_origin_x.replace(x))
+}
+
+/// What `draw_border` puts rules on the grid with: the page and the table origin.
+fn rule_grid(ctx: &RenderContext) -> (f32, f32, f32) {
+    (
+        ctx.page_width.get(),
+        ctx.page_height.get(),
+        ctx.table_origin_x.get(),
+    )
+}
+
+/// The origin of a table in `area_left`'s column: the page edge for one
+/// floating against the page, which fits floating-table-stack's tblpX 1305
+/// (the suite's only page-anchored float with column rules; unprobed).
+fn area_origin(table: &Table, area_left: f32) -> f32 {
+    match &table.position {
+        Some(p) if p.h_anchor == "page" => 0.0,
+        _ => area_left,
+    }
 }
 
 /// Draw `chunk` of a nested table (all of it, or one page's piece of a row
@@ -864,6 +897,7 @@ fn render_nested_table(
         TableAlignment::Right => available_x + available_w - table_total_w,
         TableAlignment::Left => available_x + table.table_indent + x_offset - edge_shift,
     };
+    let _origin = table_origin(ctx, available_x);
 
     let merge_spans = compute_merge_spans(table, row_layouts);
 
@@ -956,7 +990,7 @@ fn settle_row_bottoms(pb: &mut super::PageBuilder, ctx: &RenderContext) {
     let Some((page, edges)) = pb.table_row_bottoms.take() else {
         return;
     };
-    let page_h = ctx.page_height.get();
+    let grid = rule_grid(ctx);
     let same_page = page == pb.all_contents.len();
     let content = if same_page {
         &mut pb.content
@@ -965,10 +999,10 @@ fn settle_row_bottoms(pb: &mut super::PageBuilder, ctx: &RenderContext) {
     };
     for e in edges {
         if same_page {
-            draw_border(content, &e.border, page_h, e.left, e.y, e.right, e.y);
+            draw_border(content, &e.border, grid, e.left, e.y, e.right, e.y);
         } else {
             let y = e.content_edge - e.page_border.band() / 2.0;
-            draw_border(content, &e.page_border, page_h, e.left, y, e.right, y);
+            draw_border(content, &e.page_border, grid, e.left, y, e.right, y);
         }
     }
 }
@@ -1128,15 +1162,7 @@ fn render_table_row(
             Some(top) if draws_top => {
                 let edge = &cell.borders.page_top;
                 let y = top - edge.band() / 2.0;
-                draw_border(
-                    &mut pb.content,
-                    edge,
-                    ctx.page_height.get(),
-                    bx,
-                    y,
-                    bx + col_w,
-                    y,
-                );
+                draw_border(&mut pb.content, edge, rule_grid(ctx), bx, y, bx + col_w, y);
                 top
             }
             _ => row_top + header_gap,
@@ -1144,7 +1170,7 @@ fn render_table_row(
         draw_cell_borders(
             &mut pb.content,
             &cell.borders,
-            ctx.page_height.get(),
+            rule_grid(ctx),
             bx,
             top,
             row_bottom,
@@ -1402,7 +1428,7 @@ fn render_partial_row(
     // edge it shares with the row above (radiographer's nested row, `nil` on
     // top, starts page 2 with no line).
     let continued = starts.iter().any(|s| *s != CELL_START);
-    let page_h = ctx.page_height.get();
+    let grid = rule_grid(ctx);
     let mut prev_right = None;
     let mut bottoms = Vec::new();
     for (grid_col, span, cell) in row.grid_cells() {
@@ -1417,7 +1443,7 @@ fn render_partial_row(
             Some(top) if draws_top => {
                 let edge = &borders.page_top;
                 let y = top - edge.band() / 2.0;
-                draw_border(content, edge, page_h, bx, y, bx + col_w, y);
+                draw_border(content, edge, grid, bx, y, bx + col_w, y);
                 top
             }
             _ => row_top + edges.header_gap,
@@ -1430,7 +1456,7 @@ fn render_partial_row(
         if edges.page_end {
             let edge = &borders.page_bottom;
             let y = content_edge - edge.band() / 2.0;
-            draw_border(content, edge, page_h, bx, y, bx + col_w, y);
+            draw_border(content, edge, grid, bx, y, bx + col_w, y);
         } else if edges.defer_bottom {
             bottoms.push(RowBottom {
                 left: bx,
@@ -1447,7 +1473,7 @@ fn render_partial_row(
         draw_cell_borders(
             content,
             &borders,
-            page_h,
+            grid,
             bx,
             top,
             row_bottom,
@@ -1679,6 +1705,7 @@ pub(super) fn render_table(
     // The table's column (the page's text area in one column): where it
     // aligns and where its footnotes go.
     let area = column_bounds.unwrap_or((sp.margin_left, sp.text_width()));
+    let _origin = table_origin(ctx, area_origin(table, area.0));
 
     let preceding_float_zone = table
         .position
@@ -1849,7 +1876,7 @@ pub(super) fn render_table(
                         draw_border(
                             &mut pb.content,
                             &e.page_border,
-                            ctx.page_height.get(),
+                            rule_grid(ctx),
                             e.left,
                             y,
                             e.right,
@@ -2264,7 +2291,7 @@ pub(super) fn render_table(
                         draw_border(
                             &mut pb.content,
                             &cell.borders.bottom,
-                            ctx.page_height.get(),
+                            rule_grid(ctx),
                             bx,
                             y,
                             right,
@@ -2510,6 +2537,7 @@ pub(super) fn render_header_footer_table(
     is_header: bool,
 ) {
     let col_widths = hf_col_widths(table, ctx, sp.text_width());
+    let _origin = table_origin(ctx, area_origin(table, sp.margin_left));
     let hf_sub = HfSubstitution {
         page_num,
         total_pages,
@@ -2646,6 +2674,7 @@ impl<'t> TextboxTable<'t> {
     ) {
         let total_w: f32 = self.col_widths.iter().sum();
         let left = aligned_table_left(self.table, area, total_w, ctx.compat_mode);
+        let _origin = table_origin(ctx, area.0);
         let merge_spans = compute_merge_spans(self.table, &self.rows);
         *cursor_y -= outer_band(self.table.rows.first(), true) / 2.0;
         // ponytail: no comment balloons for text box cells; an enclosing

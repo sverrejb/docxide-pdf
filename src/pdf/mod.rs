@@ -216,6 +216,11 @@ pub(super) struct RenderContext<'a> {
     /// a grid from the page top, which the table renderers reach through
     /// `ctx` only.
     pub(super) page_height: std::cell::Cell<f32>,
+    /// The current section's page width: Word's writer stretches x over it.
+    pub(super) page_width: std::cell::Cell<f32>,
+    /// The left edge of the area the table being drawn is laid out in: Word
+    /// puts its column rules on the grid relative to it (`rule_x_on_grid`).
+    pub(super) table_origin_x: std::cell::Cell<f32>,
     /// Comment anchors of table-cell text, which the cell renderers reach
     /// through `ctx` only; the body table code moves them onto the page.
     pub(super) cell_comment_anchors: std::cell::RefCell<Vec<(u32, f32, f32, f32)>>,
@@ -940,6 +945,12 @@ fn render_pass(
                 .first()
                 .map_or(0.0, |s| s.properties.page_height),
         ),
+        page_width: std::cell::Cell::new(
+            doc.sections
+                .first()
+                .map_or(0.0, |s| s.properties.page_width),
+        ),
+        table_origin_x: Default::default(),
         cell_comment_anchors: Default::default(),
         hf_heights: Default::default(),
     };
@@ -984,6 +995,7 @@ fn render_pass(
         let sp = &section.properties;
         ctx.cell_grid_pitch.set(cell_grid_pitch(doc, sp));
         ctx.page_height.set(sp.page_height);
+        ctx.page_width.set(sp.page_width);
 
         // §17.6.8 restart="newPage": set before the break handling so the
         // flush that opens this section's first page already resets the count.
@@ -2056,6 +2068,7 @@ fn render_pass(
         let sp = &doc.sections[si].properties;
         ctx.cell_grid_pitch.set(cell_grid_pitch(doc, sp));
         ctx.page_height.set(sp.page_height);
+        ctx.page_width.set(sp.page_width);
 
         let (page_num, effective_page_num_format) = page_numbers[page_idx];
         // Word counts the pages of the section the page starts in.

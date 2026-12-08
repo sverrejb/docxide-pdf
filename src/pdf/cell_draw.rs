@@ -14,11 +14,11 @@ use super::layout::LinkAnnotation;
 use super::table_layout::{CellFloatingImageLayout, CellParagraphLayout, HfSubstitution};
 use super::tagging::CellTagger;
 
-// ponytail: `page_top` ignores w:vAlign's shift of the page body.
+// ponytail: `page`'s height ignores w:vAlign's shift of the page body.
 pub(super) fn draw_border(
     content: &mut Content,
     border: &CellBorder,
-    page_top: f32,
+    (page_width, page_top, origin): (f32, f32, f32),
     x1: f32,
     y1: f32,
     x2: f32,
@@ -37,6 +37,15 @@ pub(super) fn draw_border(
         super::layout::rule_on_grid(y1, page_top, band),
         super::layout::rule_on_grid(y2, page_top, band),
     );
+    let (x1, x2) = if band == 0.0 {
+        let x = super::layout::rule_x_on_grid(x1, origin, page_width, border.width);
+        (x, x)
+    } else {
+        (
+            super::layout::rule_x_on_grid(x1, origin, page_width, 0.0),
+            super::layout::rule_x_on_grid(x2, origin, page_width, 0.0),
+        )
+    };
     let w = border.width;
     content.save_state();
     content.set_line_width(w);
@@ -92,7 +101,7 @@ pub(super) fn left_is_neighbours_right(
 pub(super) fn draw_cell_borders(
     content: &mut Content,
     borders: &crate::model::CellBorders,
-    page_top: f32,
+    page: (f32, f32, f32),
     bx: f32,
     top: f32,
     bottom: f32,
@@ -102,13 +111,13 @@ pub(super) fn draw_cell_borders(
     draw_left: bool,
 ) {
     if draw_top {
-        draw_border(content, &borders.top, page_top, bx, top, bx + col_w, top);
+        draw_border(content, &borders.top, page, bx, top, bx + col_w, top);
     }
     if draw_bottom {
         draw_border(
             content,
             &borders.bottom,
-            page_top,
+            page,
             bx,
             bottom,
             bx + col_w,
@@ -116,12 +125,12 @@ pub(super) fn draw_cell_borders(
         );
     }
     if draw_left {
-        draw_border(content, &borders.left, page_top, bx, top, bx, bottom);
+        draw_border(content, &borders.left, page, bx, top, bx, bottom);
     }
     draw_border(
         content,
         &borders.right,
-        page_top,
+        page,
         bx + col_w,
         top,
         bx + col_w,

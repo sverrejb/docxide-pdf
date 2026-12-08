@@ -628,10 +628,25 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 ## Tables
 
-- **Table rules 0.1pt high**: case193–199 (746.12 vs Word's 746.22) and
-  czech_maturita_oral_reading_list (160.95 vs 161.05). Word's 0.5pt rules
-  land on the 150 dpi pixel grid there and ours spread over two pixel rows,
-  which costs case193–199 1.5pp Jaccard now that shared edges draw once.
+- **Glyph starts: Word's writer stretch** (2026-12-05 probes, eight page
+  widths): x on the page = device px × W/(W − 1 px), W the page width on the
+  0.25pt grid, then 0.1 px steps; `writer_stretched` does y and table rules.
+  glyph_grid's fixed PHASE_PT (0.025) is that stretch at a 1-inch margin.
+  Over the suite, span starts Word draws within 0.006pt: 52% now, 85% with
+  the stretch (0% to 70% past x = 150pt). Leaders likewise. Word also writes
+  the MediaBox on the grid (595.3 × 841.9 → 595.25 × 842); ours keeps twips.
+
+- **Column rules Word's grid misses** (2026-12-08): `rule_x_on_grid` puts
+  84% of suite vertical rules within 0.03pt of Word's. Still off by a grid
+  cell: a right-aligned table (traditional_skills: Word 261 px where
+  margin 238 + offset 23.6 gives 262), centred floats (japanese_hr) and a
+  margin-anchored float (italian_project_proposal) — how Word rounds the
+  alignment offset is unprobed; table-row-split-lines pages 3+ and
+  hf-floating-table-band-flow page 10, where Word moves an identical table
+  one cell left and we do not. Word's horizontal rules run to the vertical
+  band's outer edge in tiles with corner squares; ours stop at the column
+  line. A wide-page probe's page-2 table sat 0.75pt left of page 1's (Word,
+  text unmoved).
 
 - **Autofit vs Word** (2026-10-05 x-drift survey): case45 (tblW 4000, tcW 4680
   per cell) keeps Word's saved grid 2091/1909, we split 100/100; case61's
