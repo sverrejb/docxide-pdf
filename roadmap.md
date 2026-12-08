@@ -52,14 +52,12 @@ page):**
   is in the fit check (dblprobe); open: the page-start band is not (it only
   moves the row down); a cell whose
   tcBorders top differs from the table's at a page start is unprobed.
-  Exposed by it: isla_language_lesson_plan p4/p6 (67.3 → 63.8) has its body
-  top 0.24pt below Word's under its o:hr header (the old half band hid it).
-  It is the header, on every page (compat 15): Word draws the standard
-  o:hr as a black 0.75pt outline of a 1.1pt box at 67.4-68.5 and starts
-  the body 0.25pt higher than ours; the same header over a one-line body
-  (probes/2026-12-05/islahdr/h0) gets a grey two-tone 0.5pt band at
-  66.53-67.03 instead and our body position exactly. What switches Word
-  between the two hr drawings is not known.
+  isla_language_lesson_plan (67.3 → 63.8 against its reference) is a stale
+  reference: it was exported 2026-10-03 by a Word build that drew the o:hr as
+  a black stroked box and started the body 0.25pt higher. Today's online
+  export (2026-12-08) draws the grey 0.5pt band and puts the body exactly
+  where we do; against it the branch scores J 87.2 / S 94.4 (main 83.1 /
+  93.6). Re-export the reference.
 - Nested tables in a split cell (probes split_i/split_j): page edges match
   Word now, but an autofit nested table with empty second column gets
   79.5/216pt columns where Word splits 210/210.
@@ -264,13 +262,6 @@ Open, diagnosed:
   taller. Measure against an online export before chasing (Mac metrics).
 
 Leads from the 2026-11-07/08 triage round, still open:
-- isla_language_lesson_plan (67.4): its o:hr paragraph below a header table
-  lands 0.4pt low; Word draws the rule ~1.4pt lower relative to the table
-  than we do, while body probes (`tests/output/koer/hr/` on branch
-  koer-overlap, 2026-11-07) put our rule 0.45pt too LOW and show a rule-only
-  body line as tall as a text line. Word draws isla's header o:hrstd as a
-  black 0.75pt stroked box 540 × 1.1pt (full text width), we a 0.5pt grey
-  fill.
 - **o:hr drawing is unresolved** (Word online probe 2026-11-14, kit
   `tests/output/probe_hr/`, `gen.py` → `hr.pdf`):
   in a python-docx document Word draws every `o:hrstd` rule as a grey
@@ -278,9 +269,9 @@ Leads from the 2026-11-07/08 triage round, still open:
   of a 432pt column, centred, whatever its fillcolor (red too) or height
   (4pt too); a rule in a table cell lands 113pt left, off the page; and
   `o:hrnoshade`, `o:hrpct` without hrstd and plain `o:hr` rules draw nothing.
-  advocacy's rules are such grey bands; isla's is a black stroked box and
-  croatian_grant's rule is not located yet. Find what switches the rendering (compat
-  mode, the paragraph, the run) before changing `draw_horizontal_rule`.
+  advocacy's rules are such grey bands, and so is isla's in today's Word (its
+  black stroked box came from an older Word build); croatian_grant's rule is
+  not located yet.
 - `empty-margin-frame-long-prefix` (47.5): the frame's anchor is on page 2;
   `empty_frame_table_bands` only reserves the box on the first page. Word
   reserves it on the page where the anchor lands (2026-11-08), so the fix
