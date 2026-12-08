@@ -5715,8 +5715,8 @@
     "a11y_text": 1.0
   },
   "cases/justify-mixed-script-footnote": {
-    "jaccard": 0.5034,
-    "ssim": 0.9191,
+    "jaccard": 0.5251,
+    "ssim": 0.9144,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11308,8 +11308,8 @@
     "a11y_text": 1.0
   },
   "scraped/east_asia_conference_form": {
-    "jaccard": 0.7224,
-    "ssim": 0.838,
+    "jaccard": 0.7417,
+    "ssim": 0.8378,
     "text_boundary": 0.7727,
     "convert_ms": 22.0,
     "ua_fail": 2,
@@ -12049,7 +12049,7 @@
   "scraped/polish_ministry_accessibility_report": {
     "jaccard": 0.7505,
     "ssim": 0.9325,
-    "text_boundary": 0.9402,
+    "text_boundary": 0.9383,
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 0,
