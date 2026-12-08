@@ -11595,12 +11595,12 @@
     "a11y_text": 0.9811
   },
   "scraped/isla_language_lesson_plan": {
-    "jaccard": 0.6735,
-    "ssim": 0.9144,
+    "jaccard": 0.8724,
+    "ssim": 0.9437,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
-    "ua_deficit": 0,
+    "ua_deficit": 1,
     "a11y_struct": 0.7874,
     "a11y_text": 0.8412
   },
