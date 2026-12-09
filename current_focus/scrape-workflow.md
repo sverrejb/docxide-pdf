@@ -51,6 +51,24 @@ lists 566k, Word export takes ~3 s each).
 - A per-case run that rewrites `generated.stamp` but leaves `generated.pdf`
   untouched means the bytes were identical, not that the case was skipped.
 
+### Fourth round (2026-12-04c, 20 fixtures): what still cost time
+
+- `run-tests.sh --case X` rewrites `tests/output/latest_scores.json` with that
+  one case: accept-baselines then sees a single score. Rerun the full suite (a
+  few minutes with caches) before accepting, or back the file up first.
+- The CLI never overwrites its output: a probe measured against a stale
+  ours.pdf for an hour. `rm -f` the output before every conversion.
+- A compat-15 probe generator hid that compat 14 moves a row under a repeated
+  header the other way. Probe both modes whenever a rule touches tables.
+- isla's reference (October export) was stale: today's Word puts the body
+  0.25-0.5pt lower. Re-export the references of any fixture that drops before
+  blaming the layout (three of four re-exported with identical text positions).
+- An unmerged branch stack (`tabbed-autospace`) already held the top lead and
+  landed mid-round with its own page-top table rules: four of this round's
+  commits became redundant and were dropped in the rebase. Check
+  `git branch -a --no-merged origin/main` before building a lead, and fetch
+  before the final suite.
+
 ## Part A — fix the round's friction (do first, in this order)
 
 1. **`tools/word_export.py`: retry pass and `--name`.** ~30 min.

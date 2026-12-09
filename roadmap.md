@@ -38,6 +38,27 @@ page):**
   cyprus_ucits 1423×283 against 1429×294) and some sizes differ by one
   pixel (oahu 197×194 against 198×195).
 
+**Scrape round 2026-12-04c (20 new scraped fixtures, all passing):**
+- Below 85 Jaccard: kartaly_council_amendments_2021 68.3,
+  tokushima_judo_sports_selection_notice 70.0, khabarovsk_labor_relations_commission
+  80.3, wa_local_government_regulations 80.3, saline_flush_iv_cannulation_unit 82.6,
+  tokyo_housing_market_questionnaire 83.3, usaf_sub_system_hazards_analysis_example 84.8.
+- tokushima: HGSeikaishotaiPRO is not in fonts/ (Word embeds it); its
+  distributed lines are not checked against Word yet.
+- kartaly: everything after two empty 14pt Arial paragraphs sits 1pt off
+  Word; not probed.
+- swedish_family_economic_security_bill asks for proportional figures
+  (`w14:numSpacing`), now supported, but our Times New Roman 5.01 has no
+  pnum lookup; Word's 7.0x does. Needs a genuine TNR 7.02 in fonts/.
+- btLr cells in a split row are laid out at the row height but drawn
+  upright (`render_partial_row` skips `render_cell_box`). The text-boundary
+  metric scores rotated lines low: spanish_secondary 83.3 -> 66.7 although
+  its rotated cells extract like Word's.
+- A split row's vAlign is probed for the first fragment only; later
+  fragments and bottom/centre cells that span the cut are not.
+- ActualText of Cyrillic `w:caps` runs reads garbled ("за разМЕРА ЕРА"):
+  the uppercase mapping loses track of the run's characters.
+
 **Scrape round 2026-12-04b (10 new scraped fixtures, all passing):**
 - A table in a multi-column section now flows into the next column (probe
   hdrprobe/hcol, hcol2): unequal column widths keep the first column's
