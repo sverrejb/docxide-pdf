@@ -12671,7 +12671,7 @@
   },
   "scraped/turkish_chemistry_course_plan": {
     "jaccard": 0.8718,
-    "ssim": 0.9489,
+    "ssim": 0.9465,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
