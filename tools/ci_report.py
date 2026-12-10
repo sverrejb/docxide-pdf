@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import date
 from html import escape
 import sys
 from pathlib import Path
@@ -121,7 +122,8 @@ def scores_svg(cur: dict) -> str:
     rows.sort(key=lambda r: -r[1])
 
     label_w, plot_w, row_h, bar_h, top = 190, 440, 44, 14, 56
-    w, h = label_w + plot_w + 50, top + row_h * len(rows) + 28
+    bottom = top + row_h * len(rows)
+    w, h = label_w + plot_w + 50, bottom + 46
     x = lambda v: label_w + plot_w * v / 100
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
            'font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="13">',
@@ -133,8 +135,8 @@ def scores_svg(cur: dict) -> str:
            f'<rect x="16" y="36" width="10" height="10" rx="2" fill="var(--j)"/><text x="31" y="45" class="m">Jaccard</text>',
            f'<rect x="96" y="36" width="10" height="10" rx="2" fill="var(--s)"/><text x="111" y="45" class="m">SSIM</text>']
     for t in range(0, 101, 25):
-        out.append(f'<line x1="{x(t)}" x2="{x(t)}" y1="{top - 4}" y2="{h - 24}" stroke="var(--grid)"/>'
-                   f'<text x="{x(t)}" y="{h - 8}" text-anchor="middle" class="m" font-size="11">{t}</text>')
+        out.append(f'<line x1="{x(t)}" x2="{x(t)}" y1="{top - 4}" y2="{bottom + 4}" stroke="var(--grid)"/>'
+                   f'<text x="{x(t)}" y="{bottom + 20}" text-anchor="middle" class="m" font-size="11">{t}</text>')
     for i, (name, j, s, conv, version) in enumerate(rows):
         y = top + i * row_h
         failed = len(cases) - conv
@@ -146,6 +148,9 @@ def scores_svg(cur: dict) -> str:
             out.append(f'<rect x="{label_w}" y="{by}" width="{max(x(v) - label_w, 1):.1f}" height="{bar_h}" rx="3" '
                        f'fill="var(--{color})"><title>{name} {metric}: {v:.1f}</title></rect>'
                        f'<text x="{x(v) + 6:.1f}" y="{by + 11}" class="m" font-size="11">{v:.1f}</text>')
+    today = date.today()
+    out.append(f'<text x="{w - 16}" y="{h - 8}" text-anchor="end" class="m" font-size="11">'
+               f'Last updated: {today.day} {today:%b %Y}</text>')
     out.append("</svg>")
     return "\n".join(out)
 
