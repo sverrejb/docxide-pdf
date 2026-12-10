@@ -1633,8 +1633,19 @@ pub(super) fn parse_runs<R: Read + Seek>(
                         }
                     }
                 }
+                // A non-breaking hyphen in a field's instruction is code, not text
+                // (western_australia_mooring's TOC switch \n "2‑7" drew a stray
+                // "-" before the result), and no line ends after it
+                // (western_australia_foi_act keeps "non‑disclosure" whole).
+                // Word draws the run font's own hyphen ('-' in its text), so a
+                // zero-width no-break space after it keeps the line whole
+                // rather than U+2011, which goes to a fallback face.
                 "noBreakHyphen" => {
-                    pending_text.push('-');
+                    if dynamic_result(&field_stack) {
+                        field_stack.last_mut().unwrap().result.push_str("-\u{FEFF}");
+                    } else if fields_visible(&field_stack) {
+                        pending_text.push_str("-\u{FEFF}");
+                    }
                 }
                 "softHyphen" => {
                     // Word draws one in a w:caps run right after capitals
@@ -2052,6 +2063,23 @@ fn text_scale(val: &str) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_break_hyphen_is_code_in_an_instruction_and_glue_in_text() {
+        let doc = crate::docx::parse_document_xml(concat!(
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>"#,
+            r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> MERGEFIELD x \b "2</w:instrText></w:r>"#,
+            r#"<w:r><w:noBreakHyphen/><w:instrText xml:space="preserve">7" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>"#,
+            r#"<w:r><w:t>Part 1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>"#,
+            r#"<w:r><w:t xml:space="preserve"> non</w:t></w:r><w:r><w:noBreakHyphen/><w:t>disclosure</w:t></w:r>"#,
+            r#"</w:p><w:sectPr/></w:body></w:document>"#
+        ));
+        let crate::model::Block::Paragraph(p) = &doc.sections[0].blocks[0] else {
+            panic!("expected a paragraph");
+        };
+        let text: String = p.runs.iter().map(|r| r.text.as_str()).collect();
+        assert_eq!(text, "Part 1 non-\u{FEFF}disclosure");
+    }
 
     #[test]
     fn idle_soft_hyphen_keeps_a_field_run() {
