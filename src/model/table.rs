@@ -277,12 +277,44 @@ impl Table {
     }
 
     /// How far a floating table laid out at `widths` reaches right of its
-    /// left edge before text may start beside it: grid, box margin and its
-    /// `rightFromText`.
+    /// left edge, wrap distance included: grid, box margin and its
+    /// `rightFromText`. Whether another float or a line fits beside it
+    /// counts from here (case142's second nested table).
     pub fn float_reach(&self, widths: &[f32], compat_mode: u32) -> f32 {
         widths.iter().sum::<f32>()
             + self.float_box_right_margin(compat_mode)
             + self.position.as_ref().map_or(0.0, |p| p.right_from_text)
+    }
+
+    /// Where text beside a floating table nested in a cell, laid out at
+    /// `widths`, starts from its left edge: grid and `float_wrap_gap`. No
+    /// box margin in any compat mode (Word probes 2026-12-10, compat 14 and
+    /// 15 alike; advocacy's picture stories land within 0.2pt).
+    pub fn float_text_indent(&self, widths: &[f32]) -> f32 {
+        widths.iter().sum::<f32>() + self.float_wrap_gap(false)
+    }
+
+    /// How far past its right border's centre line Word's online export
+    /// starts text beside this floating table: its `rightFromText` (at least
+    /// 0.5pt for a table in the body, as given in a cell), plus 1pt past a
+    /// borderless edge or 0.25pt and half the band past a right border. Word
+    /// probes 2026-12-10, compat 14 and 15: 62 body tables (cell margins
+    /// 0-10pt, tblW in 1tw steps, rightFromText 0-36pt, borders
+    /// none/left/right/all at 4-24 eighths) and 14 nested ones (the nested
+    /// minimum rests on one rightFromText=0 table); body-level floats then
+    /// snap the line to the 0.25pt grid (`table_text_gap`).
+    pub fn float_wrap_gap(&self, in_body: bool) -> f32 {
+        let right_from_text = self.position.as_ref().map_or(0.0, |p| p.right_from_text);
+        let right_from_text = if in_body {
+            right_from_text.max(0.5)
+        } else {
+            right_from_text
+        };
+        let band = self
+            .last_cell_of_first_row()
+            .map_or(0.0, |c| c.borders.right.band());
+        let past_edge = if band > 0.0 { 0.25 + band / 2.0 } else { 1.0 };
+        right_from_text + past_edge
     }
 
     /// The left margin of the first row's first cell, its own or the table's:

@@ -1418,7 +1418,7 @@ pub(super) fn compute_row_layouts(
                                     if auto_left_float {
                                         left_float_bottom = total_h + space_before + offset + nested_h;
                                         left_float_top = total_h + space_before + offset;
-                                        left_float_indent = if plain_side_text { nested_table.float_reach(&nested_cw, ctx.compat_mode) } else { 0.0 };
+                                        left_float_indent = if plain_side_text { nested_table.float_text_indent(&nested_cw) } else { 0.0 };
                                         first_positive_float = block_idx == 0 && nested_table.position.as_ref().is_some_and(|p| p.v_offset_pt >= 0.0);
                                         left_float_right_gap = gap_beside;
                                     }

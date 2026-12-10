@@ -859,6 +859,18 @@ pub(super) const MIN_EMPTY_STRIP: f32 = 18.0;
 
 pub(super) const MIN_TABLE_SIDE_ROOM: f32 = 72.0;
 
+/// How far right of a body-level floating table's box (its right border's
+/// centre line) text beside it starts: the table's `float_wrap_gap`, with
+/// the line put on the nearest point of Word's 0.25pt device grid. Word's
+/// PDF draws such a line half a device pixel left of that point (281.38 for
+/// 281.5), where we draw every line 0.025pt right of the grid. The probes
+/// (see `float_wrap_gap`) land within 0.05pt of that, and so do case40/45's
+/// bordered TableGrid floats.
+pub(super) fn table_text_gap(obj_right: f32, gap: f32) -> f32 {
+    const GRID: f32 = 0.25;
+    ((obj_right + gap) / GRID).round() * GRID - obj_right
+}
+
 pub(crate) struct FloatTableExtent {
     pub(super) left: f32,
     pub(super) right: f32,
@@ -1537,6 +1549,30 @@ pub(super) fn rectangular_polygon_clearance(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn table_text_gap_matches_word_probes() {
+        // (table right, rightFromText, right border band, grid point Word's line starts at)
+        for (right, rft, band, start) in [
+            (271.5f32, 9.0f32, 0.0f32, 281.5f32),
+            (271.5, 0.0, 0.0, 273.0),
+            (272.0, 0.5, 0.0, 273.5),
+            (272.10, 9.0, 0.0, 282.0),
+            (272.15, 9.0, 0.0, 282.25),
+            (266.6, 9.0, 0.0, 276.5),
+            (271.5, 9.0, 0.5, 281.0),
+            (266.6, 9.0, 0.5, 276.0),
+            (266.6, 9.0, 1.5, 276.5),
+            (270.5, 9.0, 3.0, 281.25),
+        ] {
+            let past_edge = if band > 0.0 { 0.25 + band / 2.0 } else { 1.0 };
+            let got = right + super::table_text_gap(right, rft.max(0.5) + past_edge);
+            assert!(
+                (got - start).abs() < 1e-3,
+                "{right} {rft}: {got} != {start}"
+            );
+        }
+    }
+
     use super::*;
     use crate::model::Block;
 

@@ -1932,7 +1932,10 @@ pub(super) fn render_table(
             left: table_left,
             right: table_left + total_w,
             left_from_text: fp.left_from_text,
-            right_from_text: fp.right_from_text,
+            right_from_text: super::positioning::table_text_gap(
+                table_left + total_w,
+                table.float_wrap_gap(true),
+            ),
         });
     }
 
@@ -2598,7 +2601,10 @@ pub(super) fn render_table(
                     obj_left: table_left,
                     obj_right: table_left + total_w,
                     left_from_text: fp.left_from_text,
-                    right_from_text: fp.right_from_text,
+                    right_from_text: super::positioning::table_text_gap(
+                        table_left + total_w,
+                        table.float_wrap_gap(true),
+                    ),
                     polygon_pts: None,
                     wrap_text,
                     para_relative: false,

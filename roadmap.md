@@ -209,10 +209,10 @@ by ≥3pp J (120 on 2026-11-07), ours vs the best engine:
 - 4–8pp: case63 52.6, case37 23.2 (skipped, see below), case121/122 65.0,
   seq-fields 78.1, nested-percent-2500-* 89.8, case151 58.3,
   shifted-text-position0-mixed1-* 72.2, numeric-suffix-final-five /
-  -short-final / -split-final 48–49, case114 47.4, nested-percent-5000-*
+  -short-final / -split-final 48–49, nested-percent-5000-*
   93.9, displaced-anchor-narrow-compat12-overlap0-* 85.0,
   go_math_grade4_guide 78.1.
-- 3pp: case152–154/166/167 66.8, vml-group-picture-washout 96.8,
+- 3pp: vml-group-picture-washout 96.8,
   traditional_skills_job_form 52.6, case59 93.1.
 
 **External corpus round (2026-11-16):** the benchmark corpus re-scored in full
@@ -450,12 +450,28 @@ between lines. Open:
   between two floating tables Word stacks the second below the first
   (`tblOverlap="never"`, cell 13.75pt taller); we let them overlap. Cell
   bottom borders start 0.7pt left of the text in Word (tblCellMar left=0).
-- **case113/114**: "Body marker" 1.3pt left of Word's. Word probe
-  2026-11-08 (borders added): the floating table spans 71.8–431.4, the
-  text beside it starts at 432.42 (unbordered 432.93), ours at the table
-  edge; the offset follows the table width (60pt narrower → 60pt left). The
-  same ~1pt shows in advocacy's story text beside its picture tables. Find
-  the rule (device grid? border band?) before adding a gap.
+- **Text beside floating tables** (rule: `Table::float_wrap_gap`, Word
+  probes 2026-12-10, kit in the main checkout's
+  `tests/output/fundamentals/float_wrap_edge`). Open:
+  - Word draws a body-level line beside a float half a device pixel left of
+    its grid point (281.38 for 281.5); we draw it 0.025pt right of it, a
+    constant 0.145pt.
+  - Nested floats in a cell (kit `nested14/15`): Word puts the inner table
+    0.75–5.5pt left of ours (15tw margins, rightFromText 45: inner text
+    72.78 in Word, 78.28 in ours), and with an autofit inner table we set no
+    text beside it at all. The cell path has no page x, so its gap is not
+    snapped to the grid.
+  - Our nested-probe output still differs between compat 14 and 15
+    (m108r180: 242.78 against 237.53) where Word's is identical: the
+    compat <15 box margin survives outside `left_float_indent`
+    (`float_reach`, `autofit_overhang`, right alignment). Only that one
+    site takes the new gap; nested-float-no-spacer-inline and
+    nested-float-align-m15-right-* go through others and stay off.
+  - case158/159: the table x differs from Word's by ~0.05pt, enough to
+    land one 0.25pt grid step right (BodyNext 0.37pt right).
+  - A centred line beside a float (leading-table-clear-trailing-clear) is
+    0.125pt off Word either way: centring on the device grid.
+  - Text left of a right-hand float is unprobed.
 - **Documents without styles.xml**: our built-in defaults
   (`NORMAL_TEMPLATE_DEFAULTS`) match desktop Word, not online (case135's
   cell line: desktop 633.22, us 633.20, online 633.70). A bare body
@@ -658,9 +674,7 @@ Open queue from the large-corpus and focus-fixture rounds:
   `current_focus/fundamentals.md` §2, probes 1–5). Left exact: RTL, East
   Asian text, text scaling, fallback glyphs, centred and right-aligned
   starts. Regressions from the 2026-10-30 merge still below their pre-merge
-  score (Jaccard points): case152–154, case166, case167 (−3.2, one small
-  case five times; our text order differs from Word's);
-  nested-float-align-m15-center-* (−2.4) and -right-* (−1.7): the line
+  score (Jaccard points): nested-float-align-m15-center-* (−2.4) and -right-* (−1.7): the line
   beside the inner float starts ~0.47pt right of Word (was ~0.3); case142
   (−1). The 12 Quartz-produced references (case63/64,
   door_air_cooling_unit_spec, missing_font_substitution, 8 vml-*) lose up to

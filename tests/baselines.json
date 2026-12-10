@@ -523,8 +523,8 @@
     "a11y_text": 1.0
   },
   "cases/case113": {
-    "jaccard": 0.4738,
-    "ssim": 0.7106,
+    "jaccard": 0.6883,
+    "ssim": 0.9671,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -533,8 +533,8 @@
     "a11y_text": 1.0
   },
   "cases/case114": {
-    "jaccard": 0.4738,
-    "ssim": 0.701,
+    "jaccard": 0.6883,
+    "ssim": 0.966,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -946,8 +946,8 @@
     "a11y_text": 1.0
   },
   "cases/case152": {
-    "jaccard": 0.6684,
-    "ssim": 0.7966,
+    "jaccard": 0.8908,
+    "ssim": 0.9612,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -956,8 +956,8 @@
     "a11y_text": 1.0
   },
   "cases/case153": {
-    "jaccard": 0.6684,
-    "ssim": 0.7966,
+    "jaccard": 0.8908,
+    "ssim": 0.9612,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -966,8 +966,8 @@
     "a11y_text": 1.0
   },
   "cases/case154": {
-    "jaccard": 0.6684,
-    "ssim": 0.7966,
+    "jaccard": 0.8908,
+    "ssim": 0.9612,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -976,8 +976,8 @@
     "a11y_text": 1.0
   },
   "cases/case155": {
-    "jaccard": 0.6775,
-    "ssim": 0.8034,
+    "jaccard": 0.9623,
+    "ssim": 0.9872,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -986,8 +986,8 @@
     "a11y_text": 1.0
   },
   "cases/case156": {
-    "jaccard": 0.6911,
-    "ssim": 0.8178,
+    "jaccard": 0.9598,
+    "ssim": 0.9848,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -996,8 +996,8 @@
     "a11y_text": 1.0
   },
   "cases/case157": {
-    "jaccard": 0.6911,
-    "ssim": 0.8178,
+    "jaccard": 0.9598,
+    "ssim": 0.9848,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -1006,8 +1006,8 @@
     "a11y_text": 1.0
   },
   "cases/case158": {
-    "jaccard": 0.7799,
-    "ssim": 0.8738,
+    "jaccard": 0.8183,
+    "ssim": 0.906,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -1016,8 +1016,8 @@
     "a11y_text": 1.0
   },
   "cases/case159": {
-    "jaccard": 0.7309,
-    "ssim": 0.8312,
+    "jaccard": 0.8452,
+    "ssim": 0.9104,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -1037,8 +1037,8 @@
     "a11y_text": 1.0
   },
   "cases/case160": {
-    "jaccard": 0.6812,
-    "ssim": 0.8037,
+    "jaccard": 0.961,
+    "ssim": 0.9838,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -1047,8 +1047,8 @@
     "a11y_text": 1.0
   },
   "cases/case161": {
-    "jaccard": 0.6884,
-    "ssim": 0.816,
+    "jaccard": 0.9567,
+    "ssim": 0.9868,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -1057,8 +1057,8 @@
     "a11y_text": 1.0
   },
   "cases/case162": {
-    "jaccard": 0.6911,
-    "ssim": 0.8178,
+    "jaccard": 0.9598,
+    "ssim": 0.9848,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -1067,8 +1067,8 @@
     "a11y_text": 1.0
   },
   "cases/case163": {
-    "jaccard": 0.6911,
-    "ssim": 0.81,
+    "jaccard": 0.9598,
+    "ssim": 0.9841,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -1087,8 +1087,8 @@
     "a11y_text": 1.0
   },
   "cases/case165": {
-    "jaccard": 0.6911,
-    "ssim": 0.8164,
+    "jaccard": 0.9598,
+    "ssim": 0.9871,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -1097,8 +1097,8 @@
     "a11y_text": 1.0
   },
   "cases/case166": {
-    "jaccard": 0.6684,
-    "ssim": 0.7966,
+    "jaccard": 0.8908,
+    "ssim": 0.9612,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -1107,8 +1107,8 @@
     "a11y_text": 1.0
   },
   "cases/case167": {
-    "jaccard": 0.6684,
-    "ssim": 0.7877,
+    "jaccard": 0.8908,
+    "ssim": 0.9593,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -1127,8 +1127,8 @@
     "a11y_text": 1.0
   },
   "cases/case169": {
-    "jaccard": 0.6834,
-    "ssim": 0.8077,
+    "jaccard": 0.9636,
+    "ssim": 0.9847,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -1941,8 +1941,8 @@
     "a11y_text": 1.0
   },
   "cases/case40": {
-    "jaccard": 0.8104,
-    "ssim": 0.9206,
+    "jaccard": 0.8605,
+    "ssim": 0.9656,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -1991,8 +1991,8 @@
     "a11y_text": 0.6202
   },
   "cases/case45": {
-    "jaccard": 0.6313,
-    "ssim": 0.7545,
+    "jaccard": 0.6975,
+    "ssim": 0.8235,
     "text_boundary": 0.9836,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -2001,8 +2001,8 @@
     "a11y_text": 1.0
   },
   "cases/case46": {
-    "jaccard": 0.7661,
-    "ssim": 0.8778,
+    "jaccard": 0.8024,
+    "ssim": 0.9109,
     "text_boundary": 0.9645,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -3519,8 +3519,8 @@
     "a11y_text": 1.0
   },
   "cases/clear-break-mark-line": {
-    "jaccard": 0.8842,
-    "ssim": 0.9721,
+    "jaccard": 0.8903,
+    "ssim": 0.9771,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -5975,8 +5975,8 @@
     "a11y_text": 1.0
   },
   "cases/leading-table-clear-leading-no-clear": {
-    "jaccard": 0.7055,
-    "ssim": 0.7977,
+    "jaccard": 0.8905,
+    "ssim": 0.9581,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -7045,8 +7045,8 @@
     "a11y_text": 1.0
   },
   "cases/nested-side-text-sp0-w4681-y1": {
-    "jaccard": 0.7469,
-    "ssim": 0.8274,
+    "jaccard": 0.9558,
+    "ssim": 0.9794,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -7075,8 +7075,8 @@
     "a11y_text": 1.0
   },
   "cases/nested-side-text-sp42-w4681-y1": {
-    "jaccard": 0.7244,
-    "ssim": 0.8165,
+    "jaccard": 0.9617,
+    "ssim": 0.986,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9877,8 +9877,8 @@
     "a11y_text": 1.0
   },
   "cases/trailing-table-clear-s20-h200-y0": {
-    "jaccard": 0.6753,
-    "ssim": 0.8204,
+    "jaccard": 0.8842,
+    "ssim": 0.956,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9887,8 +9887,8 @@
     "a11y_text": 1.0
   },
   "cases/trailing-table-clear-s20-h400-y0": {
-    "jaccard": 0.6753,
-    "ssim": 0.81,
+    "jaccard": 0.8842,
+    "ssim": 0.9535,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9897,8 +9897,8 @@
     "a11y_text": 1.0
   },
   "cases/trailing-table-clear-s20-h400-y1": {
-    "jaccard": 0.6753,
-    "ssim": 0.81,
+    "jaccard": 0.8842,
+    "ssim": 0.9535,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9907,8 +9907,8 @@
     "a11y_text": 1.0
   },
   "cases/trailing-table-clear-s28-h400-y0": {
-    "jaccard": 0.7622,
-    "ssim": 0.8378,
+    "jaccard": 0.913,
+    "ssim": 0.9685,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9917,8 +9917,8 @@
     "a11y_text": 1.0
   },
   "cases/trailing-table-clear-s28-h400-y1": {
-    "jaccard": 0.7622,
-    "ssim": 0.8378,
+    "jaccard": 0.913,
+    "ssim": 0.9685,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9927,8 +9927,8 @@
     "a11y_text": 1.0
   },
   "cases/trailing-table-clear-s28-h600-y0": {
-    "jaccard": 0.7622,
-    "ssim": 0.8492,
+    "jaccard": 0.913,
+    "ssim": 0.9707,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9937,8 +9937,8 @@
     "a11y_text": 1.0
   },
   "cases/trailing-table-clear-s28-h600-y1": {
-    "jaccard": 0.7622,
-    "ssim": 0.8492,
+    "jaccard": 0.913,
+    "ssim": 0.9707,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9947,8 +9947,8 @@
     "a11y_text": 1.0
   },
   "cases/trailing-table-clear-s28-h800-y1": {
-    "jaccard": 0.7622,
-    "ssim": 0.841,
+    "jaccard": 0.913,
+    "ssim": 0.9691,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -10680,8 +10680,8 @@
     "a11y_text": 1.0
   },
   "scraped/advocacy_initiative_newsletter_2013": {
-    "jaccard": 0.7579,
-    "ssim": 0.8971,
+    "jaccard": 0.7619,
+    "ssim": 0.9062,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
