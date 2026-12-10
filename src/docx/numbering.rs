@@ -402,7 +402,12 @@ pub(crate) fn format_number(value: u32, num_fmt: &str) -> String {
     match num_fmt {
         "decimal" => value.to_string(),
         "decimalZero" => format!("{value:02}"),
-        "numberInDash" => format!("- {value} -"),
+        // No-break spaces: they keep the font's width under
+        // balanceSingleByteDoubleByteWidth, which widens the literal spaces
+        // around the field (Word: ningbo_tech_center's "- 1 -" keeps YaHei's
+        // 4.2pt spaces at 14pt, the two before it take 7.0), and the number
+        // never wraps apart.
+        "numberInDash" => format!("-\u{a0}{value}\u{a0}-"),
         "lowerLetter" => to_letter(value, b'a'),
         "upperLetter" => to_letter(value, b'A'),
         "lowerRoman" => to_roman(value),
@@ -969,7 +974,7 @@ mod tests {
         assert_eq!(format_number(9, "decimalZero"), "09");
         assert_eq!(format_number(10, "decimalZero"), "10");
         assert_eq!(format_number(99, "decimalZero"), "99");
-        assert_eq!(format_number(7, "numberInDash"), "- 7 -");
+        assert_eq!(format_number(7, "numberInDash"), "-\u{a0}7\u{a0}-");
         assert_eq!(format_number(1, "cardinalText"), "One");
         assert_eq!(format_number(21, "cardinalText"), "Twenty-one");
         assert_eq!(format_number(20, "ordinalText"), "Twentieth");
