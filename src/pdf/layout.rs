@@ -277,6 +277,13 @@ fn word_pair_rule(a: char, b: char) -> Option<bool> {
     if a == '-' && (b == '-' || b.is_ascii_digit() || b == '«') {
         return Some(true);
     }
+    // LB12a keeps a no-break space on an em dash (class B2), Word doesn't: it
+    // wraps "members\u{a0}—\u{a0}the" after the dash and starts the next line
+    // with the space, as after an en dash or hyphen (western_australia_foi_act;
+    // probe sweeping the right indent, 2026-12-10).
+    if a == '\u{2014}' && b == '\u{a0}' {
+        return Some(true);
+    }
     // Word breaks after any breaking space, also before what LB13 glues to it
     // (`.`, `,`, `/`, `)`, `!`): czech_wastewater_discharge_permit wraps
     // "Telefon" + 3 spaces + a dot leader, czech_works_contract before
@@ -4629,6 +4636,17 @@ mod tests {
             split_preserving_spaces("2019-2024"),
             vec![(0, "2019-"), (0, "2024")]
         );
+    }
+
+    #[test]
+    fn em_dash_breaks_before_a_no_break_space() {
+        let words: Vec<_> = split_preserving_spaces("no members\u{a0}—\u{a0}the person")
+            .into_iter()
+            .map(|(_, w)| w)
+            .collect();
+        assert_eq!(words, ["no", "members\u{a0}—", "\u{a0}the", "person"]);
+        assert!(breaks_between('—', '\u{a0}'));
+        assert!(!breaks_between('\u{a0}', '—'));
     }
 
     #[test]
