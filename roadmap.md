@@ -495,11 +495,13 @@ Open queue from the large-corpus and focus-fixture rounds:
   `line_words` only sees one run; the run-boundary checks (`breaks_between` in
   the `is_continuation` tests) still break there. Pass the flag through when a
   fixture shows it.
-- Glyph grid restarts at a split word: a break opportunity that is not taken
-  (em dash before U+00A0, '-' + U+FEFF of `w:noBreakHyphen`) leaves two chunks,
-  and the device grid starts again at the second, 0.2pt left of Word
-  (owner_drivers contents "Part 2 — Content", polish_ministry "e-mail"; -0.1 J).
-  Chunks set edge to edge without a space should keep one grid sequence.
+- Glyph grid around new break points: the em dash before U+00A0 and
+  `w:noBreakHyphen` ('-' + U+FEFF) change how a line's words split into chunks,
+  and the device-grid placement after them moves ~0.2pt. owner_drivers contents
+  "Part 2 — Content": 0.1 → 0.3pt from Word; polish_ministry p1 "e-mail" line
+  0.31 → 0.07pt (closer), p6 "WYPEŁNIAĆ" line 0.18 → 0.42pt (farther); net
+  polish_ministry -0.1 J. Check how chunks set edge to edge share one
+  `glyph_grid` sequence before changing it.
 
 - **compressPunctuation** (issue #139, rules in `pdf/layout.rs`
   `PUNCT_SQUEEZE`/`PUNCT_PULL_FREE`): zh-TW centred marks lose the cut on
