@@ -1525,7 +1525,7 @@ fn push_word_chunks(
             chunks.push(chunk);
             seg_x += seg_w;
         }
-    } else if split_punct
+    } else if (split_punct || (run.kerns_at(eff_fs) && adjacent_marks(word) > 0))
         && original.is_none()
         && punct_segments(word, run.east_asia_hint).len() > 1
     {
@@ -1537,9 +1537,9 @@ fn push_word_chunks(
         for (i, seg_text) in segs.iter().enumerate() {
             let mut seg_w = spaced_width(entry, run, seg_text, eff_fs);
             let mut chunk = WordChunk::text(entry, run, seg_text, eff_fs, cs, y_off, seg_x, seg_w);
-            // Japanese: a closing mark another mark follows keeps its ink
-            // half only (see `ja_adjacent_marks`).
-            if run_is_japanese(run)
+            // Kerned text: a closing mark another mark follows keeps its ink
+            // half only (see `adjacent_marks`).
+            if run.kerns_at(eff_fs)
                 && seg_text.chars().last().is_some_and(is_compressible_punct)
                 && segs
                     .get(i + 1)
@@ -1564,21 +1564,17 @@ fn push_word_chunks(
     }
 }
 
-fn run_is_japanese(run: &Run) -> bool {
-    run.text_lang_east_asia
-        .as_deref()
-        .is_some_and(|l| l.starts_with("ja"))
-}
-
 fn is_fullwidth_mark(c: char) -> bool {
     is_compressible_punct(c) || is_compressible_opening(c)
 }
 
-/// Closing marks inside `word` that another full-width mark follows: in
-/// Japanese text each keeps only its ink half, tight line or not (JIS X 4051;
-/// japanese_medical's "院）・専門" draws the ） 5.25pt wide in 10.5pt text on
-/// a line 13pt short of the measure).
-fn ja_adjacent_marks(word: &str) -> usize {
+/// Closing marks inside `word` that another full-width mark follows: in a run
+/// Word kerns (`w:kern`) each keeps only its ink half, tight line or not, in
+/// any language or font, with or without compressPunctuation (fresh-document
+/// probes 2026-12-10: "）：", "。」", "」「" half-width in YaHei, SimSun and Yu
+/// Gothic with w:kern, full without; japanese_medical's "院）・専門",
+/// ningbo_tech_center's "（签字）：").
+fn adjacent_marks(word: &str) -> usize {
     word.chars()
         .zip(word.chars().skip(1))
         .filter(|&(a, b)| is_compressible_punct(a) && is_fullwidth_mark(b))
@@ -2757,16 +2753,14 @@ pub(super) fn build_paragraph_lines(
             prev_last_char = word.chars().last();
             soft_tail = provisional_hyphen(source, word, width);
 
-            // Japanese: a closing mark directly followed by another full-width
-            // mark keeps only its ink half, whether the line is tight or not
-            // (japanese_medical's "院）・専門" draws the ） 5.25pt wide in
-            // 10.5pt text on a line 13pt short of the measure: JIS X 4051's
-            // adjacent-mark squeeze).
-            let japanese = cjk.compress_punct && run_is_japanese(run);
-            if japanese {
-                ww -= ja_adjacent_marks(word) as f32 * 0.5 * eff_fs;
+            // Kerned text: a closing mark directly followed by another
+            // full-width mark keeps only its ink half, whether the line is
+            // tight or not (`adjacent_marks`).
+            let kerned_marks = run.kerns_at(eff_fs);
+            if kerned_marks {
+                ww -= adjacent_marks(word) as f32 * 0.5 * eff_fs;
             }
-            if japanese
+            if kerned_marks
                 && pending_space_w == 0.0
                 && word.chars().next().is_some_and(is_fullwidth_mark)
                 && let Some(last) = current_chunks.last_mut()
@@ -4441,10 +4435,37 @@ mod tests {
     }
 
     #[test]
-    fn japanese_adjacent_marks_are_counted() {
-        assert_eq!(ja_adjacent_marks("大学院）・専門"), 1);
-        assert_eq!(ja_adjacent_marks("高卒・高校"), 0);
-        assert_eq!(ja_adjacent_marks("）（"), 1);
+    fn kerned_runs_halve_a_closing_mark_before_another_mark() {
+        let fonts = HashMap::from([("Arial".to_string(), FontEntry::stub())]);
+        let width = |kern: Option<f32>| {
+            let run = Run {
+                text: "字）：日".into(),
+                kern_threshold: kern,
+                ..make_run(10.0, VertAlign::Baseline, false)
+            };
+            let lines = build_paragraph_lines(
+                &[run],
+                &fonts,
+                500.0,
+                0.0,
+                &HashMap::new(),
+                &HashMap::new(),
+                None,
+                None,
+                None,
+                plain_layout(false),
+            );
+            lines[0].total_width
+        };
+        assert!((width(None) - width(Some(1.0)) - 5.0).abs() < 0.01);
+        assert!((width(None) - width(Some(0.0))).abs() < 0.01);
+    }
+
+    #[test]
+    fn adjacent_marks_are_counted() {
+        assert_eq!(adjacent_marks("大学院）・専門"), 1);
+        assert_eq!(adjacent_marks("高卒・高校"), 0);
+        assert_eq!(adjacent_marks("）（"), 1);
     }
 
     #[test]
