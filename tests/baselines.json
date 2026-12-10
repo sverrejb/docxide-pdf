@@ -12147,8 +12147,8 @@
     "a11y_text": 1.0
   },
   "scraped/polish_ministry_accessibility_report": {
-    "jaccard": 0.7658,
-    "ssim": 0.9413,
+    "jaccard": 0.7648,
+    "ssim": 0.9408,
     "text_boundary": 0.9383,
     "ua_fail": 2,
     "a11y_missing": 0,
