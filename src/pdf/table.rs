@@ -1813,6 +1813,13 @@ pub(super) fn resolved_col_widths(
 }
 
 /// `override_pos`: positioning info for floating tables.
+/// Where a table set `offset` below its anchor at `anchor_top` starts when the
+/// offset is negative: lifted above the anchor, but no higher than the page's
+/// top edge (PDF y up).
+fn hoisted_top(anchor_top: f32, offset: f32, page_height: f32) -> f32 {
+    (anchor_top - offset.min(0.0)).min(page_height)
+}
+
 pub(super) fn render_table(
     table: &Table,
     sp: &SectionProperties,
@@ -2047,6 +2054,9 @@ pub(super) fn render_table(
     // cursor is left below the table, so its paragraph-relative shapes anchor
     // correctly. `None` while the table stays on its original page.
     let mut flushed_page_top: Option<f32> = None;
+    // How far the table moved up from its anchor on the fresh page: tblpY,
+    // stopped at the page's top edge.
+    let mut anchor_lift = 0.0f32;
     // tblpY to apply to the render start of a vertAnchor="text" table (0 for
     // page/margin anchors). Raised before rendering, restored after, so the
     // table sits where Word puts it without shifting the following flow.
@@ -2163,6 +2173,10 @@ pub(super) fn render_table(
         let available = pb.slot_top - *effective_margin_bottom;
         let total_h: f32 = row_layouts.iter().map(|r| r.height).sum();
         let page_content_h = eff_top - *effective_margin_bottom;
+        // On the fresh page a hoisted table starts its tblpY above the body
+        // top, at the page's top edge at most (Word: sungurlare's 786pt menu,
+        // tblpY -530pt, moves whole to the next page and starts at its edge).
+        let fresh_top = hoisted_top(eff_top, text_anchor_offset, sp.page_height);
         // A page- or margin-anchored table positioned above the text already on
         // its anchor's page, too tall to fit below that position, starts on the
         // next page at the same position and breaks from there; the anchor's
@@ -2182,7 +2196,10 @@ pub(super) fn render_table(
             did_flush_while_floating = true;
             flushed_page_top = Some(pb.slot_top);
             pb.slot_top = table_top;
-        } else if !at_page_top && total_h > available && total_h <= page_content_h {
+        } else if !at_page_top
+            && total_h > available
+            && total_h <= page_content_h.max(fresh_top - *effective_margin_bottom)
+        {
             // Keep the floating table together: when it doesn't fit in the space
             // left here but would fit on a fresh page, move the whole table to the
             // next page (re-anchoring to the top). Using the full height (not just
@@ -2197,7 +2214,8 @@ pub(super) fn render_table(
             // the offset position; the flow cursor is restored to the un-offset
             // bottom afterwards so following content is unaffected.
             flushed_page_top = Some(pb.slot_top);
-            pb.slot_top -= text_anchor_offset;
+            anchor_lift = hoisted_top(pb.slot_top, text_anchor_offset, sp.page_height) - pb.slot_top;
+            pb.slot_top += anchor_lift;
         }
     }
 
@@ -2555,7 +2573,7 @@ pub(super) fn render_table(
                 // Undo the tblpY offset applied to the render start so the flow
                 // cursor sits at the un-offset table bottom — following content
                 // (which is correctly placed) must not shift with the table.
-                pb.slot_top += text_anchor_offset;
+                pb.slot_top -= anchor_lift;
             }
         } else {
             let (top_margin, bottom_margin) = text_margins;
@@ -2855,6 +2873,13 @@ fn move_cell_comment_anchors(ctx: &RenderContext, page: &mut Vec<(u32, f32, f32,
 #[cfg(test)]
 mod floating_nested_visibility_tests {
     use super::*;
+
+    #[test]
+    fn a_hoisted_table_stops_at_the_page_edge() {
+        assert_eq!(hoisted_top(813.55, -530.55, 841.9), 841.9);
+        assert_eq!(hoisted_top(500.0, -100.0, 841.9), 600.0);
+        assert_eq!(hoisted_top(500.0, 20.0, 841.9), 500.0);
+    }
 
     #[test]
     fn bottom_to_top_frame_maps_the_virtual_cell_onto_the_physical_one() {
