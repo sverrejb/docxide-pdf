@@ -662,11 +662,6 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 ## Tables
 
-- ningbo_tech_center_evaluation_form p5: the cell text of the 承诺 box sits 4pt
-  lower than Word (style "Plain Text", before 100 + beforeAutospacing), and its
-  signature line differs: "（签字）：" is compressed in Word, and "日期：年 月 日"
-  sits 7pt further left (tabs).
-
 - **Glyph starts: Word's writer stretch** (2026-12-05 probes, eight page
   widths): x on the page = device px × W/(W − 1 px), W the page width on the
   0.25pt grid, then 0.1 px steps; `writer_stretched` does y and table rules.
@@ -731,14 +726,17 @@ Open queue from the large-corpus and focus-fixture rounds:
   boxes (`HorizontalPosition::on_page`, by the displayed page number). Body and
   cell shapes and frames (`w:framePr xAlign`) still place inside/outside as on
   an odd page; `resolve_h_position` needs the page number to do it everywhere.
-- ningbo_tech_center's footer page-number box (wrap none, spAutoFit, all fonts
-  仿宋_GB2312): Word's two leading spaces are 7.0pt each, ours 4.21 (YaHei), so
-  left-placed numbers start 5.5pt early. A plain probe with the same rFonts and
-  hint draws 4.2pt spaces in Word too, so the fixture's style (footer on Normal
-  with eastAsia 宋体, kern 2), lang zh-CN or its grid is the trigger: vary those
-  one at a time. Word also keeps the box's fitted width ("  - 1 -", ~42.8pt) on
-  later pages: section 4's plain "7" sits 20pt left of a box fitted to "  7".
-  Pages 6-8 of that fixture are a footer alone and score ~0 until both match.
+- Footer/header text boxes in fresh documents (probes 2026-12-10, kit
+  gen_footer.py in the session scratchpad): Word draws a wrap=none spAutoFit
+  box's leading spaces at zero width and shows a bare page number where the
+  section asks for numberInDash, while ningbo_tech_center's box keeps both.
+  Not modelled: we keep the spaces and the format everywhere. Find what
+  ningbo's box has (mc:AlternateContent with a VML fallback, its footer
+  style, 仿宋_GB2312 runs) before changing either.
+- `double_wide_char_spacing` (character spacing doubled on East Asian runs
+  under balanceSingleByteDoubleByteWidth) still follows the settings flag alone;
+  spaces now need a CJK default East Asian font too. Probe whether the
+  character spacing does as well.
 
 - Lines with text on BOTH sides of a bothSides float still take the dual-region
   path, which justifies only when the left part has gaps and lacks the
@@ -1017,6 +1015,12 @@ Backlog (details in `current_focus/A11Y.md`):
 
 ## Fonts
 
+- Word kerns pairs that involve a space ("V" + space: 7.2pt in Word, 7.6
+  in ours at 10.5pt TNR with w:kern; fresh-document probe 2026-12-10); we kern
+  only between glyphs of a word.
+- ningbo_tech_center p3: "（T-1年）" draws "T" unkerned before the hyphen in
+  Word (6.5pt) although the run has w:kern 2; a fresh document with the same
+  run kerns it (5.5), with or without a linesAndChars grid. Cause unknown.
 - Standard ligatures (`w14:ligatures`, liga type-4 lookups) form only inside
   one model run. Word ligates across runs that differ in colour (probe
   2026-12-03: black "kolekt" + red "ivní" draws the "ti" ligature in black),
