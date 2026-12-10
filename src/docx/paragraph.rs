@@ -104,7 +104,12 @@ pub(super) fn build_paragraph<R: std::io::Read + std::io::Seek>(
     );
     let (mut indents, indent_chars) =
         resolve_indents(ppr, para_style, &numbering, &ctx.styles.defaults);
-    let num_tab_stop = num_tab_override(ppr).or(numbering.tab_stop);
+    // A direct clear outranks the level's tab like any inherited stop (Word:
+    // polish_de_minimis' first item clears 432 and tabs on to the default 720).
+    let direct_clears = ppr.map(super::parse_tab_stops_with_clears).unwrap_or_default().1;
+    let num_tab_stop = num_tab_override(ppr)
+        .or(numbering.tab_stop)
+        .filter(|nts| !direct_clears.iter().any(|c| (c - nts).abs() < 0.5));
 
     let parsed = parse_runs(node, ctx);
     apply_indent_chars(
@@ -796,6 +801,25 @@ mod tests {
             assert!((p.indent_hanging - hanging).abs() < 0.001, "{ind}");
             assert!((p.indent_first_line - first).abs() < 0.001, "{ind}");
         }
+    }
+
+    #[test]
+    fn direct_tab_clear_removes_the_list_levels_tab() {
+        let document = format!(
+            r#"<w:document xmlns:w="{WML_NS}"><w:body><w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr><w:tabs><w:tab w:val="clear" w:pos="432"/><w:tab w:val="num" w:pos="0"/></w:tabs><w:ind w:left="0" w:firstLine="0"/></w:pPr><w:r><w:tab/><w:t>x</w:t></w:r></w:p><w:sectPr/></w:body></w:document>"#
+        );
+        let numbering = format!(
+            r#"<w:numbering xmlns:w="{WML_NS}"><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:suff w:val="nothing"/><w:lvlText w:val=""/><w:pPr><w:tabs><w:tab w:val="num" w:pos="432"/></w:tabs><w:ind w:left="432" w:hanging="432"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>"#
+        );
+        let parsed = crate::docx::parse_parts(&[
+            ("word/document.xml", &document),
+            ("word/numbering.xml", &numbering),
+        ]);
+        let crate::model::Block::Paragraph(p) = &parsed.sections[0].blocks[0] else {
+            panic!("expected a paragraph");
+        };
+        assert!(p.tab_stops.iter().all(|t| (t.position - 21.6).abs() > 0.5));
+        assert_eq!(p.num_level_tab_stop, None);
     }
 
     #[test]
