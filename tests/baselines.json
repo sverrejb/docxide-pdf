@@ -5995,8 +5995,8 @@
     "a11y_text": 1.0
   },
   "cases/leading-table-clear-trailing-clear": {
-    "jaccard": 0.9421,
-    "ssim": 0.975,
+    "jaccard": 0.9379,
+    "ssim": 0.9747,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
