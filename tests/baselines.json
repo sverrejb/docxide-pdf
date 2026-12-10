@@ -9273,8 +9273,8 @@
     "a11y_text": 1.0
   },
   "cases/tabbed_cjk_justify": {
-    "jaccard": 0.7445,
-    "ssim": 0.8505,
+    "jaccard": 0.7691,
+    "ssim": 0.8673,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11727,7 +11727,7 @@
     "a11y_text": 1.0
   },
   "scraped/japanese_hr_consultation_application": {
-    "jaccard": 0.7061,
+    "jaccard": 0.7062,
     "ssim": 0.7997,
     "text_boundary": 0.7556,
     "ua_fail": 0,
@@ -11993,8 +11993,8 @@
     "a11y_text": 0.9806
   },
   "scraped/ningbo_tech_center_evaluation_form": {
-    "jaccard": 0.4837,
-    "ssim": 0.5622,
+    "jaccard": 0.8793,
+    "ssim": 0.9332,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12797,8 +12797,8 @@
     "a11y_text": 1.0
   },
   "scraped/taiwanese_university_student_wage_form": {
-    "jaccard": 0.7602,
-    "ssim": 0.8948,
+    "jaccard": 0.7799,
+    "ssim": 0.9076,
     "text_boundary": 0.8947,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -12807,8 +12807,8 @@
     "a11y_text": 1.0
   },
   "scraped/tokushima_judo_sports_selection_notice": {
-    "jaccard": 0.6998,
-    "ssim": 0.8456,
+    "jaccard": 0.7376,
+    "ssim": 0.8717,
     "text_boundary": 0.8941,
     "ua_fail": 2,
     "a11y_missing": 0,
