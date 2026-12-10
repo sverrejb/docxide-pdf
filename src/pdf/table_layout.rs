@@ -900,8 +900,13 @@ pub(super) fn compute_row_layouts(
                                 } else {
                                     font_size * ascender_ratio
                                 };
-                                let font_substituted =
-                                    metric_font.is_some_and(|e| e.is_substituted);
+                                // An exact line's box is the paragraph's, not the
+                                // substitute's: Word centres it whole (fresh-document
+                                // probe 2026-12-10: three exact 30pt lines in the
+                                // missing 仿宋_GB2312 centre as in SimSun;
+                                // ningbo_tech_center's declaration box).
+                                let font_substituted = metric_font.is_some_and(|e| e.is_substituted)
+                                    && !exact_spacing;
 
                                 // Compute extra left indent from left-aligned
                                 // wrapSquare/Tight floating images so text wraps
