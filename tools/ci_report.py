@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+from html import escape
 import sys
 from pathlib import Path
 
@@ -109,13 +110,14 @@ def scores_svg(cur: dict) -> str:
     """Horizontal bar chart of each engine's mean Jaccard and SSIM, embedded in the README."""
     cases = list(cur["cases"].values())
     rows = []
-    for e in cur["versions"]:
+    for e, version in cur["versions"].items():
         if e == "reference":
             continue
         # A case the engine failed to convert counts as 0, so skipping hard documents earns nothing.
         j, s = (sum(c["scores"].get(e, {}).get(m) or 0 for c in cases) / len(cases) for m in ("jaccard", "ssim"))
         conv = sum(e in c["engines"] for c in cases)
-        rows.append((NAMES.get(e, e), j, s, conv))
+        name = NAMES.get(e, e)
+        rows.append((name, j, s, conv, version.removeprefix(name).strip()))  # LibreOffice's banner repeats its name
     rows.sort(key=lambda r: -r[1])
 
     label_w, plot_w, row_h, bar_h, top = 190, 440, 44, 14, 56
@@ -133,13 +135,12 @@ def scores_svg(cur: dict) -> str:
     for t in range(0, 101, 25):
         out.append(f'<line x1="{x(t)}" x2="{x(t)}" y1="{top - 4}" y2="{h - 24}" stroke="var(--grid)"/>'
                    f'<text x="{x(t)}" y="{h - 8}" text-anchor="middle" class="m" font-size="11">{t}</text>')
-    for i, (name, j, s, conv) in enumerate(rows):
+    for i, (name, j, s, conv, version) in enumerate(rows):
         y = top + i * row_h
         failed = len(cases) - conv
-        out.append(f'<text x="{label_w - 12}" y="{y + 15 if failed else y + 22}" text-anchor="end">{name}</text>')
-        if failed:
-            out.append(f'<text x="{label_w - 12}" y="{y + 30}" text-anchor="end" class="m" font-size="11">'
-                       f'{failed} failed conversion{"s" if failed > 1 else ""}</text>')
+        sub = escape(version) + (f' · {failed} failed' if failed else '')
+        out.append(f'<text x="{label_w - 12}" y="{y + 15}" text-anchor="end">{name}</text>'
+                   f'<text x="{label_w - 12}" y="{y + 30}" text-anchor="end" class="m" font-size="11">{sub}</text>')
         for k, (v, color, metric) in enumerate(((j, "j", "Jaccard"), (s, "s", "SSIM"))):
             by = y + 4 + k * (bar_h + 2)
             out.append(f'<rect x="{label_w}" y="{by}" width="{max(x(v) - label_w, 1):.1f}" height="{bar_h}" rx="3" '
