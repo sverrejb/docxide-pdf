@@ -1900,10 +1900,29 @@ fn render_hf_textbox(
 ) {
     let text_width = sp.text_width();
     let tb_height = super::textbox_render::textbox_height(tb, ctx);
+    // An unwrapped box that fits its shape to its text is as wide as its
+    // longest line (Word: ningbo_tech_center's 144pt page-number box ends
+    // its "- 1 -" on the right margin).
+    let fitted_w = (tb.no_text_wrap && matches!(tb.auto_fit, crate::model::AutoFit::Shape))
+        .then(|| {
+            tb.paragraphs
+                .iter()
+                .map(|tp| {
+                    let laid = hf_box_paragraph(tp, f32::MAX, sub, ctx);
+                    let line_w = laid.lines.iter().map(|l| l.total_width).fold(0.0, f32::max);
+                    tp.indent_left + line_w + tp.indent_right
+                })
+                .reduce(f32::max)
+        })
+        .flatten()
+        .map_or(tb.width_pt, |w| w + tb.margin_left + tb.margin_right);
     let tb_x = resolve_h_position(
         tb.h_relative_from,
         &tb.h_position.on_page(sub.page_num),
-        tb.h_span(),
+        crate::model::Span {
+            size: fitted_w,
+            ..tb.h_span()
+        },
         sp,
         sp.margin_left,
         text_width,
