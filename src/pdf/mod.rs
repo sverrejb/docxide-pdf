@@ -175,6 +175,9 @@ pub(super) struct RenderContext<'a> {
     shape_rasters: std::cell::RefCell<images::ShapeRasters>,
     /// Font programs the reflections' text read-back has read.
     outline_fonts: std::cell::RefCell<display_list::FontPrograms>,
+    /// Header and footer boxes fitted to their text keep the width their first
+    /// page gave them, by the box's address (`header_footer::render_hf_textbox`).
+    pub(super) hf_box_widths: std::cell::RefCell<crate::fast_hash::FastMap<usize, f32>>,
     pub(super) chart_font_name: &'a str,
     /// Word's `compressPunctuation` setting (see `docx::settings`).
     pub(super) compress_punctuation: bool,
@@ -934,6 +937,7 @@ fn render_pass(
         textbox_image_names: &images.textbox_image_names,
         shape_rasters: Default::default(),
         outline_fonts: Default::default(),
+        hf_box_widths: Default::default(),
         chart_font_name: &doc.theme_minor_font,
         compress_punctuation: doc.compress_punctuation,
         balance_sbdb_width: doc.balance_sbdb_width,
