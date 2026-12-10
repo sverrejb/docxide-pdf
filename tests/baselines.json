@@ -6015,8 +6015,8 @@
     "a11y_text": 1.0
   },
   "cases/line-anchor-overrides": {
-    "jaccard": 0.7689,
-    "ssim": 0.9744,
+    "jaccard": 0.8319,
+    "ssim": 0.9772,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -10771,14 +10771,18 @@
     "a11y_text": 0.9879
   },
   "scraped/australian_higher_education_guidelines": {
-    "jaccard": 0.7996,
-    "ssim": 0.8803,
+    "jaccard": 0.8005,
+    "ssim": 0.8806,
     "text_boundary": 0.9853,
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 0,
     "a11y_struct": 0.7577,
     "a11y_text": 0.9941
+  },
+  "scraped/austrian_municipal_election_proxy_form": {
+    "jaccard": 0.9491,
+    "ssim": 0.9872
   },
   "scraped/bahamas_sustainable_development_hosting": {
     "jaccard": 0.8648,
@@ -10809,6 +10813,10 @@
     "ua_deficit": 0,
     "a11y_struct": 1.0,
     "a11y_text": 1.0
+  },
+  "scraped/boem_alaska_study_profile_template": {
+    "jaccard": 0.868,
+    "ssim": 0.9564
   },
   "scraped/bosch_software_ai_announcement": {
     "jaccard": 0.8724,
@@ -10882,8 +10890,8 @@
     "a11y_text": 0.8826
   },
   "scraped/bush_fires_act_comparison": {
-    "jaccard": 0.851,
-    "ssim": 0.9415,
+    "jaccard": 0.854,
+    "ssim": 0.9435,
     "text_boundary": 0.9944,
     "convert_ms": 248.6,
     "ua_fail": 2,
@@ -10903,8 +10911,8 @@
     "a11y_text": 1.0
   },
   "scraped/carbon_farming_initiative_rule": {
-    "jaccard": 0.7411,
-    "ssim": 0.8394,
+    "jaccard": 0.7414,
+    "ssim": 0.8397,
     "text_boundary": 0.966,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -10924,7 +10932,7 @@
   },
   "scraped/centrifugal_water_chillers": {
     "jaccard": 0.8961,
-    "ssim": 0.962,
+    "ssim": 0.9619,
     "text_boundary": 1.0,
     "convert_ms": 40.9,
     "ua_fail": 2,
@@ -10944,8 +10952,8 @@
     "a11y_text": 1.0
   },
   "scraped/chinese_costume_design_course": {
-    "jaccard": 0.7235,
-    "ssim": 0.8778,
+    "jaccard": 0.724,
+    "ssim": 0.8781,
     "text_boundary": 0.8193,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -10985,8 +10993,8 @@
     "a11y_text": 1.0
   },
   "scraped/clean_energy_regulator_act": {
-    "jaccard": 0.8112,
-    "ssim": 0.9394,
+    "jaccard": 0.8132,
+    "ssim": 0.9408,
     "text_boundary": 0.9636,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11298,8 +11306,8 @@
     "a11y_text": 1.0
   },
   "scraped/dreher_student_achievement_awards": {
-    "jaccard": 0.8586,
-    "ssim": 0.9323,
+    "jaccard": 0.8592,
+    "ssim": 0.9328,
     "text_boundary": 0.9918,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11972,6 +11980,10 @@
     "a11y_struct": 0.9467,
     "a11y_text": 0.9806
   },
+  "scraped/ningbo_tech_center_evaluation_form": {
+    "jaccard": 0.4837,
+    "ssim": 0.5622
+  },
   "scraped/oahu_burial_council_minutes": {
     "jaccard": 0.9239,
     "ssim": 0.9714,
@@ -12014,8 +12026,8 @@
     "a11y_text": 1.0
   },
   "scraped/pendulum_mechanics_oscillation_lab": {
-    "jaccard": 0.5264,
-    "ssim": 0.6751,
+    "jaccard": 0.7919,
+    "ssim": 0.9234,
     "text_boundary": 0.9167,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12105,6 +12117,10 @@
     "ua_deficit": 0,
     "a11y_struct": 1.0,
     "a11y_text": 0.9562
+  },
+  "scraped/polish_de_minimis_aid_declaration": {
+    "jaccard": 0.7642,
+    "ssim": 0.8929
   },
   "scraped/polish_ministry_accessibility_report": {
     "jaccard": 0.7658,
@@ -12676,6 +12692,10 @@
     "a11y_struct": 0.9953,
     "a11y_text": 1.0
   },
+  "scraped/sungurlare_school_lunch_tender_list": {
+    "jaccard": 0.8818,
+    "ssim": 0.9556
+  },
   "scraped/super_editor_dropcaps": {
     "jaccard": 0.9452,
     "ssim": 0.9766,
@@ -12954,9 +12974,17 @@
     "a11y_struct": 0.8878,
     "a11y_text": 0.8763
   },
+  "scraped/vietnamese_surveying_mapping_norms": {
+    "jaccard": 0.8609,
+    "ssim": 0.9481
+  },
+  "scraped/volchikha_hospital_staffing_resolution": {
+    "jaccard": 0.8647,
+    "ssim": 0.9393
+  },
   "scraped/wa_child_services_regulations": {
-    "jaccard": 0.8016,
-    "ssim": 0.9168,
+    "jaccard": 0.8024,
+    "ssim": 0.9173,
     "text_boundary": 0.985,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12965,8 +12993,8 @@
     "a11y_text": 0.949
   },
   "scraped/wa_local_government_regulations": {
-    "jaccard": 0.8034,
-    "ssim": 0.892,
+    "jaccard": 0.8031,
+    "ssim": 0.8917,
     "text_boundary": 0.9941,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13005,9 +13033,17 @@
     "a11y_struct": 0.9727,
     "a11y_text": 1.0
   },
+  "scraped/western_australia_foi_act": {
+    "jaccard": 0.8813,
+    "ssim": 0.9576
+  },
+  "scraped/western_australia_mooring_regulations": {
+    "jaccard": 0.8963,
+    "ssim": 0.9617
+  },
   "scraped/western_australia_owner_drivers_act": {
-    "jaccard": 0.8744,
-    "ssim": 0.948,
+    "jaccard": 0.889,
+    "ssim": 0.9589,
     "text_boundary": 0.9731,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13024,6 +13060,10 @@
     "ua_deficit": 0,
     "a11y_struct": 0.4856,
     "a11y_text": 1.0
+  },
+  "scraped/wine_viticulture_course_certificate": {
+    "jaccard": 0.9507,
+    "ssim": 0.9688
   },
   "scraped/wisconsin_union_recertification_plan": {
     "jaccard": 0.8887,
