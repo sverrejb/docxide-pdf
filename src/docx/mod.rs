@@ -1459,7 +1459,15 @@ fn parse_zip<R: Read + std::io::Seek>(
         wp_justification: settings.wp_justification,
         additive_paragraph_spacing: settings.no_html_auto_spacing,
         adjust_line_height_in_table: settings.adjust_line_height_in_table,
-        balance_sbdb_width: settings.balance_sbdb_width,
+        // Word balances only where the default East Asian font is one (probes
+        // 2026-12-10: SimSun or MS Mincho as docDefaults' eastAsia, yes; Times
+        // New Roman, no, even with SimSun on the run or its paragraph mark).
+        balance_sbdb_width: settings.balance_sbdb_width
+            && styles
+                .defaults
+                .east_asia_font
+                .as_deref()
+                .is_some_and(crate::fonts::is_cjk_family),
         math: settings.math,
     };
     // Captions get their numbers before a STYLEREF quotes them.
@@ -1476,6 +1484,26 @@ fn parse_zip<R: Read + std::io::Seek>(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn balancing_needs_a_cjk_default_east_asian_font() {
+        let w = super::WML_NS;
+        let settings = format!(
+            r#"<w:settings xmlns:w="{w}"><w:compat><w:balanceSingleByteDoubleByteWidth/></w:compat></w:settings>"#
+        );
+        let document = format!(r#"<w:document xmlns:w="{w}"><w:body><w:sectPr/></w:body></w:document>"#);
+        for (east_asia, balanced) in [("SimSun", true), ("ＭＳ 明朝", true), ("Times New Roman", false)] {
+            let styles = format!(
+                r#"<w:styles xmlns:w="{w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:eastAsia="{east_asia}"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>"#
+            );
+            let doc = super::parse_parts(&[
+                ("word/document.xml", document.as_str()),
+                ("word/styles.xml", styles.as_str()),
+                ("word/settings.xml", settings.as_str()),
+            ]);
+            assert_eq!(doc.balance_sbdb_width, balanced, "{east_asia}");
+        }
+    }
+
     #[test]
     fn automatic_text_turns_white_on_dark_shading_only() {
         let w = super::WML_NS;
