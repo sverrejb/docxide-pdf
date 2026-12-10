@@ -86,6 +86,16 @@ fn dynamic_result(stack: &[FieldFrame]) -> bool {
     stack.last().is_some_and(|f| f.seen_sep && f.dynamic())
 }
 
+/// Text a run adds where it shows: a dynamic field's cached result, the
+/// visible text, or nothing inside a field instruction.
+fn push_field_text(stack: &mut [FieldFrame], pending: &mut String, text: &str) {
+    if dynamic_result(stack) {
+        stack.last_mut().unwrap().result.push_str(text);
+    } else if fields_visible(stack) {
+        pending.push_str(text);
+    }
+}
+
 impl FieldFrame {
     /// Word lays a regenerated result out in the formatting of the
     /// instruction's first character, or with `\* MERGEFORMAT` in that of
@@ -1641,11 +1651,7 @@ pub(super) fn parse_runs<R: Read + Seek>(
                 // zero-width no-break space after it keeps the line whole
                 // rather than U+2011, which goes to a fallback face.
                 "noBreakHyphen" => {
-                    if dynamic_result(&field_stack) {
-                        field_stack.last_mut().unwrap().result.push_str("-\u{FEFF}");
-                    } else if fields_visible(&field_stack) {
-                        pending_text.push_str("-\u{FEFF}");
-                    }
+                    push_field_text(&mut field_stack, &mut pending_text, "-\u{FEFF}");
                 }
                 "softHyphen" => {
                     // Word draws one in a w:caps run right after capitals
@@ -1661,11 +1667,7 @@ pub(super) fn parse_runs<R: Read + Seek>(
                     } else {
                         '\u{AD}'
                     };
-                    if dynamic_result(&field_stack) {
-                        field_stack.last_mut().unwrap().result.push(c);
-                    } else if fields_visible(&field_stack) {
-                        pending_text.push(c);
-                    }
+                    push_field_text(&mut field_stack, &mut pending_text, c.encode_utf8(&mut [0; 4]));
                 }
                 "tab" => {
                     let visible = fields_visible(&field_stack);

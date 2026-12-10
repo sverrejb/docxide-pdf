@@ -1116,7 +1116,7 @@ pub(super) fn compute_row_layouts(
                                     .filter_map(|fi| {
                                         let pdf_name =
                                             ctx.table_cell_image_names.get(&fi.image.id)?.clone();
-                                        let h_offset = match fi.h_position.on_page(1) {
+                                        let h_offset = match fi.h_position {
                                             // A margin or column offset counts from the
                                             // cell's text area, inside its left padding
                                             // (online probe: 72pt lands 72pt past the
@@ -1131,7 +1131,8 @@ pub(super) fn compute_row_layouts(
                                             HorizontalPosition::AlignCenter => {
                                                 (col_w - fi.image.display_width) / 2.0
                                             }
-                                            HorizontalPosition::AlignRight => {
+                                            HorizontalPosition::AlignRight
+                                            | HorizontalPosition::AlignOutside => {
                                                 // Modern Word aligns to the cell's right text edge.
                                                 // Legacy mode also shifts the origin by the left inset.
                                                 let legacy_origin = if ctx.compat_mode < 15 {
@@ -1141,10 +1142,9 @@ pub(super) fn compute_row_layouts(
                                                 };
                                                 col_w + legacy_origin - ecm.right - fi.image.display_width
                                             }
-                                            HorizontalPosition::AlignLeft => 0.0,
-                                            p @ (HorizontalPosition::InGroup { .. }
-                                            | HorizontalPosition::AlignInside
-                                            | HorizontalPosition::AlignOutside) => {
+                                            HorizontalPosition::AlignLeft
+                                            | HorizontalPosition::AlignInside => 0.0,
+                                            p @ HorizontalPosition::InGroup { .. } => {
                                                 p.place(0.0, col_w, fi.h_span())
                                             }
                                         };

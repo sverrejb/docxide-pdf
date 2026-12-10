@@ -170,15 +170,7 @@ fn row_end_mark<R: Read + Seek>(
     if cells.is_empty() || !cells.iter().all(|c| c.hide_mark && c.v_merge != VMerge::None) {
         return None;
     }
-    let mark = format!(r#"<w:p xmlns:w="{WML_NS}"/>"#);
-    let mark = roxmltree::Document::parse(&mark).ok()?;
-    let opts = super::paragraph::ParagraphOptions::default();
-    Some(Box::new(super::paragraph::build_paragraph(
-        mark.root_element(),
-        ctx,
-        lists,
-        &opts,
-    )))
+    super::paragraph::default_mark_paragraph(ctx, lists, &Default::default()).map(Box::new)
 }
 
 pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
@@ -808,8 +800,7 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
                         ),
                     );
                     let (indent_left, indent_right, indent_hanging, indent_first_line) = indents;
-                    let num_tab_stop =
-                        super::paragraph::num_tab_override(ppr).or(numbering.tab_stop);
+                    let num_tab_stop = super::paragraph::num_tab_stop(ppr, numbering.tab_stop);
                     let (auto_space_de, auto_space_dn) =
                         super::paragraph::auto_space(ppr, para_style);
                     let space_before =

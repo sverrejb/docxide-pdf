@@ -1827,7 +1827,8 @@ pub(super) struct CjkLayout {
 /// A run's words for the line breaker, see `CjkLayout::ideograph_breaks`.
 fn line_words<'a>(text: &'a str, cjk: &CjkLayout) -> Vec<(usize, &'a str)> {
     let words = split_preserving_spaces(text);
-    if cjk.ideograph_breaks && cjk.hyphen_breaks && cjk.dash_nbsp_breaks {
+    let dash_glue = !cjk.dash_nbsp_breaks && text.contains('\u{a0}');
+    if cjk.ideograph_breaks && cjk.hyphen_breaks && !dash_glue {
         return words;
     }
     let ea = |c: Option<char>| c.is_some_and(crate::docx::is_east_asian_char);
@@ -1838,7 +1839,7 @@ fn line_words<'a>(text: &'a str, cjk: &CjkLayout) -> Vec<(usize, &'a str)> {
             && let Some((_, last)) = out.last_mut()
             && ((!cjk.ideograph_breaks && (ea(last.chars().next_back()) || ea(w.chars().next())))
                 || (!cjk.hyphen_breaks && last.ends_with('-'))
-                || (!cjk.dash_nbsp_breaks
+                || (dash_glue
                     && last.ends_with(['-', '\u{2013}', '\u{2014}'])
                     && w.starts_with('\u{a0}')))
         {

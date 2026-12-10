@@ -1940,7 +1940,7 @@ fn render_hf_textbox(
         tb.rotation_deg,
         tb_x,
         tb_y_top,
-        tb.width_pt,
+        fitted_w,
         tb_height,
     );
 
@@ -1950,7 +1950,7 @@ fn render_hf_textbox(
             fill,
             tb_x,
             tb_y_top - tb_height,
-            tb.width_pt,
+            fitted_w,
             tb_height,
             &tb.shape_type,
             gradient_specs,
@@ -1959,12 +1959,12 @@ fn render_hf_textbox(
     super::textbox_render::render_picture_fill(
         content,
         tb,
-        (tb_x, tb_y_top - tb_height, tb.width_pt, tb_height),
+        (tb_x, tb_y_top - tb_height, fitted_w, tb_height),
         ctx,
     );
 
     let content_x = tb_x + tb.margin_left;
-    let content_w = (tb.width_pt - tb.margin_left - tb.margin_right).max(0.0);
+    let content_w = (fitted_w - tb.margin_left - tb.margin_right).max(0.0);
     let hf_table = |t| super::table::TextboxTable::layout(t, content_w, ctx, Some(sub));
 
     // WordArt (a header watermark) draws its glyphs as warped
@@ -1985,7 +1985,7 @@ fn render_hf_textbox(
     let needs_clip = !matches!(tb.auto_fit, crate::model::AutoFit::Shape);
     if needs_clip {
         content.save_state();
-        content.rect(tb_x, tb_y_top - tb_height, tb.width_pt, tb_height);
+        content.rect(tb_x, tb_y_top - tb_height, fitted_w, tb_height);
         content.clip_nonzero();
         content.end_path();
     }

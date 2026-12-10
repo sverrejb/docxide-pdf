@@ -104,12 +104,7 @@ pub(super) fn build_paragraph<R: std::io::Read + std::io::Seek>(
     );
     let (mut indents, indent_chars) =
         resolve_indents(ppr, para_style, &numbering, &ctx.styles.defaults);
-    // A direct clear outranks the level's tab like any inherited stop (Word:
-    // polish_de_minimis' first item clears 432 and tabs on to the default 720).
-    let direct_clears = ppr.map(super::parse_tab_stops_with_clears).unwrap_or_default().1;
-    let num_tab_stop = num_tab_override(ppr)
-        .or(numbering.tab_stop)
-        .filter(|nts| !direct_clears.iter().any(|c| (c - nts).abs() < 0.5));
+    let num_tab_stop = num_tab_stop(ppr, numbering.tab_stop);
 
     let parsed = parse_runs(node, ctx);
     apply_indent_chars(
@@ -543,6 +538,32 @@ pub(super) fn snap_to_grid(
 /// Word-authored). `pos="0"` is a Word sentinel meaning "disable the num
 /// tab for this paragraph" — ignore it so we don't collapse text onto the
 /// label.
+/// An empty paragraph in the default paragraph style, as Word's implicit marks
+/// are: a story's mark after its last table, a merged row's end mark.
+pub(super) fn default_mark_paragraph<R: std::io::Read + std::io::Seek>(
+    ctx: &mut ParseContext<'_, R>,
+    lists: &mut ListCounters,
+    opts: &ParagraphOptions,
+) -> Option<Paragraph> {
+    let mark = format!(r#"<w:p xmlns:w="{WML_NS}"/>"#);
+    let mark = roxmltree::Document::parse(&mark).ok()?;
+    Some(build_paragraph(mark.root_element(), ctx, lists, opts))
+}
+
+/// The list tab a paragraph's label steps to: its own `num` stop, else the
+/// level's. A direct clear outranks the level's tab like any inherited stop
+/// (Word: polish_de_minimis' first item clears 432 and tabs on to the default 720).
+pub(super) fn num_tab_stop(ppr: Option<roxmltree::Node>, level_tab: Option<f32>) -> Option<f32> {
+    num_tab_override(ppr).or(level_tab).filter(|nts| {
+        !ppr.is_some_and(|p| {
+            super::parse_tab_stops_with_clears(p)
+                .1
+                .iter()
+                .any(|c| (c - nts).abs() < 0.5)
+        })
+    })
+}
+
 pub(super) fn num_tab_override(ppr: Option<roxmltree::Node>) -> Option<f32> {
     ppr.and_then(|ppr| wml(ppr, "tabs"))?
         .children()

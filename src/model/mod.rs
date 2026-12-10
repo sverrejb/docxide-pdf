@@ -428,12 +428,13 @@ impl HorizontalPosition {
     /// Left edge of an object `obj` wide placed in the area `area_w` wide
     /// that starts at `origin`; `inside` and `outside` as on an odd page.
     pub fn place(self, origin: f32, area_w: f32, obj: Span) -> f32 {
-        match self.on_page(1) {
+        match self {
             HorizontalPosition::AlignCenter => origin + (area_w - obj.outer()) / 2.0 + obj.before,
-            HorizontalPosition::AlignRight => origin + area_w - obj.size - obj.after,
-            HorizontalPosition::AlignLeft => origin + obj.before,
+            HorizontalPosition::AlignRight | HorizontalPosition::AlignOutside => {
+                origin + area_w - obj.size - obj.after
+            }
+            HorizontalPosition::AlignLeft | HorizontalPosition::AlignInside => origin + obj.before,
             HorizontalPosition::Offset(o) => origin + o,
-            HorizontalPosition::AlignInside | HorizontalPosition::AlignOutside => unreachable!(),
             HorizontalPosition::InGroup { align, group_w, x } => {
                 let group = match align {
                     GroupAlign::Left => HorizontalPosition::AlignLeft,

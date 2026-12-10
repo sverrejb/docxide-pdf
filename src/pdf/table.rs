@@ -1812,7 +1812,6 @@ pub(super) fn resolved_col_widths(
     col_widths
 }
 
-/// `override_pos`: positioning info for floating tables.
 /// Where a table set `offset` below its anchor at `anchor_top` starts when the
 /// offset is negative: lifted above the anchor, but no higher than the page's
 /// top edge (PDF y up).
@@ -1820,6 +1819,7 @@ fn hoisted_top(anchor_top: f32, offset: f32, page_height: f32) -> f32 {
     (anchor_top - offset.min(0.0)).min(page_height)
 }
 
+/// `override_pos`: positioning info for floating tables.
 pub(super) fn render_table(
     table: &Table,
     sp: &SectionProperties,
@@ -2169,7 +2169,6 @@ pub(super) fn render_table(
         let at_page_top = (pb.slot_top - eff_top).abs() < 1.0;
         let available = pb.slot_top - *effective_margin_bottom;
         let total_h: f32 = row_layouts.iter().map(|r| r.height).sum();
-        let page_content_h = eff_top - *effective_margin_bottom;
         // On the fresh page a hoisted table starts its tblpY above the body
         // top, at the page's top edge at most (Word: sungurlare's 786pt menu,
         // tblpY -530pt, moves whole to the next page and starts at its edge).
@@ -2195,7 +2194,7 @@ pub(super) fn render_table(
             pb.slot_top = table_top;
         } else if !at_page_top
             && total_h > available
-            && total_h <= page_content_h.max(fresh_top - *effective_margin_bottom)
+            && total_h <= fresh_top - *effective_margin_bottom
         {
             // Keep the floating table together: when it doesn't fit in the space
             // left here but would fit on a fresh page, move the whole table to the
