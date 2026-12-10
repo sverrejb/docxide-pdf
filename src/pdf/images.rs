@@ -159,15 +159,19 @@ fn resize(img: &image::DynamicImage, (w, h): (u32, u32), fast: bool) -> image::D
     }
 }
 
-/// Lanczos3 through `fast_image_resize` for the alpha-free 8-bit pixels photos
-/// decode to: the `image` crate's scalar filter was ~60% of converting case59
-/// (five 5000-px photos), the SIMD one is several times faster for the same
-/// filter. Other pixel types return `None` and keep the `image` path, whose
-/// alpha handling (no premultiply) the PNG callers rely on.
+/// Lanczos3 through `fast_image_resize` for 8-bit pixels: the `image` crate's
+/// scalar filter was ~60% of converting case59 (five 5000-px photos), the SIMD
+/// one is several times faster for the same filter. With alpha it weights each
+/// colour by its alpha, as Word does: cote_dazur's logo keeps its thin red
+/// strokes red where the colour of its white transparent pixels would turn them
+/// pink. Other pixel types return `None` and keep the `image` path.
 fn simd_lanczos(img: &image::DynamicImage, (w, h): (u32, u32)) -> Option<image::DynamicImage> {
     use fast_image_resize as fr;
-    use image::DynamicImage::{ImageLuma8, ImageRgb8};
-    if !matches!(img, ImageRgb8(_) | ImageLuma8(_)) {
+    use image::DynamicImage::{ImageLuma8, ImageLumaA8, ImageRgb8, ImageRgba8};
+    if !matches!(
+        img,
+        ImageRgb8(_) | ImageLuma8(_) | ImageRgba8(_) | ImageLumaA8(_)
+    ) {
         return None;
     }
     let mut dst = image::DynamicImage::new(w, h, img.color());
@@ -1689,7 +1693,7 @@ fn push_textbox<'a>(tb: &'a Textbox, out: &mut Vec<&'a Textbox>) {
 mod tests {
     use super::{
         apply_lum, crop_matrix, decode_png_raw, is_bilevel, pack_bilevel, palette_png,
-        parallel_map, simd_lanczos, stored_one_bit,
+        parallel_map, resize, simd_lanczos, stored_one_bit,
     };
 
     #[test]
@@ -1697,6 +1701,22 @@ mod tests {
         let items: Vec<u32> = (0..37).collect();
         let squares = parallel_map(&items, |x| x * x);
         assert_eq!(squares, items.iter().map(|x| x * x).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn transparent_pixels_do_not_tint_a_downscaled_picture() {
+        // A 1-px red line every 10 px on transparent white, shrunk 10×.
+        let src = image::RgbaImage::from_fn(100, 100, |x, _| {
+            if x % 10 == 5 {
+                image::Rgba([227, 6, 19, 255])
+            } else {
+                image::Rgba([255, 255, 255, 0])
+            }
+        });
+        let small = resize(&image::DynamicImage::ImageRgba8(src), (10, 10), false).into_rgba8();
+        let p = small.get_pixel(5, 5).0;
+        assert!(p[3] > 0 && p[3] < 128, "{p:?}");
+        assert!(p[1] < 30 && p[2] < 40, "{p:?}");
     }
 
     #[test]

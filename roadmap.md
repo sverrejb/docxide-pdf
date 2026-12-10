@@ -12,11 +12,12 @@ page):**
     measured, tint by probe 2026-12-05). Picture effect and classic chart
     colours go through `resolve_dml_color` too now; a chart's `c:style`
     and chartStyle part colours are still not read for classic charts.
-  - case43 (87.4) p1: "SHADOW TEXT" has darker red edges in Word (#B51313,
-    #AE2020), flat #C00000 in ours; the shadow effect is likely not drawn.
-  - cote_dazur_phd_grants_call (73.7) header: the France 2030 logo's red is
-    #EFA6A9 in Word, pale #FADADE in ours (ΔE 23); transparency or a picture
-    effect.
+  - case43 (87.4) p1: the WordArt run's `w14:shadow` (grey, 60% transparent,
+    3pt blur, 2pt at 60°) is not drawn. Word exports it as a grey picture with
+    an SMask (192 dpi, alpha up to 100/255) drawn over the red text, which
+    shows as a grey rim right of and below each letter; behind every WordArt
+    shape it also draws a fully transparent picture. Our letters also sit
+    ~7pt higher. Only case43/case44 and dreher have visible text shadows.
   - alpharetta_school_governance_council (75.9) p1: the gradient title
     "SUMMARY OF ACTIONS" is lighter at its top in Word; its mid tone #70829E
     is half missing in ours (gradient stops or easing on text fill).
