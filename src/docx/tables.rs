@@ -156,6 +156,31 @@ impl CondFormat {
     }
 }
 
+/// A row whose cells are all vertically merged and all hide their marks is
+/// as tall as its end-of-row mark at least, an empty paragraph in the default
+/// paragraph style (Word online probes 2026-12-10 on
+/// sungurlare_school_lunch_tender_list's menu titles: such rows are 25.44pt
+/// under Calibri 11 / 1.15 / 10pt after, 15.44 with no space after, 38.08
+/// under 20pt; without hideMark, or unmerged, the cells size the row).
+fn row_end_mark<R: Read + Seek>(
+    cells: &[TableCell],
+    ctx: &mut ParseContext<'_, R>,
+    lists: &mut ListCounters,
+) -> Option<Box<crate::model::Paragraph>> {
+    if cells.is_empty() || !cells.iter().all(|c| c.hide_mark && c.v_merge != VMerge::None) {
+        return None;
+    }
+    let mark = format!(r#"<w:p xmlns:w="{WML_NS}"/>"#);
+    let mark = roxmltree::Document::parse(&mark).ok()?;
+    let opts = super::paragraph::ParagraphOptions::default();
+    Some(Box::new(super::paragraph::build_paragraph(
+        mark.root_element(),
+        ctx,
+        lists,
+        &opts,
+    )))
+}
+
 pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
     node: roxmltree::Node,
     ctx: &mut ParseContext<'_, R>,
@@ -903,8 +928,10 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
             });
             grid_col += grid_span as usize;
         }
+        let end_mark = row_end_mark(&cells, ctx, lists);
         rows.push(TableRow {
             cells,
+            end_mark,
             grid_before,
             height: row_height,
             height_exact,
@@ -955,6 +982,36 @@ fn fit_cell_text(blocks: &mut [Block]) {
                     id: CELL_FIT_ID,
                 });
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WML_NS;
+    use crate::model::Block;
+
+    #[test]
+    fn merged_rows_that_hide_their_marks_keep_an_end_mark() {
+        let row = |tc_pr: &str| {
+            format!(
+                r#"<w:tr><w:tc><w:tcPr>{tc_pr}</w:tcPr><w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:tcPr><w:vMerge/>{}</w:tcPr><w:p/></w:tc></w:tr>"#,
+                if tc_pr.contains("hideMark") { "<w:hideMark/>" } else { "" }
+            )
+        };
+        for (tc_pr, marked) in [
+            (r#"<w:vMerge w:val="restart"/><w:hideMark/>"#, true),
+            (r#"<w:vMerge w:val="restart"/>"#, false),
+            ("<w:hideMark/>", false),
+        ] {
+            let doc = crate::docx::parse_document_xml(&format!(
+                r#"<w:document xmlns:w="{WML_NS}"><w:body><w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>{}</w:tbl><w:sectPr/></w:body></w:document>"#,
+                row(tc_pr)
+            ));
+            let Block::Table(t) = &doc.sections[0].blocks[0] else {
+                panic!("expected a table");
+            };
+            assert_eq!(t.rows[0].end_mark.is_some(), marked, "{tc_pr}");
         }
     }
 }

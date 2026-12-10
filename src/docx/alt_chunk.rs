@@ -744,6 +744,7 @@ fn convert_table(
 
         rows.push(TableRow {
             cells,
+            end_mark: None,
             grid_before: 0,
             height: None,
             height_exact: false,

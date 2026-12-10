@@ -305,6 +305,10 @@ impl Table {
 
 pub struct TableRow {
     pub cells: Vec<TableCell>,
+    /// The row's end mark, an empty paragraph in the default paragraph style,
+    /// where every cell is vertically merged and hides its mark: Word sizes
+    /// such a row by it (`docx::tables::row_end_mark`).
+    pub end_mark: Option<Box<crate::model::Paragraph>>,
     /// Grid columns left empty before the first cell (`w:gridBefore`).
     pub grid_before: usize,
     pub height: Option<f32>,

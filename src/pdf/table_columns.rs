@@ -1261,6 +1261,7 @@ mod tests {
                         revision_label: None,
                     })
                     .collect(),
+                end_mark: None,
                 grid_before: 0,
                 height: None,
                 height_exact: false,

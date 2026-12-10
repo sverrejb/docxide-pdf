@@ -1483,6 +1483,12 @@ pub(super) fn compute_row_layouts(
                 .iter()
                 .map(|c| c.cm.top + c.cm.bottom)
                 .fold(0.0f32, f32::max);
+            let content_h = row.end_mark.as_deref().map_or(content_h, |mark| {
+                let ls = mark.line_spacing.unwrap_or(ctx.doc_line_spacing);
+                let line_h = super::line_metrics::mark_line_h(mark, ls, None, ctx.fonts)
+                    .unwrap_or(0.0);
+                content_h.max(insets + mark.space_before + line_h + mark.space_after)
+            });
             let height = match (row.height, row.height_exact) {
                 // An exact one gains only the bottom margin: 30pt with 5pt
                 // margins is 35.0, with only a 5pt top margin 30.0 (Word probes).
