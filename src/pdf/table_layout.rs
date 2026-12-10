@@ -1116,7 +1116,7 @@ pub(super) fn compute_row_layouts(
                                     .filter_map(|fi| {
                                         let pdf_name =
                                             ctx.table_cell_image_names.get(&fi.image.id)?.clone();
-                                        let h_offset = match fi.h_position {
+                                        let h_offset = match fi.h_position.on_page(1) {
                                             // A margin or column offset counts from the
                                             // cell's text area, inside its left padding
                                             // (online probe: 72pt lands 72pt past the
@@ -1142,7 +1142,9 @@ pub(super) fn compute_row_layouts(
                                                 col_w + legacy_origin - ecm.right - fi.image.display_width
                                             }
                                             HorizontalPosition::AlignLeft => 0.0,
-                                            p @ HorizontalPosition::InGroup { .. } => {
+                                            p @ (HorizontalPosition::InGroup { .. }
+                                            | HorizontalPosition::AlignInside
+                                            | HorizontalPosition::AlignOutside) => {
                                                 p.place(0.0, col_w, fi.h_span())
                                             }
                                         };

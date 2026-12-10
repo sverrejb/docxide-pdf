@@ -476,6 +476,8 @@ pub(super) fn parse_anchor_position(
         match text {
             "center" => HorizontalPosition::AlignCenter,
             "right" => HorizontalPosition::AlignRight,
+            "inside" => HorizontalPosition::AlignInside,
+            "outside" => HorizontalPosition::AlignOutside,
             _ => HorizontalPosition::AlignLeft,
         }
     } else if let Some(text) = wpd_child_text(pos_h, "posOffset") {

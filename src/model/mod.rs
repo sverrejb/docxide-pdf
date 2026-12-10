@@ -375,6 +375,10 @@ pub enum HorizontalPosition {
     AlignCenter,
     AlignLeft,
     AlignRight,
+    /// `inside` / `outside`: left / right on odd pages, the other way round on
+    /// even ones (`on_page`).
+    AlignInside,
+    AlignOutside,
     /// A shape in an aligned group: the group, `group_w` wide, placed by
     /// `align`, and the shape `x` in from the group's left edge.
     InGroup {
@@ -406,14 +410,30 @@ impl HorizontalPosition {
         }
     }
 
-    /// Left edge of an object `obj` wide placed in the area `area_w` wide
-    /// that starts at `origin`.
-    pub fn place(self, origin: f32, area_w: f32, obj: Span) -> f32 {
+    /// The left or right alignment `inside` and `outside` stand for on a page
+    /// showing number `page_num`. Word goes by the number, not the sheet: with
+    /// numbering from 2, ningbo_tech_center's outside footer box starts on the
+    /// left (online probe 2026-12-10), without mirror margins too.
+    pub fn on_page(self, page_num: usize) -> Self {
+        let odd = page_num % 2 == 1;
         match self {
+            Self::AlignInside if odd => Self::AlignLeft,
+            Self::AlignInside => Self::AlignRight,
+            Self::AlignOutside if odd => Self::AlignRight,
+            Self::AlignOutside => Self::AlignLeft,
+            other => other,
+        }
+    }
+
+    /// Left edge of an object `obj` wide placed in the area `area_w` wide
+    /// that starts at `origin`; `inside` and `outside` as on an odd page.
+    pub fn place(self, origin: f32, area_w: f32, obj: Span) -> f32 {
+        match self.on_page(1) {
             HorizontalPosition::AlignCenter => origin + (area_w - obj.outer()) / 2.0 + obj.before,
             HorizontalPosition::AlignRight => origin + area_w - obj.size - obj.after,
             HorizontalPosition::AlignLeft => origin + obj.before,
             HorizontalPosition::Offset(o) => origin + o,
+            HorizontalPosition::AlignInside | HorizontalPosition::AlignOutside => unreachable!(),
             HorizontalPosition::InGroup { align, group_w, x } => {
                 let group = match align {
                     GroupAlign::Left => HorizontalPosition::AlignLeft,

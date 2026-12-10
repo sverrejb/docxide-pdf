@@ -1902,7 +1902,7 @@ fn render_hf_textbox(
     let tb_height = super::textbox_render::textbox_height(tb, ctx);
     let tb_x = resolve_h_position(
         tb.h_relative_from,
-        &tb.h_position,
+        &tb.h_position.on_page(sub.page_num),
         tb.h_span(),
         sp,
         sp.margin_left,
