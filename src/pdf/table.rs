@@ -2054,9 +2054,6 @@ pub(super) fn render_table(
     // cursor is left below the table, so its paragraph-relative shapes anchor
     // correctly. `None` while the table stays on its original page.
     let mut flushed_page_top: Option<f32> = None;
-    // How far the table moved up from its anchor on the fresh page: tblpY,
-    // stopped at the page's top edge.
-    let mut anchor_lift = 0.0f32;
     // tblpY to apply to the render start of a vertAnchor="text" table (0 for
     // page/margin anchors). Raised before rendering, restored after, so the
     // table sits where Word puts it without shifting the following flow.
@@ -2214,8 +2211,7 @@ pub(super) fn render_table(
             // the offset position; the flow cursor is restored to the un-offset
             // bottom afterwards so following content is unaffected.
             flushed_page_top = Some(pb.slot_top);
-            anchor_lift = hoisted_top(pb.slot_top, text_anchor_offset, sp.page_height) - pb.slot_top;
-            pb.slot_top += anchor_lift;
+            pb.slot_top = hoisted_top(pb.slot_top, text_anchor_offset, sp.page_height);
         }
     }
 
@@ -2570,10 +2566,11 @@ pub(super) fn render_table(
                     },
                     pb.pending_float_anchor.and_then(|(_, b)| b),
                 ));
-                // Undo the tblpY offset applied to the render start so the flow
-                // cursor sits at the un-offset table bottom — following content
-                // (which is correctly placed) must not shift with the table.
-                pb.slot_top -= anchor_lift;
+                // The text goes on below the table and its bottomFromText, not
+                // below where tblpY lifted it from (Word: pendulum's lab
+                // heading 33.25pt up with its table, sungurlare's anchor 10pt
+                // under its menu on the same page).
+                pb.slot_top -= text_margins.1;
             }
         } else {
             let (top_margin, bottom_margin) = text_margins;
