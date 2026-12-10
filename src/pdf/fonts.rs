@@ -387,6 +387,7 @@ fn extend_chars_for_num_format(chars: &mut FastSet<char>, fmt: &str) {
         "upperRoman" => chars.extend(['I', 'V', 'X', 'L', 'C', 'D', 'M']),
         "lowerLetter" => chars.extend('a'..='z'),
         "upperLetter" => chars.extend('A'..='Z'),
+        "numberInDash" => chars.extend(['-', ' ']),
         _ => {}
     }
 }
