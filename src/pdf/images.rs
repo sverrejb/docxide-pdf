@@ -279,18 +279,20 @@ fn pack_bilevel(rgb: &[u8], w: u32, h: u32) -> Vec<u8> {
 ///
 /// A non-interlaced PNG whose image data ends early keeps the rows that
 /// decode, and the rest of the image stays zero (black, or transparent with
-/// alpha), as in Word.
+/// alpha), as in Word. An interlaced one keeps the passes that decode: when
+/// the last pass ends early, its missing odd rows stay black, as in Word
+/// (learning_cultures_dissertation's diagram). An IDAT chunk cut off by the end
+/// of the file is decoded only when it is the first one; after whole IDAT
+/// chunks Word drops it (probes in tests/output/probes/2026-12-10/pngchunks).
 fn decode_png_raw(data: &[u8]) -> Option<image::DynamicImage> {
     use image::{DynamicImage, ImageBuffer};
+    let data = &data[..readable_len(data)];
     let mut decoder = png::Decoder::new(std::io::Cursor::new(data));
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info().ok()?;
     let (w, h) = (reader.info().width, reader.info().height);
     let mut buf = vec![0u8; reader.output_buffer_size()?];
-    let decoded = reader.next_frame(&mut buf);
-    if reader.info().interlaced {
-        decoded.ok()?;
-    }
+    let _ = reader.next_frame(&mut buf);
     Some(match reader.output_color_type().0 {
         png::ColorType::Rgba => DynamicImage::ImageRgba8(ImageBuffer::from_raw(w, h, buf)?),
         png::ColorType::Rgb => DynamicImage::ImageRgb8(ImageBuffer::from_raw(w, h, buf)?),
@@ -300,6 +302,24 @@ fn decode_png_raw(data: &[u8]) -> Option<image::DynamicImage> {
         png::ColorType::Grayscale => DynamicImage::ImageLuma8(ImageBuffer::from_raw(w, h, buf)?),
         png::ColorType::Indexed => return None,
     })
+}
+
+/// How much of a PNG Word decodes: all of it, except a cut-off IDAT chunk
+/// that follows whole ones.
+fn readable_len(data: &[u8]) -> usize {
+    let (mut end, mut idat_seen) = (8, false);
+    while let Some(len) = data.get(end..end + 4) {
+        let next = (u32::from_be_bytes(len.try_into().unwrap()) as usize)
+            .checked_add(end + 12)
+            .filter(|&n| n <= data.len());
+        let idat = data.get(end + 4..end + 8) == Some(b"IDAT".as_slice());
+        let Some(next) = next else {
+            return if idat && idat_seen { end } else { data.len() };
+        };
+        idat_seen |= idat;
+        end = next;
+    }
+    data.len()
 }
 
 /// An opaque palette PNG of 2 to 8 bits as stored: its RGB palette and its
@@ -1668,8 +1688,8 @@ fn push_textbox<'a>(tb: &'a Textbox, out: &mut Vec<&'a Textbox>) {
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_lum, crop_matrix, is_bilevel, pack_bilevel, palette_png, parallel_map, simd_lanczos,
-        stored_one_bit,
+        apply_lum, crop_matrix, decode_png_raw, is_bilevel, pack_bilevel, palette_png,
+        parallel_map, simd_lanczos, stored_one_bit,
     };
 
     #[test]
@@ -1905,6 +1925,68 @@ mod tests {
         apply_lum(&mut px, 0.0, -1.0);
         // -100% contrast collapses everything toward mid-grey
         assert!(px.iter().all(|&v| (v as i32 - 128).abs() <= 2), "{px:?}");
+    }
+
+    #[test]
+    fn truncated_png_drops_a_cut_off_chunk_after_whole_ones() {
+        fn crc32(bytes: &[u8]) -> u32 {
+            let mut c = !0u32;
+            for &b in bytes {
+                c ^= b as u32;
+                for _ in 0..8 {
+                    c = if c & 1 != 0 {
+                        0xEDB8_8320 ^ (c >> 1)
+                    } else {
+                        c >> 1
+                    };
+                }
+            }
+            !c
+        }
+        fn chunk(png: &mut Vec<u8>, kind: &[u8], data: &[u8]) {
+            let body = [kind, data].concat();
+            png.extend((data.len() as u32).to_be_bytes());
+            png.extend(&body);
+            png.extend(crc32(&body).to_be_bytes());
+        }
+        // An 8×8 white RGB Adam7 image: pass 7 is rows 1, 3, 5, 7 at 25 bytes each.
+        let passes = [(1, 1), (1, 1), (1, 2), (2, 2), (2, 4), (4, 4), (4, 8)];
+        let raw: Vec<u8> = passes
+            .iter()
+            .flat_map(|&(rows, w)| {
+                (0..rows)
+                    .flat_map(move |_| std::iter::once(0).chain(std::iter::repeat_n(255, w * 3)))
+            })
+            .collect();
+        let z = miniz_oxide::deflate::compress_to_vec_zlib(&raw, 0);
+        // The file ends inside its last IDAT, which would hold pass 7's rows 5
+        // and 7 but has only row 5's bytes.
+        let (whole, last) = z.split_at(z.len() - 4 - 50);
+        let mut head = b"\x89PNG\r\n\x1a\n".to_vec();
+        let ihdr = [8u32.to_be_bytes(), 8u32.to_be_bytes()].concat();
+        chunk(
+            &mut head,
+            b"IHDR",
+            &[ihdr.as_slice(), &[8, 2, 0, 0, 1]].concat(),
+        );
+        let cut_off = |png: &mut Vec<u8>, data: &[u8]| {
+            png.extend((data.len() as u32 + 29).to_be_bytes());
+            png.extend(b"IDAT");
+            png.extend(data);
+        };
+        let rows = |png: &[u8]| {
+            let img = decode_png_raw(png).expect("decodes").to_rgb8();
+            [3, 5, 7].map(|y| img.get_pixel(0, y).0[0])
+        };
+
+        let mut after_whole = head.clone();
+        chunk(&mut after_whole, b"IDAT", whole);
+        cut_off(&mut after_whole, &last[..25]);
+        assert_eq!(rows(&after_whole), [255, 0, 0]);
+
+        let mut only = head;
+        cut_off(&mut only, &z[..whole.len() + 25]);
+        assert_eq!(rows(&only), [255, 255, 0]);
     }
 
     #[test]

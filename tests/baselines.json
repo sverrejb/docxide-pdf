@@ -11818,8 +11818,8 @@
     "a11y_text": 1.0
   },
   "scraped/learning_cultures_dissertation": {
-    "jaccard": 0.6699,
-    "ssim": 0.7668,
+    "jaccard": 0.6754,
+    "ssim": 0.769,
     "text_boundary": 0.9691,
     "convert_ms": 1027.5,
     "ua_fail": 3,

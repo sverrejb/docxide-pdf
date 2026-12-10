@@ -5,15 +5,21 @@ Open work only. Finished rounds, their rules and evidence live in git history
 
 ## Open fixture leads
 
-**Palette comparison leads (2026-12-04, `run-tests.sh --palette`; score, then
+**Palette comparison leads (2026-12-04, rechecked 2026-12-10, `run-tests.sh --palette`; score, then
 page):**
 - Wrong colour:
   - DrawingML colour transforms: shade and tint are linear-light (both
     measured, tint by probe 2026-12-05). Picture effect and classic chart
     colours go through `resolve_dml_color` too now; a chart's `c:style`
     and chartStyle part colours are still not read for classic charts.
-  - vaccines_history_chapter (79.9) p1: the timeline arrow is lavender grey
-    #CFD4EA in Word, #B3C5E7 in ours (ΔE 10).
+  - case43 (87.4) p1: "SHADOW TEXT" has darker red edges in Word (#B51313,
+    #AE2020), flat #C00000 in ours; the shadow effect is likely not drawn.
+  - cote_dazur_phd_grants_call (73.7) header: the France 2030 logo's red is
+    #EFA6A9 in Word, pale #FADADE in ours (ΔE 23); transparency or a picture
+    effect.
+  - alpharetta_school_governance_council (75.9) p1: the gradient title
+    "SUMMARY OF ACTIONS" is lighter at its top in Word; its mid tone #70829E
+    is half missing in ours (gradient stops or easing on text fill).
 - Missing or extra ink:
   - australian_higher_education_guidelines (0.0) p21: Word's faint cream cell
     fill (#FEFEE3) is missing; its table borders are light where ours are black.
