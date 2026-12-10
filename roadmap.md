@@ -490,6 +490,17 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 ## Line and paragraph layout
 
+- Dash + no-break space across a run boundary: under compat 15 Word keeps
+  "members –" glued to a following U+00A0 (`CjkLayout::dash_nbsp_breaks`), but
+  `line_words` only sees one run; the run-boundary checks (`breaks_between` in
+  the `is_continuation` tests) still break there. Pass the flag through when a
+  fixture shows it.
+- Glyph grid restarts at a split word: a break opportunity that is not taken
+  (em dash before U+00A0, '-' + U+FEFF of `w:noBreakHyphen`) leaves two chunks,
+  and the device grid starts again at the second, 0.2pt left of Word
+  (owner_drivers contents "Part 2 — Content", polish_ministry "e-mail"; -0.1 J).
+  Chunks set edge to edge without a space should keep one grid sequence.
+
 - **compressPunctuation** (issue #139, rules in `pdf/layout.rs`
   `PUNCT_SQUEEZE`/`PUNCT_PULL_FREE`): zh-TW centred marks lose the cut on
   both sides (`locl` glyphs; taiwanese_education 二、 sits 1pt left of ours);
@@ -649,6 +660,11 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 ## Tables
 
+- ningbo_tech_center_evaluation_form p5: the cell text of the 承诺 box sits 4pt
+  lower than Word (style "Plain Text", before 100 + beforeAutospacing), and its
+  signature line differs: "（签字）：" is compressed in Word, and "日期：年 月 日"
+  sits 7pt further left (tabs).
+
 - **Glyph starts: Word's writer stretch** (2026-12-05 probes, eight page
   widths): x on the page = device px × W/(W − 1 px), W the page width on the
   0.25pt grid, then 0.1 px steps; `writer_stretched` does y and table rules.
@@ -708,6 +724,19 @@ Open queue from the large-corpus and focus-fixture rounds:
 - Labels hanging outside a cell (probe Word first).
 
 ## Floats, frames and wrapping
+
+- Inside/outside alignment is resolved per page only for header/footer text
+  boxes (`HorizontalPosition::on_page`, by the displayed page number). Body and
+  cell shapes and frames (`w:framePr xAlign`) still place inside/outside as on
+  an odd page; `resolve_h_position` needs the page number to do it everywhere.
+- ningbo_tech_center's footer page-number box (wrap none, spAutoFit, all fonts
+  仿宋_GB2312): Word's two leading spaces are 7.0pt each, ours 4.21 (YaHei), so
+  left-placed numbers start 5.5pt early. A plain probe with the same rFonts and
+  hint draws 4.2pt spaces in Word too, so the fixture's style (footer on Normal
+  with eastAsia 宋体, kern 2), lang zh-CN or its grid is the trigger: vary those
+  one at a time. Word also keeps the box's fitted width ("  - 1 -", ~42.8pt) on
+  later pages: section 4's plain "7" sits 20pt left of a box fitted to "  7".
+  Pages 6-8 of that fixture are a footer alone and score ~0 until both match.
 
 - Lines with text on BOTH sides of a bothSides float still take the dual-region
   path, which justifies only when the left part has gaps and lacks the
@@ -915,6 +944,9 @@ Each needs a Word online probe first (corpus refs are print exports); rules in
    sub sits 0.5pt low.
 
 ## Accessibility
+
+- wine_viticulture_course_certificate: 82 letters missing from our tag tree,
+  A11yTx 71% (new fixture 2026-12-10); the certificate text sits in text boxes.
 
 Backlog (details in `current_focus/A11Y.md`):
 1. Math speech reads matrices and accents as their contents in order.

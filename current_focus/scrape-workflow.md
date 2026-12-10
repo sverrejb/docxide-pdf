@@ -69,6 +69,23 @@ lists 566k, Word export takes ~3 s each).
   `git branch -a --no-merged origin/main` before building a lead, and fetch
   before the final suite.
 
+### Fifth round (2026-12-10, 10 fixtures): what still cost time
+
+- Two of ten exports failed first time (one timeout, one "save as"); both
+  passed on the retry, as the skill says.
+- The shell's working directory drifted into `tests/fixtures` again during
+  triage and the full suite panicked on `.claude/.cc-writes`; deleting it from
+  inside that directory recreated it at once. Delete with
+  `find tests -path '*.claude*' -type d -empty -delete` from the worktree root.
+- Labelled probes (put text in each empty paragraph) settle pagination
+  questions quickly, but the label must carry the mark's rPr, and a Latin
+  label in a CJK document measures the wrong font: use a CJK label there.
+- A page-alignment helper that sorted lines by bbox top misreported which page
+  diverged; `pdftotext` per page is the reliable first check.
+- A rule that adds a break opportunity can shift glyphs 0.2pt through the
+  device grid (see roadmap, "Glyph grid restarts at a split word"): check
+  -0.1 drops with `word_x_diff.py` against the before PDF.
+
 ## Part A — fix the round's friction (do first, in this order)
 
 1. **`tools/word_export.py`: retry pass and `--name`.** ~30 min.
