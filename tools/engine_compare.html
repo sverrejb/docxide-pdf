@@ -213,7 +213,7 @@ ENGINES.forEach(([key,label],i) => {
 document.querySelectorAll('#engines input').forEach(cb => cb.onchange = () => { state.on[cb.dataset.e] = cb.checked; render(); });
 
 const pagesOf = (c, k) => c.pages[k] || [];
-const pageCount = (c, k) => pagesOf(c, k).length;
+const pageCount = (c, k) => c.page_counts?.[k] ?? pagesOf(c, k).length;
 // The docxide site serves this page from its own origin and sets SITE_IMG_BASE to where the images live.
 const IMG = window.SITE_IMG_BASE || '';
 function visibleCases() {

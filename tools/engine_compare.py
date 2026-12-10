@@ -803,8 +803,14 @@ def prune_work(fixtures: list[tuple[str, Path]]) -> None:
         print(f"pruned {len(gone)} case directories this run does not own")
 
 
+# GitHub Pages rejects sites over 1 GB; pages 11+ of long documents were 60% of a 1.7 GB site.
+# Scores still cover every page; page_counts in data.json keeps the real counts.
+SITE_PAGES = 10
+
+
 def build_site(results: list[dict], versions: dict, fmt: str, jobs: int) -> None:
-    """Deployable static site at comparison/: index.html + every page image under <group>/<case>/<engine>/.
+    """Deployable static site at comparison/: index.html + the first SITE_PAGES page images of each engine
+    under <group>/<case>/<engine>/.
 
     Images are re-encoded (not linked) so the site is a snapshot that survives later test runs.
     fmt="webp" is lossless via cwebp: pixel-identical and ~3.5x smaller than the mutool PNGs.
@@ -818,7 +824,7 @@ def build_site(results: list[dict], versions: dict, fmt: str, jobs: int) -> None
         pages = {}
         for eng, files in c["pages"].items():
             new = []
-            for rel in files:
+            for rel in files[:SITE_PAGES]:
                 src = WORK / rel
                 dst = SITE / c["group"] / c["case"] / eng / (Path(rel).stem + "." + fmt)
                 src_time, dst_time = mtime(src), mtime(dst)
@@ -831,7 +837,12 @@ def build_site(results: list[dict], versions: dict, fmt: str, jobs: int) -> None
                     jobs_list.append((src, dst))
                 new.append(dst.relative_to(SITE).as_posix())
             pages[eng] = new
-        rewritten.append({**c, "pages": pages})
+        rewritten.append({**c, "pages": pages, "page_counts": {e: len(f) for e, f in c["pages"].items()}})
+    # Images over the cap from earlier runs sit in the cached comparison/ and would still be deployed.
+    kept = {SITE / p for c in rewritten for files in c["pages"].values() for p in files}
+    for img in SITE.glob("*/*/*/page_*.*"):
+        if img.parts[len(SITE.parts)] != WORK.name and img not in kept:
+            img.unlink()
 
     def transfer(pair: tuple[Path, Path]) -> None:
         src, dst = pair
