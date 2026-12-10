@@ -1789,7 +1789,7 @@ pub(super) fn render_paragraph_block(
         let single_h = tallest_lhr
             .map(|r| font_size * r)
             .unwrap_or(font_size * 1.2);
-        (line_h - single_h).max(0.0)
+        hanging_lead(line_h, single_h, grid_snapped)
     } else {
         0.0
     };
@@ -3626,9 +3626,26 @@ fn paint_split_part(
     }
 }
 
+/// The leading a paragraph's last line may hang below the bottom margin: what
+/// lies below its text. A grid line centres the text in its cells, so only half
+/// its padding is below (Word: tokushima_judo's 10.5pt line in a 15.35pt cell
+/// keeps 0.1pt over the margin on the page; ningbo_tech_center's 16pt empty
+/// paragraph, 19.5pt in 31.2, is 6.9pt over and moves).
+fn hanging_lead(line_h: f32, text_h: f32, grid_snapped: bool) -> f32 {
+    let lead = (line_h - text_h).max(0.0);
+    if grid_snapped { lead / 2.0 } else { lead }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_grid_line_hangs_only_the_padding_below_its_text() {
+        assert!((hanging_lead(15.35, 13.62, true) - 0.865).abs() < 1e-3);
+        assert!((hanging_lead(31.2, 19.53, true) - 5.835).abs() < 1e-3);
+        assert!((hanging_lead(15.87, 13.8, false) - 2.07).abs() < 1e-3);
+    }
 
     #[test]
     fn a_trailing_anchor_has_only_blank_runs_after_it() {
