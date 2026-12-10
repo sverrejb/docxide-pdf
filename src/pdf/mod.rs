@@ -293,6 +293,7 @@ impl RenderContext<'_> {
                 para.alignment,
             ),
             hyphen_breaks: breaks_after_hyphens(self.compat_mode, self.compress_punctuation),
+            dash_nbsp_breaks: self.compat_mode < 15,
             punct_half_out: self.east_asian_lang,
             squeeze_line: self.wp_justification
                 && matches!(para.alignment, crate::model::Alignment::Justify),

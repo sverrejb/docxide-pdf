@@ -1786,6 +1786,11 @@ pub(super) struct CjkLayout {
     /// Whether a line may end after a hyphen. The 2010 layout with
     /// `compressPunctuation` breaks Latin and Cyrillic text at spaces only.
     pub(super) hyphen_breaks: bool,
+    /// Whether a line may end after a dash before a no-break space: up to the
+    /// 2010 layout, after a hyphen, en or em dash alike; the 2013+ layout keeps
+    /// all three on the space (Word online probes 2026-12-10, compat 14 and 15:
+    /// "members\u{a0}–\u{a0}the" sweeping the right indent).
+    pub(super) dash_nbsp_breaks: bool,
     /// Chinese, Japanese or Korean document: a word ending in a Latin mark
     /// may overflow by half the mark on top of what `squeeze_keeps` allows
     /// (Word online probes 2026-10-28: "barn." stays 1.5pt longer with
@@ -1822,7 +1827,7 @@ pub(super) struct CjkLayout {
 /// A run's words for the line breaker, see `CjkLayout::ideograph_breaks`.
 fn line_words<'a>(text: &'a str, cjk: &CjkLayout) -> Vec<(usize, &'a str)> {
     let words = split_preserving_spaces(text);
-    if cjk.ideograph_breaks && cjk.hyphen_breaks {
+    if cjk.ideograph_breaks && cjk.hyphen_breaks && cjk.dash_nbsp_breaks {
         return words;
     }
     let ea = |c: Option<char>| c.is_some_and(crate::docx::is_east_asian_char);
@@ -1832,7 +1837,10 @@ fn line_words<'a>(text: &'a str, cjk: &CjkLayout) -> Vec<(usize, &'a str)> {
         if spaces == 0
             && let Some((_, last)) = out.last_mut()
             && ((!cjk.ideograph_breaks && (ea(last.chars().next_back()) || ea(w.chars().next())))
-                || (!cjk.hyphen_breaks && last.ends_with('-')))
+                || (!cjk.hyphen_breaks && last.ends_with('-'))
+                || (!cjk.dash_nbsp_breaks
+                    && last.ends_with(['-', '\u{2013}', '\u{2014}'])
+                    && w.starts_with('\u{a0}')))
         {
             *last = &text[offset(last)..offset(w) + w.len()];
             continue;
@@ -4267,6 +4275,7 @@ mod tests {
             punct_pull_free_em: 0.0,
             squeeze_spaces,
             hyphen_breaks: true,
+            dash_nbsp_breaks: true,
             squeeze_line: false,
             line_reserve: 0.0,
             expand_shift_return: true,
@@ -4275,6 +4284,25 @@ mod tests {
             shaped_kerning: false,
             break_words: false,
             ideograph_breaks: true,
+        }
+    }
+
+    #[test]
+    fn layout_2013_keeps_a_dash_on_its_no_break_space() {
+        for dash in ['-', '\u{2013}', '\u{2014}'] {
+            let text = format!("has no members\u{a0}{dash}\u{a0}the person");
+            let words = |dash_nbsp_breaks| {
+                line_words(
+                    &text,
+                    &CjkLayout {
+                        dash_nbsp_breaks,
+                        ..plain_layout(false)
+                    },
+                )
+                .len()
+            };
+            assert_eq!(words(true), 5, "{dash}");
+            assert_eq!(words(false), 4, "{dash}");
         }
     }
 
@@ -4362,6 +4390,7 @@ mod tests {
                     punct_pull_free_em: 0.0,
                     squeeze_spaces: true,
                     hyphen_breaks: true,
+                    dash_nbsp_breaks: true,
                     punct_half_out: false,
                     expand_shift_return: true,
                     ul_trail_space: false,
