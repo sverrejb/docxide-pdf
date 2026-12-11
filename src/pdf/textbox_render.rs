@@ -1,11 +1,13 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+
+use crate::fonts::FontEntry;
 
 use super::canvas::Content;
 use crate::display::StructType;
 
 use crate::model::{
-    EmbeddedImage, ImageReflection, LineSpacing, Paragraph, Run, SectionProperties, ShapeFill,
-    ShapeGeometry, Table, TextAnchor, Textbox,
+    EmbeddedImage, ImageReflection, LabelSuffix, LineSpacing, Paragraph, Run, SectionProperties,
+    ShapeFill, ShapeGeometry, Table, TextAnchor, Textbox,
 };
 
 use super::color::{ShapeText, fill_rgb, set_fill_alpha, stroke_rgb};
@@ -194,13 +196,23 @@ pub(super) fn anchor_offset(
     }
 }
 
+/// A label followed by nothing or a space puts the text right after it, as
+/// in the body (pediatric_triage's `suff nothing` Symbol bullets: Word
+/// starts "History/Physical" 5.06pt past the bullet, its width at 11pt).
+fn untabbed_label_hanging(tp: &Paragraph, fonts: &HashMap<String, FontEntry>) -> Option<f32> {
+    (!tp.list_label.is_empty() && tp.list_label_suff != LabelSuffix::Tab)
+        .then(|| super::list_label::text_hanging(tp, 0.0, fonts))
+}
+
 /// A textbox paragraph's height without its spacing, at text width `text_w`.
 fn paragraph_body_height(tp: &Paragraph, text_w: f32, ctx: &RenderContext) -> f32 {
     if let Some(img) = box_block_image(tp, ctx) {
         return image_block_height(img, tp, ctx);
     }
     let tw = (text_w - tp.indent_left - tp.indent_right).max(1.0);
-    let hang = if !tp.list_label.is_empty() {
+    let hang = if let Some(hang) = untabbed_label_hanging(tp, ctx.fonts) {
+        hang
+    } else if !tp.list_label.is_empty() {
         match tp.num_level_tab_stop {
             Some(nts)
                 if nts < tp.indent_left && (tp.indent_left - tp.indent_hanging).abs() < 0.5 =>
@@ -948,7 +960,9 @@ pub(super) fn render_textbox_paragraphs(
         let para_tag = tag_nodes.map(|(_, text)| text);
         let tp_text_w = (content_w - tp.indent_left - tp.indent_right).max(1.0);
         let tp_align_w = (align_w - tp.indent_left - tp.indent_right).max(1.0);
-        let text_hanging = if !tp.list_label.is_empty() {
+        let text_hanging = if let Some(hang) = untabbed_label_hanging(tp, ctx.fonts) {
+            hang
+        } else if !tp.list_label.is_empty() {
             if let Some(nts) = tp.num_level_tab_stop {
                 (tp.indent_left - nts).max(0.0)
             } else if tp.indent_first_line > 0.0 && tp.indent_hanging == 0.0 {
@@ -1091,5 +1105,31 @@ pub(super) fn render_textbox_paragraphs(
         }
         cursor_y -= inter_gap + lines_height(&tb_lines, tb_line_h, tb_metrics);
         prev_space_after = tp.space_after;
+    }
+}
+
+#[cfg(test)]
+mod label_suffix_tests {
+    use super::*;
+
+    #[test]
+    fn untabbed_label_puts_the_text_right_after_it() {
+        let fonts = HashMap::from([("Symbol".to_string(), FontEntry::stub())]);
+        let para = |suff| Paragraph {
+            list_label: "\u{2022}".into(),
+            list_label_font: Some("Symbol".into()),
+            list_label_font_size: Some(10.0),
+            list_label_suff: suff,
+            ..Default::default()
+        };
+        // The stub's 500/1000 em bullet at 10pt is 5pt wide.
+        assert_eq!(
+            untabbed_label_hanging(&para(LabelSuffix::Nothing), &fonts),
+            Some(-5.0)
+        );
+        assert_eq!(
+            untabbed_label_hanging(&para(LabelSuffix::Tab), &fonts),
+            None
+        );
     }
 }
