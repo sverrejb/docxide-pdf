@@ -387,6 +387,18 @@ pub(super) fn split_preserving_spaces(text: &str) -> Vec<(usize, &str)> {
     })
 }
 
+/// Word keeps an opening bracket with what follows across ideographic
+/// spaces, as UAX #14 (LB14) does across ASCII ones: "除く）　（　　　人）" in a
+/// narrow cell breaks before "（", not after "（　　　" (japanese_rirekisho).
+fn opens_across_ideographic_spaces(head: &str) -> bool {
+    let trimmed = head.trim_end_matches('\u{3000}');
+    trimmed.len() < head.len()
+        && trimmed.chars().next_back().is_some_and(|c| {
+            unicode_linebreak::break_property(c as u32)
+                == unicode_linebreak::BreakClass::OpenPunctuation
+        })
+}
+
 /// `split_preserving_spaces` without the cache.
 fn split_words(text: &str) -> Vec<(usize, &str)> {
     let mut result = Vec::new();
@@ -397,6 +409,7 @@ fn split_words(text: &str) -> Vec<(usize, &str)> {
         .map(|(pos, _)| pos)
         .collect();
     drop_url_breaks(text, &mut breaks);
+    breaks.retain(|&b| !opens_across_ideographic_spaces(&text[..b]));
     breaks.retain(|&b| word_pair_rule_at(text, b) != Some(false));
     breaks.extend(
         text.char_indices()
@@ -4701,6 +4714,19 @@ mod tests {
                 assert_eq!(breaks_between(a, b), split, "{a:?}{b:?}");
             }
         }
+    }
+
+    #[test]
+    fn opening_bracket_stays_with_text_across_ideographic_spaces() {
+        let words: Vec<&str> = split_preserving_spaces("く）　（　　　人）")
+            .into_iter()
+            .map(|(_, w)| w)
+            .collect();
+        assert!(
+            !words.iter().any(|w| w.ends_with('　') && w.contains('（')),
+            "{words:?}"
+        );
+        assert!(words.iter().any(|w| w.starts_with('（')), "{words:?}");
     }
 
     #[test]
