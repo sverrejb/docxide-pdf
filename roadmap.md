@@ -20,10 +20,6 @@ Open work only. Finished rounds, their rules and evidence live in git history
   at 1.25pt instead of 1.75 (0.25 em); we wrap "間" and justify. Probe the
   squeeze floor (the worst-10 round saw 0.25 → ~0.16 em under
   compressPunctuation).
-- Kinsoku at an ideographic space: "扶養家族数（配偶者を除く）　（　　　人）"
-  (japanese_rirekisho p1, last cell) — we end the line with "（" and wrap at the
-  U+3000 after it; Word never ends a line with an opening bracket and moves
-  "（" down.
 - `tblpYSpec` under page or margin anchors (top/center/bottom/inside/outside
   alignment against the page or margin) is not read at all; only the
   text-anchor lift is.
