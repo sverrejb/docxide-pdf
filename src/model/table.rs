@@ -180,6 +180,9 @@ pub struct TablePosition {
     pub bottom_from_text: f32,  // min distance below table (pts)
     pub left_from_text: f32,    // min distance left of table (pts)
     pub right_from_text: f32,   // min distance right of table (pts)
+    /// A `vertAnchor="text"` table's relative `tblpYSpec` (other than
+    /// inline): how far Word lifts it, in points (`docx::tables`).
+    pub text_relative_lift: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]

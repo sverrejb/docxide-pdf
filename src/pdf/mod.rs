@@ -1536,18 +1536,19 @@ fn render_pass(
                         // its preceding empty anchor line below the table in Word.
                         // Keep the table's measured position, but reserve that line
                         // in its clearing extent instead of losing it above the float.
-                        if table
-                            .position
-                            .as_ref()
-                            .is_some_and(|p| p.v_anchor == "text" && p.v_offset_pt < 0.0)
-                            && block_idx
-                                .checked_sub(1)
-                                .and_then(|i| section.blocks.get(i))
-                                .is_some_and(|b| {
-                                    matches!(b, Block::Paragraph(p) if is_text_empty(&p.runs)
+                        // A relative tblpYSpec displaces it at any tblpY (trnava's
+                        // empty 14pt line sits under its "outside" table).
+                        if table.position.as_ref().is_some_and(|p| {
+                            p.v_anchor == "text"
+                                && (p.v_offset_pt < 0.0 || p.text_relative_lift.is_some())
+                        }) && block_idx
+                            .checked_sub(1)
+                            .and_then(|i| section.blocks.get(i))
+                            .is_some_and(|b| {
+                                matches!(b, Block::Paragraph(p) if is_text_empty(&p.runs)
                                     && p.content_height == 0.0 && p.image.is_none()
                                     && !p.is_section_break && p.frame_props.is_none())
-                                })
+                            })
                             && let Some((page, consumed)) = previous_block_consumption
                             && page == state.pb.page_count()
                             && consumed > 0.0

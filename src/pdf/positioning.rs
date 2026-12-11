@@ -1433,7 +1433,7 @@ impl FloatingTablePos {
         let y = match pos.v_anchor {
             "page" => sp.page_height - anchored.max(0.0),
             "margin" => sp.page_height - sp.margin_top - anchored,
-            _ => text_y - pos.v_offset_pt,
+            _ => text_y - pos.v_offset_pt + pos.text_relative_lift.unwrap_or(0.0),
         };
         FloatingTablePos {
             x,

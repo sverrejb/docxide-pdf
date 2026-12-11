@@ -162,6 +162,23 @@ impl CondFormat {
 /// sungurlare_school_lunch_tender_list's menu titles: such rows are 25.44pt
 /// under Calibri 11 / 1.15 / 10pt after, 15.44 with no space after, 38.08
 /// under 20pt; without hideMark, or unmerged, the cells size the row).
+/// How far Word lifts a `vertAnchor="text"` table for its `tblpYSpec`, in
+/// points. The spec ignores the attribute under a text anchor, but Word lifts
+/// the table a quarter point per value past "top" and moves the line before
+/// it below the table (probe 2026-12-11, a 100pt table after a two-line
+/// paragraph: top 0, center 0.25, bottom 0.5, inside 0.75, outside 1pt;
+/// inline is an ordinary text anchor; trnava's "outside" table).
+fn text_relative_lift(y_spec: Option<&str>) -> Option<f32> {
+    match y_spec? {
+        "top" => Some(0.0),
+        "center" => Some(0.25),
+        "bottom" => Some(0.5),
+        "inside" => Some(0.75),
+        "outside" => Some(1.0),
+        _ => None,
+    }
+}
+
 fn row_end_mark<R: Read + Seek>(
     cells: &[TableCell],
     ctx: &mut ParseContext<'_, R>,
@@ -305,6 +322,9 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
         let bottom_from_text = twips_attr(tblp, "bottomFromText").unwrap_or(0.0);
         let left_from_text = twips_attr(tblp, "leftFromText").unwrap_or(0.0);
         let right_from_text = twips_attr(tblp, "rightFromText").unwrap_or(0.0);
+        let text_relative_lift = (v_anchor == "text")
+            .then(|| text_relative_lift(tblp.attribute((WML_NS, "tblpYSpec"))))
+            .flatten();
         TablePosition {
             allow_overlap: tbl_pr
                 .and_then(|pr| wml(pr, "tblOverlap"))
@@ -318,6 +338,7 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
             bottom_from_text,
             left_from_text,
             right_from_text,
+            text_relative_lift,
         }
     });
 
@@ -983,6 +1004,16 @@ fn fit_cell_text(blocks: &mut [Block]) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn text_anchored_relative_y_spec_lifts_by_quarter_points() {
+        use super::text_relative_lift;
+        assert_eq!(text_relative_lift(Some("top")), Some(0.0));
+        assert_eq!(text_relative_lift(Some("outside")), Some(1.0));
+        assert_eq!(text_relative_lift(Some("inline")), None);
+        assert_eq!(text_relative_lift(None), None);
+    }
+
     use super::WML_NS;
     use crate::model::Block;
 
