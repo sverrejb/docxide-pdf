@@ -464,13 +464,13 @@ struct LineEndDims {
 /// Word's line-end geometry, measured from its export (arrow probe
 /// 2026-12-11: 0.25-6pt lines, every w/len at 0.75 and 3pt). Sizes scale
 /// with the line width but never with less than 2pt. A closed end is
-/// sm/med/lg = 2/3/5 of that across and along (med measured: 6 x 6 at
-/// 0.75pt, 9 x 9 at 3pt). The open arrow is a V stroked at the line width,
+/// sm/med/lg = 2/3/5 of that across and along (6 x 6 at 0.75pt med, 15 x 6
+/// at 3pt len lg w sm). The open arrow is a V stroked at the line width,
 /// round-capped, its outer point on the end point; its centre line runs
 /// 2/3/4.5 back and 2.5/3.5/5 across (cap centres 6.74 back, 3.5 out at
-/// 0.75pt med/med). The line stops at the V's apex, half a 2pt unit inside
-/// a triangle, at a stealth's notch, and runs on under a diamond or oval.
-// ponytail: closed ends' sm/lg sizes not probed, the 2/3/5 of med assumed.
+/// 0.75pt med/med). The line stops at the V's apex, half a unit inside a
+/// triangle, at a stealth's notch (1/2/3 units back by its length), and runs
+/// on under a diamond or oval.
 fn line_end_dims(end: LineEnd, w: f32) -> LineEndDims {
     use LineEndSize::{Large, Medium, Small};
     let unit = w.max(2.0);
@@ -494,7 +494,13 @@ fn line_end_dims(end: LineEnd, w: f32) -> LineEndDims {
         ArrowEnd::None | ArrowEnd::Diamond | ArrowEnd::Oval => 0.0,
         ArrowEnd::Arrow => open_arrow_apex_inset(length, half_width, w),
         ArrowEnd::Triangle => length - unit / 2.0,
-        ArrowEnd::Stealth => length * 2.0 / 3.0,
+        ArrowEnd::Stealth => {
+            unit * match end.length {
+                Small => 1.0,
+                Medium => 2.0,
+                Large => 3.0,
+            }
+        }
     };
     LineEndDims {
         length,
@@ -1817,9 +1823,15 @@ mod line_end_tests {
         assert_eq!((t.length, t.half_width, t.shaft_cut), (6.0, 3.0, 5.0));
         let t = line_end_dims(end(ArrowEnd::Triangle, Medium, Medium), 3.0);
         assert_eq!((t.length, t.half_width, t.shaft_cut), (9.0, 4.5, 7.5));
-        // A stealth's notch is two thirds back; a diamond runs to the end.
+        // Closed sm/lg: 2 and 5 units (closed-ends probe).
+        let t = line_end_dims(end(ArrowEnd::Triangle, Small, Large), 3.0);
+        assert_eq!((t.length, t.half_width, t.shaft_cut), (15.0, 3.0, 13.5));
+        // A stealth's notch sits 1/2/3 units back by its length; a diamond
+        // runs to the end.
         let s = line_end_dims(end(ArrowEnd::Stealth, Medium, Medium), 3.0);
         assert_eq!(s.shaft_cut, 6.0);
+        let s = line_end_dims(end(ArrowEnd::Stealth, Small, Large), 0.75);
+        assert_eq!((s.length, s.shaft_cut), (10.0, 6.0));
         let d = line_end_dims(end(ArrowEnd::Diamond, Medium, Medium), 3.0);
         assert_eq!(d.shaft_cut, 0.0);
         assert_eq!(line_end_dims(LineEnd::default(), 3.0).shaft_cut, 0.0);
