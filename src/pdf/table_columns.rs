@@ -320,7 +320,15 @@ fn natural_widths(
                     }
                     let end = (grid_col + span).min(ncols);
                     let current: f32 = natural[grid_col..end].iter().sum();
-                    let required = para_w + h_pad;
+                    // A paragraph's single line starts at its left indent,
+                    // pulled out by a hanging indent but never pushed in by a
+                    // first-line one (Word probe 2026-12-11, "Таблица 1.2" in
+                    // a `tblW auto` cell, text 60.8pt: left 5pt → 66.1pt,
+                    // right 20pt → 81.1pt, left 20pt hanging 10pt → 71.1pt,
+                    // first line 28.35pt → 61.1pt).
+                    let first_line = para.indent_first_line - para.indent_hanging;
+                    let indents = para.indent_left + para.indent_right + first_line.min(0.0);
+                    let required = para_w + h_pad + indents;
                     if required > current {
                         let preferred: f32 = table.col_widths[grid_col..end].iter().sum();
                         for col in grid_col..end {
@@ -1162,9 +1170,13 @@ mod tests {
     /// A one-cell AutoFit table of "abcd" (TestFont 12pt: 24pt) without cell
     /// margins, its paragraph indented by `ind` (karelia page 9's tables).
     fn indented_cell(tbl_w: &str, grid: u32, ind: &str) -> Table {
+        indented_text_cell(tbl_w, grid, ind, "abcd")
+    }
+
+    fn indented_text_cell(tbl_w: &str, grid: u32, ind: &str, text: &str) -> Table {
         const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
         let xml = format!(
-            r#"<w:document xmlns:w="{W}"><w:body><w:tbl><w:tblPr>{tbl_w}<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="{grid}"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p><w:pPr>{ind}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="TestFont" w:hAnsi="TestFont"/><w:sz w:val="24"/></w:rPr><w:t>abcd</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:sectPr/></w:body></w:document>"#
+            r#"<w:document xmlns:w="{W}"><w:body><w:tbl><w:tblPr>{tbl_w}<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="{grid}"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p><w:pPr>{ind}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="TestFont" w:hAnsi="TestFont"/><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">{text}</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:sectPr/></w:body></w:document>"#
         );
         let mut doc = crate::docx::parse_document_xml(&xml);
         let Block::Table(table) = doc.sections[0].blocks.remove(0) else {
@@ -1188,6 +1200,23 @@ mod tests {
         let long = indented_cell(r#"<w:tblW w:w="840" w:type="dxa"/>"#, 600, first_line);
         let widths = auto_fit_columns(&long, &fonts, None, Some(450.0), 0.0);
         assert!((widths[0] - 43.0).abs() < 0.01, "{widths:?}");
+    }
+
+    #[test]
+    fn natural_width_holds_side_and_hanging_indents_not_first_line() {
+        let fonts = HashMap::from([("TestFont".into(), FontEntry::stub())]);
+        let auto = r#"<w:tblW w:w="0" w:type="auto"/>"#;
+        // "ab cd" is 30pt on one line, its longest word 12pt.
+        for (ind, width) in [
+            (r#"<w:ind w:left="100"/>"#, 35.0),
+            (r#"<w:ind w:right="400"/>"#, 50.0),
+            (r#"<w:ind w:left="400" w:hanging="200"/>"#, 40.0),
+            (r#"<w:ind w:firstLine="567"/>"#, 30.0),
+        ] {
+            let table = indented_text_cell(auto, 2000, ind, "ab cd");
+            let widths = auto_fit_columns(&table, &fonts, None, Some(450.0), 0.0);
+            assert!((widths[0] - width).abs() < 0.01, "{ind}: {widths:?}");
+        }
     }
 
     #[test]
