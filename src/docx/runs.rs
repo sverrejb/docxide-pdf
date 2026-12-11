@@ -3,9 +3,10 @@ use std::io::{Read, Seek};
 use std::sync::Arc;
 
 use crate::model::{
-    ConnectorShape, EmbeddedImage, FieldCode, FitText, FloatingImage, FormCheckbox, HorizontalRule,
-    IfPart, InlineChart, Ruby, Run, SmartArtDiagram, TabAlignment, TextFill, TextGlow, TextOutline,
-    TextShadow, Textbox, VertAlign,
+    ConnectorShape, EmbeddedImage, FieldCode, FitText, FloatingImage, FormCheckbox,
+    HorizontalPosition, HorizontalRule, IfPart, InlineChart, Ruby, Run, SmartArtDiagram,
+    TabAlignment, TextFill, TextGlow, TextOutline, TextShadow, Textbox, VertAlign,
+    VerticalPosition,
 };
 
 use super::field_code::{
@@ -1045,15 +1046,106 @@ pub(super) fn push_textbox(fis: &[FloatingImage], tbs: &mut Vec<Textbox>, mut tb
     tbs.push(tb);
 }
 
+/// The inline drawings (text boxes, canvases) a paragraph's line holds so far:
+/// where the next one starts and the tallest one's height.
+#[derive(Default)]
+struct DrawingLine {
+    x: f32,
+    height: f32,
+}
+
+/// Inline drawings flow along the line like characters: each starts where the
+/// one before it ends, and all stand on the baseline, so a shorter one hangs
+/// below a taller one's top. Word example (anchor_meadow_health_centre_letter's
+/// letterhead): a 192 x 72pt address box after a 180.45 x 80.15pt name box
+/// starts 180.6pt right of it and 8.26pt lower (8.15pt plus the baseline grid).
+/// An inline drawing's first item is the box over its whole extent.
+/// ponytail: inline pictures and text on the line don't move the boxes, and
+/// boxes wider than the line together don't wrap; model both with a fixture
+/// that mixes them.
+fn place_on_line(
+    items: &mut [RunDrawingResult],
+    line: &mut DrawingLine,
+    textboxes: &mut [Textbox],
+    floating_images: &mut [FloatingImage],
+    connectors: &mut [ConnectorShape],
+) {
+    let Some(RunDrawingResult::TextBox(extent)) = items.first() else {
+        return;
+    };
+    if !extent.on_line {
+        return;
+    }
+    let (width, height) = (extent.width_pt, extent.height_pt);
+    let drop = line.height - height;
+    for item in items.iter_mut() {
+        match item {
+            RunDrawingResult::TextBox(tb) => shift_textbox(tb, line.x, drop.max(0.0)),
+            RunDrawingResult::Floating(fi) => shift_floating(fi, line.x, drop.max(0.0)),
+            RunDrawingResult::Connector(c) => shift_connector(c, line.x, drop.max(0.0)),
+            _ => {}
+        }
+    }
+    // A taller drawing lowers the baseline under the ones already placed.
+    if drop < 0.0 {
+        textboxes
+            .iter_mut()
+            .for_each(|tb| shift_textbox(tb, 0.0, -drop));
+        floating_images
+            .iter_mut()
+            .for_each(|fi| shift_floating(fi, 0.0, -drop));
+        connectors
+            .iter_mut()
+            .for_each(|c| shift_connector(c, 0.0, -drop));
+    }
+    line.x += width;
+    line.height = line.height.max(height);
+}
+
+fn shift_offset(h: &mut HorizontalPosition, v: &mut VerticalPosition, dx: f32, dy: f32) {
+    if let HorizontalPosition::Offset(x) = h {
+        *x += dx;
+    }
+    if let VerticalPosition::Offset(y) = v {
+        *y += dy;
+    }
+}
+
+fn shift_textbox(tb: &mut Textbox, dx: f32, dy: f32) {
+    if tb.on_line {
+        shift_offset(&mut tb.h_position, &mut tb.v_position, dx, dy);
+        tb.v_offset_pt += dy;
+    }
+}
+
+fn shift_floating(fi: &mut FloatingImage, dx: f32, dy: f32) {
+    if fi.on_line {
+        shift_offset(&mut fi.h_position, &mut fi.v_position, dx, dy);
+    }
+}
+
+fn shift_connector(c: &mut ConnectorShape, dx: f32, dy: f32) {
+    if c.on_line {
+        shift_offset(&mut c.h_position, &mut c.v_position, dx, dy);
+    }
+}
+
 macro_rules! handle_drawing_result {
     ($result:expr, $fmt:expr, $runs:expr, $floating_images:expr, $textboxes:expr,
-     $inline_chart:expr, $smartart:expr, $connectors:expr, $pending:expr) => {
+     $inline_chart:expr, $smartart:expr, $connectors:expr, $pending:expr, $line:expr) => {
         // Flattened groups contain only leaf shapes, never nested Groups
-        let items = match $result {
+        let mut items = match $result {
             Some(RunDrawingResult::Group(items)) => items,
             Some(item) => vec![item],
             None => Vec::new(),
         };
+        place_on_line(
+            &mut items,
+            &mut $line,
+            &mut $textboxes,
+            &mut $floating_images,
+            &mut $connectors,
+        );
         for item in items {
             match item {
                 RunDrawingResult::Inline(img) => {
@@ -1359,6 +1451,7 @@ pub(super) fn parse_runs<R: Read + Seek>(
     let mut floating_images: Vec<FloatingImage> = Vec::new();
     let mut textboxes: Vec<Textbox> = Vec::new();
     let mut connectors: Vec<ConnectorShape> = Vec::new();
+    let mut drawing_line = DrawingLine::default();
     let mut inline_chart: Option<InlineChart> = None;
     let mut smartart: Vec<SmartArtDiagram> = Vec::new();
     let mut horizontal_rule: Option<HorizontalRule> = None;
@@ -1479,7 +1572,8 @@ pub(super) fn parse_runs<R: Read + Seek>(
                             inline_chart,
                             smartart,
                             connectors,
-                            pending_text
+                            pending_text,
+                            drawing_line
                         );
                     }
                 } else if let Some((branch, false)) = branch {
@@ -1765,7 +1859,8 @@ pub(super) fn parse_runs<R: Read + Seek>(
                         inline_chart,
                         smartart,
                         connectors,
-                        pending_text
+                        pending_text,
+                        drawing_line
                     );
                 }
                 "pict" if fields_visible(&field_stack) => {
@@ -1779,7 +1874,8 @@ pub(super) fn parse_runs<R: Read + Seek>(
                             inline_chart,
                             smartart,
                             connectors,
-                            pending_text
+                            pending_text,
+                            drawing_line
                         );
                     } else if let Some(hr) = parse_vml_horizontal_rule(child) {
                         flush_pending(&mut pending_text, &mut runs);
@@ -2069,6 +2165,34 @@ fn text_scale(val: &str) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn inline_box(w: f32, h: f32) -> RunDrawingResult {
+        RunDrawingResult::TextBox(Textbox {
+            width_pt: w,
+            height_pt: h,
+            on_line: true,
+            ..Textbox::default()
+        })
+    }
+
+    #[test]
+    fn inline_boxes_follow_each_other_on_the_baseline() {
+        let mut line = DrawingLine::default();
+        let mut placed: Vec<Textbox> = Vec::new();
+        for (w, h) in [(100.0, 50.0), (80.0, 70.0), (60.0, 30.0)] {
+            let mut items = vec![inline_box(w, h)];
+            place_on_line(&mut items, &mut line, &mut placed, &mut [], &mut []);
+            let Some(RunDrawingResult::TextBox(tb)) = items.pop() else {
+                unreachable!()
+            };
+            placed.push(tb);
+        }
+        let at: Vec<(f32, f32)> = placed
+            .iter()
+            .map(|tb| (tb.h_position.offset_or_zero(), tb.v_offset_pt))
+            .collect();
+        assert_eq!(at, [(0.0, 20.0), (100.0, 0.0), (180.0, 40.0)]);
+    }
 
     #[test]
     fn no_break_hyphen_is_code_in_an_instruction_and_glue_in_text() {
