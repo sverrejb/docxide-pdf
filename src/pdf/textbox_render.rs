@@ -228,7 +228,22 @@ fn paragraph_body_height(tp: &Paragraph, text_w: f32, ctx: &RenderContext) -> f3
         -tp.indent_first_line
     };
     let laid = layout_box_paragraph(tp, &tp.runs, tw, hang, ctx);
-    lines_height(&laid.lines, laid.line_h, laid.metrics)
+    lines_height(&laid.lines, laid.line_h, laid.metrics) + laid.label_boost
+}
+
+/// How far a list label reaching above the text lowers a box paragraph's
+/// first baseline; the paragraph grows by as much and the lines below keep
+/// their pitch, as in the body and table cells (pediatric_triage: 11pt
+/// Symbol bullets in its Calibri boxes step 14.0pt to the bullet line, 13.5
+/// to its wrapped second line).
+fn box_label_boost(
+    tp: &Paragraph,
+    fonts: &HashMap<String, FontEntry>,
+    ls: LineSpacing,
+    (fs, lhr, ar): (f32, Option<f32>, Option<f32>),
+) -> f32 {
+    let line_h = resolve_line_h(ls, fs, lhr);
+    (super::label_boosted_line_h(tp, fonts, line_h, ls, fs, lhr, ar) - line_h).max(0.0)
 }
 
 /// A textbox paragraph's lines as they render, pictures included: a
@@ -239,6 +254,9 @@ struct BoxParagraph {
     line_h: f32,
     font_size: f32,
     first_ascent: f32,
+    /// How far the list label lowers the first baseline (in `first_ascent`)
+    /// and lengthens the paragraph beyond its lines.
+    label_boost: f32,
     /// (ascent, descent) for picture lines, see `inline_line_advance`.
     metrics: (f32, f32),
     /// The page grid the lines are drawn on.
@@ -306,6 +324,12 @@ fn layout_box_paragraph(
         super::size_mark_line(&mut lines, tp, runs, ls, lhr, ctx.fonts);
         super::size_tab_mark_line(&mut lines, tp, ls, lhr, ctx.fonts);
     }
+    let label_boost = if lines.is_empty() {
+        0.0
+    } else {
+        box_label_boost(tp, ctx.fonts, ls, (fs, lhr, ar))
+    };
+    let first_ascent = first_ascent + label_boost;
     let descent = if inline_imgs.is_empty() {
         0.0
     } else {
@@ -328,16 +352,20 @@ fn layout_box_paragraph(
         line_h,
         font_size: fs,
         first_ascent,
+        label_boost,
         metrics: (picture_ascent, descent),
-        grid: LineGrid::new(
-            ctx.page_height.get(),
-            first_ascent,
-            ls,
-            line_h,
-            fs * lhr.unwrap_or(1.2),
-            text_ascent,
-            tp.space_after,
-        ),
+        grid: LineGrid {
+            label_boost,
+            ..LineGrid::new(
+                ctx.page_height.get(),
+                first_ascent,
+                ls,
+                line_h,
+                fs * lhr.unwrap_or(1.2),
+                text_ascent,
+                tp.space_after,
+            )
+        },
     }
 }
 
@@ -1041,6 +1069,7 @@ pub(super) fn render_textbox_paragraphs(
             line_h: tb_line_h,
             font_size: tb_fs,
             first_ascent,
+            label_boost,
             metrics: tb_metrics,
             grid,
         } = layout_box_paragraph(tp, runs, tp_text_w, text_hanging, ctx);
@@ -1110,7 +1139,7 @@ pub(super) fn render_textbox_paragraphs(
         if para_tag.is_some() {
             Tags::end(content);
         }
-        cursor_y -= inter_gap + lines_height(&tb_lines, tb_line_h, tb_metrics);
+        cursor_y -= inter_gap + lines_height(&tb_lines, tb_line_h, tb_metrics) + label_boost;
         prev_space_after = tp.space_after;
     }
 }
@@ -1138,5 +1167,29 @@ mod label_suffix_tests {
             untabbed_label_hanging(&para(LabelSuffix::Tab), &fonts),
             None
         );
+    }
+
+    #[test]
+    fn symbol_bullet_lowers_the_first_box_baseline_by_its_extra_ascent() {
+        let symbol = FontEntry {
+            ascender_ratio: Some(1.005),
+            ..FontEntry::stub()
+        };
+        let fonts = HashMap::from([("Symbol".to_string(), symbol)]);
+        let para = |label: &str| Paragraph {
+            list_label: label.into(),
+            list_label_font: Some("Symbol".into()),
+            ..Default::default()
+        };
+        // Calibri 11 (ascent 0.9521, line 1.2207): the bullet reaches 0.58pt
+        // higher, Word's 14.0 bullet step against 13.5.
+        let calibri = (11.0, Some(1.2207), Some(0.9521));
+        let bullet = para("\u{2022}");
+        let boost = box_label_boost(&bullet, &fonts, LineSpacing::Auto(1.0), calibri);
+        assert!((boost - 0.582).abs() < 0.01, "{boost}");
+        let exact = box_label_boost(&bullet, &fonts, LineSpacing::Exact(14.0), calibri);
+        assert_eq!(exact, 0.0);
+        let plain = box_label_boost(&para(""), &fonts, LineSpacing::Auto(1.0), calibri);
+        assert_eq!(plain, 0.0);
     }
 }
