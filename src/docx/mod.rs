@@ -1242,6 +1242,21 @@ fn parse_zip<R: Read + std::io::Seek>(
                     para.runs = runs;
                 }
 
+                // Nor does it open a floating table's anchor paragraph: Word
+                // sets the anchor's first line level with the float's top
+                // (probe 2026-12-11: beside a vertAnchor="text" float the
+                // auto-spaced anchor starts at the table top, 0pt down, where
+                // a written 14pt before still starts it 14pt down; karelia's
+                // "Коэффициент комфортности" beside its caption float). Any
+                // float: one 30pt below its anchor, one anchored to the page
+                // far away and a full-width one drop it too; after an inline
+                // table the 14pt stays.
+                if para.space_before_auto
+                    && matches!(blocks.last(), Some(Block::Table(t)) if t.position.is_some())
+                {
+                    para.space_before = 0.0;
+                }
+
                 // HTML auto spacing drops between items of one list:
                 // russian_university's auto-spaced list items step a plain
                 // line apart.
@@ -1495,6 +1510,29 @@ fn parse_zip<R: Read + std::io::Seek>(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn floating_table_anchor_drops_auto_space_before_only() {
+        use crate::model::Block;
+        let w = super::WML_NS;
+        let float = r#"<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="text"/></w:tblPr><w:tblGrid><w:gridCol w:w="1500"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>"#;
+        let auto =
+            r#"<w:p><w:pPr><w:spacing w:before="100" w:beforeAutospacing="1"/></w:pPr></w:p>"#;
+        let written = r#"<w:p><w:pPr><w:spacing w:before="280"/></w:pPr></w:p>"#;
+        for (body, before) in [
+            (format!("<w:p/>{float}{auto}"), 0.0),
+            (format!("<w:p/>{float}{written}"), 14.0),
+        ] {
+            let xml = format!(
+                r#"<w:document xmlns:w="{w}"><w:body>{body}<w:sectPr/></w:body></w:document>"#
+            );
+            let doc = super::parse_parts(&[("word/document.xml", xml.as_str())]);
+            let Some(Block::Paragraph(anchor)) = doc.sections[0].blocks.get(2) else {
+                panic!("anchor paragraph")
+            };
+            assert_eq!(anchor.space_before, before, "{body}");
+        }
+    }
+
     #[test]
     fn balancing_needs_a_cjk_default_east_asian_font() {
         let w = super::WML_NS;
