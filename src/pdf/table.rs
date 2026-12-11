@@ -2763,7 +2763,14 @@ impl<'t> TextboxTable<'t> {
                     *w = w.max(*m);
                 }
                 let floor: f32 = min.iter().sum();
-                squeeze_to_width(&mut widths, &min, area_w.max(floor));
+                // The room each column gives up is measured above its first
+                // line, as in `auto_fit_columns`'s squeeze.
+                let room_floor: Vec<f32> = min_content_widths(table, ctx.fonts)
+                    .iter()
+                    .zip(&min)
+                    .map(|(first_line, floor)| first_line.max(*floor))
+                    .collect();
+                squeeze_to_width(&mut widths, &room_floor, area_w.max(floor));
             }
             widths
         };

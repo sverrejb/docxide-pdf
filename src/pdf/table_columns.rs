@@ -684,8 +684,10 @@ fn cell_preferred_widths(
     // tw cells fill a 436.95pt host, the column boundary 380.2pt in, under
     // grids of 7586/1113, 6000/2699 and 5000/1000 tw alike; karelia page 11).
     if overflows(&widths) {
-        let floor: Vec<f32> = min_widths
+        let floor: Vec<f32> = min_content_widths(table, fonts)
             .iter()
+            .zip(min_widths)
+            .map(|(first_line, floor)| first_line.max(*floor))
             .zip(hard_content_widths(table, true))
             .map(|(m, h)| {
                 m.max(h)
@@ -1254,6 +1256,33 @@ mod tests {
         assert!(squeezed[0] < 419.4 && squeezed[1] < 59.15, "{squeezed:?}");
         assert_eq!(squeezed, widths([6000, 2699]));
         assert_eq!(squeezed, widths([5000, 1000]));
+    }
+
+    #[test]
+    fn squeezes_measure_room_above_the_first_line() {
+        const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        let fonts = HashMap::from([("TestFont".into(), FontEntry::stub())]);
+        let first_col = |ind: &str| {
+            let cell = |tw: u32, ind: &str| {
+                format!(
+                    r#"<w:tc><w:tcPr><w:tcW w:w="{tw}" w:type="dxa"/></w:tcPr><w:p><w:pPr>{ind}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="TestFont" w:hAnsi="TestFont"/></w:rPr><w:t>abcdefgh</w:t></w:r></w:p></w:tc>"#
+                )
+            };
+            let xml = format!(
+                r#"<w:document xmlns:w="{W}"><w:body><w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid><w:tr>{}{}</w:tr></w:tbl><w:sectPr/></w:body></w:document>"#,
+                cell(4000, ind),
+                cell(4000, "")
+            );
+            let mut doc = crate::docx::parse_document_xml(&xml);
+            let Block::Table(table) = doc.sections[0].blocks.remove(0) else {
+                panic!("table")
+            };
+            auto_fit_columns(&table, &fonts, None, Some(300.0), 0.0)[0]
+        };
+        // 400pt of cells on a 300pt page: a first line leaves its column less
+        // room to give up, though it never widens it.
+        let plain = first_col("");
+        assert!(first_col(r#"<w:ind w:firstLine="1200"/>"#) > plain + 1.0);
     }
 
     #[test]
