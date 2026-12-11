@@ -198,7 +198,7 @@ pub(super) fn anchor_offset(
 
 /// A label followed by nothing or a space puts the text right after it, as
 /// in the body (pediatric_triage's `suff nothing` Symbol bullets: Word
-/// starts "History/Physical" 5.06pt past the bullet, its width at 11pt).
+/// starts "History/Physical" 5.0pt past the bullet, its advance at 11pt).
 fn untabbed_label_hanging(tp: &Paragraph, fonts: &HashMap<String, FontEntry>) -> Option<f32> {
     (!tp.list_label.is_empty() && tp.list_label_suff != LabelSuffix::Tab)
         .then(|| super::list_label::text_hanging(tp, 0.0, fonts))
