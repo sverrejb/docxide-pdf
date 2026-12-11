@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="498" viewBox="0 0 680 498" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="13">
+<style>:root{--bg:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--grid:#e1e0d9;--j:#2a78d6;--s:#eb6834}@media (prefers-color-scheme:dark){:root{--bg:#1a1a19;--ink:#f0efec;--ink2:#c3c2b7;--grid:#2c2c2a;--j:#3987e5;--s:#d95926}}text{fill:var(--ink)}.m{fill:var(--ink2)}</style>
+<rect width="680" height="498" rx="6" fill="var(--bg)"/>
+<text x="16" y="24" font-weight="600">Mean score vs the Word reference, 1298 documents</text>
+<rect x="16" y="36" width="10" height="10" rx="2" fill="var(--j)"/><text x="31" y="45" class="m">Jaccard</text>
+<rect x="96" y="36" width="10" height="10" rx="2" fill="var(--s)"/><text x="111" y="45" class="m">SSIM</text>
+<line x1="190.0" x2="190.0" y1="52" y2="456" stroke="var(--grid)"/><text x="190.0" y="472" text-anchor="middle" class="m" font-size="11">0</text>
+<line x1="300.0" x2="300.0" y1="52" y2="456" stroke="var(--grid)"/><text x="300.0" y="472" text-anchor="middle" class="m" font-size="11">25</text>
+<line x1="410.0" x2="410.0" y1="52" y2="456" stroke="var(--grid)"/><text x="410.0" y="472" text-anchor="middle" class="m" font-size="11">50</text>
+<line x1="520.0" x2="520.0" y1="52" y2="456" stroke="var(--grid)"/><text x="520.0" y="472" text-anchor="middle" class="m" font-size="11">75</text>
+<line x1="630.0" x2="630.0" y1="52" y2="456" stroke="var(--grid)"/><text x="630.0" y="472" text-anchor="middle" class="m" font-size="11">100</text>
+<text x="178" y="71" text-anchor="end">docxide-pdf</text><text x="178" y="86" text-anchor="end" class="m" font-size="11">0.23.0 @b9066067</text>
+<rect x="190" y="60" width="396.1" height="14" rx="3" fill="var(--j)"><title>docxide-pdf Jaccard: 90.0</title></rect><text x="592.1" y="71" class="m" font-size="11">90.0</text>
+<rect x="190" y="76" width="423.0" height="14" rx="3" fill="var(--s)"><title>docxide-pdf SSIM: 96.1</title></rect><text x="619.0" y="87" class="m" font-size="11">96.1</text>
+<text x="178" y="115" text-anchor="end">WordCraft</text><text x="178" y="130" text-anchor="end" class="m" font-size="11">0.21.0</text>
+<rect x="190" y="104" width="267.1" height="14" rx="3" fill="var(--j)"><title>WordCraft Jaccard: 60.7</title></rect><text x="463.1" y="115" class="m" font-size="11">60.7</text>
+<rect x="190" y="120" width="349.3" height="14" rx="3" fill="var(--s)"><title>WordCraft SSIM: 79.4</title></rect><text x="545.3" y="131" class="m" font-size="11">79.4</text>
+<text x="178" y="159" text-anchor="end">Stirling Office Convert</text><text x="178" y="174" text-anchor="end" class="m" font-size="11">v0.5.0</text>
+<rect x="190" y="148" width="254.7" height="14" rx="3" fill="var(--j)"><title>Stirling Office Convert Jaccard: 57.9</title></rect><text x="450.7" y="159" class="m" font-size="11">57.9</text>
+<rect x="190" y="164" width="327.9" height="14" rx="3" fill="var(--s)"><title>Stirling Office Convert SSIM: 74.5</title></rect><text x="523.9" y="175" class="m" font-size="11">74.5</text>
+<text x="178" y="203" text-anchor="end">jubarte-redlines</text><text x="178" y="218" text-anchor="end" class="m" font-size="11">0.21.0</text>
+<rect x="190" y="192" width="242.9" height="14" rx="3" fill="var(--j)"><title>jubarte-redlines Jaccard: 55.2</title></rect><text x="438.9" y="203" class="m" font-size="11">55.2</text>
+<rect x="190" y="208" width="324.8" height="14" rx="3" fill="var(--s)"><title>jubarte-redlines SSIM: 73.8</title></rect><text x="520.8" y="219" class="m" font-size="11">73.8</text>
+<text x="178" y="247" text-anchor="end">LibreOffice</text><text x="178" y="262" text-anchor="end" class="m" font-size="11">26.2.7.3 · 4 failed</text>
+<rect x="190" y="236" width="235.6" height="14" rx="3" fill="var(--j)"><title>LibreOffice Jaccard: 53.5</title></rect><text x="431.6" y="247" class="m" font-size="11">53.5</text>
+<rect x="190" y="252" width="317.0" height="14" rx="3" fill="var(--s)"><title>LibreOffice SSIM: 72.0</title></rect><text x="513.0" y="263" class="m" font-size="11">72.0</text>
+<text x="178" y="291" text-anchor="end">office2pdf</text><text x="178" y="306" text-anchor="end" class="m" font-size="11">0.11.1</text>
+<rect x="190" y="280" width="178.0" height="14" rx="3" fill="var(--j)"><title>office2pdf Jaccard: 40.5</title></rect><text x="374.0" y="291" class="m" font-size="11">40.5</text>
+<rect x="190" y="296" width="264.9" height="14" rx="3" fill="var(--s)"><title>office2pdf SSIM: 60.2</title></rect><text x="460.9" y="307" class="m" font-size="11">60.2</text>
+<text x="178" y="335" text-anchor="end">rdocx</text><text x="178" y="350" text-anchor="end" class="m" font-size="11">0.17.0 · 5 failed</text>
+<rect x="190" y="324" width="159.4" height="14" rx="3" fill="var(--j)"><title>rdocx Jaccard: 36.2</title></rect><text x="355.4" y="335" class="m" font-size="11">36.2</text>
+<rect x="190" y="340" width="245.4" height="14" rx="3" fill="var(--s)"><title>rdocx SSIM: 55.8</title></rect><text x="441.4" y="351" class="m" font-size="11">55.8</text>
+<text x="178" y="379" text-anchor="end">dxpdf</text><text x="178" y="394" text-anchor="end" class="m" font-size="11">0.8.1 · 16 failed</text>
+<rect x="190" y="368" width="132.6" height="14" rx="3" fill="var(--j)"><title>dxpdf Jaccard: 30.1</title></rect><text x="328.6" y="379" class="m" font-size="11">30.1</text>
+<rect x="190" y="384" width="240.8" height="14" rx="3" fill="var(--s)"><title>dxpdf SSIM: 54.7</title></rect><text x="436.8" y="395" class="m" font-size="11">54.7</text>
+<text x="178" y="423" text-anchor="end">MiniPdf (Rust)</text><text x="178" y="438" text-anchor="end" class="m" font-size="11">0.7.0</text>
+<rect x="190" y="412" width="44.7" height="14" rx="3" fill="var(--j)"><title>MiniPdf (Rust) Jaccard: 10.2</title></rect><text x="240.7" y="423" class="m" font-size="11">10.2</text>
+<rect x="190" y="428" width="107.3" height="14" rx="3" fill="var(--s)"><title>MiniPdf (Rust) SSIM: 24.4</title></rect><text x="303.3" y="439" class="m" font-size="11">24.4</text>
+<text x="664" y="490" text-anchor="end" class="m" font-size="11">Last updated: 11 Dec 2026</text>
+</svg>
