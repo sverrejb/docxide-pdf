@@ -1667,7 +1667,11 @@ pub(super) fn parse_runs<R: Read + Seek>(
                     } else {
                         '\u{AD}'
                     };
-                    push_field_text(&mut field_stack, &mut pending_text, c.encode_utf8(&mut [0; 4]));
+                    push_field_text(
+                        &mut field_stack,
+                        &mut pending_text,
+                        c.encode_utf8(&mut [0; 4]),
+                    );
                 }
                 "tab" => {
                     let visible = fields_visible(&field_stack);

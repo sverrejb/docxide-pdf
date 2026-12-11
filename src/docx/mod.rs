@@ -1501,8 +1501,13 @@ mod tests {
         let settings = format!(
             r#"<w:settings xmlns:w="{w}"><w:compat><w:balanceSingleByteDoubleByteWidth/></w:compat></w:settings>"#
         );
-        let document = format!(r#"<w:document xmlns:w="{w}"><w:body><w:sectPr/></w:body></w:document>"#);
-        for (east_asia, balanced) in [("SimSun", true), ("ＭＳ 明朝", true), ("Times New Roman", false)] {
+        let document =
+            format!(r#"<w:document xmlns:w="{w}"><w:body><w:sectPr/></w:body></w:document>"#);
+        for (east_asia, balanced) in [
+            ("SimSun", true),
+            ("ＭＳ 明朝", true),
+            ("Times New Roman", false),
+        ] {
             let styles = format!(
                 r#"<w:styles xmlns:w="{w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:eastAsia="{east_asia}"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>"#
             );
