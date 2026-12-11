@@ -7,7 +7,7 @@ use crate::model::{
     ShapeGeometry, Table, TextAnchor, Textbox, TextboxLink, VRelativeFrom, VerticalPosition,
 };
 
-use super::color::{apply_color_transforms, parse_solid_fill, resolve_dml_color};
+use super::color::{apply_color_transforms, parse_solid_fill, resolve_dml_color, solid_fill_alpha};
 use super::images::{extent_dimensions, parse_anchor_position};
 use super::styles::{ThemeFillStyle, ThemeFonts};
 use super::{
@@ -350,6 +350,11 @@ pub(super) fn parse_wsp_shape<R: Read + std::io::Seek>(
             .or_else(|| (!group_fill).then(|| parse_style_fill(wsp, ctx.theme))?)
     };
 
+    let fill_alpha = match fill {
+        Some(ShapeFill::Solid(_)) => fill_pr.and_then(solid_fill_alpha),
+        _ => None,
+    };
+
     let ln_node = sp_pr.and_then(|sp| find_dml(sp, "ln"));
     let ln_no_fill = ln_node.is_some_and(|ln| find_dml(ln, "noFill").is_some());
     let explicit_ln_width = ln_node.and_then(|ln| emu_attr_opt(ln, "w"));
@@ -464,6 +469,7 @@ pub(super) fn parse_wsp_shape<R: Read + std::io::Seek>(
         paragraphs,
         tables,
         fill,
+        fill_alpha,
         picture_fill,
         shape_type,
         stroke_color,

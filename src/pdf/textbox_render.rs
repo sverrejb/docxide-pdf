@@ -690,6 +690,10 @@ pub(super) fn render_single_textbox(
         draw_padded_raster(content, &name, frame, pad);
     } else {
         if let Some(ref fill) = tb.fill {
+            if let Some(alpha) = tb.fill_alpha {
+                content.save_state();
+                set_fill_alpha(content, alpha, alpha_states);
+            }
             render_shape_fill(
                 content,
                 fill,
@@ -700,6 +704,9 @@ pub(super) fn render_single_textbox(
                 &tb.shape_type,
                 gradient_specs,
             );
+            if tb.fill_alpha.is_some() {
+                content.restore_state();
+            }
         }
         render_picture_fill(content, tb, frame, ctx);
 

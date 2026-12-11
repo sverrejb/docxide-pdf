@@ -182,6 +182,18 @@ pub(super) fn parse_solid_fill(sp_pr: roxmltree::Node, theme: &ThemeFonts) -> Op
     resolve_dml_color(fill, theme)
 }
 
+/// The opacity a shape's own `a:solidFill` colour gives with `a:alpha`,
+/// when below 1. Word paints such a fill through a /ca graphics state
+/// (pediatric_triage: FF0000 alpha 45098 exports as fill 1 0 0, alpha .45098).
+pub(super) fn solid_fill_alpha(sp_pr: roxmltree::Node) -> Option<f32> {
+    let colour = find_dml(sp_pr, "solidFill")?
+        .children()
+        .find(|n| n.is_element())?;
+    find_dml(colour, "alpha")
+        .and_then(|a| frac_attr(a, "val"))
+        .filter(|&a| a < 1.0)
+}
+
 /// Parse an `a:ln` stroke node into (color, width-in-points). `a:noFill` → None;
 /// width defaults to 0.75pt when the `w` attribute is absent.
 pub(super) fn parse_line_stroke(ln: roxmltree::Node, theme: &ThemeFonts) -> Option<([u8; 3], f32)> {
@@ -280,5 +292,25 @@ mod tests {
             Some([255, 255, 255])
         );
         assert_eq!(resolve(r#"<a:sysClr val="hotLight"/>"#), None);
+    }
+
+    #[test]
+    fn solid_fill_alpha_below_one_is_the_fill_opacity() {
+        let alpha = |fill: &str| {
+            let xml = format!(
+                r#"<wps:spPr xmlns:wps="w" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:solidFill>{fill}</a:solidFill><a:ln><a:solidFill><a:srgbClr val="000000"><a:alpha val="10000"/></a:srgbClr></a:solidFill></a:ln></wps:spPr>"#
+            );
+            let doc = roxmltree::Document::parse(&xml).unwrap();
+            solid_fill_alpha(doc.root_element())
+        };
+        assert_eq!(
+            alpha(r#"<a:srgbClr val="FF0000"><a:alpha val="45098"/></a:srgbClr>"#),
+            Some(0.45098)
+        );
+        assert_eq!(alpha(r#"<a:srgbClr val="FF0000"/>"#), None);
+        assert_eq!(
+            alpha(r#"<a:schemeClr val="accent1"><a:alpha val="100000"/></a:schemeClr>"#),
+            None
+        );
     }
 }

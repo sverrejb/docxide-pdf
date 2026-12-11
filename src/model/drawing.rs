@@ -454,6 +454,8 @@ pub struct Textbox {
     pub v_position: VerticalPosition,
     pub v_relative_from: VRelativeFrom,
     pub fill: Option<ShapeFill>,
+    /// The solid fill colour's `a:alpha` below 1: the fill's opacity.
+    pub fill_alpha: Option<f32>,
     /// `a:blipFill`: the picture stretched over the shape, under its text.
     pub picture_fill: Option<EmbeddedImage>,
     pub shape_type: ShapeGeometry,
