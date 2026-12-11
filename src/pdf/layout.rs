@@ -1704,6 +1704,42 @@ fn push_pending_space<'a>(
     });
 }
 
+/// The kerning Word applies at a group of word spaces (`w:kern`): the glyph
+/// before kerns with the first space and the last space with the glyph after,
+/// across run boundaries in one font and size. Arial "A A" closes by space+A
+/// and A+space (−113 units each), "T T" by −37 twice, Work Sans "a a" by
+/// a+space (−23) alone, the same whether the space shares the word's run or
+/// sits in its own (probe 2026-12-11, trnava's "žiadateľ ...." fits its line).
+fn space_kerning(
+    before: Option<&WordChunk>,
+    spaces: &[PendingSpaceRun],
+    after: &str,
+    entry: &FontEntry,
+    font_size: f32,
+    kerns: bool,
+) -> f32 {
+    let (Some(first), Some(last)) = (spaces.first(), spaces.last()) else {
+        return 0.0;
+    };
+    let mut k = 0.0;
+    if let Some(chunk) = before.filter(|c| c.kern && c.pdf_font == first.entry.pdf_name)
+        && chunk.font_size == first.font_size
+        && first.run.kerns_at(first.font_size)
+        && let Some(ch) = chunk.text.chars().next_back()
+    {
+        k += first.entry.kern_1000(ch, ' ') * first.font_size / 1000.0;
+    }
+    if kerns
+        && std::ptr::eq(entry, last.entry)
+        && font_size == last.font_size
+        && last.run.kerns_at(font_size)
+        && let Some(ch) = after.chars().next()
+    {
+        k += entry.kern_1000(' ', ch) * font_size / 1000.0;
+    }
+    k
+}
+
 /// `w:compat/w:ulTrailSpace`: Word underlines the underlined spaces a line
 /// ends in, at a wrap, a manual break, before a wrapped picture and at the
 /// paragraph mark alike, each in its own run's underline, but never past the
@@ -2676,6 +2712,16 @@ pub(super) fn build_paragraph_lines(
                     && current_chunks.last().is_some_and(|c| c.text.ends_with('-'))
             });
 
+            if pending_space_w > 0.0 && !cjk.balance_sbdb {
+                pending_space_w += space_kerning(
+                    current_chunks.last(),
+                    &pending_spaces,
+                    &shown,
+                    entry,
+                    eff_fs,
+                    run.kerns_at(eff_fs),
+                );
+            }
             let mut ww = width(&shown);
             // A word wider than a whole line breaks at the margin, character
             // by character (a 280-dot leader fills two lines).
@@ -4026,6 +4072,16 @@ pub(super) fn build_tabbed_line(
                 // space_count == 0 and nothing emitted yet, so it must still be
                 // applied. pending_space_w is already zeroed at wraps, breaks and
                 // tabs, so this never re-applies absorbed line-end spaces.
+                if !auto_gap && pending_space_w > 0.0 {
+                    pending_space_w += space_kerning(
+                        all_chunks.last(),
+                        &pending_spaces,
+                        &shown,
+                        entry,
+                        eff_fs,
+                        run.kerns_at(eff_fs),
+                    );
+                }
                 let applied_space = pending_space_w > 0.0;
                 if applied_space {
                     if !auto_gap {
@@ -5508,6 +5564,48 @@ mod tests {
         let plain = spaced_width(&entry, &run, "AV", 10.0);
         let with_zw = spaced_width(&entry, &run, "A\u{200B}\u{FEFF}V", 10.0);
         assert!((plain - with_zw).abs() < 1e-4, "{plain} vs {with_zw}");
+    }
+
+    #[test]
+    fn spaces_kern_with_the_glyphs_beside_them_in_one_font() {
+        let entry = FontEntry {
+            pdf_name: "F1".into(),
+            char_to_gid: Some([('A', 1), (' ', 2), ('B', 3)].into_iter().collect()),
+            kern_pairs: Some([((1, 2), -55.0), ((2, 1), -55.0)].into_iter().collect()),
+            ..FontEntry::stub()
+        };
+        let kerned = Run {
+            font_size: 10.0,
+            kern_threshold: Some(1.0),
+            ..Run::default()
+        };
+        let plain = Run {
+            kern_threshold: None,
+            ..kerned.clone()
+        };
+        let chunk = |font: &str, text: &str| WordChunk {
+            text: text.into(),
+            kern: true,
+            ..WordChunk::blank(font.into(), 10.0, 0.0, 6.0)
+        };
+        let spaces = |run| {
+            vec![PendingSpaceRun {
+                run,
+                entry: &entry,
+                font_size: 10.0,
+                width: 2.78,
+            }]
+        };
+        let k = |before: &WordChunk, spaces: &[PendingSpaceRun], after: &str, kerns| {
+            space_kerning(Some(before), spaces, after, &entry, 10.0, kerns)
+        };
+        let a = chunk("F1", "A");
+        assert!((k(&a, &spaces(&kerned), "A", true) + 1.1).abs() < 1e-4);
+        assert!((k(&a, &spaces(&kerned), "B", true) + 0.55).abs() < 1e-4);
+        // Another font before the space: only the pair after it.
+        assert!((k(&chunk("F2", "A"), &spaces(&kerned), "A", true) + 0.55).abs() < 1e-4);
+        // A space in a run without w:kern kerns with nothing.
+        assert_eq!(k(&a, &spaces(&plain), "A", false), 0.0);
     }
 
     #[test]
