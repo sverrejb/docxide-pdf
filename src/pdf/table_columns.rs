@@ -679,10 +679,11 @@ fn cell_preferred_widths(
     // case100: 9889 tw of cells on a 9357 tw page, every column within
     // 0.6pt; autofit-saved-grid-auto-nested-address's empty column keeps
     // its 10.8pt of margins).
+    // A nested table's cells too wide for the cell holding it squeeze the
+    // same way, whatever their saved grid (Word probe 2026-12-11: 8388/1183
+    // tw cells fill a 436.95pt host, the column boundary 380.2pt in, under
+    // grids of 7586/1113, 6000/2699 and 5000/1000 tw alike; karelia page 11).
     if overflows(&widths) {
-        if nested {
-            return None;
-        }
         let floor: Vec<f32> = min_widths
             .iter()
             .zip(hard_content_widths(table, true))
@@ -1217,6 +1218,42 @@ mod tests {
             let widths = auto_fit_columns(&table, &fonts, None, Some(450.0), 0.0);
             assert!((widths[0] - width).abs() < 0.01, "{ind}: {widths:?}");
         }
+    }
+
+    #[test]
+    fn nested_cells_wider_than_the_host_squeeze_whatever_the_grid() {
+        const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        let cell = |tw: u32, text: &str| {
+            format!(
+                r#"<w:tc><w:tcPr><w:tcW w:w="{tw}" w:type="dxa"/></w:tcPr><w:p><w:r><w:rPr><w:rFonts w:ascii="TestFont" w:hAnsi="TestFont"/></w:rPr><w:t>{text}</w:t></w:r></w:p></w:tc>"#
+            )
+        };
+        let row = format!(
+            "<w:tr>{}{}</w:tr>",
+            cell(8388, "ab cdefgh"),
+            cell(1183, "ab")
+        );
+        let fonts = HashMap::from([("TestFont".into(), FontEntry::stub())]);
+        let widths = |grid: [u32; 2]| {
+            let xml = format!(
+                r#"<w:document xmlns:w="{W}"><w:body><w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="{}"/><w:gridCol w:w="{}"/></w:tblGrid>{row}{row}</w:tbl><w:sectPr/></w:body></w:document>"#,
+                grid[0], grid[1]
+            );
+            let mut doc = crate::docx::parse_document_xml(&xml);
+            let Block::Table(table) = doc.sections[0].blocks.remove(0) else {
+                panic!("table")
+            };
+            auto_fit_columns(&table, &fonts, Some(436.95), None, 0.0)
+        };
+        // 478.55pt of cells in a 436.95pt host cell.
+        let squeezed = widths([7586, 1113]);
+        assert!(
+            (squeezed.iter().sum::<f32>() - 436.95).abs() < 0.01,
+            "{squeezed:?}"
+        );
+        assert!(squeezed[0] < 419.4 && squeezed[1] < 59.15, "{squeezed:?}");
+        assert_eq!(squeezed, widths([6000, 2699]));
+        assert_eq!(squeezed, widths([5000, 1000]));
     }
 
     #[test]
