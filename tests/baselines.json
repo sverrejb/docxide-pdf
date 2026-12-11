@@ -1961,7 +1961,7 @@
     "a11y_text": 1.0
   },
   "cases/case42": {
-    "jaccard": 0.9406,
+    "jaccard": 0.9404,
     "ssim": 0.953,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -9814,7 +9814,7 @@
   },
   "cases/torture_test": {
     "jaccard": 0.8994,
-    "ssim": 0.9459,
+    "ssim": 0.946,
     "text_boundary": 0.9821,
     "ua_fail": 3,
     "a11y_missing": 39,
@@ -10801,8 +10801,8 @@
     "a11y_text": 1.0
   },
   "scraped/belgian_youth_program_certificate": {
-    "jaccard": 0.8423,
-    "ssim": 0.9494,
+    "jaccard": 0.8418,
+    "ssim": 0.9495,
     "text_boundary": 1.0,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -10985,7 +10985,7 @@
   },
   "scraped/chiseldon_parish_planning_agenda": {
     "jaccard": 0.9349,
-    "ssim": 0.9799,
+    "ssim": 0.98,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11035,8 +11035,8 @@
     "a11y_text": 0.9978
   },
   "scraped/cote_dazur_phd_grants_call": {
-    "jaccard": 0.8392,
-    "ssim": 0.9373,
+    "jaccard": 0.857,
+    "ssim": 0.9455,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11158,8 +11158,8 @@
     "a11y_text": 0.9193
   },
   "scraped/czech_expert_witness_law": {
-    "jaccard": 0.8825,
-    "ssim": 0.9438,
+    "jaccard": 0.8824,
+    "ssim": 0.9439,
     "text_boundary": 1.0,
     "convert_ms": 39.4,
     "ua_fail": 2,
@@ -11301,8 +11301,8 @@
     "a11y_text": 1.0
   },
   "scraped/door_air_cooling_unit_spec": {
-    "jaccard": 0.7223,
-    "ssim": 0.8341,
+    "jaccard": 0.7237,
+    "ssim": 0.8347,
     "text_boundary": 0.8938,
     "ua_fail": 2,
     "a11y_missing": 0
@@ -11492,7 +11492,7 @@
     "a11y_text": 1.0
   },
   "scraped/french_sexual_health_youth_strategy": {
-    "jaccard": 0.6523,
+    "jaccard": 0.6526,
     "ssim": 0.8428,
     "text_boundary": 0.9423,
     "ua_fail": 2,
@@ -11574,7 +11574,7 @@
     "a11y_text": 1.0
   },
   "scraped/indigenous_innovation_sandbox_agreement": {
-    "jaccard": 0.8444,
+    "jaccard": 0.8443,
     "ssim": 0.9266,
     "text_boundary": 0.9733,
     "ua_fail": 2,
@@ -11645,8 +11645,8 @@
     "a11y_text": 0.9811
   },
   "scraped/isla_language_lesson_plan": {
-    "jaccard": 0.8771,
-    "ssim": 0.952,
+    "jaccard": 0.878,
+    "ssim": 0.9521,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -11697,7 +11697,7 @@
     "a11y_text": 1.0
   },
   "scraped/italian_school_exit_authorization": {
-    "jaccard": 0.7143,
+    "jaccard": 0.7142,
     "ssim": 0.8356,
     "text_boundary": 0.9231,
     "ua_fail": 4,
@@ -12003,8 +12003,8 @@
     "a11y_text": 1.0
   },
   "scraped/oahu_burial_council_minutes": {
-    "jaccard": 0.9239,
-    "ssim": 0.9714,
+    "jaccard": 0.924,
+    "ssim": 0.9715,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12045,7 +12045,7 @@
   },
   "scraped/pendulum_mechanics_oscillation_lab": {
     "jaccard": 0.7919,
-    "ssim": 0.9234,
+    "ssim": 0.9235,
     "text_boundary": 0.9167,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12157,8 +12157,8 @@
     "a11y_text": 0.9892
   },
   "scraped/polish_municipal_letter": {
-    "jaccard": 0.8473,
-    "ssim": 0.9286,
+    "jaccard": 0.8475,
+    "ssim": 0.9287,
     "text_boundary": 1.0,
     "convert_ms": 11.8,
     "ua_fail": 3,
@@ -12249,8 +12249,8 @@
     "a11y_text": 1.0
   },
   "scraped/radiographer_interventional_job_desc": {
-    "jaccard": 0.9432,
-    "ssim": 0.9653,
+    "jaccard": 0.9435,
+    "ssim": 0.9654,
     "text_boundary": 0.9917,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12596,7 +12596,7 @@
     "a11y_text": 1.0
   },
   "scraped/slovak_pedagogical_practice_agreement": {
-    "jaccard": 0.2721,
+    "jaccard": 0.2722,
     "ssim": 0.939,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -12656,8 +12656,8 @@
     "a11y_text": 1.0
   },
   "scraped/spanish_secondary_school_program_form": {
-    "jaccard": 0.4214,
-    "ssim": 0.4667,
+    "jaccard": 0.4233,
+    "ssim": 0.4678,
     "text_boundary": 0.6667,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12974,8 +12974,8 @@
     "a11y_text": 0.9579
   },
   "scraped/ut_koer_annual_meeting_minutes": {
-    "jaccard": 0.7007,
-    "ssim": 0.8813,
+    "jaccard": 0.7269,
+    "ssim": 0.9148,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
