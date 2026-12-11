@@ -18,9 +18,16 @@ page):**
     shows as a grey rim right of and below each letter; behind every WordArt
     shape it also draws a fully transparent picture. Our letters also sit
     ~7pt higher. Only case43/case44 and dreher have visible text shadows.
-  - alpharetta_school_governance_council (75.9) p1: the gradient title
-    "SUMMARY OF ACTIONS" is lighter at its top in Word; its mid tone #70829E
-    is half missing in ours (gradient stops or easing on text fill).
+  - alpharetta_school_governance_council (75.6) p1: the title is synthetic
+    bold Calibri Light with a `w14:textOutline`, and a text outline drops our
+    synthetic bold. Word widens the gradient-filled glyph and centres the
+    0.75pt outline on the widened edge. Three passes would match: outline
+    colour stroked at outline + bold width, the gradient fill (stroked at
+    bold − outline width when positive), then the outline colour at
+    outline − bold width when that is positive.
+  - Text gradients span the run's line box (probe
+    tests/output/probes/2026-12-11/textgrad); Times New Roman Bold's box
+    reaches ~49pt below a 36pt baseline where its descent is 7.8, unexplained.
 - Missing or extra ink:
   - australian_higher_education_guidelines (0.0) p21: Word's faint cream cell
     fill (#FEFEE3) is missing; its table borders are light where ours are black.

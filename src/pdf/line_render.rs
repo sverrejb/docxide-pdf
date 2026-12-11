@@ -15,6 +15,7 @@ use super::color::{fill_color_or_black, stroke_color_or_black};
 use super::layout::{MixedJustify, TextLine, WordChunk, char_justify_gaps, spaces_before_each};
 use super::line_sizing::{
     LineGrid, baseline_drop, glyph_fallbacks, inline_line_advance, line_text_box, run_line_metrics,
+    text_box,
 };
 use super::link_tagger::{LinkAnnotation, LinkTagger};
 
@@ -884,6 +885,21 @@ impl LineNumberArg<'_> {
     }
 }
 
+/// Each chunk's first chunk of shared gradient fill: neighbouring chunks with
+/// the same gradient share one shading, as Word fills a run over its whole
+/// extent on the line (text-gradient probe 2026-12-11).
+fn gradient_groups(chunks: &[WordChunk]) -> Vec<usize> {
+    let mut group: Vec<usize> = (0..chunks.len()).collect();
+    for i in 1..chunks.len() {
+        if matches!(chunks[i].text_fill, Some(TextFill::Gradient { .. }))
+            && chunks[i].text_fill == chunks[i - 1].text_fill
+        {
+            group[i] = group[i - 1];
+        }
+    }
+    group
+}
+
 /// Fake a bold face by stroking the glyph outlines along with the fill.
 fn begin_synthetic_bold(content: &mut Content, chunk: &WordChunk) {
     content.set_line_width(chunk.font_size * 0.02);
@@ -1489,6 +1505,8 @@ pub(super) fn render_paragraph_lines(
             Vec::new()
         };
         let leaders = leader_grid(line, &pdf_name_to_entry, &chunk_abs_x, line_start);
+        let gradient_group = gradient_groups(&line.chunks);
+        let mut gradient_patterns: Vec<Option<String>> = vec![None; line.chunks.len()];
 
         if has_text_chunks {
             content.begin_text();
@@ -1548,17 +1566,46 @@ pub(super) fn render_paragraph_lines(
                 }) = chunk.text_fill
                 {
                     run.flush(content);
-                    let pat_name = format!("Grd{}", gradient_specs.len());
-                    let y_bottom = cy - chunk.font_size * 0.2;
-                    gradient_specs.push(super::GradientSpec {
-                        pattern_name: pat_name.clone(),
-                        stops: stops.clone(),
-                        angle_deg,
-                        x,
-                        y: y_bottom,
-                        w: chunk.width.max(1.0),
-                        h: chunk.font_size,
-                    });
+                    let group = gradient_group[chunk_idx];
+                    let pat_name = match &gradient_patterns[group] {
+                        Some(name) => name.clone(),
+                        None => {
+                            // The box is the run's line box: its font's descent up to
+                            // its ascent with external leading (Word online probe
+                            // 2026-12-11, tests/output/probes/2026-12-11/textgrad:
+                            // Calibri Light, Cambria and Arial Bold; Times New Roman
+                            // Bold's box reaches ~49pt below a 36pt baseline, unexplained).
+                            let (mut left, mut right) = (f32::MAX, f32::MIN);
+                            let (mut above, mut below) = (0.0_f32, 0.0_f32);
+                            for j in (group..line.chunks.len())
+                                .take_while(|&j| gradient_group[j] == group)
+                            {
+                                let c = &line.chunks[j];
+                                let cx = chunk_abs_x(j, c);
+                                left = left.min(cx);
+                                right = right.max(cx + c.width);
+                                let (a, d) = pdf_name_to_entry
+                                    .get(c.pdf_font.as_str())
+                                    .map_or((c.font_size * 0.8, c.font_size * 0.2), |e| {
+                                        text_box(e, &c.text, c.font_size, &fallback_faces)
+                                    });
+                                above = above.max(a + c.y_offset);
+                                below = below.max(d - c.y_offset);
+                            }
+                            let name = format!("Grd{}", gradient_specs.len());
+                            gradient_specs.push(super::GradientSpec {
+                                pattern_name: name.clone(),
+                                stops: stops.clone(),
+                                angle_deg,
+                                x: left,
+                                y: y - below,
+                                w: (right - left).max(1.0),
+                                h: above + below,
+                            });
+                            gradient_patterns[group] = Some(name.clone());
+                            name
+                        }
+                    };
                     content.set_fill_color_space(pdf_writer::types::ColorSpaceOperand::Pattern);
                     content.set_fill_pattern([], Name(pat_name.as_bytes()));
                     pattern_fill_active = true;
@@ -2407,6 +2454,31 @@ pub(super) fn push_clip(content: &mut Content, rect: Option<(f32, f32, f32, f32)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn neighbouring_chunks_with_one_gradient_share_its_shading() {
+        let gradient = |c: u8| {
+            Some(TextFill::Gradient {
+                stops: vec![([c, 0, 0], 0.0), ([0, 0, c], 1.0)],
+                angle_deg: 90.0,
+            })
+        };
+        let chunks: Vec<WordChunk> = [
+            gradient(9),
+            gradient(9),
+            gradient(9),
+            None,
+            gradient(9),
+            gradient(5),
+        ]
+        .into_iter()
+        .map(|fill| WordChunk {
+            text_fill: fill,
+            ..WordChunk::blank("F1".into(), 12.0, 0.0, 10.0)
+        })
+        .collect();
+        assert_eq!(gradient_groups(&chunks), [0, 0, 0, 3, 4, 5]);
+    }
 
     /// Calibri's post table; Word online probe values (`thick_underline`).
     fn calibri() -> FontEntry {

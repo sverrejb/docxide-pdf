@@ -10722,7 +10722,7 @@
   },
   "scraped/alpharetta_school_governance_council": {
     "jaccard": 0.8912,
-    "ssim": 0.9652,
+    "ssim": 0.9654,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
