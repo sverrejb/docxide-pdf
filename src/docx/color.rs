@@ -117,11 +117,28 @@ pub(super) fn resolve_dml_color(parent: roxmltree::Node, theme: &ThemeFonts) -> 
                 .colors
                 .get(resolve_theme_color_key(n.attribute("val")?))?,
         )
+    } else if let Some(n) = find_dml(parent, "sysClr") {
+        (n, system_color_rgb(n)?)
     } else {
         let n = find_dml(parent, "prstClr")?;
         (n, preset_color_rgb(n.attribute("val")?)?)
     };
     Some(apply_color_transforms(base, &parse_color_transforms(node)))
+}
+
+/// A `a:sysClr`'s colour: the `lastClr` its writer resolved, else Windows'
+/// defaults for the two that text boxes use. Word exports the flowchart
+/// boxes' `sysClr windowText` outlines black (pediatric_triage reference:
+/// 2pt DeviceGray 0 strokes).
+fn system_color_rgb(sys: roxmltree::Node) -> Option<[u8; 3]> {
+    if let Some(rgb) = sys.attribute("lastClr").and_then(parse_hex_color) {
+        return Some(rgb);
+    }
+    match sys.attribute("val")? {
+        "windowText" => Some([0, 0, 0]),
+        "window" => Some([255, 255, 255]),
+        _ => None,
+    }
 }
 
 /// Map an OOXML `ST_PresetColorVal` name to an RGB triple. Covers the common
@@ -234,4 +251,34 @@ fn hsl_to_rgb(h: f32, s: f32, l: f32) -> [u8; 3] {
             .round()
             .clamp(0.0, 255.0) as u8,
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn resolve(fill: &str) -> Option<[u8; 3]> {
+        let xml = format!(
+            r#"<a:solidFill xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">{fill}</a:solidFill>"#
+        );
+        let doc = roxmltree::Document::parse(&xml).unwrap();
+        resolve_dml_color(doc.root_element(), &ThemeFonts::default())
+    }
+
+    #[test]
+    fn system_colour_takes_its_last_value_or_the_windows_default() {
+        assert_eq!(
+            resolve(r#"<a:sysClr val="windowText" lastClr="000000"/>"#),
+            Some([0, 0, 0])
+        );
+        assert_eq!(
+            resolve(r#"<a:sysClr val="window" lastClr="FFFFFE"/>"#),
+            Some([255, 255, 254])
+        );
+        assert_eq!(
+            resolve(r#"<a:sysClr val="window"/>"#),
+            Some([255, 255, 255])
+        );
+        assert_eq!(resolve(r#"<a:sysClr val="hotLight"/>"#), None);
+    }
 }
