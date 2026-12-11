@@ -3,8 +3,9 @@ use std::io::Read;
 use crate::geometry::{FormulaOp, PathFill};
 use crate::model::{
     ArrowEnd, AutoFit, ConnectorShape, ConnectorType, CustomGeometry, CustomGuideDef,
-    CustomPathCommand, CustomPathDef, HRelativeFrom, HorizontalPosition, Paragraph, ShapeFill,
-    ShapeGeometry, Table, TextAnchor, Textbox, TextboxLink, VRelativeFrom, VerticalPosition,
+    CustomPathCommand, CustomPathDef, HRelativeFrom, HorizontalPosition, LineEnd, LineEndSize,
+    Paragraph, ShapeFill, ShapeGeometry, Table, TextAnchor, Textbox, TextboxLink, VRelativeFrom,
+    VerticalPosition,
 };
 
 use super::color::{apply_color_transforms, parse_solid_fill, resolve_dml_color, solid_fill_alpha};
@@ -592,19 +593,26 @@ pub(super) fn parse_connector_shape_node(
         .and_then(|ln| emu_attr_opt(ln, "w"))
         .unwrap_or_else(|| parse_style_stroke_width(wsp, theme));
 
-    let (head_end, tail_end) = ln_node
-        .map(|ln| {
-            let head = find_dml(ln, "headEnd")
-                .and_then(|n| n.attribute("type"))
-                .map(ArrowEnd::from_attr)
-                .unwrap_or_default();
-            let tail = find_dml(ln, "tailEnd")
-                .and_then(|n| n.attribute("type"))
-                .map(ArrowEnd::from_attr)
-                .unwrap_or_default();
-            (head, tail)
-        })
-        .unwrap_or_default();
+    let line_end = |tag| {
+        ln_node
+            .and_then(|ln| find_dml(ln, tag))
+            .map_or_else(LineEnd::default, |n| {
+                let size = |attr| {
+                    n.attribute(attr)
+                        .map(LineEndSize::from_attr)
+                        .unwrap_or_default()
+                };
+                LineEnd {
+                    kind: n
+                        .attribute("type")
+                        .map(ArrowEnd::from_attr)
+                        .unwrap_or_default(),
+                    width: size("w"),
+                    length: size("len"),
+                }
+            })
+    };
+    let (head_end, tail_end) = (line_end("headEnd"), line_end("tailEnd"));
 
     Some(ConnectorShape {
         behind_doc: false,

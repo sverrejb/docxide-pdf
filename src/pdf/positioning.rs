@@ -4,11 +4,10 @@ use super::canvas::Content;
 
 use crate::model::{
     ArrowEnd, ConnectorShape, ConnectorType, FloatingImage, HRelativeFrom, HorizontalPosition,
-    SectionProperties, Span, VRelativeFrom, VerticalPosition, WrapType,
+    LineEnd, LineEndSize, SectionProperties, Span, VRelativeFrom, VerticalPosition, WrapType,
 };
 
 use super::color::{fill_rgb, stroke_rgb};
-use super::helpers::draw_circle;
 use super::tagging::Tags;
 use super::*;
 
@@ -401,33 +400,35 @@ pub(super) fn render_connector(conn: &ConnectorShape, content: &mut Content, cx:
                 (false, true) => (cx, cy - conn.height, cx + conn.width, cy),
                 (true, true) => (cx + conn.width, cy - conn.height, cx, cy),
             };
-            content.move_to(x0, y0);
-            content.line_to(x1, y1);
-            content.stroke();
-            if conn.head_end != ArrowEnd::None {
-                draw_arrow_head(
-                    content,
-                    x0,
-                    y0,
-                    x1,
-                    y1,
-                    conn.head_end,
-                    conn.stroke_color,
-                    conn.stroke_width,
-                );
+            let w = conn.stroke_width;
+            let len = ((x1 - x0).powi(2) + (y1 - y0).powi(2)).sqrt();
+            // The shaft stops where each end's decoration takes over.
+            let (head_cut, tail_cut) = (
+                line_end_dims(conn.head_end, w).shaft_cut,
+                line_end_dims(conn.tail_end, w).shaft_cut,
+            );
+            if len > 0.001 && head_cut + tail_cut < len {
+                let (ux, uy) = ((x1 - x0) / len, (y1 - y0) / len);
+                content.move_to(x0 + ux * head_cut, y0 + uy * head_cut);
+                content.line_to(x1 - ux * tail_cut, y1 - uy * tail_cut);
+                content.stroke();
             }
-            if conn.tail_end != ArrowEnd::None {
-                draw_arrow_head(
-                    content,
-                    x1,
-                    y1,
-                    x0,
-                    y0,
-                    conn.tail_end,
-                    conn.stroke_color,
-                    conn.stroke_width,
-                );
-            }
+            draw_line_end(
+                content,
+                (x0, y0),
+                (x1, y1),
+                conn.head_end,
+                conn.stroke_color,
+                w,
+            );
+            draw_line_end(
+                content,
+                (x1, y1),
+                (x0, y0),
+                conn.tail_end,
+                conn.stroke_color,
+                w,
+            );
         }
         ConnectorType::Arc {
             start_angle,
@@ -450,80 +451,145 @@ pub(super) fn render_connector(conn: &ConnectorShape, content: &mut Content, cx:
     content.restore_state();
 }
 
-fn draw_arrow_head(
+/// A line end's size and how far the line stops short of its end point.
+struct LineEndDims {
+    /// Along the line: the tip to the back (centred on the end point for a
+    /// diamond or oval).
+    length: f32,
+    /// Across the line, each side of it.
+    half_width: f32,
+    shaft_cut: f32,
+}
+
+/// Word's line-end geometry, measured from its export (arrow probe
+/// 2026-12-11: 0.25-6pt lines, every w/len at 0.75 and 3pt). Sizes scale
+/// with the line width but never with less than 2pt. A closed end is
+/// sm/med/lg = 2/3/5 of that across and along (med measured: 6 x 6 at
+/// 0.75pt, 9 x 9 at 3pt). The open arrow is a V stroked at the line width,
+/// round-capped, its outer point on the end point; its centre line runs
+/// 2/3/4.5 back and 2.5/3.5/5 across (cap centres 6.74 back, 3.5 out at
+/// 0.75pt med/med). The line stops at the V's apex, half a 2pt unit inside
+/// a triangle, at a stealth's notch, and runs on under a diamond or oval.
+// ponytail: closed ends' sm/lg sizes not probed, the 2/3/5 of med assumed.
+fn line_end_dims(end: LineEnd, w: f32) -> LineEndDims {
+    use LineEndSize::{Large, Medium, Small};
+    let unit = w.max(2.0);
+    let open = end.kind == ArrowEnd::Arrow;
+    let length = unit
+        * match end.length {
+            Small => 2.0,
+            Medium => 3.0,
+            Large if open => 4.5,
+            Large => 5.0,
+        };
+    let across = match end.width {
+        Small if open => 2.5,
+        Small => 2.0,
+        Medium if open => 3.5,
+        Medium => 3.0,
+        Large => 5.0,
+    };
+    let half_width = unit * across / 2.0;
+    let shaft_cut = match end.kind {
+        ArrowEnd::None | ArrowEnd::Diamond | ArrowEnd::Oval => 0.0,
+        ArrowEnd::Arrow => open_arrow_apex_inset(length, half_width, w),
+        ArrowEnd::Triangle => length - unit / 2.0,
+        ArrowEnd::Stealth => length * 2.0 / 3.0,
+    };
+    LineEndDims {
+        length,
+        half_width,
+        shaft_cut,
+    }
+}
+
+/// How far behind the end point an open arrow's centre-line apex sits: the
+/// stroke's outer miter reaches the end point.
+fn open_arrow_apex_inset(length: f32, half_width: f32, w: f32) -> f32 {
+    let sin = half_width / length.hypot(half_width);
+    w / 2.0 / sin
+}
+
+fn draw_line_end(
     content: &mut Content,
-    tip_x: f32,
-    tip_y: f32,
-    other_x: f32,
-    other_y: f32,
-    end_type: ArrowEnd,
+    (tip_x, tip_y): (f32, f32),
+    (other_x, other_y): (f32, f32),
+    end: LineEnd,
     color: [u8; 3],
-    stroke_width: f32,
+    w: f32,
 ) {
     let dx = tip_x - other_x;
     let dy = tip_y - other_y;
     let len = (dx * dx + dy * dy).sqrt();
-    if len < 0.001 {
+    if end.kind == ArrowEnd::None || len < 0.001 {
         return;
     }
-    let ux = dx / len;
-    let uy = dy / len;
-    // Word's "med" arrow: width ~4.5x stroke, length ~4.5x stroke (heuristic)
-    let arrow_len = (stroke_width * 4.5).max(3.0);
-    let arrow_half = (stroke_width * 2.5).max(1.5);
-
-    // Base point: along the line, behind the tip
-    let bx = tip_x - ux * arrow_len;
-    let by = tip_y - uy * arrow_len;
-    // Perpendicular
-    let px = -uy;
-    let py = ux;
-
-    let p1x = bx + px * arrow_half;
-    let p1y = by + py * arrow_half;
-    let p2x = bx - px * arrow_half;
-    let p2y = by - py * arrow_half;
+    let (ux, uy) = (dx / len, dy / len);
+    let (px, py) = (-uy, ux);
+    let dims = line_end_dims(end, w);
+    let (l, hw) = (dims.length, dims.half_width);
+    // A point `back` behind the tip and `side` across the line.
+    let at = |back: f32, side: f32| (tip_x - ux * back + px * side, tip_y - uy * back + py * side);
 
     content.save_state();
-    match end_type {
+    fill_rgb(content, color);
+    match end.kind {
         ArrowEnd::Arrow => {
-            // Open arrow: two strokes from tip
-            content.move_to(p1x, p1y);
-            content.line_to(tip_x, tip_y);
-            content.line_to(p2x, p2y);
+            let apex = dims.shaft_cut;
+            let (ax, ay) = at(apex, 0.0);
+            let (b1x, b1y) = at(apex + l, hw);
+            let (b2x, b2y) = at(apex + l, -hw);
+            content.set_line_cap(pdf_writer::types::LineCapStyle::RoundCap);
+            content.set_line_join(pdf_writer::types::LineJoinStyle::MiterJoin);
+            content.set_miter_limit(10.0);
+            content.move_to(b1x, b1y);
+            content.line_to(ax, ay);
+            content.line_to(b2x, b2y);
             content.stroke();
         }
         ArrowEnd::Triangle | ArrowEnd::Stealth => {
-            fill_rgb(content, color);
+            let (p1x, p1y) = at(l, hw);
+            let (p2x, p2y) = at(l, -hw);
             content.move_to(tip_x, tip_y);
             content.line_to(p1x, p1y);
-            if matches!(end_type, ArrowEnd::Stealth) {
-                let mid_x = bx + ux * (arrow_len * 0.35);
-                let mid_y = by + uy * (arrow_len * 0.35);
-                content.line_to(mid_x, mid_y);
+            if end.kind == ArrowEnd::Stealth {
+                let (nx, ny) = at(dims.shaft_cut, 0.0);
+                content.line_to(nx, ny);
             }
             content.line_to(p2x, p2y);
             content.close_path();
             content.fill_nonzero();
         }
         ArrowEnd::Diamond => {
-            fill_rgb(content, color);
-            let mid_x = tip_x - ux * (arrow_len * 0.5);
-            let mid_y = tip_y - uy * (arrow_len * 0.5);
-            let back_x = tip_x - ux * arrow_len;
-            let back_y = tip_y - uy * arrow_len;
-            content.move_to(tip_x, tip_y);
-            content.line_to(mid_x + px * arrow_half, mid_y + py * arrow_half);
-            content.line_to(back_x, back_y);
-            content.line_to(mid_x - px * arrow_half, mid_y - py * arrow_half);
+            let points = [
+                at(-l / 2.0, 0.0),
+                at(0.0, hw),
+                at(l / 2.0, 0.0),
+                at(0.0, -hw),
+            ];
+            content.move_to(points[0].0, points[0].1);
+            for (x, y) in &points[1..] {
+                content.line_to(*x, *y);
+            }
             content.close_path();
             content.fill_nonzero();
         }
         ArrowEnd::Oval => {
-            fill_rgb(content, color);
-            let cx = tip_x - ux * (arrow_len * 0.5);
-            let cy = tip_y - uy * (arrow_len * 0.5);
-            draw_circle(content, cx, cy, arrow_half);
+            // An ellipse on the end point, its axes along and across the line.
+            const K: f32 = 0.552_284_8;
+            let (a, b) = (l / 2.0, hw);
+            let p = |u: f32, v: f32| at(-u, v);
+            let start = p(a, 0.0);
+            content.move_to(start.0, start.1);
+            for (c1, c2, end) in [
+                (p(a, b * K), p(a * K, b), p(0.0, b)),
+                (p(-a * K, b), p(-a, b * K), p(-a, 0.0)),
+                (p(-a, -b * K), p(-a * K, -b), p(0.0, -b)),
+                (p(a * K, -b), p(a, -b * K), p(a, 0.0)),
+            ] {
+                content.cubic_to(c1.0, c1.1, c2.0, c2.1, end.0, end.1);
+            }
+            content.close_path();
             content.fill_nonzero();
         }
         ArrowEnd::None => {}
@@ -1712,5 +1778,50 @@ mod table_wrap_indent_tests {
         assert_eq!(right_text_region(78.0, 552.0, 299.0, &para), (299.0, 241.0));
         para.indent_left = 500.0;
         assert_eq!(right_text_region(78.0, 552.0, 299.0, &para), (578.0, 0.0));
+    }
+}
+
+#[cfg(test)]
+mod line_end_tests {
+    use super::*;
+
+    fn end(kind: ArrowEnd, width: LineEndSize, length: LineEndSize) -> LineEnd {
+        LineEnd {
+            kind,
+            width,
+            length,
+        }
+    }
+
+    #[test]
+    fn line_ends_match_words_arrow_probe() {
+        use LineEndSize::{Large, Medium, Small};
+        let close = |a: f32, b: f32| (a - b).abs() < 0.02;
+        // Open arrows: (w, len, line width) -> Word's round-cap centre back
+        // from the end point, out from the line, and where the line stops.
+        for (w, len, lw, back, out, cut) in [
+            (Medium, Medium, 0.75, 6.74, 3.5, 0.74),
+            (Medium, Medium, 2.0, 7.98, 3.5, 1.98),
+            (Medium, Medium, 6.0, 23.95, 10.5, 5.94),
+            (Small, Large, 0.75, 10.40, 2.5, 1.40),
+            (Large, Small, 0.75, 4.48, 5.0, 0.48),
+            (Large, Large, 3.0, 16.59, 7.5, 3.09),
+        ] {
+            let d = line_end_dims(end(ArrowEnd::Arrow, w, len), lw);
+            assert!(close(d.shaft_cut + d.length, back), "{w:?} {len:?} {lw}");
+            assert!(close(d.half_width, out) && close(d.shaft_cut, cut));
+        }
+        // A med/med triangle is 6 x 6 on a 0.75pt line, 9 x 9 on 3pt; the
+        // line stops 5 and 7.5 short of its point.
+        let t = line_end_dims(end(ArrowEnd::Triangle, Medium, Medium), 0.75);
+        assert_eq!((t.length, t.half_width, t.shaft_cut), (6.0, 3.0, 5.0));
+        let t = line_end_dims(end(ArrowEnd::Triangle, Medium, Medium), 3.0);
+        assert_eq!((t.length, t.half_width, t.shaft_cut), (9.0, 4.5, 7.5));
+        // A stealth's notch is two thirds back; a diamond runs to the end.
+        let s = line_end_dims(end(ArrowEnd::Stealth, Medium, Medium), 3.0);
+        assert_eq!(s.shaft_cut, 6.0);
+        let d = line_end_dims(end(ArrowEnd::Diamond, Medium, Medium), 3.0);
+        assert_eq!(d.shaft_cut, 0.0);
+        assert_eq!(line_end_dims(LineEnd::default(), 3.0).shaft_cut, 0.0);
     }
 }

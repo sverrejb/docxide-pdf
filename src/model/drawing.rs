@@ -360,6 +360,33 @@ pub enum ArrowEnd {
     Oval,
 }
 
+/// `ST_LineEndWidth` / `ST_LineEndLength`: sm, med (the default), lg.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LineEndSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+impl LineEndSize {
+    pub fn from_attr(s: &str) -> Self {
+        match s {
+            "sm" => Self::Small,
+            "lg" => Self::Large,
+            _ => Self::Medium,
+        }
+    }
+}
+
+/// An `a:headEnd` / `a:tailEnd`: the decoration and its `w` and `len`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LineEnd {
+    pub kind: ArrowEnd,
+    pub width: LineEndSize,
+    pub length: LineEndSize,
+}
+
 impl ArrowEnd {
     pub fn from_attr(s: &str) -> Self {
         match s {
@@ -388,8 +415,8 @@ pub struct ConnectorShape {
     pub stroke_color: [u8; 3],
     pub stroke_width: f32,
     pub connector_type: ConnectorType,
-    pub head_end: ArrowEnd,
-    pub tail_end: ArrowEnd,
+    pub head_end: LineEnd,
+    pub tail_end: LineEnd,
     /// wp:anchor relativeHeight — stacking order among overlapping anchored
     /// shapes within a page (higher draws on top). 0 when unspecified.
     pub z_index: u32,

@@ -3,8 +3,8 @@
 use std::io::Read;
 
 use crate::model::{
-    ArrowEnd, ConnectorShape, ConnectorType, HRelativeFrom, HorizontalPosition, ShapeFill,
-    ShapeGeometry, Textbox, VRelativeFrom, VerticalPosition,
+    ConnectorShape, ConnectorType, HRelativeFrom, HorizontalPosition, ShapeFill, ShapeGeometry,
+    Textbox, VRelativeFrom, VerticalPosition,
 };
 
 use super::images::{extent_dimensions, place_anchored};
@@ -299,8 +299,8 @@ pub(super) fn parse_vml_line(shape: roxmltree::Node) -> Option<ConnectorShape> {
             flip_h: flip.contains('x'),
             flip_v: flip.contains('y'),
         },
-        head_end: ArrowEnd::None,
-        tail_end: ArrowEnd::None,
+        head_end: Default::default(),
+        tail_end: Default::default(),
         z_index: 0,
         v_from_line: false,
         on_line: false,
