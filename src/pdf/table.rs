@@ -28,12 +28,12 @@ use super::table_columns::{
 };
 use super::table_layout::{
     CellContentItem, CellFloatingImageLayout, CellLayout, CellParagraphLayout, HfSubstitution,
-    RowLayout, compute_row_layouts, keep_chain_end, para_block_height,
+    RowLayout, compute_row_layouts, para_block_height,
 };
 use super::table_split::{
     CELL_START, CellCursor, Chunk, RowPiece, chunk_space_before, compute_merge_spans,
-    continues_whole, cursor_chunks, find_cell_split, item_chunk_height, partial_cell_height,
-    partial_row_height, row_pieces, skip_finished_row,
+    continues_whole, cursor_chunks, find_cell_split, first_chunk_height, item_chunk_height,
+    partial_cell_height, partial_row_height, row_pieces, skip_finished_row,
 };
 use super::tagging::{CellTagger, TableTags, Tags};
 
@@ -2322,35 +2322,10 @@ pub(super) fn render_table(
         // Whether every cell's first chunk fits in the room left: its first
         // paragraph (`start_lines` of a longer one) or first nested row, with
         // the opening space before that find_cell_split charges.
-        let first_chunks_fit = layout.cells.iter().all(|c| {
-            c.items.first().is_none_or(|it| {
-                let end = match it {
-                    CellContentItem::Paragraph(p)
-                        if p.lines.len() >= 2 * start_lines(p) && !p.keep_lines =>
-                    {
-                        Some(start_lines(p))
-                    }
-                    CellContentItem::Paragraph(_) => None,
-                    CellContentItem::NestedTable { rows, .. } => Some(keep_chain_end(rows, 0)),
-                };
-                c.cm.top
-                    + c.cm.bottom
-                    + chunk_space_before(it, 0, &CELL_START)
-                    + item_chunk_height(
-                        it,
-                        &Chunk {
-                            item: 0,
-                            l0: 0,
-                            l1: end,
-                            from: &[],
-                            to: &[],
-                        },
-                        &CELL_START,
-                        f32::INFINITY,
-                    )
-                    <= available_h
-            })
-        });
+        let first_chunks_fit = layout
+            .cells
+            .iter()
+            .all(|c| first_chunk_height(c, start_lines) <= available_h);
         // A nested table may split within its first row. Requiring that whole
         // row above would reject a fitting first paragraph and move the outer
         // row early. Use the same recursive cursors as the actual split, and

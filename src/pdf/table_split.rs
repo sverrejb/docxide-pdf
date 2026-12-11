@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use crate::model::{Table, VMerge};
 
 use super::table_layout::{
-    CellContentItem, CellLayout, RowLayout, cell_lines_h, para_block_height,
+    CellContentItem, CellLayout, CellParagraphLayout, RowLayout, cell_lines_h, keep_chain_end,
+    para_block_height,
 };
 
 /// Pre-compute how much extra height each vMerge Restart cell spans beyond its own row.
@@ -378,6 +379,42 @@ pub(super) fn skip_finished_row(cell: &CellLayout, mut cursor: CellCursor) -> Ce
     }
 }
 
+/// The height a cell's first chunk needs for a row to start splitting: its
+/// first paragraph (`start_lines` of one long enough to break), or its first
+/// nested rows up to the end of their keep chain, with the opening space
+/// before. A paragraph that goes whole needs its space after as well, as
+/// `find_cell_split` charges it (anchor_meadow_health_centre_letter: Word moves
+/// a row whole whose 3-line first paragraph fits 50.6pt of room only without
+/// its 6pt after, where a row cut after it would end below the footer's top).
+/// Zero for an empty cell.
+pub(super) fn first_chunk_height(
+    c: &CellLayout,
+    start_lines: impl Fn(&CellParagraphLayout) -> usize,
+) -> f32 {
+    let Some(it) = c.items.first() else {
+        return 0.0;
+    };
+    let (end, after) = match it {
+        CellContentItem::Paragraph(p) if p.lines.len() >= 2 * start_lines(p) && !p.keep_lines => {
+            (Some(start_lines(p)), 0.0)
+        }
+        CellContentItem::Paragraph(p) => (None, p.space_after),
+        CellContentItem::NestedTable { rows, .. } => (Some(keep_chain_end(rows, 0)), 0.0),
+    };
+    let chunk = Chunk {
+        item: 0,
+        l0: 0,
+        l1: end,
+        from: &[],
+        to: &[],
+    };
+    c.cm.top
+        + c.cm.bottom
+        + chunk_space_before(it, 0, &CELL_START)
+        + item_chunk_height(it, &chunk, &CELL_START, f32::INFINITY)
+        + after
+}
+
 /// Where the cell content from `start` must break to fit `available_h`.
 /// Word breaks a row's paragraph between lines. In Word 2013+ layout
 /// (compatibilityMode 15) two lines stay on each side (strategi, italian,
@@ -583,6 +620,33 @@ mod tests {
         let h = |start, end| partial_cell_height(&cell, &start, &end, f32::INFINITY);
         assert_eq!(h(CellCursor::at(0, 0), CellCursor::at(2, 0)), 24.0);
         assert_eq!(h(CellCursor::at(2, 0), CellCursor::at(3, 0)), 14.0);
+    }
+
+    #[test]
+    fn a_whole_first_paragraph_needs_its_space_after_to_start_a_split() {
+        let para = |n: usize| {
+            CellContentItem::Paragraph(CellParagraphLayout {
+                lines: (0..n).map(|_| TextLine::default()).collect(),
+                line_h: 10.0,
+                space_before: 6.0,
+                space_after: 6.0,
+                two_line_widow: true,
+                ..Default::default()
+            })
+        };
+        let cell = |items| CellLayout {
+            items,
+            cm: CellMargins::default(),
+            total_height: 0.0,
+            trailing_space_after: 6.0,
+            text_direction: TextDirection::default(),
+        };
+        let two = |_: &CellParagraphLayout| 2;
+        // three lines can't break two and two: the paragraph goes whole
+        assert_eq!(first_chunk_height(&cell(vec![para(3), para(1)]), two), 42.0);
+        // four can: two lines start the row, with no space after
+        assert_eq!(first_chunk_height(&cell(vec![para(4)]), two), 26.0);
+        assert_eq!(first_chunk_height(&cell(vec![]), two), 0.0);
     }
 
     /// stem_partnerships p4 (annotation #237): a 10-line cell paragraph after a
