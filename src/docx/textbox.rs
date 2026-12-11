@@ -82,7 +82,9 @@ pub(super) fn parse_txbx_content<R: Read + std::io::Seek>(
     // A story ending in a table keeps a final paragraph mark below it, in the
     // default paragraph style: it counts for the box's anchor and autofit.
     if tables.last().is_some_and(|&(at, _)| at == paragraphs.len()) {
-        paragraphs.extend(super::paragraph::default_mark_paragraph(ctx, &mut lists, &opts));
+        paragraphs.extend(super::paragraph::default_mark_paragraph(
+            ctx, &mut lists, &opts,
+        ));
     }
     ctx.in_text_box = outer;
     TxbxContent { paragraphs, tables }

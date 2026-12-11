@@ -158,14 +158,14 @@ fn comment_ranges(root: roxmltree::Node) -> CommentRanges {
                 .is_some_and(|p| {
                     p.descendants()
                         .take_while(|d| *d != n)
-                        .any(|d| is_text_node(d) && d.text().is_some_and(|t| !t.is_empty()))
+                        .any(|d| is_text_node(d) && xml::wml_text(d).is_some_and(|t| !t.is_empty()))
                 });
             if !text_before {
                 unballooned.extend(id(n));
             }
         } else if n.has_tag_name((WML_NS, "commentReference")) {
             reference_order.extend(id(n));
-        } else if is_text_node(n) && n.text().is_some_and(|t| !t.is_empty()) {
+        } else if is_text_node(n) && xml::wml_text(n).is_some_and(|t| !t.is_empty()) {
             with_text.extend(open.iter().copied());
         } else if n.has_tag_name((WML_NS, "p")) && !open.is_empty() {
             open_at.insert(n.range().start, open.clone());
@@ -1490,8 +1490,13 @@ mod tests {
         let settings = format!(
             r#"<w:settings xmlns:w="{w}"><w:compat><w:balanceSingleByteDoubleByteWidth/></w:compat></w:settings>"#
         );
-        let document = format!(r#"<w:document xmlns:w="{w}"><w:body><w:sectPr/></w:body></w:document>"#);
-        for (east_asia, balanced) in [("SimSun", true), ("ＭＳ 明朝", true), ("Times New Roman", false)] {
+        let document =
+            format!(r#"<w:document xmlns:w="{w}"><w:body><w:sectPr/></w:body></w:document>"#);
+        for (east_asia, balanced) in [
+            ("SimSun", true),
+            ("ＭＳ 明朝", true),
+            ("Times New Roman", false),
+        ] {
             let styles = format!(
                 r#"<w:styles xmlns:w="{w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:eastAsia="{east_asia}"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>"#
             );

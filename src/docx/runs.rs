@@ -21,7 +21,7 @@ use super::vml_object::{is_vml_picture, parse_object_floating_image, parse_objec
 use super::vml_shape::{parse_connector_from_vml, parse_textbox_from_vml};
 use super::{
     MATH_NS, MC_NS_TOP, OFFICE_NS, ParseContext, REL_NS, VML_NS, WML_NS, math_run_text, math_val,
-    parse_hex_color, parse_pt, revision_of, twips_attr, wml, wml_attr, wml_bool,
+    parse_hex_color, parse_pt, revision_of, twips_attr, wml, wml_attr, wml_bool, wml_text,
 };
 use super::{is_complex_script_char, is_east_asian_char};
 
@@ -1095,7 +1095,7 @@ fn ruby_of(ruby: roxmltree::Node) -> Arc<Ruby> {
         .into_iter()
         .flat_map(|rt| rt.descendants())
         .filter(|n| n.has_tag_name((WML_NS, "t")))
-        .filter_map(|t| t.text())
+        .filter_map(wml_text)
         .collect();
     Arc::new(Ruby {
         text,
@@ -1441,7 +1441,7 @@ pub(super) fn parse_runs<R: Read + Seek>(
                     .into_iter()
                     .flat_map(|fs| fs.descendants())
                     .filter(|n| n.has_tag_name((WML_NS, "t")))
-                    .filter_map(|n| n.text())
+                    .filter_map(wml_text)
                     .collect();
                 runs.push(Run {
                     field_code: Some(code),
@@ -1619,14 +1619,14 @@ pub(super) fn parse_runs<R: Read + Seek>(
                     if dyn_result {
                         // Cached result of a dynamic field — keep it as the
                         // field run's placeholder text (re-evaluated at render).
-                        if let Some(t) = child.text() {
+                        if let Some(t) = wml_text(child) {
                             let f = field_stack.last_mut().unwrap();
                             if !t.is_empty() {
                                 f.result_fmt.get_or_insert_with(|| fmt.clone());
                             }
                             f.result.push_str(t);
                         }
-                    } else if visible && let Some(t) = child.text() {
+                    } else if visible && let Some(t) = wml_text(child) {
                         // Word lays out a TAB character in the text like a <w:tab/>.
                         // A literal U+00AD is no soft hyphen to Word: it draws
                         // it as a hyphen wherever it falls.
@@ -1667,7 +1667,11 @@ pub(super) fn parse_runs<R: Read + Seek>(
                     } else {
                         '\u{AD}'
                     };
-                    push_field_text(&mut field_stack, &mut pending_text, c.encode_utf8(&mut [0; 4]));
+                    push_field_text(
+                        &mut field_stack,
+                        &mut pending_text,
+                        c.encode_utf8(&mut [0; 4]),
+                    );
                 }
                 "tab" => {
                     let visible = fields_visible(&field_stack);
@@ -1969,7 +1973,7 @@ pub(super) fn parse_runs<R: Read + Seek>(
                     .filter(|c| {
                         c.has_tag_name((WML_NS, "delText")) || c.has_tag_name((WML_NS, "t"))
                     })
-                    .filter_map(|c| c.text())
+                    .filter_map(wml_text)
                     .collect();
                 if text.is_empty() {
                     return None;
