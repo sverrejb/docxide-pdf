@@ -226,16 +226,32 @@ fn apply_blip_colors(img: &EmbeddedImage, rgb: &mut [u8]) {
 }
 
 /// Encode an RGB image as JPEG, returning the bytes. Returns `None` on failure.
+/// Word's JPEGs are libjpeg q75 with 4:2:0 box-averaged chroma (probes
+/// 2026-12-12); the image crate can only write 4:4:4, about 1.3× the bytes.
 fn encode_jpeg(rgb: &image::RgbImage) -> Option<Vec<u8>> {
+    let (w, h) = (
+        u16::try_from(rgb.width()).ok()?,
+        u16::try_from(rgb.height()).ok()?,
+    );
     let mut buf = Vec::new();
-    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, JPEG_QUALITY);
-    match encoder.encode_image(rgb) {
+    let mut encoder = jpeg_encoder::Encoder::new(&mut buf, JPEG_QUALITY);
+    encoder.set_sampling_factor(jpeg_encoder::SamplingFactor::R_4_2_0);
+    encoder.set_chroma_subsampling_method(jpeg_encoder::ChromaSubsamplingMethod::Average);
+    match encoder.encode(rgb.as_raw(), w, h, jpeg_encoder::ColorType::Rgb) {
         Ok(()) => Some(buf),
         Err(e) => {
             log::warn!("JPEG encode failed: {e}");
             None
         }
     }
+}
+
+/// Word writes a lossless picture as JPEG only when that saves a lot: the
+/// choice depends on the pixels alone and fits JPEG + 1000 B < 0.32 × Flate
+/// (probes 2026-12-12: 232 of 237 fixture placements; the misses are line art
+/// Word made JPEG, which stays lossless here).
+fn word_prefers_jpeg(jpeg_len: usize, flate_len: usize) -> bool {
+    (jpeg_len + 1000) * 100 < flate_len * 32
 }
 
 /// A PNG or BMP stored at 1 bit per pixel. Word keeps the stored depth: such a
@@ -935,8 +951,6 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
                     None
                 };
 
-                // Try both JPEG and Flate, pick whichever is smaller.
-                // JPEG wins for photographic content; Flate wins for synthetic/chart images.
                 let compressed_rgb = crate::compression::zlib(&rgb_data, 6);
                 let rgb = image::RgbImage::from_raw(w, h, rgb_data)
                     .expect("RGB data size matches dimensions");
@@ -944,7 +958,7 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
 
                 let use_jpeg = jpeg_buf
                     .as_ref()
-                    .is_some_and(|j| j.len() < compressed_rgb.len());
+                    .is_some_and(|j| word_prefers_jpeg(j.len(), compressed_rgb.len()));
 
                 let (filter, data) = if use_jpeg {
                     (Filter::DctDecode, jpeg_buf.unwrap())
@@ -1691,6 +1705,23 @@ fn push_textbox<'a>(tb: &'a Textbox, out: &mut Vec<&'a Textbox>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn word_prefers_jpeg_only_for_large_savings() {
+        // Byte counts from the 2026-12-12 re-save probe, with Word's choice.
+        assert!(
+            !super::word_prefers_jpeg(20983, 41588),
+            "logo at half the size stays Flate"
+        );
+        assert!(
+            !super::word_prefers_jpeg(6035, 20949),
+            "128 px photo crop stays Flate"
+        );
+        assert!(
+            super::word_prefers_jpeg(9632, 36062),
+            "160 px photo crop is JPEG"
+        );
+    }
+
     use super::{
         apply_lum, crop_matrix, decode_png_raw, is_bilevel, pack_bilevel, palette_png,
         parallel_map, resize, simd_lanczos, stored_one_bit,

@@ -68,30 +68,17 @@ page):**
   - case139–case150: the same grey-blue rules carry ~80% more ink in ours
     (heavier stroke?); under the score's ink cutoff, seen in the prototype.
 - Pictures, JPEG vs Flate (probes 2026-12-12, tests/output/probes/2026-12-12/enc):
-  Word decides from the written pixels only. Re-saving a PNG with the same
-  pixels, compat mode 12/14/15, a greyscale effect and the placement size
-  change nothing. Word's sizes equal zlib level 6 without predictor and
-  libjpeg q75 **4:2:0**. Rule that predicts 64 of 68 probe pictures and 232
-  of 237 fixture PNG placements (ours, "smaller wins", gets 211): JPEG when
-  JPEG + 1000 B < 0.32 × Flate, measured with 4:2:0 JPEG sizes. Blocked on
-  our encoder: the `image` crate writes 4:4:4 (same quant tables), about
-  1.3× Word's size, and on those sizes the rule misses 13 of 95. Needs a
-  4:2:0 encoder (e.g. the jpeg-encoder crate), which would also shrink our
-  JPEGs about 25% and match Word's chroma. The misses are all JPEG in Word
-  at ratio 0.45–0.56 (brazilian_logistics image1, italian_teacher,
-  learning_cultures image6), and brazilian image1's top half is JPEG while
-  its bottom half is Flate at the same size and ratio, so a second criterion
-  exists; harmless direction (lossless where Word is lossy). Also seen: Word
-  writes one XObject per source, sized for its largest placement; we
-  resample each placement.
-- Pictures: logos stored as PNG lose 10–25 points where Word keeps them
-  Flate and we write JPEG at the same size (croatian_thesis_topic 72.6,
-  americas_counter_terrorism 78.1, cote_dazur 73.7): JPEG fringes on thin
-  coloured lines (see the palette-PNG entry under Other features). Word
-  also stores cropped pixels where we store more (cote_dazur 478×161 against
-  our 479×202; massachusetts_community_sanitation p1 116×92 against 116×495;
-  cyprus_ucits 1423×283 against 1429×294) and some sizes differ by one
-  pixel (oahu 197×194 against 198×195).
+  `word_prefers_jpeg` misses 5 of 237 fixture PNG placements, all JPEG in
+  Word at ratio 0.45–0.56 (brazilian_logistics image1, italian_teacher,
+  learning_cultures image6). brazilian image1's top half is JPEG while its
+  bottom half is Flate at the same size and ratio, so a second criterion
+  exists. Word also decides once per source, on the source's pixels, and
+  writes one XObject sized for its largest placement; we resample and decide
+  per placement (a grayscl copy of a photo goes Flate here, JPEG in Word).
+- Pictures: Word stores cropped pixels where we store more (cote_dazur
+  478×161 against our 479×202; massachusetts_community_sanitation p1 116×92
+  against 116×495; cyprus_ucits 1423×283 against 1429×294) and some sizes
+  differ by one pixel (oahu 197×194 against 198×195).
 
 **Scrape round 2026-12-04c (20 new scraped fixtures, all passing):**
 - Below 85 Jaccard: kartaly_council_amendments_2021 68.3,
