@@ -615,6 +615,22 @@ fn measure_header_height(
                             } else {
                                 sp.page_height - sp.footer_margin - top
                             });
+                            // Word measures a footer laid out down from the
+                            // bottom margin: a wide wrapping float there pushes
+                            // the paragraph below itself, and the footer grows
+                            // by that much (Word probes 2026-12-12, trnava's
+                            // full-width picture with each of its position,
+                            // height, distB, footer distance, bottom margin and
+                            // mark size varied: the body ends at footer
+                            // distance + this height in all nine).
+                            if !is_header {
+                                content_h += footer_float_push(
+                                    sp.page_height - sp.margin_bottom + height + group.top,
+                                    content_h,
+                                    top - fi.dist_top,
+                                    top + fi.image.display_height + fi.dist_bottom,
+                                );
+                            }
                             continue;
                         }
                         _ => fi.image.display_height,
@@ -675,6 +691,17 @@ fn measure_header_height(
         }
     }
     (height + prev_space_after).max(placed_extent)
+}
+
+/// How far a footer paragraph laid out from `flow_top` (`para_h` tall)
+/// moves down to clear a float spanning `float_top..float_bottom`, text
+/// distances included (page coordinates, down from the top).
+fn footer_float_push(flow_top: f32, para_h: f32, float_top: f32, float_bottom: f32) -> f32 {
+    if float_top < flow_top + para_h && float_bottom > flow_top {
+        float_bottom - flow_top
+    } else {
+        0.0
+    }
 }
 
 /// The body top of a section's page; `page_num`, the number the page shows,
@@ -2241,4 +2268,20 @@ fn hf_spacing(prev: Option<&Paragraph>, prev_space_after: f32, para: &Paragraph)
         prev_space_after
     };
     (after, super::helpers::effective_space_before(para, prev))
+}
+
+#[cfg(test)]
+mod footer_float_tests {
+    use super::footer_float_push;
+
+    #[test]
+    fn a_wide_footer_float_pushes_the_footer_paragraph_below_itself() {
+        // trnava: Letter page, bottom margin 35.45pt, 14.65pt footer
+        // paragraph, picture 767.65..790.85pt down; Word ends the body 60.9pt
+        // above the page bottom, footer distance 11.95 + 14.65 + 34.3.
+        let push = footer_float_push(792.0 - 35.45, 14.65, 767.65, 790.85);
+        assert!((push - 34.3).abs() < 1e-3);
+        // A 70pt bottom margin starts the paragraph clear of the picture.
+        assert_eq!(footer_float_push(792.0 - 70.0, 14.65, 767.65, 790.85), 0.0);
+    }
 }
