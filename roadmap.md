@@ -67,16 +67,23 @@ page):**
     (#F08459) is missing besides the header layout (lead above).
   - case139–case150: the same grey-blue rules carry ~80% more ink in ours
     (heavier stroke?); under the score's ink cutoff, seen in the prototype.
-- Pictures, JPEG vs Flate (survey 2026-12-11): 59 placements are Flate in
-  Word and JPEG in ours (cote_dazur, croatian, americas, education_consultant,
-  scottish_fundraising, ut_koer…); Word turns only some PNGs into JPEG
-  (parish 615×609, english_town_council, irish_school_enrollment, oahu,
-  case42). Word's Flate has no predictor. Not a size rule: JPEG/Flate size
-  ratios overlap completely (Flate at 0.05–0.5, JPEG at 0.05–0.49), and
-  colour count does not split them either. torture_test's one source comes
-  out JPEG under one effect and Flate under another, so effects or placement
-  matter. Next step: a probe with one photo and one logo PNG, each plain,
-  resampled, with alpha, and with an effect.
+- Pictures, JPEG vs Flate (probes 2026-12-12, tests/output/probes/2026-12-12/enc):
+  Word decides from the written pixels only. Re-saving a PNG with the same
+  pixels, compat mode 12/14/15, a greyscale effect and the placement size
+  change nothing. Word's sizes equal zlib level 6 without predictor and
+  libjpeg q75 **4:2:0**. Rule that predicts 64 of 68 probe pictures and 232
+  of 237 fixture PNG placements (ours, "smaller wins", gets 211): JPEG when
+  JPEG + 1000 B < 0.32 × Flate, measured with 4:2:0 JPEG sizes. Blocked on
+  our encoder: the `image` crate writes 4:4:4 (same quant tables), about
+  1.3× Word's size, and on those sizes the rule misses 13 of 95. Needs a
+  4:2:0 encoder (e.g. the jpeg-encoder crate), which would also shrink our
+  JPEGs about 25% and match Word's chroma. The misses are all JPEG in Word
+  at ratio 0.45–0.56 (brazilian_logistics image1, italian_teacher,
+  learning_cultures image6), and brazilian image1's top half is JPEG while
+  its bottom half is Flate at the same size and ratio, so a second criterion
+  exists; harmless direction (lossless where Word is lossy). Also seen: Word
+  writes one XObject per source, sized for its largest placement; we
+  resample each placement.
 - Pictures: logos stored as PNG lose 10–25 points where Word keeps them
   Flate and we write JPEG at the same size (croatian_thesis_topic 72.6,
   americas_counter_terrorism 78.1, cote_dazur 73.7): JPEG fringes on thin
