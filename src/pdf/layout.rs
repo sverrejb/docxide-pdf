@@ -553,6 +553,8 @@ pub(super) struct WordChunk {
     pub(super) source_starts: Vec<usize>,
     /// Ordinary word-space decoration; excludes tab-stop decorations.
     pub(super) word_space_bridge: bool,
+    /// The gap before this chunk is autoSpaceDE/DN's, not a typed space.
+    pub(super) auto_space_before: bool,
     /// A tab's leader filling the gap `x_offset..x_offset + width`; drawn
     /// on the page's leader grid (`glyph_grid::leader_positions`).
     pub(super) leader: Option<char>,
@@ -671,6 +673,7 @@ impl WordChunk {
             flat_space_before: false,
             source_starts: Vec::new(),
             word_space_bridge: false,
+            auto_space_before: false,
             leader: None,
             formula: None,
             kern: false,
@@ -1830,6 +1833,11 @@ pub(super) struct CjkLayout {
     /// word that overflows stays on the line when `squeeze_keeps` allows it
     /// and the line's spaces can shrink to make room (see `SPACE_SQUEEZE`).
     pub(super) squeeze_spaces: bool,
+    /// The same paragraph under the 2013+ layout only: its autoSpaceDE gaps
+    /// narrow too (`squeeze_auto_gaps`). The 2010 layout keeps them
+    /// (taiwanese_education_fraud_ruling wraps 任 where halving its line's
+    /// fourteen gaps would hold it and the next word).
+    pub(super) squeeze_auto_gaps: bool,
     /// Whether a line may end after a hyphen. The 2010 layout with
     /// `compressPunctuation` breaks Latin and Cyrillic text at spaces only.
     pub(super) hyphen_breaks: bool,
@@ -2690,6 +2698,7 @@ pub(super) fn build_paragraph_lines(
             // CJK auto-spacing (autoSpaceDE/DN): add ~0.25em gap at
             // script boundaries between East Asian and Latin/digit text
             // when there is no explicit whitespace.
+            let mut auto_gap_in = false;
             if cjk.auto_space
                 && let Some(prev_ch) = prev_last_char
                 && let Some(first_ch) = shown.chars().next()
@@ -2699,6 +2708,7 @@ pub(super) fn build_paragraph_lines(
                 if auto_space_gap(prev_ch, first_ch) {
                     pending_spaces.clear();
                     pending_space_w += eff_fs * 0.25;
+                    auto_gap_in = true;
                 }
             }
 
@@ -2941,6 +2951,37 @@ pub(super) fn build_paragraph_lines(
                 )
             } else {
                 (proposed_x, overflows, 0.0)
+            };
+
+            // Word 2013+ narrows the line's autoSpaceDE gaps before wrapping
+            // where it narrows spaces (`squeeze_auto_gaps`).
+            let incoming_gap = if auto_gap_in && need_space {
+                pending_space_w
+            } else {
+                0.0
+            };
+            let (proposed_x, overflows) = if overflows
+                && cjk.squeeze_auto_gaps
+                && !in_right_region
+                && let Some(cut) = squeeze_auto_gaps(
+                    &mut current_chunks,
+                    incoming_gap,
+                    proposed_x + ww + word_closing_pad - cur_max,
+                ) {
+                current_x = current_chunks.last().map_or(0.0, |c| c.x_offset + c.width);
+                if incoming_gap > 0.0 {
+                    pending_space_w -= cut;
+                }
+                (
+                    if need_space {
+                        current_x + pending_space_w
+                    } else {
+                        current_x
+                    },
+                    false,
+                )
+            } else {
+                (proposed_x, overflows)
             };
 
             // When leading spaces push the first word past the line width,
@@ -3240,6 +3281,12 @@ pub(super) fn build_paragraph_lines(
                 space_rtl,
                 cjk.compress_punct,
             );
+            if auto_gap_in
+                && chunk_start > 0
+                && let Some(c) = current_chunks.get_mut(chunk_start)
+            {
+                c.auto_space_before = true;
+            }
             if literal_spaces > 1
                 && !space_underlined
                 && chunk_start > 0
@@ -3598,6 +3645,50 @@ fn auto_space_gap(prev: char, next: char) -> bool {
     let ideograph = |c: char| crate::docx::is_east_asian_char(c) && !is_cjk_punctuation(c);
     let latin = |c: char| c.is_alphanumeric() && !crate::docx::is_east_asian_char(c);
     (ideograph(prev) && latin(next)) || (latin(prev) && ideograph(next))
+}
+
+/// Word 2013+ keeps a character that overflows a line it may squeeze by
+/// narrowing the line's autoSpaceDE/DN gaps, `incoming` (the overflowing
+/// word's own) among them, all by the same amount and each to half its width
+/// at most; the gaps show that amount rounded to a quarter point. Word online
+/// probes 2026-12-12 (japanese_rirekisho's justified 7pt cell text "･契約社員/週20時間"
+/// and variants: 14pt, Latin for the digits, one gap; the right indent
+/// stepped 0.1pt): the line keeps "間" while the overflow is at most half
+/// its gaps, the 1.75pt gaps showing 1.5, 1.25 and 1.0, and wraps past that.
+/// Left-aligned lines wrap instead, and a full-width mark on the line is
+/// compressed first (`compress_punctuation`). Returns the cut per gap.
+// ponytail: a later overflow on the same line halves the already narrowed
+// gaps again; Word's floor is presumably half the original gap.
+fn squeeze_auto_gaps(chunks: &mut [WordChunk], incoming: f32, overflow: f32) -> Option<f32> {
+    let gap_before = |i: usize| {
+        let c = &chunks[i];
+        (i > 0 && c.auto_space_before)
+            .then(|| c.x_offset - (chunks[i - 1].x_offset + chunks[i - 1].width))
+            .filter(|g| *g > 0.0)
+    };
+    let gaps: Vec<(usize, f32)> = (0..chunks.len())
+        .filter_map(|i| Some((i, gap_before(i)?)))
+        .collect();
+    let narrowest = gaps
+        .iter()
+        .map(|g| g.1)
+        .chain((incoming > 0.0).then_some(incoming))
+        .reduce(f32::min)?;
+    let n = gaps.len() + usize::from(incoming > 0.0);
+    let cut = overflow / n as f32;
+    if cut > narrowest / 2.0 + 0.001 {
+        return None;
+    }
+    let cut = ((cut * 4.0).round() / 4.0).min(narrowest / 2.0);
+    let mut shift = 0.0;
+    let mut next_gap = gaps.iter().map(|g| g.0).peekable();
+    for (i, c) in chunks.iter_mut().enumerate() {
+        if next_gap.next_if_eq(&i).is_some() {
+            shift += cut;
+        }
+        c.x_offset -= shift;
+    }
+    Some(cut)
 }
 
 pub(super) fn build_tabbed_line(
@@ -4338,6 +4429,7 @@ mod tests {
             squeeze_spaces,
             hyphen_breaks: true,
             dash_nbsp_breaks: true,
+            squeeze_auto_gaps: false,
             squeeze_line: false,
             line_reserve: 0.0,
             expand_shift_return: true,
@@ -4453,6 +4545,7 @@ mod tests {
                     squeeze_spaces: true,
                     hyphen_breaks: true,
                     dash_nbsp_breaks: true,
+                    squeeze_auto_gaps: false,
                     punct_half_out: false,
                     expand_shift_return: true,
                     ul_trail_space: false,
@@ -5590,6 +5683,29 @@ mod tests {
         let plain = spaced_width(&entry, &run, "AV", 10.0);
         let with_zw = spaced_width(&entry, &run, "A\u{200B}\u{FEFF}V", 10.0);
         assert!((plain - with_zw).abs() < 1e-4, "{plain} vs {with_zw}");
+    }
+
+    #[test]
+    fn autospace_gaps_narrow_to_half_to_keep_the_last_character() {
+        // japanese_rirekisho at 7pt: "･契約社員/週" 20 時, then 間 overflows.
+        let chunk = |x: f32, w: f32, auto: bool| WordChunk {
+            auto_space_before: auto,
+            ..WordChunk::blank("F1".into(), 7.0, x, w)
+        };
+        let line = || {
+            vec![
+                chunk(0.0, 42.0, false),
+                chunk(43.75, 7.0, true),
+                chunk(52.5, 7.0, true),
+            ]
+        };
+        let mut chunks = line();
+        // 0.85pt a gap rounds to 0.75: the gaps show 1.0pt.
+        assert_eq!(super::squeeze_auto_gaps(&mut chunks, 0.0, 1.7), Some(0.75));
+        assert_eq!(chunks[1].x_offset, 43.0);
+        assert_eq!(chunks[2].x_offset, 51.0);
+        // 0.9pt a gap is more than half of 1.75: the character wraps.
+        assert_eq!(super::squeeze_auto_gaps(&mut line(), 0.0, 1.8), None);
     }
 
     #[test]
