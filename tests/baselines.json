@@ -11251,8 +11251,8 @@
     "a11y_text": 1.0
   },
   "scraped/czech_wastewater_discharge_permit": {
-    "jaccard": 0.8471,
-    "ssim": 0.927,
+    "jaccard": 0.8467,
+    "ssim": 0.9271,
     "text_boundary": 0.9878,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11758,7 +11758,7 @@
     "a11y_text": 1.0
   },
   "scraped/japanese_land_development_sign_form": {
-    "jaccard": 0.7306,
+    "jaccard": 0.7297,
     "ssim": 0.8885,
     "text_boundary": 1.0,
     "ua_fail": 4,
