@@ -6,20 +6,14 @@ Open work only. Finished rounds, their rules and evidence live in git history
 ## Open fixture leads
 
 **Hunt round 2026-12-10 (probes in the worktree's tests/output/hunt-probes/):**
-- Footer floats push the body up (trnava p1, 3 lines short): a `wrapSquare` or
-  `wrapTopAndBottom` picture in the first-page footer, page-anchored at
-  767.65pt from the top, 23.2pt tall, ends Word's body at 717.5 (wrapNone:
-  752.75, same as ours). Half height ends it one line lower (729.2); moved 50pt
-  up into the body area, lines wrap around the picture's exact rect. Both
-  below-body points fit "body bottom = picture top − height − ~14.65pt", but
-  that is two points: probe the footer distance and the footer paragraph's
-  size before building it.
-- Auto-space gaps squeeze to fit a line (japanese_rirekisho p2, cell 3 of the
-  example row, compat 15, balanceSingleByteDoubleByteWidth): "･契約社員/週20時間"
-  at 7pt in a 65.45pt cell keeps one line in Word with the two CJK/digit gaps
-  at 1.25pt instead of 1.75 (0.25 em); we wrap "間" and justify. Probe the
-  squeeze floor (the worst-10 round saw 0.25 → ~0.16 em under
-  compressPunctuation).
+- Compat-14 autoSpaceDE gaps: the 2013+ squeeze (gaps narrow to half to
+  keep a line's last character) is gated to compat 15; the 2010 layout
+  kept taiwanese_education_fraud_ruling's fourteen gaps. Where compat 14
+  narrows them (after the marks, see the worst-10 note) is unprobed.
+- Footer text beside a wide footer float: the footer's height is measured
+  like Word's (the paragraph pushed below the float), but where Word draws
+  a footer paragraph that has text in that case is unprobed (trnava's is
+  empty).
 - `tblpYSpec` under page or margin anchors (top/center/bottom/inside/outside
   alignment against the page or margin) is not read at all; only the
   text-anchor lift is.
