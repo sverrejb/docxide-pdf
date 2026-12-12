@@ -14,6 +14,17 @@ Open work only. Finished rounds, their rules and evidence live in git history
   like Word's (the paragraph pushed below the float), but where Word draws
   a footer paragraph that has text in that case is unprobed (trnava's is
   empty).
+- czech_wastewater_discharge_permit p1 title (centred caps Arial 16pt): with
+  space kerning its glyphs sit closer to Word's inside the line, but the line
+  starts 0.25pt right of Word's 83.03pt (−0.04 J); Word's line must be
+  narrower still. Check which pairs Word kerns in caps runs.
+- Subagent leftovers from the hunt fixes: karelia floats wrap 0.25pt off,
+  the gap beside its floating table, 0.5pt offsets on pages 10–11;
+  pediatric_triage outline joins, centre-anchored boxes 0.25pt high,
+  horizontal drift, arrow wing taper, VML-fallback arrows, and its tagging
+  (TxtBnd 66.7, a11y_missing 96: flowchart box text not in the tree?);
+  anchor_meadow inline boxes ignore text and pictures on their line and
+  never wrap (`place_on_line`, placed in the parser).
 - `tblpYSpec` under page or margin anchors (top/center/bottom/inside/outside
   alignment against the page or margin) is not read at all; only the
   text-anchor lift is.

@@ -176,3 +176,19 @@ A-note: `Conversion::missing_fonts` has no CLI output; add `--list-missing-fonts
 Layout rules found by the harvest (they go to their own focus docs/roadmap), cloud runs (no
 Word, no private fonts there), changing the skill's standing rules (derive from Word, one
 commit per rule, drops need the user).
+
+## Hunt mode (first run 2026-12-10/12)
+
+- `/scrape-new-fixtures hunt 5`: 4 batches of 12 downloads, 24 Word exports
+  for 5 hits (about one hit per five exports) plus 2 over quota; 43 rejects
+  queued in `downloads/untracked-queue` with `why.txt`.
+- The novelty census found little (rare elements were mostly rsid/protection
+  noise); the structure counts (tables, anchors, text boxes, CJK) did the
+  ranking.
+- Probe economy: one export can carry a whole sweep. Use one section per
+  variant (each with its own first-page footer) and 2pt exact body lines to
+  read a body limit to 2pt, or 200+ rows stepping the right indent 0.1pt to
+  read a squeeze threshold. Two exports settled two rules.
+- Before the push, `git fetch`, rebase, re-run the full suite and re-accept.
+  Audit `tests/baselines.json` against origin/main per metric: the dry-run
+  display rounds to 0.1, so it hid a −0.04 J drop.
