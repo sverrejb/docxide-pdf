@@ -2142,8 +2142,8 @@
     "a11y_text": 1.0
   },
   "cases/case6": {
-    "jaccard": 0.8489,
-    "ssim": 0.9248,
+    "jaccard": 0.9128,
+    "ssim": 0.9701,
     "text_boundary": 1.0,
     "convert_ms": 15.3,
     "ua_fail": 2,
@@ -9383,8 +9383,8 @@
     "a11y_text": 1.0
   },
   "cases/text-box-cell-anchor": {
-    "jaccard": 0.9733,
-    "ssim": 0.9929,
+    "jaccard": 0.9785,
+    "ssim": 0.9962,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,

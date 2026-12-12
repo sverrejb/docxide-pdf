@@ -1045,8 +1045,19 @@ pub(super) fn auto_fit_columns(
         .zip(&slack_floor)
         .map(|(w, f)| (w - f).max(0.0))
         .sum();
-    if extra_needed > 0.0 && shrinkable > 0.0 {
-        let factor = extra_needed.min(shrinkable) / shrinkable;
+    // An AutoFit-width table grows past its grid for a longest word, up to
+    // the room beside its indent, before it squeezes the other columns
+    // (case6: Word widens "/api/auth/refresh"'s column and keeps the rest,
+    // the table reaching the text width plus both cell margins).
+    let target = match fill_width {
+        Some(fill) if table.auto_width && extra_needed > 0.0 => {
+            total.max((total + extra_needed).min(fill - table.table_indent + overhang))
+        }
+        _ => total,
+    };
+    let squeeze = extra_needed - (target - total);
+    if squeeze > 0.0 && shrinkable > 0.0 {
+        let factor = squeeze.min(shrinkable) / shrinkable;
         for i in 0..ncols {
             if widths[i] > slack_floor[i] {
                 let available = widths[i] - slack_floor[i];
@@ -1054,8 +1065,8 @@ pub(super) fn auto_fit_columns(
             }
         }
         let new_total: f32 = widths.iter().sum();
-        if (new_total - total).abs() > 0.01 {
-            let scale = total / new_total;
+        if (new_total - target).abs() > 0.01 {
+            let scale = target / new_total;
             for w in &mut widths {
                 *w *= scale;
             }
@@ -1161,6 +1172,33 @@ mod tests {
             ),
             &[122.0, 122.0, 122.0, 122.0, 12.0, 12.0],
         );
+    }
+
+    #[test]
+    fn autofit_width_table_grows_for_a_long_word_before_squeezing() {
+        let cell = |text: &str| {
+            format!(
+                r#"<w:tc><w:tcPr><w:tcW w:w="1000" w:type="dxa"/></w:tcPr><w:p><w:r><w:rPr><w:rFonts w:ascii="TestFont" w:hAnsi="TestFont"/><w:sz w:val="20"/></w:rPr><w:t>{text}</w:t></w:r></w:p></w:tc>"#
+            )
+        };
+        let xml = format!(
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblW w:type="auto" w:w="0"/></w:tblPr><w:tblGrid><w:gridCol w:w="1000"/><w:gridCol w:w="1000"/></w:tblGrid><w:tr>{}{}</w:tr></w:tbl><w:sectPr/></w:body></w:document>"#,
+            cell("abcdefghijklmnop"),
+            cell("x"),
+        );
+        let doc = crate::docx::parse_document_xml(&xml);
+        let Block::Table(table) = &doc.sections[0].blocks[0] else {
+            panic!("table");
+        };
+        let fonts = HashMap::from([("TestFont".into(), FontEntry::stub())]);
+        let fit = |fill: f32| auto_fit_columns(table, &fonts, None, Some(fill), 10.8);
+        let close = |got: Vec<f32>, want: [f32; 2]| {
+            assert!(got.iter().zip(want).all(|(g, w)| (g - w).abs() < 0.01), "{got:?}");
+        };
+        // Room for the 81pt word column: the other column keeps its 50pt.
+        close(fit(200.0), [81.0, 50.0]);
+        // 10.2pt short of room (131 − 120.8): the other column gives it up.
+        close(fit(110.0), [81.0, 39.8]);
     }
 
     #[test]

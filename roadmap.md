@@ -742,7 +742,7 @@ Open queue from the large-corpus and focus-fixture rounds:
   per cell) keeps Word's saved grid 2091/1909, we split 100/100; case61's
   200-twip column is widened to fit its text by Word (its "merged" cells
   carry no gridSpan), and its table 2 first column is 9.6pt too wide in
-  ours; case6 and case52/53 whole columns shifted 7–11pt; air_pollution's
+  ours; case52/53 whole columns shifted 7–11pt; air_pollution's
   dot lines fit 42 dots in Word, 41 in ours. Re-measure after the
   preferred-cell-width work (PR #149).
 - **Over-wide AutoFit cells** (2026-11-08, case100 probes): squeezed by room
