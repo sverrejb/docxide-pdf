@@ -1078,11 +1078,12 @@ fn place_on_line(
     }
     let (width, height) = (extent.width_pt, extent.height_pt);
     let drop = line.height - height;
+    let down = drop.max(0.0);
     for item in items.iter_mut() {
         match item {
-            RunDrawingResult::TextBox(tb) => shift_textbox(tb, line.x, drop.max(0.0)),
-            RunDrawingResult::Floating(fi) => shift_floating(fi, line.x, drop.max(0.0)),
-            RunDrawingResult::Connector(c) => shift_connector(c, line.x, drop.max(0.0)),
+            RunDrawingResult::TextBox(tb) => shift_textbox(tb, line.x, down),
+            RunDrawingResult::Floating(fi) => shift_floating(fi, line.x, down),
+            RunDrawingResult::Connector(c) => shift_connector(c, line.x, down),
             _ => {}
         }
     }

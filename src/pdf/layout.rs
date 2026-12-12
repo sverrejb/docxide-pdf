@@ -2918,6 +2918,8 @@ pub(super) fn build_paragraph_lines(
                 }
             }
 
+            // Where the word goes once squeezing moved the line's end to `x`.
+            let pen_x = |x: f32, pending: f32| if need_space { x + pending } else { x };
             // compressPunctuation: before wrapping, make room for this word by
             // squeezing the full-width punctuation already on the line (and,
             // under the 2010 layout, the word's own closing mark, whose cut
@@ -2940,15 +2942,7 @@ pub(super) fn build_paragraph_lines(
                         .then_some(eff_fs),
                 ) {
                 current_x = current_chunks.last().map_or(0.0, |c| c.x_offset + c.width);
-                (
-                    if need_space {
-                        current_x + pending_space_w
-                    } else {
-                        current_x
-                    },
-                    false,
-                    cut,
-                )
+                (pen_x(current_x, pending_space_w), false, cut)
             } else {
                 (proposed_x, overflows, 0.0)
             };
@@ -2972,14 +2966,7 @@ pub(super) fn build_paragraph_lines(
                 if incoming_gap > 0.0 {
                     pending_space_w -= cut;
                 }
-                (
-                    if need_space {
-                        current_x + pending_space_w
-                    } else {
-                        current_x
-                    },
-                    false,
-                )
+                (pen_x(current_x, pending_space_w), false)
             } else {
                 (proposed_x, overflows)
             };
@@ -3679,7 +3666,7 @@ fn squeeze_auto_gaps(chunks: &mut [WordChunk], incoming: f32, overflow: f32) -> 
     if cut > narrowest / 2.0 + 0.001 {
         return None;
     }
-    let cut = ((cut * 4.0).round() / 4.0).min(narrowest / 2.0);
+    let cut = super::line_render::quarter_pt(cut).min(narrowest / 2.0);
     let mut shift = 0.0;
     let mut next_gap = gaps.iter().map(|g| g.0).peekable();
     for (i, c) in chunks.iter_mut().enumerate() {

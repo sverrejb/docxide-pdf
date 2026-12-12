@@ -326,9 +326,8 @@ fn natural_widths(
                     // a `tblW auto` cell, text 60.8pt: left 5pt → 66.1pt,
                     // right 20pt → 81.1pt, left 20pt hanging 10pt → 71.1pt,
                     // first line 28.35pt → 61.1pt).
-                    let first_line = para.indent_first_line - para.indent_hanging;
-                    let indents = para.indent_left + para.indent_right + first_line.min(0.0);
-                    let required = para_w + h_pad + indents;
+                    let (before, after) = super::helpers::border_box_indents(para);
+                    let required = para_w + h_pad + before + after;
                     if required > current {
                         let preferred: f32 = table.col_widths[grid_col..end].iter().sum();
                         for col in grid_col..end {
@@ -684,10 +683,8 @@ fn cell_preferred_widths(
     // tw cells fill a 436.95pt host, the column boundary 380.2pt in, under
     // grids of 7586/1113, 6000/2699 and 5000/1000 tw alike; karelia page 11).
     if overflows(&widths) {
-        let floor: Vec<f32> = min_content_widths(table, fonts)
-            .iter()
-            .zip(min_widths)
-            .map(|(first_line, floor)| first_line.max(*floor))
+        let floor: Vec<f32> = squeeze_floor_widths(table, fonts, min_widths)
+            .into_iter()
             .zip(hard_content_widths(table, true))
             .map(|(m, h)| {
                 m.max(h)
@@ -702,6 +699,21 @@ fn cell_preferred_widths(
 /// Each grid column's narrowest auto-fit width: its longest word, and at
 /// least its widest picture, since a picture never wraps (advocacy's nested
 /// picture table collapsed to its padding, the picture clipped away).
+/// The width a squeeze leaves each column of `table`: its `floor`, or its
+/// longest word with the first-line indent if wider (the room a column gives
+/// up is measured above its first line too).
+pub(super) fn squeeze_floor_widths(
+    table: &Table,
+    fonts: &HashMap<String, FontEntry>,
+    floor: &[f32],
+) -> Vec<f32> {
+    min_content_widths(table, fonts)
+        .into_iter()
+        .zip(floor)
+        .map(|(first_line, floor)| first_line.max(*floor))
+        .collect()
+}
+
 pub(super) fn autofit_min_widths(table: &Table, fonts: &HashMap<String, FontEntry>) -> Vec<f32> {
     min_floor_widths(table, fonts)
         .iter()
@@ -1015,21 +1027,24 @@ pub(super) fn auto_fit_columns(
     // though no column is widened for one (`min_floor_widths`):
     // autofit-indent-first-line's 4.9pt first line moves Word's third
     // column 0.25pt right.
-    let slack_floor: Vec<f32> = min_content_widths(table, fonts)
-        .iter()
-        .zip(&min_widths)
-        .map(|(first_line, floor)| first_line.max(*floor))
-        .collect();
     let mut extra_needed: f32 = 0.0;
-    let mut shrinkable: f32 = 0.0;
     for i in (0..ncols).filter(|_| !pct_shares) {
         if min_widths[i] > widths[i] {
             extra_needed += min_widths[i] - widths[i];
             widths[i] = min_widths[i];
-        } else {
-            shrinkable += (widths[i] - slack_floor[i]).max(0.0);
         }
     }
+    // A widened column sits at its floor, so it has no room to give.
+    let slack_floor = if extra_needed > 0.0 {
+        squeeze_floor_widths(table, fonts, &min_widths)
+    } else {
+        Vec::new()
+    };
+    let shrinkable: f32 = widths
+        .iter()
+        .zip(&slack_floor)
+        .map(|(w, f)| (w - f).max(0.0))
+        .sum();
     if extra_needed > 0.0 && shrinkable > 0.0 {
         let factor = extra_needed.min(shrinkable) / shrinkable;
         for i in 0..ncols {

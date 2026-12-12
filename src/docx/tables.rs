@@ -156,12 +156,6 @@ impl CondFormat {
     }
 }
 
-/// A row whose cells are all vertically merged and all hide their marks is
-/// as tall as its end-of-row mark at least, an empty paragraph in the default
-/// paragraph style (Word online probes 2026-12-10 on
-/// sungurlare_school_lunch_tender_list's menu titles: such rows are 25.44pt
-/// under Calibri 11 / 1.15 / 10pt after, 15.44 with no space after, 38.08
-/// under 20pt; without hideMark, or unmerged, the cells size the row).
 /// How far Word lifts a `vertAnchor="text"` table for its `tblpYSpec`, in
 /// points. The spec ignores the attribute under a text anchor, but Word lifts
 /// the table a quarter point per value past "top" and moves the line before
@@ -179,6 +173,12 @@ fn text_relative_lift(y_spec: Option<&str>) -> Option<f32> {
     }
 }
 
+/// A row whose cells are all vertically merged and all hide their marks is
+/// as tall as its end-of-row mark at least, an empty paragraph in the default
+/// paragraph style (Word online probes 2026-12-10 on
+/// sungurlare_school_lunch_tender_list's menu titles: such rows are 25.44pt
+/// under Calibri 11 / 1.15 / 10pt after, 15.44 with no space after, 38.08
+/// under 20pt; without hideMark, or unmerged, the cells size the row).
 fn row_end_mark<R: Read + Seek>(
     cells: &[TableCell],
     ctx: &mut ParseContext<'_, R>,
@@ -322,9 +322,11 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
         let bottom_from_text = twips_attr(tblp, "bottomFromText").unwrap_or(0.0);
         let left_from_text = twips_attr(tblp, "leftFromText").unwrap_or(0.0);
         let right_from_text = twips_attr(tblp, "rightFromText").unwrap_or(0.0);
-        let text_relative_lift = (v_anchor == "text")
-            .then(|| text_relative_lift(tblp.attribute((WML_NS, "tblpYSpec"))))
-            .flatten();
+        let lift = if v_anchor == "text" {
+            text_relative_lift(tblp.attribute((WML_NS, "tblpYSpec")))
+        } else {
+            None
+        };
         TablePosition {
             allow_overlap: tbl_pr
                 .and_then(|pr| wml(pr, "tblOverlap"))
@@ -338,7 +340,7 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
             bottom_from_text,
             left_from_text,
             right_from_text,
-            text_relative_lift,
+            text_relative_lift: lift,
         }
     });
 

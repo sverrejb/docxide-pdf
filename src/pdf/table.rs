@@ -24,7 +24,7 @@ use super::layout::{
 };
 use super::table_columns::{
     apply_pct_width, auto_fit_columns, autofit_min_widths, cell_span_width, cell_x_offset,
-    fixed_columns, min_content_widths, squeeze_to_width,
+    fixed_columns, min_content_widths, squeeze_floor_widths, squeeze_to_width,
 };
 use super::table_layout::{
     CellContentItem, CellFloatingImageLayout, CellLayout, CellParagraphLayout, HfSubstitution,
@@ -2765,12 +2765,10 @@ impl<'t> TextboxTable<'t> {
                 let floor: f32 = min.iter().sum();
                 // The room each column gives up is measured above its first
                 // line, as in `auto_fit_columns`'s squeeze.
-                let room_floor: Vec<f32> = min_content_widths(table, ctx.fonts)
-                    .iter()
-                    .zip(&min)
-                    .map(|(first_line, floor)| first_line.max(*floor))
-                    .collect();
-                squeeze_to_width(&mut widths, &room_floor, area_w.max(floor));
+                if widths.iter().sum::<f32>() > area_w.max(floor) {
+                    let room_floor = squeeze_floor_widths(table, ctx.fonts, &min);
+                    squeeze_to_width(&mut widths, &room_floor, area_w.max(floor));
+                }
             }
             widths
         };
