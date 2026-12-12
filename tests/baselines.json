@@ -1026,8 +1026,8 @@
     "a11y_text": 1.0
   },
   "cases/case16": {
-    "jaccard": 0.9968,
-    "ssim": 0.9963,
+    "jaccard": 0.997,
+    "ssim": 0.9967,
     "text_boundary": 1.0,
     "convert_ms": 51.2,
     "ua_fail": 3,
@@ -1778,8 +1778,8 @@
     "a11y_text": 1.0
   },
   "cases/case27": {
-    "jaccard": 0.9971,
-    "ssim": 0.9961,
+    "jaccard": 0.9981,
+    "ssim": 0.9971,
     "text_boundary": 1.0,
     "convert_ms": 4.9,
     "ua_fail": 3,
@@ -1961,7 +1961,7 @@
     "a11y_text": 1.0
   },
   "cases/case42": {
-    "jaccard": 0.9404,
+    "jaccard": 0.9406,
     "ssim": 0.953,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -2122,8 +2122,8 @@
     "a11y_text": 1.0
   },
   "cases/case57": {
-    "jaccard": 0.9693,
-    "ssim": 0.9636,
+    "jaccard": 0.9699,
+    "ssim": 0.9639,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -2133,7 +2133,7 @@
   },
   "cases/case59": {
     "jaccard": 0.9316,
-    "ssim": 0.9239,
+    "ssim": 0.9238,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -2600,7 +2600,7 @@
   },
   "cases/cell-inline-body": {
     "jaccard": 0.9981,
-    "ssim": 0.997,
+    "ssim": 0.9959,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -2620,7 +2620,7 @@
   },
   "cases/cell-inline-header": {
     "jaccard": 0.9872,
-    "ssim": 0.9977,
+    "ssim": 0.9974,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -2630,7 +2630,7 @@
   },
   "cases/cell-inline-nested": {
     "jaccard": 0.9981,
-    "ssim": 0.997,
+    "ssim": 0.9959,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -2640,7 +2640,7 @@
   },
   "cases/cell-inline-tabbed": {
     "jaccard": 0.9981,
-    "ssim": 0.9969,
+    "ssim": 0.9958,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -5264,7 +5264,7 @@
   },
   "cases/identical-parts-and-fonts": {
     "jaccard": 0.9871,
-    "ssim": 0.9844,
+    "ssim": 0.988,
     "text_boundary": 0.5,
     "ua_fail": 3,
     "a11y_missing": 3,
@@ -5846,7 +5846,7 @@
   },
   "cases/leading-picture-image-fits": {
     "jaccard": 0.9998,
-    "ssim": 0.9982,
+    "ssim": 0.9968,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -5856,7 +5856,7 @@
   },
   "cases/leading-picture-image-no-spaces": {
     "jaccard": 0.9998,
-    "ssim": 0.9982,
+    "ssim": 0.9968,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -5866,7 +5866,7 @@
   },
   "cases/leading-picture-image-overflow": {
     "jaccard": 0.9998,
-    "ssim": 0.9992,
+    "ssim": 0.9979,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -7574,7 +7574,7 @@
   },
   "cases/picture-padding-mixed": {
     "jaccard": 0.9999,
-    "ssim": 0.9989,
+    "ssim": 0.9995,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -7584,7 +7584,7 @@
   },
   "cases/picture-padding-no-padding": {
     "jaccard": 0.9999,
-    "ssim": 0.9995,
+    "ssim": 0.9997,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -7594,7 +7594,7 @@
   },
   "cases/picture-padding-no-placeholder": {
     "jaccard": 0.9999,
-    "ssim": 0.9989,
+    "ssim": 0.9995,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -7604,7 +7604,7 @@
   },
   "cases/picture-padding-small-picture-font": {
     "jaccard": 0.9999,
-    "ssim": 0.9989,
+    "ssim": 0.9995,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -7614,7 +7614,7 @@
   },
   "cases/picture-part-reuse": {
     "jaccard": 0.9942,
-    "ssim": 0.9813,
+    "ssim": 0.9848,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -9814,7 +9814,7 @@
   },
   "cases/torture_test": {
     "jaccard": 0.8994,
-    "ssim": 0.946,
+    "ssim": 0.9457,
     "text_boundary": 0.9821,
     "ua_fail": 3,
     "a11y_missing": 39,
@@ -10680,8 +10680,8 @@
     "a11y_text": 1.0
   },
   "scraped/advocacy_initiative_newsletter_2013": {
-    "jaccard": 0.7619,
-    "ssim": 0.9062,
+    "jaccard": 0.7624,
+    "ssim": 0.9063,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -10701,7 +10701,7 @@
     "a11y_text": 0.7585
   },
   "scraped/alamo_colleges_lease_agreement": {
-    "jaccard": 0.875,
+    "jaccard": 0.8751,
     "ssim": 0.9493,
     "text_boundary": 0.9964,
     "ua_fail": 2,
@@ -10731,8 +10731,8 @@
     "a11y_text": 0.985
   },
   "scraped/americas_counter_terrorism_agenda": {
-    "jaccard": 0.873,
-    "ssim": 0.9473,
+    "jaccard": 0.8733,
+    "ssim": 0.9474,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 7,
@@ -10851,8 +10851,8 @@
     "a11y_text": 0.9972
   },
   "scraped/brazilian_logistics_study": {
-    "jaccard": 0.8845,
-    "ssim": 0.9555,
+    "jaccard": 0.8848,
+    "ssim": 0.9556,
     "text_boundary": 0.9939,
     "convert_ms": 744.0,
     "ua_fail": 3,
@@ -10943,7 +10943,7 @@
     "a11y_text": 0.9083
   },
   "scraped/catalan_university_transfer_offer": {
-    "jaccard": 0.9498,
+    "jaccard": 0.9499,
     "ssim": 0.9708,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -11004,8 +11004,8 @@
     "a11y_text": 1.0
   },
   "scraped/classroom_weekly_newsletter": {
-    "jaccard": 0.9872,
-    "ssim": 0.9898,
+    "jaccard": 0.9883,
+    "ssim": 0.9901,
     "text_boundary": 0.6923,
     "convert_ms": 59.6,
     "ua_fail": 3,
@@ -11045,7 +11045,7 @@
     "a11y_text": 0.9978
   },
   "scraped/cote_dazur_phd_grants_call": {
-    "jaccard": 0.857,
+    "jaccard": 0.8569,
     "ssim": 0.9455,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -11097,8 +11097,8 @@
     "a11y_text": 1.0
   },
   "scraped/croatian_thesis_topic_approval_form": {
-    "jaccard": 0.9727,
-    "ssim": 0.9945,
+    "jaccard": 0.9762,
+    "ssim": 0.9949,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11107,8 +11107,8 @@
     "a11y_text": 1.0
   },
   "scraped/cyprus_ucits_marketing_registry": {
-    "jaccard": 0.9406,
-    "ssim": 0.9825,
+    "jaccard": 0.9433,
+    "ssim": 0.9826,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11189,8 +11189,8 @@
     "a11y_text": 1.0
   },
   "scraped/czech_kindergarten_catchment_streets": {
-    "jaccard": 0.886,
-    "ssim": 0.9729,
+    "jaccard": 0.8861,
+    "ssim": 0.9737,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11199,7 +11199,7 @@
     "a11y_text": 1.0
   },
   "scraped/czech_maturita_oral_reading_list": {
-    "jaccard": 0.8974,
+    "jaccard": 0.8975,
     "ssim": 0.9803,
     "text_boundary": 0.9767,
     "ua_fail": 0,
@@ -11210,7 +11210,7 @@
   },
   "scraped/czech_municipal_grant_form": {
     "jaccard": 0.8955,
-    "ssim": 0.9622,
+    "ssim": 0.9623,
     "text_boundary": 0.9808,
     "convert_ms": 34.9,
     "ua_fail": 2,
@@ -11231,8 +11231,8 @@
     "a11y_text": 1.0
   },
   "scraped/czech_village_budget_commentary": {
-    "jaccard": 0.6234,
-    "ssim": 0.9591,
+    "jaccard": 0.6238,
+    "ssim": 0.9599,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11312,7 +11312,7 @@
   },
   "scraped/door_air_cooling_unit_spec": {
     "jaccard": 0.7237,
-    "ssim": 0.8347,
+    "ssim": 0.8348,
     "text_boundary": 0.8938,
     "ua_fail": 2,
     "a11y_missing": 0
@@ -11348,7 +11348,7 @@
     "a11y_text": 1.0
   },
   "scraped/dutch_government_budget_letter": {
-    "jaccard": 0.8925,
+    "jaccard": 0.8929,
     "ssim": 0.9576,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -11389,8 +11389,8 @@
     "a11y_text": 1.0
   },
   "scraped/education_consultant_posting": {
-    "jaccard": 0.91,
-    "ssim": 0.9642,
+    "jaccard": 0.9102,
+    "ssim": 0.9644,
     "text_boundary": 1.0,
     "convert_ms": 47.1,
     "ua_fail": 2,
@@ -11401,7 +11401,7 @@
   },
   "scraped/english_town_council_report": {
     "jaccard": 0.9498,
-    "ssim": 0.9575,
+    "ssim": 0.9576,
     "text_boundary": 0.9657,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11441,7 +11441,7 @@
   },
   "scraped/family_kinship_lesson_plan": {
     "jaccard": 0.8775,
-    "ssim": 0.9352,
+    "ssim": 0.9353,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11482,8 +11482,8 @@
     "a11y_text": 0.9805
   },
   "scraped/florida_fast_progress_parent_letter": {
-    "jaccard": 0.8767,
-    "ssim": 0.9633,
+    "jaccard": 0.877,
+    "ssim": 0.9635,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11502,8 +11502,8 @@
     "a11y_text": 1.0
   },
   "scraped/french_sexual_health_youth_strategy": {
-    "jaccard": 0.6526,
-    "ssim": 0.8428,
+    "jaccard": 0.6529,
+    "ssim": 0.8432,
     "text_boundary": 0.9423,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11522,8 +11522,8 @@
     "a11y_text": 0.8988
   },
   "scraped/german_mezzo_soprano_bio": {
-    "jaccard": 0.9193,
-    "ssim": 0.9677,
+    "jaccard": 0.9194,
+    "ssim": 0.9686,
     "text_boundary": 1.0,
     "convert_ms": 33.4,
     "ua_fail": 3,
@@ -11604,8 +11604,8 @@
     "a11y_text": 1.0
   },
   "scraped/indonesian_benchmarking_guide": {
-    "jaccard": 0.8707,
-    "ssim": 0.9346,
+    "jaccard": 0.8726,
+    "ssim": 0.9349,
     "text_boundary": 0.9742,
     "convert_ms": 170.5,
     "ua_fail": 3,
@@ -11646,7 +11646,7 @@
   },
   "scraped/irish_school_enrollment_form": {
     "jaccard": 0.9281,
-    "ssim": 0.9598,
+    "ssim": 0.9597,
     "text_boundary": 0.823,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -11686,7 +11686,7 @@
   },
   "scraped/italian_evaluation_minutes": {
     "jaccard": 0.9654,
-    "ssim": 0.9799,
+    "ssim": 0.9798,
     "text_boundary": 1.0,
     "convert_ms": 115.1,
     "ua_fail": 2,
@@ -11707,7 +11707,7 @@
     "a11y_text": 1.0
   },
   "scraped/italian_school_exit_authorization": {
-    "jaccard": 0.7142,
+    "jaccard": 0.7143,
     "ssim": 0.8356,
     "text_boundary": 0.9231,
     "ua_fail": 4,
@@ -11727,8 +11727,8 @@
     "a11y_text": 1.0
   },
   "scraped/italian_teacher_hiring_preferences": {
-    "jaccard": 0.8857,
-    "ssim": 0.9407,
+    "jaccard": 0.8843,
+    "ssim": 0.9405,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11848,7 +11848,7 @@
     "a11y_text": 1.0
   },
   "scraped/learning_cultures_dissertation": {
-    "jaccard": 0.6797,
+    "jaccard": 0.6798,
     "ssim": 0.7728,
     "text_boundary": 0.9749,
     "convert_ms": 1027.5,
@@ -11890,7 +11890,7 @@
     "a11y_text": 1.0
   },
   "scraped/lithuanian_food_quality_order": {
-    "jaccard": 0.836,
+    "jaccard": 0.8361,
     "ssim": 0.9204,
     "text_boundary": 1.0,
     "convert_ms": 5.6,
@@ -11962,8 +11962,8 @@
     "a11y_text": 1.0
   },
   "scraped/massachusetts_community_sanitation": {
-    "jaccard": 0.9094,
-    "ssim": 0.9742,
+    "jaccard": 0.911,
+    "ssim": 0.9749,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -11982,7 +11982,7 @@
     "a11y_text": 1.0
   },
   "scraped/mathematics_teaching_learning_difficulties": {
-    "jaccard": 0.8585,
+    "jaccard": 0.8587,
     "ssim": 0.9364,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -12002,7 +12002,7 @@
     "a11y_text": 0.292
   },
   "scraped/mongolian_human_rights_law": {
-    "jaccard": 0.8678,
+    "jaccard": 0.8679,
     "ssim": 0.9465,
     "text_boundary": 1.0,
     "convert_ms": 32.0,
@@ -12033,8 +12033,8 @@
     "a11y_text": 1.0
   },
   "scraped/oahu_burial_council_minutes": {
-    "jaccard": 0.924,
-    "ssim": 0.9715,
+    "jaccard": 0.9241,
+    "ssim": 0.9716,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12053,8 +12053,8 @@
     "a11y_text": 1.0
   },
   "scraped/parish_housing_data_profile": {
-    "jaccard": 0.9251,
-    "ssim": 0.9708,
+    "jaccard": 0.9261,
+    "ssim": 0.9714,
     "text_boundary": 1.0,
     "convert_ms": 97.8,
     "ua_fail": 3,
@@ -12064,7 +12064,7 @@
     "a11y_text": 1.0
   },
   "scraped/pasto_city_hall_press_bulletin": {
-    "jaccard": 0.9725,
+    "jaccard": 0.9724,
     "ssim": 0.9845,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -12074,7 +12074,7 @@
     "a11y_text": 1.0
   },
   "scraped/pediatric_triage_management_flowchart": {
-    "jaccard": 0.9311,
+    "jaccard": 0.9313,
     "ssim": 0.9635,
     "text_boundary": 0.6667,
     "ua_fail": 3,
@@ -12084,7 +12084,7 @@
     "a11y_text": 0.9521
   },
   "scraped/pendulum_mechanics_oscillation_lab": {
-    "jaccard": 0.7919,
+    "jaccard": 0.792,
     "ssim": 0.9235,
     "text_boundary": 0.9167,
     "ua_fail": 3,
@@ -12198,7 +12198,7 @@
   },
   "scraped/polish_municipal_letter": {
     "jaccard": 0.8475,
-    "ssim": 0.9287,
+    "ssim": 0.9288,
     "text_boundary": 1.0,
     "convert_ms": 11.8,
     "ua_fail": 3,
@@ -12239,7 +12239,7 @@
     "a11y_text": 1.0
   },
   "scraped/premises_approval_registration_form": {
-    "jaccard": 0.8924,
+    "jaccard": 0.8926,
     "ssim": 0.9587,
     "text_boundary": 0.9446,
     "ua_fail": 0,
@@ -12249,7 +12249,7 @@
     "a11y_text": 0.9896
   },
   "scraped/primary_care_safeguarding_annual_review": {
-    "jaccard": 0.8121,
+    "jaccard": 0.8122,
     "ssim": 0.9242,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -12259,8 +12259,8 @@
     "a11y_text": 0.9956
   },
   "scraped/primary_maths_counting_rap": {
-    "jaccard": 0.9721,
-    "ssim": 0.969,
+    "jaccard": 0.9722,
+    "ssim": 0.9691,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12311,7 +12311,7 @@
   },
   "scraped/renewable_dispatch_committee_agenda": {
     "jaccard": 0.9656,
-    "ssim": 0.9448,
+    "ssim": 0.9443,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12370,8 +12370,8 @@
     "a11y_text": 1.0
   },
   "scraped/russian_chess_pawn_lesson": {
-    "jaccard": 0.9256,
-    "ssim": 0.9736,
+    "jaccard": 0.926,
+    "ssim": 0.9757,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12544,8 +12544,8 @@
     "a11y_text": 1.0
   },
   "scraped/scottish_fundraising_awards_campaign": {
-    "jaccard": 0.8388,
-    "ssim": 0.9333,
+    "jaccard": 0.84,
+    "ssim": 0.9338,
     "text_boundary": 0.9552,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12697,7 +12697,7 @@
   },
   "scraped/spanish_secondary_school_program_form": {
     "jaccard": 0.4233,
-    "ssim": 0.4678,
+    "ssim": 0.468,
     "text_boundary": 0.6667,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12706,7 +12706,7 @@
     "a11y_text": 1.0
   },
   "scraped/stem_partnerships_guide": {
-    "jaccard": 0.8572,
+    "jaccard": 0.8573,
     "ssim": 0.9429,
     "text_boundary": 0.9821,
     "convert_ms": 32.2,
@@ -12747,8 +12747,8 @@
     "a11y_text": 0.8008
   },
   "scraped/student_seizure_information_sheet": {
-    "jaccard": 0.9543,
-    "ssim": 0.9873,
+    "jaccard": 0.9544,
+    "ssim": 0.9874,
     "text_boundary": 0.9912,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12798,7 +12798,7 @@
   },
   "scraped/swiss_materials_extraction_zone_guidance": {
     "jaccard": 0.5906,
-    "ssim": 0.8012,
+    "ssim": 0.8013,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12900,7 +12900,7 @@
   },
   "scraped/trnava_disabled_housing_application": {
     "jaccard": 0.8693,
-    "ssim": 0.9488,
+    "ssim": 0.9489,
     "text_boundary": 0.9923,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13013,7 +13013,7 @@
     "a11y_text": 1.0
   },
   "scraped/usep_handbook": {
-    "jaccard": 0.9383,
+    "jaccard": 0.9384,
     "ssim": 0.9635,
     "text_boundary": 1.0,
     "convert_ms": 38.6,
@@ -13024,8 +13024,8 @@
     "a11y_text": 0.9579
   },
   "scraped/ut_koer_annual_meeting_minutes": {
-    "jaccard": 0.7269,
-    "ssim": 0.9148,
+    "jaccard": 0.7266,
+    "ssim": 0.9149,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -13045,8 +13045,8 @@
     "a11y_text": 1.0
   },
   "scraped/victorian_universal_design_policy": {
-    "jaccard": 0.8171,
-    "ssim": 0.897,
+    "jaccard": 0.8172,
+    "ssim": 0.8971,
     "text_boundary": 0.9938,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -13166,8 +13166,8 @@
     "a11y_text": 1.0
   },
   "scraped/wine_viticulture_course_certificate": {
-    "jaccard": 0.9507,
-    "ssim": 0.9688,
+    "jaccard": 0.9506,
+    "ssim": 0.9689,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 82,
