@@ -1184,10 +1184,7 @@ fn resolve_based_on(styles: &mut HashMap<String, ParagraphStyle>) {
                     inh.indent_left = None;
                     inh.indent_hanging = None;
                     inh.indent_first_line = None;
-                    inh.indent_chars = super::IndentChars {
-                        right: inh.indent_chars.right,
-                        ..Default::default()
-                    };
+                    inh.indent_chars = inh.indent_chars.right_only();
                 }
                 inherit!(inh, s);
                 // The closer style wins, so it fills its gaps from what the

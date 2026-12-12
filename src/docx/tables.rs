@@ -167,11 +167,7 @@ fn row_end_mark<R: Read + Seek>(
     ctx: &mut ParseContext<'_, R>,
     lists: &mut ListCounters,
 ) -> Option<Box<crate::model::Paragraph>> {
-    if cells.is_empty()
-        || !cells
-            .iter()
-            .all(|c| c.hide_mark && c.v_merge != VMerge::None)
-    {
+    if cells.is_empty() || !cells.iter().all(|c| c.hide_mark && c.v_merge != VMerge::None) {
         return None;
     }
     super::paragraph::default_mark_paragraph(ctx, lists, &Default::default()).map(Box::new)
@@ -991,11 +987,7 @@ mod tests {
         let row = |tc_pr: &str| {
             format!(
                 r#"<w:tr><w:tc><w:tcPr>{tc_pr}</w:tcPr><w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:tcPr><w:vMerge/>{}</w:tcPr><w:p/></w:tc></w:tr>"#,
-                if tc_pr.contains("hideMark") {
-                    "<w:hideMark/>"
-                } else {
-                    ""
-                }
+                if tc_pr.contains("hideMark") { "<w:hideMark/>" } else { "" }
             )
         };
         for (tc_pr, marked) in [

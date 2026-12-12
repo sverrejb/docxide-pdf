@@ -348,8 +348,6 @@ fn universal_measure_pt(v: &str) -> Option<f32> {
         .find_map(|(unit, k)| Some(v.strip_suffix(unit)?.parse::<f32>().ok()? * k))
 }
 
-const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
-
 /// The text of a `w:t` or `w:delText` as Word reads it: without
 /// `xml:space="preserve"` (on the element or an ancestor) Word drops its
 /// leading and trailing whitespace and keeps the inside as written (Word
@@ -358,19 +356,22 @@ const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
 /// " normal" runs).
 pub(super) fn wml_text<'a>(n: roxmltree::Node<'a, '_>) -> Option<&'a str> {
     let text = n.text()?;
+    let trimmed = text.trim_matches([' ', '\t', '\n', '\r']);
+    // Most runs have no edge whitespace: skip the ancestor walk for them.
+    if trimmed.len() == text.len() {
+        return Some(text);
+    }
     let preserved = n
         .ancestors()
-        .find_map(|a| a.attribute((XML_NS, "space")))
+        .find_map(|a| a.attribute((roxmltree::NS_XML_URI, "space")))
         .is_some_and(|v| v == "preserve");
-    Some(if preserved {
-        text
-    } else {
-        text.trim_matches([' ', '\t', '\n', '\r'])
-    })
+    Some(if preserved { text } else { trimmed })
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn wml_text_trims_unpreserved_edges_only() {
         let xml = format!(
@@ -380,8 +381,6 @@ mod tests {
         let texts: Vec<_> = doc.root_element().children().filter_map(wml_text).collect();
         assert_eq!(texts, ["a  b", " c ", ""]);
     }
-
-    use super::*;
 
     #[test]
     fn vml_lengths_convert_to_points() {

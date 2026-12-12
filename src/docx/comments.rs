@@ -54,7 +54,7 @@ fn collect_text(node: roxmltree::Node) -> String {
         }
         match d.tag_name().name() {
             "t" => {
-                if let Some(t) = d.text() {
+                if let Some(t) = super::wml_text(d) {
                     buf.push_str(t);
                 }
             }

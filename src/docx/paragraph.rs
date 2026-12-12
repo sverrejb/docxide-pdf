@@ -687,10 +687,8 @@ pub(super) fn resolve_indents(
     // A direct numId 0 drops every style's left, hanging and first-line
     // indent, numbered style or not (Word probes); the paragraph's own w:ind
     // and the right indent stay.
-    let numbering_off = ppr
-        .and_then(|ppr| wml(ppr, "numPr"))
-        .and_then(|np| wml_attr(np, "numId"))
-        == Some("0");
+    let num_pr = ppr.and_then(|ppr| wml(ppr, "numPr"));
+    let numbering_off = num_pr.and_then(|np| wml_attr(np, "numId")) == Some("0");
     let style_ind = para_style.map(|s| {
         if numbering_off {
             (None, s.indent_right, None, None)
@@ -709,14 +707,15 @@ pub(super) fn resolve_indents(
         .and_then(|ppr| wml(ppr, "ind"))
         .map(extract_indent_chars)
         .unwrap_or_default();
-    let style_chars = match para_style {
-        Some(s) if numbering_off => IndentChars {
-            right: s.indent_chars.right,
-            ..IndentChars::default()
-        },
-        Some(s) => s.indent_chars,
-        None => IndentChars::default(),
-    };
+    let style_chars = para_style
+        .map(|s| {
+            if numbering_off {
+                s.indent_chars.right_only()
+            } else {
+                s.indent_chars
+            }
+        })
+        .unwrap_or_default();
     let chars = IndentChars {
         left: direct_chars.left.or(style_chars.left),
         right: direct_chars.right.or(style_chars.right),
@@ -737,7 +736,7 @@ pub(super) fn resolve_indents(
     // the same style or one below it (§17.7.2): an AC Bullet style setting
     // 340/340 over its list level's 153/360 indents by 340 in Word; an ind
     // only on a style above the numPr stays under the level's.
-    let style_ind_wins = ppr.and_then(|ppr| wml(ppr, "numPr")).is_none()
+    let style_ind_wins = num_pr.is_none()
         && para_style.is_some_and(|s| s.ind_over_numbering);
     let numbering_ind = !style_ind_wins && (indent_left != 0.0 || indent_hanging != 0.0);
     let (left, right, hanging, first) = if let Some(ind) = ppr.and_then(|ppr| wml(ppr, "ind")) {

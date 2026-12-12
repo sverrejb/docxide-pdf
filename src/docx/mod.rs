@@ -124,8 +124,9 @@ pub(in crate::docx) struct CommentRanges {
     pub(in crate::docx) reference_order: Vec<u32>,
 }
 
-fn is_text_node(n: roxmltree::Node) -> bool {
-    n.has_tag_name((WML_NS, "t")) || n.has_tag_name((WML_NS, "delText"))
+fn has_text(n: roxmltree::Node) -> bool {
+    (n.has_tag_name((WML_NS, "t")) || n.has_tag_name((WML_NS, "delText")))
+        && wml_text(n).is_some_and(|t| !t.is_empty())
 }
 
 /// Comment ranges as Word reads them, over the whole body (a range may start
@@ -158,14 +159,14 @@ fn comment_ranges(root: roxmltree::Node) -> CommentRanges {
                 .is_some_and(|p| {
                     p.descendants()
                         .take_while(|d| *d != n)
-                        .any(|d| is_text_node(d) && xml::wml_text(d).is_some_and(|t| !t.is_empty()))
+                        .any(|d| has_text(d))
                 });
             if !text_before {
                 unballooned.extend(id(n));
             }
         } else if n.has_tag_name((WML_NS, "commentReference")) {
             reference_order.extend(id(n));
-        } else if is_text_node(n) && xml::wml_text(n).is_some_and(|t| !t.is_empty()) {
+        } else if has_text(n) {
             with_text.extend(open.iter().copied());
         } else if n.has_tag_name((WML_NS, "p")) && !open.is_empty() {
             open_at.insert(n.range().start, open.clone());
@@ -769,6 +770,16 @@ pub(super) struct IndentChars {
     pub(super) right: Option<f32>,
     pub(super) hanging: Option<f32>,
     pub(super) first_line: Option<f32>,
+}
+
+impl IndentChars {
+    /// What survives numId 0: the right indent only.
+    pub(super) fn right_only(self) -> Self {
+        Self {
+            right: self.right,
+            ..Self::default()
+        }
+    }
 }
 
 pub(super) fn extract_indent_chars(ind: roxmltree::Node) -> IndentChars {
@@ -1490,13 +1501,8 @@ mod tests {
         let settings = format!(
             r#"<w:settings xmlns:w="{w}"><w:compat><w:balanceSingleByteDoubleByteWidth/></w:compat></w:settings>"#
         );
-        let document =
-            format!(r#"<w:document xmlns:w="{w}"><w:body><w:sectPr/></w:body></w:document>"#);
-        for (east_asia, balanced) in [
-            ("SimSun", true),
-            ("ＭＳ 明朝", true),
-            ("Times New Roman", false),
-        ] {
+        let document = format!(r#"<w:document xmlns:w="{w}"><w:body><w:sectPr/></w:body></w:document>"#);
+        for (east_asia, balanced) in [("SimSun", true), ("ＭＳ 明朝", true), ("Times New Roman", false)] {
             let styles = format!(
                 r#"<w:styles xmlns:w="{w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:eastAsia="{east_asia}"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>"#
             );
