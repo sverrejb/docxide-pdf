@@ -684,13 +684,39 @@ pub(super) fn resolve_indents(
     let mut indent_hanging = numbering.indent_hanging;
     let mut indent_first_line = defaults.indent_first_line;
     let mut indent_right = defaults.indent_right;
+    // A direct numId 0 drops every style's left, hanging and first-line
+    // indent, numbered style or not (Word probes); the paragraph's own w:ind
+    // and the right indent stay.
+    let numbering_off = ppr
+        .and_then(|ppr| wml(ppr, "numPr"))
+        .and_then(|np| wml_attr(np, "numId"))
+        == Some("0");
+    let style_ind = para_style.map(|s| {
+        if numbering_off {
+            (None, s.indent_right, None, None)
+        } else {
+            (
+                s.indent_left,
+                s.indent_right,
+                s.indent_hanging,
+                s.indent_first_line,
+            )
+        }
+    });
     // Character units: a direct value replaces the style's; hanging and
     // first line are one value here too. Resolved once the runs are known.
     let direct_chars = ppr
         .and_then(|ppr| wml(ppr, "ind"))
         .map(extract_indent_chars)
         .unwrap_or_default();
-    let style_chars = para_style.map(|s| s.indent_chars).unwrap_or_default();
+    let style_chars = match para_style {
+        Some(s) if numbering_off => IndentChars {
+            right: s.indent_chars.right,
+            ..IndentChars::default()
+        },
+        Some(s) => s.indent_chars,
+        None => IndentChars::default(),
+    };
     let chars = IndentChars {
         left: direct_chars.left.or(style_chars.left),
         right: direct_chars.right.or(style_chars.right),
@@ -722,38 +748,28 @@ pub(super) fn resolve_indents(
         let first_hanging_direct = h.is_some() || f.is_some();
         // Merge: inline w:ind attributes override style, but missing
         // attributes fall back to the paragraph style values.
-        if let Some(s) = para_style {
+        if let Some((sl, sr, sh, sf)) = style_ind {
             if numbering_ind {
                 let f = if first_hanging_direct || numbering.indent_hanging != 0.0 {
                     // A direct left/right alone does not replace the level's
                     // hanging with the style's first-line indent.
                     f
                 } else {
-                    s.indent_first_line
+                    sf
                 };
-                (l, r.or(s.indent_right), h, f)
+                (l, r.or(sr), h, f)
             } else if first_hanging_direct {
-                (l.or(s.indent_left), r.or(s.indent_right), h, f)
+                (l.or(sl), r.or(sr), h, f)
             } else {
-                (
-                    l.or(s.indent_left),
-                    r.or(s.indent_right),
-                    s.indent_hanging,
-                    s.indent_first_line,
-                )
+                (l.or(sl), r.or(sr), sh, sf)
             }
         } else {
             (l, r, h, f)
         }
     } else if (numbering.label.is_empty() || style_ind_wins)
-        && let Some(s) = para_style
+        && let Some(ind) = style_ind
     {
-        (
-            s.indent_left,
-            s.indent_right,
-            s.indent_hanging,
-            s.indent_first_line,
-        )
+        ind
     } else {
         (None, None, None, None)
     };
@@ -822,6 +838,42 @@ mod tests {
             assert!((p.indent_hanging - hanging).abs() < 0.001, "{ind}");
             assert!((p.indent_first_line - first).abs() < 0.001, "{ind}");
         }
+    }
+
+    #[test]
+    fn numbering_off_drops_inherited_style_indents() {
+        let p = |ppr: &str| format!("<w:p><w:pPr>{ppr}</w:pPr><w:r><w:t>x</w:t></w:r></w:p>");
+        let document = format!(
+            r#"<w:document xmlns:w="{WML_NS}"><w:body>{}{}<w:sectPr/></w:body></w:document>"#,
+            p(
+                r#"<w:pStyle w:val="A"/><w:numPr><w:numId w:val="0"/></w:numPr><w:ind w:firstLine="709"/>"#
+            ),
+            p(r#"<w:pStyle w:val="D"/>"#),
+        );
+        let styles = format!(
+            r#"<w:styles xmlns:w="{WML_NS}"><w:style w:type="paragraph" w:styleId="A"><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr><w:ind w:left="849" w:right="900" w:hanging="357"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="D"><w:basedOn w:val="A"/><w:pPr><w:numPr><w:numId w:val="0"/></w:numPr><w:ind w:left="709"/></w:pPr></w:style></w:styles>"#
+        );
+        let numbering = format!(
+            r#"<w:numbering xmlns:w="{WML_NS}"><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:pPr><w:ind w:left="1440" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>"#
+        );
+        let parsed = crate::docx::parse_parts(&[
+            ("word/document.xml", &document),
+            ("word/styles.xml", &styles),
+            ("word/numbering.xml", &numbering),
+        ]);
+        let ind = |i: usize| {
+            let crate::model::Block::Paragraph(p) = &parsed.sections[0].blocks[i] else {
+                panic!("expected a paragraph");
+            };
+            (
+                p.indent_left,
+                p.indent_right,
+                p.indent_hanging,
+                p.indent_first_line,
+            )
+        };
+        assert_eq!(ind(0), (0.0, 45.0, 0.0, 35.45));
+        assert_eq!(ind(1), (35.45, 45.0, 0.0, 0.0));
     }
 
     #[test]

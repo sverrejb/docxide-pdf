@@ -12442,9 +12442,9 @@
     "a11y_text": 1.0
   },
   "scraped/russian_volunteerism_essay": {
-    "jaccard": 0.826,
-    "ssim": 0.9161,
-    "text_boundary": 0.9689,
+    "jaccard": 0.8467,
+    "ssim": 0.9353,
+    "text_boundary": 0.9717,
     "ua_fail": 3,
     "a11y_missing": 0,
     "ua_deficit": 0,
@@ -12848,9 +12848,9 @@
     "a11y_text": 1.0
   },
   "scraped/transition_to_work_deed": {
-    "jaccard": 0.8393,
-    "ssim": 0.9189,
-    "text_boundary": 0.8993,
+    "jaccard": 0.8635,
+    "ssim": 0.9355,
+    "text_boundary": 0.9133,
     "convert_ms": 493.0,
     "ua_fail": 2,
     "a11y_missing": 0,

@@ -1177,6 +1177,18 @@ fn resolve_based_on(styles: &mut HashMap<String, ParagraphStyle>) {
 
         for ancestor_id in chain.iter().rev() {
             if let Some(s) = styles.get(ancestor_id) {
+                // numId 0 on a style drops the left, hanging and first-line
+                // indents its ancestors set, numbered or not; its own and its
+                // descendants' stay, the right indent too (Word probes).
+                if s.num_id.as_deref() == Some("0") {
+                    inh.indent_left = None;
+                    inh.indent_hanging = None;
+                    inh.indent_first_line = None;
+                    inh.indent_chars = super::IndentChars {
+                        right: inh.indent_chars.right,
+                        ..Default::default()
+                    };
+                }
                 inherit!(inh, s);
                 // The closer style wins, so it fills its gaps from what the
                 // farther ancestors accumulated.
