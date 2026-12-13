@@ -5,6 +5,19 @@ Open work only. Finished rounds, their rules and evidence live in git history
 
 ## Open fixture leads
 
+**Hunt follow-up 2026-12-12 (probes in downloads/hunt-probes-2026-12-10/ of the
+main checkout: gap-midpoint, pull-free, pull-scale, hang):**
+- tokyo_startup p8–p10 (20–60 J): the scoring table's rows split across pages
+  one line off Word's; p5/p6 lines still differ by a character here and there.
+- Pull threshold vs mark count: six marks pull at 1.25pt free on a 232pt
+  line, where three need 1/128 of the measure (`pull_free_share`).
+- compressPunctuation cap: a lone "、" gives Word at most ~4.3pt (10.5pt Yu
+  Mincho, probe row H) before the word wraps; we give up to ½ em (5.25).
+- A Latin "." ending a justified line in a Japanese document hangs past the
+  margin in Word (probe row "."); `hangs_past_margin` covers CJK marks only.
+- tokyo_startup p5 "KPI評価" at a justified line's start: Word's autospace
+  gap is 5.28pt, ours 2.6 (how mixed justification spreads onto the gap).
+
 **Hunt round 2026-12-10 (probes in the worktree's tests/output/hunt-probes/):**
 - Compat-14 autoSpaceDE gaps: the 2013+ squeeze (gaps narrow to half to
   keep a line's last character) is gated to compat 15; the 2010 layout
