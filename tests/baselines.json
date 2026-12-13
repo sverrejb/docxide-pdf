@@ -11399,6 +11399,16 @@
     "a11y_struct": 0.8509,
     "a11y_text": 0.7072
   },
+  "scraped/emilia_romagna_healthy_schools_form": {
+    "jaccard": 0.792,
+    "ssim": 0.9229,
+    "text_boundary": 0.8358,
+    "ua_fail": 4,
+    "a11y_missing": 0,
+    "ua_deficit": 3,
+    "a11y_struct": 1.0,
+    "a11y_text": 0.9431
+  },
   "scraped/english_town_council_report": {
     "jaccard": 0.9498,
     "ssim": 0.9576,
@@ -11512,9 +11522,9 @@
     "a11y_text": 1.0
   },
   "scraped/geneva_waste_facility_permit_request": {
-    "jaccard": 0.7236,
-    "ssim": 0.8739,
-    "text_boundary": 0.9474,
+    "jaccard": 0.7751,
+    "ssim": 0.9145,
+    "text_boundary": 0.9561,
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 0,
@@ -11738,7 +11748,7 @@
   },
   "scraped/japanese_hr_consultation_application": {
     "jaccard": 0.7062,
-    "ssim": 0.7997,
+    "ssim": 0.7998,
     "text_boundary": 0.7556,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -12847,8 +12857,8 @@
     "a11y_text": 1.0
   },
   "scraped/tokushima_judo_sports_selection_notice": {
-    "jaccard": 0.7376,
-    "ssim": 0.8717,
+    "jaccard": 0.7402,
+    "ssim": 0.8738,
     "text_boundary": 0.8941,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12865,6 +12875,16 @@
     "ua_deficit": 1,
     "a11y_struct": 0.9639,
     "a11y_text": 1.0
+  },
+  "scraped/tokyo_startup_university_network_call": {
+    "jaccard": 0.6814,
+    "ssim": 0.8083,
+    "text_boundary": 0.6855,
+    "ua_fail": 3,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 0.9555,
+    "a11y_text": 0.8134
   },
   "scraped/tokyo_welfare_infrastructure_briefing": {
     "jaccard": 0.6034,
@@ -13116,8 +13136,8 @@
     "a11y_text": 0.8339
   },
   "scraped/wenzhou_job_application_form": {
-    "jaccard": 0.8965,
-    "ssim": 0.9663,
+    "jaccard": 0.9006,
+    "ssim": 0.9688,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
