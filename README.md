@@ -109,7 +109,7 @@ The CLI never overwrites: if the output exists it writes `output(2).pdf`, `outpu
 cargo add docxide-pdf --no-default-features
 ```
 
-or in `Cargo.toml`: `docxide-pdf = { version = "0.22", default-features = false }`. This skips the CLI's dependencies (`clap`, `env_logger`).
+or in `Cargo.toml`: `docxide-pdf = { version = "0.23", default-features = false }`. This skips the CLI's dependencies (`clap`, `env_logger`).
 
 One function, `convert`, takes the DOCX as bytes and returns a `Conversion` with the PDF as bytes. File I/O is yours:
 
