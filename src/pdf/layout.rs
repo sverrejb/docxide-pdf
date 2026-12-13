@@ -2136,13 +2136,11 @@ fn pull_free_share(base: f32, line: &[WordChunk], word: &str) -> f32 {
 /// mark joins in (the 2010 layout: chinese_costume_design_course's "…使用。"
 /// gives 0.5 em on its comma and on that final mark). Returns that word's cut
 /// (0 without one), or None, touching nothing, when the marks cannot give enough.
-fn compress_punctuation(
-    chunks: &mut [WordChunk],
-    needed: f32,
-    incoming: Option<f32>,
-) -> Option<f32> {
+/// The chunks `compress_punctuation` can squeeze: (chunk, how many sides
+/// squeeze, whether it squeezes at its start).
+fn compressible_marks(chunks: &[WordChunk]) -> Vec<(usize, f32, bool)> {
     // (chunk, squeezes at its end, squeezes at its start)
-    let marks: Vec<(usize, f32, bool)> = chunks
+    chunks
         .iter()
         .enumerate()
         .filter(|(_, c)| c.inline_image_name.is_none())
@@ -2161,7 +2159,29 @@ fn compress_punctuation(
             (i, end as u8 as f32 + start as u8 as f32, start)
         })
         .filter(|&(_, sides, _)| sides > 0.0)
-        .collect();
+        .collect()
+}
+
+/// How much more the line's marks can give before any reaches
+/// `PUNCT_SQUEEZE` of its em (`compress_punctuation`'s even level).
+fn punct_room(chunks: &[WordChunk]) -> f32 {
+    let marks = compressible_marks(chunks);
+    let sides: f32 = marks.iter().map(|m| m.1).sum();
+    let taken: f32 = marks.iter().map(|m| chunks[m.0].punct_compressed).sum();
+    let cap = marks
+        .iter()
+        .map(|m| chunks[m.0].font_size * PUNCT_SQUEEZE)
+        .reduce(f32::min)
+        .unwrap_or(0.0);
+    (sides * cap - taken).max(0.0)
+}
+
+fn compress_punctuation(
+    chunks: &mut [WordChunk],
+    needed: f32,
+    incoming: Option<f32>,
+) -> Option<f32> {
+    let marks = compressible_marks(chunks);
     let sides_total: f32 =
         marks.iter().map(|&(_, sides, _)| sides).sum::<f32>() + incoming.is_some() as u8 as f32;
     if needed <= 0.0 || sides_total == 0.0 {
@@ -3056,7 +3076,7 @@ pub(super) fn build_paragraph_lines(
             } else {
                 0.0
             };
-            let (proposed_x, mut overflows) = if overflows
+            let (proposed_x, overflows) = if overflows
                 && cjk.squeeze_auto_gaps
                 && !in_right_region
                 && let Some(cut) = squeeze_auto_gaps(
@@ -3074,6 +3094,33 @@ pub(super) fn build_paragraph_lines(
                 (proposed_x, overflows)
             };
 
+            // Failing both alone, the marks go to their cap and the gaps give
+            // the rest (tokyo_startup p2 keeps "そのKPI" on its line with both
+            // "、" half an em narrower and its three gaps 2.0pt for 2.6).
+            let (proposed_x, mut overflows) =
+                if overflows && pull_ok && cjk.squeeze_auto_gaps && !in_right_region {
+                    let over = proposed_x + ww + word_closing_pad - cur_max;
+                    let room = punct_room(&current_chunks);
+                    let mut trial = current_chunks.clone();
+                    if room > 0.0
+                        && room < over
+                        && compress_punctuation(&mut trial, room - 0.001, None).is_some()
+                        && let Some(cut) =
+                            squeeze_auto_gaps(&mut trial, incoming_gap, over - room + 0.001, word_w)
+                    {
+                        current_chunks = trial;
+                        current_x = current_chunks.last().map_or(0.0, |c| c.x_offset + c.width);
+                        if incoming_gap > 0.0 {
+                            pending_space_w -= cut;
+                        }
+                        (pen_x(current_x, pending_space_w), false)
+                    } else {
+                        (proposed_x, overflows)
+                    }
+                } else {
+                    (proposed_x, overflows)
+                };
+
             // Failing the above, a closing mark ending the word may hang: its
             // blank half, with the marks before it compressed for the rest if
             // need be, else the whole mark (`hanging_mark_cut`).
@@ -3088,13 +3135,8 @@ pub(super) fn build_paragraph_lines(
                 let over = proposed_x + ww + word_closing_pad - cur_max;
                 let cut = match hanging_mark_cut(over, mark_w) {
                     Some(half) if half < mark_w => Some(half),
-                    whole
-                        if pull_ok
-                            && compress_punctuation(
-                                &mut current_chunks,
-                                over - mark_w / 2.0,
-                                None,
-                            )
+                    _ if pull_ok
+                        && compress_punctuation(&mut current_chunks, over - mark_w / 2.0, None)
                             .is_some() =>
                     {
                         current_x = current_chunks.last().map_or(0.0, |c| c.x_offset + c.width);
@@ -5838,6 +5880,18 @@ mod tests {
         let plain = spaced_width(&entry, &run, "AV", 10.0);
         let with_zw = spaced_width(&entry, &run, "A\u{200B}\u{FEFF}V", 10.0);
         assert!((plain - with_zw).abs() < 1e-4, "{plain} vs {with_zw}");
+    }
+
+    #[test]
+    fn punct_room_is_what_the_marks_have_left_to_half_an_em() {
+        let chunk = |t: &str| WordChunk {
+            text: t.into(),
+            ..WordChunk::blank("F1".into(), 10.5, 0.0, 21.0)
+        };
+        let mut line = vec![chunk("者は、"), chunk("設定し、"), chunk("その")];
+        assert!((super::punct_room(&line) - 10.5).abs() < 1e-4);
+        line[0].squeeze_mark(2.0);
+        assert!((super::punct_room(&line) - 8.5).abs() < 1e-4);
     }
 
     #[test]
