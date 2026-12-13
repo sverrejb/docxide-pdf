@@ -11747,7 +11747,7 @@
     "a11y_text": 1.0
   },
   "scraped/japanese_hr_consultation_application": {
-    "jaccard": 0.7062,
+    "jaccard": 0.7066,
     "ssim": 0.7998,
     "text_boundary": 0.7556,
     "ua_fail": 0,
@@ -12877,9 +12877,9 @@
     "a11y_text": 1.0
   },
   "scraped/tokyo_startup_university_network_call": {
-    "jaccard": 0.6814,
-    "ssim": 0.8083,
-    "text_boundary": 0.6855,
+    "jaccard": 0.7629,
+    "ssim": 0.8789,
+    "text_boundary": 0.724,
     "ua_fail": 3,
     "a11y_missing": 0,
     "ua_deficit": 1,

@@ -9,8 +9,13 @@ Open work only. Finished rounds, their rules and evidence live in git history
 main checkout: gap-midpoint, pull-free, pull-scale, hang):**
 - tokyo_startup p8–p10 (20–60 J): the scoring table's rows split across pages
   one line off Word's; p5/p6 lines still differ by a character here and there.
-- Pull threshold vs mark count: six marks pull at 1.25pt free on a 232pt
-  line, where three need 1/128 of the measure (`pull_free_share`).
+- Pull threshold on lines with Latin text keeps the flat 1.2%; tokyo_startup
+  p2's "TIB において" line pulls at 1.13% with three marks, the "Global"
+  sweep needed ~1.1%. The mark-count formula (`pull_free_share`) was swept
+  on pure-CJK lines only.
+- japanese_summer_memories: Word wraps "シ" (and "や") where one "、" could
+  give the half em needed; how far a lone comma compresses before a pull
+  ties to the compressPunctuation cap item below.
 - compressPunctuation cap: a lone "、" gives Word at most ~4.3pt (10.5pt Yu
   Mincho, probe row H) before the word wraps; we give up to ½ em (5.25).
 - A Latin "." ending a justified line in a Japanese document hangs past the
