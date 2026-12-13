@@ -2113,7 +2113,15 @@ fn pull_free_share(base: f32, line: &[WordChunk], word: &str) -> f32 {
         s.chars()
             .all(|c| crate::docx::is_east_asian_char(c) || is_break_space(c))
     };
-    if base > 0.0 && line.iter().all(|c| east_asian(&c.text)) && east_asian(word) {
+    // The sweeps compressed 、; a line whose only marks are middle dots keeps
+    // the 1.2% (tokyo_startup p8's cell "法・媒体の知識・ノウハウ等を有している"
+    // wraps "か" with 2.4pt free on 202pt).
+    let probed_mark = line.iter().any(|c| {
+        c.text
+            .chars()
+            .any(|ch| is_compressible_punct(ch) && ch != '・')
+    });
+    if base > 0.0 && probed_mark && line.iter().all(|c| east_asian(&c.text)) && east_asian(word) {
         1.0 / 128.0
     } else {
         base
