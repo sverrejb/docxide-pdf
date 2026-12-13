@@ -235,6 +235,22 @@ fn drop_url_breaks(text: &str, breaks: &mut Vec<usize>) {
 /// characters: `Some(true)` adds a break, `Some(false)` removes one, `None`
 /// keeps UAX #14's answer. The URL rule needs more context (`drop_url_breaks`).
 fn word_pair_rule(a: char, b: char) -> Option<bool> {
+    // Word's standard kinsoku lets the prolonged sound mark and the small kana
+    // start a line (UAX #14's normal breaking, CJ as ID): tokyo_startup's
+    // table cell ends "…及びスタ" and the next line opens "ートアップ".
+    // ponytail: w:strictFirstAndLastChars (strict kinsoku, CJ as NS) is not
+    // read; no fixture sets it.
+    {
+        use unicode_linebreak::{BreakClass, break_property};
+        if break_property(b as u32) == BreakClass::ConditionalJapaneseStarter
+            && matches!(
+                break_property(a as u32),
+                BreakClass::Ideographic | BreakClass::ConditionalJapaneseStarter
+            )
+        {
+            return Some(true);
+        }
+    }
     // A period immediately followed by an opening parenthesis remains joined,
     // as does a closing one: wa_local_government keeps "s. 5.85(2)(a)" and
     // "5.62(1)(d)(ii)(I)" whole where UAX #14 breaks between ")(".
@@ -5807,6 +5823,14 @@ mod tests {
         let plain = spaced_width(&entry, &run, "AV", 10.0);
         let with_zw = spaced_width(&entry, &run, "A\u{200B}\u{FEFF}V", 10.0);
         assert!((plain - with_zw).abs() < 1e-4, "{plain} vs {with_zw}");
+    }
+
+    #[test]
+    fn prolonged_sound_mark_and_small_kana_may_start_a_line() {
+        assert!(super::breaks_between('タ', 'ー'));
+        assert!(super::breaks_between('ネ', 'ッ'));
+        // Still no break before a closing mark.
+        assert!(!super::breaks_between('タ', '。'));
     }
 
     #[test]
