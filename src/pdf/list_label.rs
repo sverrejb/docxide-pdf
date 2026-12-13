@@ -312,9 +312,23 @@ pub(super) fn render_list_label(
         fill_rgb(content, c);
     }
     let label_fs = para.list_label_font_size.unwrap_or(fallback_font_size);
+    // A bold label in a face without a bold style is stroked like run text
+    // (tokyo_startup's "1." headings: YuMincho-Regular, bold from the
+    // paragraph mark, stroked in Word's PDF as its "目的" is).
+    // Bullets stay unstroked: Word's dreher_student_achievement_awards and
+    // student_seizure_information_sheet draw their bold-marked bullets plain.
+    let synthetic_bold =
+        para.list_label_bold && entry.synthetic_bold && label.chars().any(char::is_alphanumeric);
+    if synthetic_bold {
+        content.set_line_width(label_fs * 0.02);
+        super::color::stroke_color_or_black(content, label_color);
+    }
     content
         .begin_text()
         .set_font(Name(entry.pdf_name.as_bytes()), label_fs);
+    if synthetic_bold {
+        content.set_text_rendering_mode(pdf_writer::types::TextRenderingMode::FillStroke);
+    }
     if para.bidi {
         // Laid out right to left ("3." draws ".3"), read in logical order.
         content.next_line(label_x, baseline_y);
@@ -322,6 +336,9 @@ pub(super) fn render_list_label(
     } else {
         let label_bytes = encode_label(entry, &label).unwrap_or_default();
         content.next_line(x, baseline_y).show(Str(&label_bytes));
+    }
+    if synthetic_bold {
+        content.set_text_rendering_mode(pdf_writer::types::TextRenderingMode::Fill);
     }
     content.end_text();
     let strike = |entry: &FontEntry| super::layout::strike_line(entry, label_fs, baseline_y);
