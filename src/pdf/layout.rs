@@ -2084,6 +2084,26 @@ pub(super) const PUNCT_SQUEEZE: f32 = 0.5;
 /// ruling pulls 業 at 8.1pt free, 16pt).
 pub(super) const PUNCT_PULL_FREE: f32 = 0.012;
 
+/// The share of the measure the 2013+ layout wants free before pulling a word
+/// up by compressing marks: `base` (`PUNCT_PULL_FREE`, from lines with Latin
+/// words), but 1/128 when the line and the word are East Asian text alone
+/// (Word online sweeps 2026-12-12 in tokyo_startup's settings, three marks
+/// each: 10.5pt on a 201pt measure pulls at 1.75pt free and wraps at 1.5;
+/// on 413pt at 3.25 and 3.0; 14pt on 268pt at 2.25 and 2.0). A line with
+/// "Global" on it needs 2.7pt on 235pt, close to the 1.2%. ponytail: more
+/// marks lower Word's threshold (six pull at 1.25pt on 232pt); not modelled.
+fn pull_free_share(base: f32, line: &[WordChunk], word: &str) -> f32 {
+    let east_asian = |s: &str| {
+        s.chars()
+            .all(|c| crate::docx::is_east_asian_char(c) || is_break_space(c))
+    };
+    if base > 0.0 && line.iter().all(|c| east_asian(&c.text)) && east_asian(word) {
+        1.0 / 128.0
+    } else {
+        base
+    }
+}
+
 /// Recover `needed` points on the current line by trimming the chunks that end
 /// in compressible punctuation, the same amount off every mark (counting what
 /// earlier words on the line already took) and at most `cap` of the em.
@@ -2979,7 +2999,8 @@ pub(super) fn build_paragraph_lines(
                 && !current_chunks.is_empty()
                 && !in_right_region
                 && right_region_for(lines.len()).is_none()
-                && cur_max - current_x >= cjk.punct_pull_free_ratio * cur_max
+                && cur_max - current_x
+                    >= pull_free_share(cjk.punct_pull_free_ratio, &current_chunks, word) * cur_max
                 // Word compares in whole twips, so exactly half an em free
                 // pulls (chinese_costume_design_course: 4.5pt free at 9pt).
                 && super::helpers::twips(cur_max - proposed_x)
@@ -5786,6 +5807,20 @@ mod tests {
         let plain = spaced_width(&entry, &run, "AV", 10.0);
         let with_zw = spaced_width(&entry, &run, "A\u{200B}\u{FEFF}V", 10.0);
         assert!((plain - with_zw).abs() < 1e-4, "{plain} vs {with_zw}");
+    }
+
+    #[test]
+    fn east_asian_lines_pull_with_a_128th_of_the_measure_free() {
+        let chunk = |t: &str| WordChunk {
+            text: t.into(),
+            ..WordChunk::blank("F1".into(), 10.5, 0.0, 10.5)
+        };
+        let cjk = [chunk("社会を、"), chunk("前進")];
+        assert_eq!(super::pull_free_share(0.012, &cjk, "所"), 1.0 / 128.0);
+        let mixed = [chunk("社会を"), chunk("Global、")];
+        assert_eq!(super::pull_free_share(0.012, &mixed, "所"), 0.012);
+        // The 2010 layout has no share test at all.
+        assert_eq!(super::pull_free_share(0.0, &cjk, "所"), 0.0);
     }
 
     #[test]
