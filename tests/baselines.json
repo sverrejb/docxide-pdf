@@ -89,6 +89,26 @@
     "a11y_struct": 0.4231,
     "a11y_text": 1.0
   },
+  "cases/autofit-pct-unsized-columns": {
+    "jaccard": 0.5841,
+    "ssim": 0.9955,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 0.4,
+    "a11y_text": 1.0
+  },
+  "cases/autofit-pct-unsized-overflow": {
+    "jaccard": 0.8066,
+    "ssim": 0.9443,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
   "cases/autofit-run-boundaries-r1200-i0-s0-f0": {
     "jaccard": 0.9173,
     "ssim": 0.9626,

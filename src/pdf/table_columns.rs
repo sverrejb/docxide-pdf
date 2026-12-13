@@ -436,6 +436,21 @@ fn distribute_autofit(minw: &[f32], maxw: &[f32], avail: f32) -> Vec<f32> {
     widths
 }
 
+/// Columns of `width` total: max-content when that fits (callers scale it
+/// to the table), else each column's minimum plus a share of the rest in
+/// proportion to its max − min, the minimums alone when even they overrun.
+fn share_min_to_max(minw: &[f32], maxw: &[f32], width: f32) -> Vec<f32> {
+    let (min_sum, max_sum): (f32, f32) = (minw.iter().sum(), maxw.iter().sum());
+    if max_sum <= width || min_sum >= width {
+        return if max_sum <= width { maxw } else { minw }.to_vec();
+    }
+    let share = (width - min_sum) / (max_sum - min_sum);
+    minw.iter()
+        .zip(maxw)
+        .map(|(lo, hi)| lo + (hi - lo) * share)
+        .collect()
+}
+
 /// Word squeezes an autofit table wider than its newspaper column by taking
 /// from each grid column in proportion to its room above its longest word
 /// (case80: two 234pt cells in a 252pt column come out 130 and 121.5).
@@ -803,6 +818,29 @@ pub(super) fn auto_fit_columns(
             let minw: Vec<f32> = (0..ncols).map(|i| min_widths[i].max(min_cell)).collect();
             return distribute_autofit(&minw, &maxw, avail);
         }
+    }
+
+    // A percentage-width table with neither a saved grid nor cell widths
+    // (issue #189: bare `<w:gridCol/>`, tcW absent or auto) is sized from its
+    // content alone: columns at their max-content width share the table in
+    // proportion to it (`apply_pct_width` scales them up), and content too
+    // wide for the table keeps each column's longest word and shares the
+    // rest by max − min (Word probes 2026-12-13: "x" beside a 430pt sentence
+    // gets 7.5pt of a 100% table; 180pt of words beside 727pt gets 103pt).
+    if let Some(pct) = table.width_pct
+        && table.grid_inferred
+        && table.cells_unsized
+        && !table.fixed_layout
+        && let Some(avail) = fill_width.filter(|a| *a > 0.0)
+    {
+        let natural = natural_widths(table, fonts, cm);
+        let min_cell = cm.left + cm.right;
+        let minw: Vec<f32> = min_widths.iter().map(|m| m.max(min_cell)).collect();
+        let maxw: Vec<f32> = natural.iter().zip(&minw).map(|(n, m)| n.max(*m)).collect();
+        // ponytail: shared out at the text-width percentage; apply_pct_width
+        // then scales to the pre-compat-15 basis that adds the edge margins
+        // (within 0.5pt of Word's probes).
+        return share_min_to_max(&minw, &maxw, avail * pct.min(1.0));
     }
 
     // Uniform cells against an asymmetric grid take the rule too, as do nested
@@ -1175,6 +1213,49 @@ mod tests {
     }
 
     #[test]
+    fn unsized_columns_share_between_min_and_max_content() {
+        // Word probe p189c (TNR 12, 0.5pt margins): 180pt of words ("epsilon"
+        // longest) beside 727pt of Lorem ("consectetur") in 469pt → 103pt.
+        let got = share_min_to_max(&[35.66, 55.64], &[180.93, 727.83], 469.0);
+        assert!((got[0] - 102.8).abs() < 0.1 && (got.iter().sum::<f32>() - 469.0).abs() < 0.01);
+        // Content that fits keeps its max-content widths for the caller to scale.
+        assert_eq!(
+            share_min_to_max(&[7.0, 20.0], &[7.0, 74.6], 468.0),
+            [7.0, 74.6]
+        );
+        assert_eq!(
+            share_min_to_max(&[300.0, 300.0], &[400.0, 400.0], 468.0),
+            [300.0, 300.0]
+        );
+    }
+
+    #[test]
+    fn pct_table_without_grid_or_cell_widths_fits_its_content() {
+        let cell = |text: &str| {
+            format!(
+                r#"<w:tc><w:p><w:r><w:rPr><w:rFonts w:ascii="TestFont" w:hAnsi="TestFont"/><w:sz w:val="20"/></w:rPr><w:t>{text}</w:t></w:r></w:p></w:tc>"#
+            )
+        };
+        let xml = format!(
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblW w:type="pct" w:w="5000"/></w:tblPr><w:tblGrid><w:gridCol/><w:gridCol/></w:tblGrid><w:tr>{}{}</w:tr></w:tbl><w:sectPr/></w:body></w:document>"#,
+            cell("x"),
+            cell("a sentence of several words"),
+        );
+        let doc = crate::docx::parse_document_xml(&xml);
+        let Block::Table(table) = &doc.sections[0].blocks[0] else {
+            panic!("table");
+        };
+        let fonts = HashMap::from([("TestFont".into(), FontEntry::stub())]);
+        let mut widths = auto_fit_columns(table, &fonts, None, Some(468.0), 0.0);
+        apply_pct_width(table, &mut widths, 468.0, 15);
+        // Issue #189: the one-letter column stays narrow instead of half the table.
+        assert!(
+            widths[0] < 40.0 && (widths.iter().sum::<f32>() - 468.0).abs() < 0.01,
+            "{widths:?}"
+        );
+    }
+
+    #[test]
     fn autofit_width_table_grows_for_a_long_word_before_squeezing() {
         let cell = |text: &str| {
             format!(
@@ -1193,7 +1274,10 @@ mod tests {
         let fonts = HashMap::from([("TestFont".into(), FontEntry::stub())]);
         let fit = |fill: f32| auto_fit_columns(table, &fonts, None, Some(fill), 10.8);
         let close = |got: Vec<f32>, want: [f32; 2]| {
-            assert!(got.iter().zip(want).all(|(g, w)| (g - w).abs() < 0.01), "{got:?}");
+            assert!(
+                got.iter().zip(want).all(|(g, w)| (g - w).abs() < 0.01),
+                "{got:?}"
+            );
         };
         // Room for the 81pt word column: the other column keeps its 50pt.
         close(fit(200.0), [81.0, 50.0]);

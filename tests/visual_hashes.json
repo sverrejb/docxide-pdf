@@ -78,6 +78,12 @@
   "cases/autofit-indent-right-indent": [
     "720a4a5b2194b2c77c1bede24708581c07b75efe44714d15bc0fd28c7f041331"
   ],
+  "cases/autofit-pct-unsized-columns": [
+    "94b2b6b83962b061e34d86c34846c1e5aa490f52544ca166bb03b9b0c97238b7"
+  ],
+  "cases/autofit-pct-unsized-overflow": [
+    "f6d257cee263b3e56476cdd2f175647858887c14d68926a35e434704cf430a14"
+  ],
   "cases/autofit-run-boundaries-r1200-i0-s0-f0": [
     "24887cf9278a3015fa7d6e5608520e9f7911d0531bf561e70a165dd127827f2b"
   ],

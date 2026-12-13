@@ -759,6 +759,10 @@ Open queue from the large-corpus and focus-fixture rounds:
 - Column auto-fit measures cells without footnote/endnote marks (the
   reference run's text is empty).
 - `tblW` vs oversized `gridCol` is unclamped (no fixture triggers it).
+- A percentage table sizes from content only without a saved grid (#189);
+  with a saved grid and unsized cells it keeps the grid's proportions, and a
+  nested percentage table never content-fits. Both unprobed. The overflow
+  split (min + share of max − min) is up to 0.7pt off Word with 5.4pt margins.
 - Cell image paragraphs don't follow the short-picture rule (unverified
   since the cell picture-line changes of 2026-11-07/08).
 - Vertical CJK cell text: `render_vertical_cjk_cell` sizes by chars ×
