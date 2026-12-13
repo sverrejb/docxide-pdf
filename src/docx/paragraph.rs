@@ -155,7 +155,7 @@ pub(super) fn build_paragraph<R: std::io::Read + std::io::Seek>(
         tab_stops.sort_by(|a, b| a.position.total_cmp(&b.position));
     }
     // doNotUseIndentAsNumberingTabStop: the indent is no tab stop either
-    // (`list_label::text_hanging` skips it too).
+    // (`list_label::text_hanging` ranks it with the default stops).
     if !ctx.styles.defaults.no_indent_as_num_tab {
         add_hanging_tab_stop(&mut tab_stops, indent_left, indent_hanging);
     }
@@ -736,8 +736,7 @@ pub(super) fn resolve_indents(
     // the same style or one below it (§17.7.2): an AC Bullet style setting
     // 340/340 over its list level's 153/360 indents by 340 in Word; an ind
     // only on a style above the numPr stays under the level's.
-    let style_ind_wins = num_pr.is_none()
-        && para_style.is_some_and(|s| s.ind_over_numbering);
+    let style_ind_wins = num_pr.is_none() && para_style.is_some_and(|s| s.ind_over_numbering);
     let numbering_ind = !style_ind_wins && (indent_left != 0.0 || indent_hanging != 0.0);
     let (left, right, hanging, first) = if let Some(ind) = ppr.and_then(|ppr| wml(ppr, "ind")) {
         let (l, r, h, f) = extract_indents(ind, None);

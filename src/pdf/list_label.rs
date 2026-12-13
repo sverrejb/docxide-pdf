@@ -500,10 +500,20 @@ pub(super) fn text_hanging(
         .chain(fits_hanging.then_some(start))
         .min_by(f32::total_cmp)
         .unwrap_or_else(|| {
-            if default_tab_stop > 0.0 {
+            let default_next = if default_tab_stop > 0.0 {
                 ((end / default_tab_stop).floor() + 1.0) * default_tab_stop
             } else {
                 end
+            };
+            // doNotUseIndentAsNumberingTabStop takes the indent's priority
+            // over the default stops, not the stop itself: geneva_waste's
+            // "-" tabs to the 709-twip default stop 14pt before its indent,
+            // emilia_romagna_healthy_schools_form's "☐" to its 360-twip
+            // indent before the 720-twip default stop.
+            if para.no_indent_num_tab && para.indent_hanging > 0.0 && start > end + 0.01 {
+                default_next.min(start)
+            } else {
+                default_next
             }
         });
     start - next

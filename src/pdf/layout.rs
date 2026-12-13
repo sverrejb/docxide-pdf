@@ -5389,6 +5389,18 @@ mod tests {
             leader: None,
         });
         assert!(hanging(&para).abs() < 0.01);
+        // doNotUseIndentAsNumberingTabStop: the indent no longer outranks the
+        // default stops but still is one; the nearer wins (emilia_romagna:
+        // indent first; geneva_waste: a default stop 14pt before the indent).
+        para.tab_stops.clear();
+        para.no_indent_num_tab = true;
+        para.list_label = "1.".into();
+        para.indent_left = 18.0;
+        para.indent_hanging = 18.0;
+        assert!(hanging(&para).abs() < 0.01);
+        para.indent_left = 50.0;
+        para.indent_hanging = 50.0;
+        assert!((hanging(&para) - 14.0).abs() < 0.01);
     }
 
     #[test]
