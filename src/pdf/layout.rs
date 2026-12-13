@@ -2888,7 +2888,22 @@ pub(super) fn build_paragraph_lines(
                 current_x - soft.unwrap_or(0.0)
             };
 
+            // An East Asian word fits the measure rounded up to Word's 0.25pt
+            // device grid (tokyo_startup p3: 37 ideographs, 388.5pt, stay on a
+            // 388.45pt line; japanese_rirekisho's sweep keeps 1.75pt gaps with
+            // 0.2pt over and narrows them from 0.3pt). Latin words keep the
+            // exact measure: the space-squeeze probes (squeeze-keep-slack,
+            // squeeze-lead-space) flip within 0.0005pt of it.
             let cur_max = cur_max_at(lines.len(), in_right_region, cur_right_info);
+            let cur_max = if word
+                .chars()
+                .next()
+                .is_some_and(crate::docx::is_east_asian_char)
+            {
+                (cur_max * 4.0 - 1e-3).ceil() / 4.0
+            } else {
+                cur_max
+            };
 
             // Word's fit test is strict: russian_extremism_prevention_program's
             // line of 467.754pt wraps at 467.75pt and stays at 467.80pt (probe
