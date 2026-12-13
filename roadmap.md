@@ -504,6 +504,12 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 ## Line and paragraph layout
 
+- No break between "." and "[" with no space between them:
+  environmental_law_clinic_china's "China…" + ".[" + "Moreover]" breaks
+  between "." and "[" in ours on p31, while Word keeps them together and breaks
+  before "China". The quote reflows over p31–32 (J 0.77 and 0.65, about 0.7pp
+  for the case). Probe which closing punctuation + opening bracket pairs Word
+  glues. The same case's footnote lines on p20 sit 1.2pt high.
 - Dash + no-break space across a run boundary: under compat 15 Word keeps
   "members –" glued to a following U+00A0 (`CjkLayout::dash_nbsp_breaks`), but
   `line_words` only sees one run; the run-boundary checks (`breaks_between` in
@@ -832,6 +838,10 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 ## Columns and sections
 
+- transition_to_work_deed p86: in a continuous two-column section Word's
+  second column starts 6pt lower (80.7 vs 74.7), apparently keeping the
+  heading's space before at the column top where we drop it. On p88 the
+  header is 2.9pt lower in ours and the body follows (+3.0pt).
 - Footnotes in a multi-column section flow through the columns
   (`footnotes::flow_notes`, case82), but not yet: notes cited in tables,
   unequal column widths, a balanced region (continuous break after it) or a
@@ -897,6 +907,17 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 ## Pictures, shapes, charts
 
+- Compound outlines: `a:ln cmpd="dbl"` (VML `linestyle="thinThin"`) is
+  drawn as one solid line. tokyo_housing_market_questionnaire's top text box
+  has a 3pt (`w="38100"`) double outline that Word draws as two thin lines
+  with a gap (box band J 0.63; p1 0.70 → 0.75 without the box). The other
+  compound types (`thickThin`, `thinThick`, `tri`) need the same probe for
+  their line/gap ratios. Same case: the "Ｅ－ｍａｉｌ" label is 10.94pt from x
+  264.9 in ours, 10.75pt from 262.1 in Word.
+- belgian_youth_program_certificate: the KSA logo (an inline picture in a
+  text box whose paragraph has ind left=−142 firstLine=142) is drawn 7.2pt
+  left of Word's, as if one of the two indents were dropped (not yet
+  confirmed which).
 - Picture effects: 3D (`a:sp3d` unread; `a:scene3d` only sets the camera
   rotation; case58), preset shadows (`a:prstShdw`), floating
   header/footer pictures draw no effects and block ones lack inner shadow
