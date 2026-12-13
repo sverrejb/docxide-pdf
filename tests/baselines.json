@@ -10974,8 +10974,8 @@
     "a11y_text": 1.0
   },
   "scraped/chinese_costume_design_course": {
-    "jaccard": 0.724,
-    "ssim": 0.8781,
+    "jaccard": 0.7231,
+    "ssim": 0.8774,
     "text_boundary": 0.8193,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11778,8 +11778,8 @@
     "a11y_text": 1.0
   },
   "scraped/japanese_medical_consultation_form": {
-    "jaccard": 0.7467,
-    "ssim": 0.9538,
+    "jaccard": 0.7449,
+    "ssim": 0.952,
     "text_boundary": 0.878,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11798,9 +11798,9 @@
     "a11y_text": 1.0
   },
   "scraped/japanese_summer_memories_lesson_report": {
-    "jaccard": 0.713,
-    "ssim": 0.8995,
-    "text_boundary": 0.8,
+    "jaccard": 0.7046,
+    "ssim": 0.8892,
+    "text_boundary": 0.76,
     "ua_fail": 3,
     "a11y_missing": 0,
     "ua_deficit": 1,
@@ -12837,8 +12837,8 @@
     "a11y_text": 1.0
   },
   "scraped/taiwanese_education_fraud_ruling": {
-    "jaccard": 0.8643,
-    "ssim": 0.9135,
+    "jaccard": 0.8597,
+    "ssim": 0.9108,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12887,8 +12887,8 @@
     "a11y_text": 0.8134
   },
   "scraped/tokyo_welfare_infrastructure_briefing": {
-    "jaccard": 0.6034,
-    "ssim": 0.8069,
+    "jaccard": 0.6029,
+    "ssim": 0.8066,
     "text_boundary": 0.9091,
     "ua_fail": 2,
     "a11y_missing": 0,
