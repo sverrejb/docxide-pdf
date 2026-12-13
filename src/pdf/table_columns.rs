@@ -347,6 +347,23 @@ fn natural_widths(
     natural
 }
 
+/// Each column's min- and max-content width, both at least the cell padding.
+fn content_bounds(
+    table: &Table,
+    fonts: &HashMap<String, FontEntry>,
+    cm: &CellMargins,
+    min_widths: &[f32],
+) -> (Vec<f32>, Vec<f32>) {
+    let min_cell = cm.left + cm.right;
+    let minw: Vec<f32> = min_widths.iter().map(|m| m.max(min_cell)).collect();
+    let maxw = natural_widths(table, fonts, cm)
+        .iter()
+        .zip(&minw)
+        .map(|(n, m)| n.max(*m))
+        .collect();
+    (minw, maxw)
+}
+
 /// Raise each column's natural width to fit any directly nested table at its
 /// own content-fitted width (plus the host cell's h-padding). The flattened
 /// paragraph widths from `natural_widths` can't see the nested grid: three
@@ -434,21 +451,6 @@ fn distribute_autofit(minw: &[f32], maxw: &[f32], avail: f32) -> Vec<f32> {
         }
     }
     widths
-}
-
-/// Columns of `width` total: max-content when that fits (callers scale it
-/// to the table), else each column's minimum plus a share of the rest in
-/// proportion to its max − min, the minimums alone when even they overrun.
-fn share_min_to_max(minw: &[f32], maxw: &[f32], width: f32) -> Vec<f32> {
-    let (min_sum, max_sum): (f32, f32) = (minw.iter().sum(), maxw.iter().sum());
-    if max_sum <= width || min_sum >= width {
-        return if max_sum <= width { maxw } else { minw }.to_vec();
-    }
-    let share = (width - min_sum) / (max_sum - min_sum);
-    minw.iter()
-        .zip(maxw)
-        .map(|(lo, hi)| lo + (hi - lo) * share)
-        .collect()
 }
 
 /// Word squeezes an autofit table wider than its newspaper column by taking
@@ -803,11 +805,7 @@ pub(super) fn auto_fit_columns(
         && ((grid_uniform && has_nested_table) || table.cells_unsized)
         && let Some(avail) = fill_width.filter(|a| *a > 0.0)
     {
-        let natural = natural_widths(table, fonts, cm);
-        let min_cell = cm.left + cm.right;
-        let maxw: Vec<f32> = (0..ncols)
-            .map(|i| natural[i].max(min_widths[i]).max(min_cell))
-            .collect();
+        let (minw, maxw) = content_bounds(table, fonts, cm, &min_widths);
         // AutoFit to Contents: when every column fits at max-content
         // width, Word leaves the table narrower than the window rather
         // than stretching it to fill.
@@ -815,7 +813,6 @@ pub(super) fn auto_fit_columns(
             return maxw;
         }
         if grid_uniform && has_nested_table {
-            let minw: Vec<f32> = (0..ncols).map(|i| min_widths[i].max(min_cell)).collect();
             return distribute_autofit(&minw, &maxw, avail);
         }
     }
@@ -833,14 +830,12 @@ pub(super) fn auto_fit_columns(
         && !table.fixed_layout
         && let Some(avail) = fill_width.filter(|a| *a > 0.0)
     {
-        let natural = natural_widths(table, fonts, cm);
-        let min_cell = cm.left + cm.right;
-        let minw: Vec<f32> = min_widths.iter().map(|m| m.max(min_cell)).collect();
-        let maxw: Vec<f32> = natural.iter().zip(&minw).map(|(n, m)| n.max(*m)).collect();
-        // ponytail: shared out at the text-width percentage; apply_pct_width
+        let (minw, mut widths) = content_bounds(table, fonts, cm, &min_widths);
+        // ponytail: squeezed at the text-width percentage; apply_pct_width
         // then scales to the pre-compat-15 basis that adds the edge margins
-        // (within 0.5pt of Word's probes).
-        return share_min_to_max(&minw, &maxw, avail * pct.min(1.0));
+        // (within 0.5pt of Word's probes, closer than squeezing at that basis).
+        squeeze_to_width(&mut widths, &minw, avail * pct.min(1.0));
+        return widths;
     }
 
     // Uniform cells against an asymmetric grid take the rule too, as do nested
@@ -1213,20 +1208,12 @@ mod tests {
     }
 
     #[test]
-    fn unsized_columns_share_between_min_and_max_content() {
+    fn squeeze_shares_the_width_between_min_and_max_content() {
         // Word probe p189c (TNR 12, 0.5pt margins): 180pt of words ("epsilon"
         // longest) beside 727pt of Lorem ("consectetur") in 469pt → 103pt.
-        let got = share_min_to_max(&[35.66, 55.64], &[180.93, 727.83], 469.0);
+        let mut got = vec![180.93, 727.83];
+        squeeze_to_width(&mut got, &[35.66, 55.64], 469.0);
         assert!((got[0] - 102.8).abs() < 0.1 && (got.iter().sum::<f32>() - 469.0).abs() < 0.01);
-        // Content that fits keeps its max-content widths for the caller to scale.
-        assert_eq!(
-            share_min_to_max(&[7.0, 20.0], &[7.0, 74.6], 468.0),
-            [7.0, 74.6]
-        );
-        assert_eq!(
-            share_min_to_max(&[300.0, 300.0], &[400.0, 400.0], 468.0),
-            [300.0, 300.0]
-        );
     }
 
     #[test]
