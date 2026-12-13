@@ -2102,12 +2102,16 @@ pub(super) const PUNCT_PULL_FREE: f32 = 0.012;
 
 /// The share of the measure the 2013+ layout wants free before pulling a word
 /// up by compressing marks: `base` (`PUNCT_PULL_FREE`, from lines with Latin
-/// words), but 1/128 when the line and the word are East Asian text alone
-/// (Word online sweeps 2026-12-12 in tokyo_startup's settings, three marks
-/// each: 10.5pt on a 201pt measure pulls at 1.75pt free and wraps at 1.5;
-/// on 413pt at 3.25 and 3.0; 14pt on 268pt at 2.25 and 2.0). A line with
-/// "Global" on it needs 2.7pt on 235pt, close to the 1.2%. ponytail: more
-/// marks lower Word's threshold (six pull at 1.25pt on 232pt); not modelled.
+/// words), but on a line of East Asian text alone 0.13% plus 2% shared by its
+/// marks' compressible sides. Word online sweeps 2026-12-12 in tokyo_startup's
+/// settings (10.5pt, "、" marks): one mark pulls at 5.25pt free on 236pt and
+/// wraps at 5.0; two at 3.0/2.75 on 244pt; three at 2.25/2.0 on 254pt, 1.75/1.5
+/// on 201pt, 3.25/3.0 on 413pt (one step under), 2.25/2.0 at 14pt on 268pt;
+/// four at 1.75/1.5 on 265pt; six at 1.5/1.25 on 286pt and 1.25/1.0 on 232pt.
+/// A line with "Global" on it needs 2.7pt on 235pt with three marks, close to
+/// the 1.2%; a line whose only marks are middle dots keeps the 1.2% too
+/// (tokyo_startup p8's cell "法・媒体の知識・ノウハウ等を有している" wraps "か"
+/// with 2.4pt free on 202pt).
 fn pull_free_share(base: f32, line: &[WordChunk], word: &str) -> f32 {
     let east_asian = |s: &str| {
         s.chars()
@@ -2116,13 +2120,26 @@ fn pull_free_share(base: f32, line: &[WordChunk], word: &str) -> f32 {
     // The sweeps compressed 、; a line whose only marks are middle dots keeps
     // the 1.2% (tokyo_startup p8's cell "法・媒体の知識・ノウハウ等を有している"
     // wraps "か" with 2.4pt free on 202pt).
-    let probed_mark = line.iter().any(|c| {
-        c.text
+    let marks = compressible_marks(line);
+    let probed_mark = marks.iter().any(|m| {
+        line[m.0]
+            .text
             .chars()
             .any(|ch| is_compressible_punct(ch) && ch != '・')
     });
     if base > 0.0 && probed_mark && line.iter().all(|c| east_asian(&c.text)) && east_asian(word) {
-        1.0 / 128.0
+        // A mark kerned against the next one ("」「") has given its half
+        // already (`adjacent_marks`) and shares nothing:
+        // japanese_summer_memories wraps "や" after "「…」「…」が、分かり".
+        let text: String = line.iter().map(|c| c.text.as_str()).collect();
+        let chars: Vec<char> = text.chars().collect();
+        let kerned = chars
+            .windows(2)
+            .filter(|w| is_compressible_punct(w[0]) && is_fullwidth_mark(w[1]))
+            .count() as f32
+            * 2.0;
+        let sides: f32 = marks.iter().map(|m| m.1).sum::<f32>() - kerned;
+        0.0013 + 0.02 / sides.max(1.0)
     } else {
         base
     }
@@ -5903,13 +5920,18 @@ mod tests {
     }
 
     #[test]
-    fn east_asian_lines_pull_with_a_128th_of_the_measure_free() {
+    fn east_asian_lines_pull_with_room_shared_by_their_marks() {
         let chunk = |t: &str| WordChunk {
             text: t.into(),
             ..WordChunk::blank("F1".into(), 10.5, 0.0, 10.5)
         };
         let cjk = [chunk("社会を、"), chunk("前進")];
-        assert_eq!(super::pull_free_share(0.012, &cjk, "所"), 1.0 / 128.0);
+        assert!((super::pull_free_share(0.012, &cjk, "所") - 0.0213).abs() < 1e-6);
+        // "」「" gave its halves already: two sides fewer of four.
+        let kerned = [chunk("葉」"), chunk("「五"), chunk("感、"), chunk("が、")];
+        assert!(
+            (super::pull_free_share(0.012, &kerned, "所") - (0.0013 + 0.02 / 2.0)).abs() < 1e-6
+        );
         let mixed = [chunk("社会を"), chunk("Global、")];
         assert_eq!(super::pull_free_share(0.012, &mixed, "所"), 0.012);
         // The 2010 layout has no share test at all.
