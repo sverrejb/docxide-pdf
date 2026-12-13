@@ -9,28 +9,24 @@ Open work only. Finished rounds, their rules and evidence live in git history
 main checkout: gap-midpoint, pull-free, pull-scale, hang):**
 - tokyo_startup p8–p10 (20–60 J): the scoring table's rows split across pages
   one line off Word's; p5/p6 lines still differ by a character here and there.
-- Pull threshold on lines with Latin text keeps the flat 1.2%; tokyo_startup
-  p2's "TIB において" line pulls at 1.13% with three marks, the "Global"
-  sweep needed ~1.1%. The mark-count formula (`pull_free_share`) was swept
-  on pure-CJK lines only.
-- **japanese_summer_memories_lesson_report (71.3 → 70.5 J, 90.0 → 88.9 S,
-  TxtBnd 0.80 → 0.76 since the hunt follow-up; accepted as a drop).** p1, the
-  activity table's middle column, row ④: Word's cell line is "④ 一番伝えたい
-  事柄を選び、ワーク" and the next "シートに書く。"; ours now ends "…、ワークシ"
-  and starts "ートに書く。". Since `word_pair_rule` lets "ー" start a line
-  (tokyo_startup's "スタ|ート"), "シ" alone is a candidate, and we pull it by
-  compressing the line's one "、" by its full half em (5.25pt at 10.5pt; free
-  before "シ" is exactly 5.25 on the ~162.75pt cell measure). Word keeps the
-  "、" full and wraps "シ" with "ート". Either Word won't break before "ー"
-  after "シ" here (same settings as tokyo: compat 15, compressPunctuation,
-  ja-JP, no strictFirstAndLastChars), or a lone comma gives less than half
-  an em before a pull (probe row H: Word stopped at ~4.3pt and wrapped).
-  Probe: tokyo's settings, "…選び、ワークシート" in a cell, right indent
-  stepped so the free room before "シ" runs from 6 to 4pt, with and without
-  the "、" — wraps with the comma at every step means the cap, wraps
-  without it means the break.
-- compressPunctuation cap: a lone "、" gives Word at most ~4.3pt (10.5pt Yu
-  Mincho, probe row H) before the word wraps; we give up to ½ em (5.25).
+- Pull threshold past Latin text: an East Asian word wants 1.1% free
+  (`PUNCT_PULL_FREE_EA_WORD`), a Latin word the 1.2% of the #139 probes. Not
+  swept by mark count (the "Global" probe has three marks, tokyo_startup p2's
+  "…等の" line two): probe a mixed line with one and with six marks if a
+  fixture misses by a step.
+- Squeeze amounts on a kept line look quarter-point rounded in Word:
+  tokushima_judo p1 (y≈364) cuts each "、"/"。" by 0.50pt where ours cuts
+  ~0.57 (exact need), and wenzhou's p1/p2 cell lines sit 0.1–0.2pt left of
+  Word (−0.26 / −0.41 J once the 0.25pt fit round-up went, which had landed
+  on Word's amounts by accident). Probe: one-mark justified lines over by
+  0.05–0.6pt in 0.05 steps, read each mark's advance.
+- Squeeze amounts again: past a whole hanging mark Word squeezes the earlier
+  "、" by the overflow in 0.25pt steps and leaves it full under 0.25
+  (wholehang probe rows 0.05/0.1; ours squeezes 0.05/0.1). Same rule as above.
+- Line fit residual: at a 2tw left indent Word wraps a word that fits the
+  exact measure to the twip (edge probe L2 162.75, plain probe L2 157.50);
+  every other row of the 245 fits exactly. Probe kit for line-fit questions:
+  downloads/summer-probe/ in the main checkout.
 - A Latin "." ending a justified line in a Japanese document hangs past the
   margin in Word (probe row "."); `hangs_past_margin` covers CJK marks only.
 - tokyo_startup p5 "KPI評価" at a justified line's start: Word's autospace

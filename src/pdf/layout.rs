@@ -2100,6 +2100,12 @@ pub(super) const PUNCT_SQUEEZE: f32 = 0.5;
 /// ruling pulls 業 at 8.1pt free, 16pt).
 pub(super) const PUNCT_PULL_FREE: f32 = 0.012;
 
+/// An East Asian word pulled onto a line that has Latin text on it wants less:
+/// Word pulls "所" after "社会をGlobal、…" at 1.15% free on 235pt and wraps it
+/// one 0.25pt step later (1.04%), and tokyo_startup p2 pulls "て" at 1.13% and
+/// "の" at 1.198% past "TIB" (Word online probes 2026-12-10, 2026-12-13).
+const PUNCT_PULL_FREE_EA_WORD: f32 = 0.011;
+
 /// The share of the measure the 2013+ layout wants free before pulling a word
 /// up by compressing marks: `base` (`PUNCT_PULL_FREE`, from lines with Latin
 /// words), but on a line of East Asian text alone 0.13% plus 2% shared by its
@@ -2140,6 +2146,8 @@ fn pull_free_share(base: f32, line: &[WordChunk], word: &str) -> f32 {
             * 2.0;
         let sides: f32 = marks.iter().map(|m| m.1).sum::<f32>() - kerned;
         0.0013 + 0.02 / sides.max(1.0)
+    } else if base > 0.0 && probed_mark && east_asian(word) {
+        PUNCT_PULL_FREE_EA_WORD
     } else {
         base
     }
@@ -2976,22 +2984,7 @@ pub(super) fn build_paragraph_lines(
                 current_x - soft.unwrap_or(0.0)
             };
 
-            // An East Asian word fits the measure rounded up to Word's 0.25pt
-            // device grid (tokyo_startup p3: 37 ideographs, 388.5pt, stay on a
-            // 388.45pt line; japanese_rirekisho's sweep keeps 1.75pt gaps with
-            // 0.2pt over and narrows them from 0.3pt). Latin words keep the
-            // exact measure: the space-squeeze probes (squeeze-keep-slack,
-            // squeeze-lead-space) flip within 0.0005pt of it.
             let cur_max = cur_max_at(lines.len(), in_right_region, cur_right_info);
-            let cur_max = if word
-                .chars()
-                .next()
-                .is_some_and(crate::docx::is_east_asian_char)
-            {
-                (cur_max * 4.0 - 1e-3).ceil() / 4.0
-            } else {
-                cur_max
-            };
 
             // Word's fit test is strict: russian_extremism_prevention_program's
             // line of 467.754pt wraps at 467.75pt and stays at 467.80pt (probe
@@ -3159,6 +3152,18 @@ pub(super) fn build_paragraph_lines(
                         current_x = current_chunks.last().map_or(0.0, |c| c.x_offset + c.width);
                         proposed_x = pen_x(current_x, pending_space_w);
                         Some(mark_w / 2.0)
+                    }
+                    // Past the whole mark, the marks before it give the rest
+                    // and the mark hangs whole (Word online probe 2026-12-13:
+                    // a 10.5pt "、" hangs with the earlier "、" 0.25 to 5.25pt
+                    // narrower and wraps at 5.5; tokyo_startup p3's "…のもと、").
+                    None if pull_ok
+                        && compress_punctuation(&mut current_chunks, over - mark_w, None)
+                            .is_some() =>
+                    {
+                        current_x = current_chunks.last().map_or(0.0, |c| c.x_offset + c.width);
+                        proposed_x = pen_x(current_x, pending_space_w);
+                        Some(mark_w)
                     }
                     whole => whole,
                 };
@@ -5932,8 +5937,12 @@ mod tests {
         assert!(
             (super::pull_free_share(0.012, &kerned, "所") - (0.0013 + 0.02 / 2.0)).abs() < 1e-6
         );
+        // Past Latin text an East Asian word wants 1.1%, a Latin word the base.
         let mixed = [chunk("社会を"), chunk("Global、")];
-        assert_eq!(super::pull_free_share(0.012, &mixed, "所"), 0.012);
+        assert_eq!(super::pull_free_share(0.012, &mixed, "所"), 0.011);
+        assert_eq!(super::pull_free_share(0.012, &mixed, "Global"), 0.012);
+        let dots = [chunk("法・媒体の"), chunk("知識・ノウハウ")];
+        assert_eq!(super::pull_free_share(0.012, &dots, "か"), 0.012);
         // The 2010 layout has no share test at all.
         assert_eq!(super::pull_free_share(0.0, &cjk, "所"), 0.0);
     }
