@@ -2961,6 +2961,7 @@ pub(super) fn build_paragraph_lines(
                     &mut current_chunks,
                     incoming_gap,
                     proposed_x + ww + word_closing_pad - cur_max,
+                    word_w,
                 ) {
                 current_x = current_chunks.last().map_or(0.0, |c| c.x_offset + c.width);
                 if incoming_gap > 0.0 {
@@ -3643,10 +3644,19 @@ fn auto_space_gap(prev: char, next: char) -> bool {
 /// stepped 0.1pt): the line keeps "間" while the overflow is at most half
 /// its gaps, the 1.75pt gaps showing 1.5, 1.25 and 1.0, and wraps past that.
 /// Left-aligned lines wrap instead, and a full-width mark on the line is
-/// compressed first (`compress_punctuation`). Returns the cut per gap.
+/// compressed first (`compress_punctuation`). The overflowing word must also
+/// pass `squeeze_keeps` against the gaps, as a word does against spaces
+/// (probe 2026-12-12 on tokyo_startup's justified 10.5pt text with eight
+/// gaps: "す" stays 3.5pt over and wraps at 4.0, a third of its width, though
+/// half the gaps would give 10.5pt). Returns the cut per gap.
 // ponytail: a later overflow on the same line halves the already narrowed
 // gaps again; Word's floor is presumably half the original gap.
-fn squeeze_auto_gaps(chunks: &mut [WordChunk], incoming: f32, overflow: f32) -> Option<f32> {
+fn squeeze_auto_gaps(
+    chunks: &mut [WordChunk],
+    incoming: f32,
+    overflow: f32,
+    word_w: f32,
+) -> Option<f32> {
     let gap_before = |i: usize| {
         let c = &chunks[i];
         (i > 0 && c.auto_space_before)
@@ -3663,7 +3673,8 @@ fn squeeze_auto_gaps(chunks: &mut [WordChunk], incoming: f32, overflow: f32) -> 
         .reduce(f32::min)?;
     let n = gaps.len() + usize::from(incoming > 0.0);
     let cut = overflow / n as f32;
-    if cut > narrowest / 2.0 + 0.001 {
+    let total: f32 = gaps.iter().map(|g| g.1).sum::<f32>() + incoming;
+    if cut > narrowest / 2.0 + 0.001 || !squeeze_keeps(overflow, word_w, incoming, total) {
         return None;
     }
     let cut = super::line_render::quarter_pt(cut).min(narrowest / 2.0);
@@ -5688,11 +5699,23 @@ mod tests {
         };
         let mut chunks = line();
         // 0.85pt a gap rounds to 0.75: the gaps show 1.0pt.
-        assert_eq!(super::squeeze_auto_gaps(&mut chunks, 0.0, 1.7), Some(0.75));
+        assert_eq!(
+            super::squeeze_auto_gaps(&mut chunks, 0.0, 1.7, 7.0),
+            Some(0.75)
+        );
         assert_eq!(chunks[1].x_offset, 43.0);
         assert_eq!(chunks[2].x_offset, 51.0);
         // 0.9pt a gap is more than half of 1.75: the character wraps.
-        assert_eq!(super::squeeze_auto_gaps(&mut line(), 0.0, 1.8), None);
+        assert_eq!(super::squeeze_auto_gaps(&mut line(), 0.0, 1.8, 7.0), None);
+        // tokyo_startup: 3.5pt over is a third of a 10.5pt "す", which stays;
+        // 4pt over wraps though half its gaps would cover it.
+        let wide = || {
+            (0..9)
+                .map(|i| chunk(i as f32 * 20.0, 17.375, i > 0))
+                .collect::<Vec<_>>()
+        };
+        assert!(super::squeeze_auto_gaps(&mut wide(), 0.0, 3.5, 10.5).is_some());
+        assert_eq!(super::squeeze_auto_gaps(&mut wide(), 0.0, 4.0, 10.5), None);
     }
 
     #[test]
