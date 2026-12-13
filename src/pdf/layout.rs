@@ -2745,9 +2745,16 @@ pub(super) fn build_paragraph_lines(
             let mut shown = shown_word(run, source);
             let mut space_w =
                 space_count as f32 * word_space_width(run, entry, eff_fs, source, &mut prev_char);
-            // balanceSingleByteDoubleByteWidth: every space is half an em,
-            // including those carried over from the previous run's end.
-            if cjk.balance_sbdb {
+            // balanceSingleByteDoubleByteWidth: a space is half an em,
+            // including those carried over from the previous run's end, unless
+            // it sits between two Latin letters or digits: tokyo_startup's
+            // "Global Innovation with STARTUPS" keeps 2.73pt spaces in Yu
+            // Mincho 10.5 (eastAsia hint or not), while ningbo_tech_center's
+            // spaces between two '|' are 7.0pt at 14pt.
+            let latin = |c: char| c.is_alphanumeric() && !crate::docx::is_east_asian_char(c);
+            let between_latin =
+                prev_last_char.is_some_and(latin) && source.chars().next().is_some_and(latin);
+            if cjk.balance_sbdb && !between_latin {
                 if space_count > 0 {
                     space_w = space_count as f32 * 0.5 * eff_fs;
                 } else if pending_space_w > 0.0 {
