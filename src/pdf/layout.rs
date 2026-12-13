@@ -923,6 +923,10 @@ pub(super) struct TextLine {
     /// The squeeze narrows every character, not just the spaces
     /// (`CjkLayout::squeeze_line`).
     pub(super) squeeze_chars: bool,
+    /// The line's final closing mark hangs past the margin
+    /// (`hangs_past_margin`), so the line is justified even when it ends
+    /// the paragraph.
+    pub(super) hangs_mark: bool,
     /// Left at natural width although justified (`doNotExpandShiftReturn`).
     pub(super) natural_width: bool,
     /// An empty line beside a float that could not hold the next word: Word
@@ -1838,6 +1842,9 @@ pub(super) struct CjkLayout {
     /// (taiwanese_education_fraud_ruling wraps 任 where halving its line's
     /// fourteen gaps would hold it and the next word).
     pub(super) squeeze_auto_gaps: bool,
+    /// Justified paragraph under the 2013+ layout in an East Asian document:
+    /// a line-final closing mark may hang past the margin (`hangs_past_margin`).
+    pub(super) hang_punct: bool,
     /// Whether a line may end after a hyphen. The 2010 layout with
     /// `compressPunctuation` breaks Latin and Cyrillic text at spaces only.
     pub(super) hyphen_breaks: bool,
@@ -2006,6 +2013,33 @@ fn is_compressible_punct(c: char) -> bool {
             | '〗'
             | '・'
     )
+}
+
+/// Closing marks Word lets hang past the right margin of a justified line
+/// (`hanging_mark_cut`): the probed 。、）」 and their kin. The colon,
+/// semicolon, ！？ and the middle dot are unprobed and stay inside.
+fn hangs_past_margin(c: char) -> bool {
+    is_compressible_punct(c) && !matches!(c, '：' | '；' | '！' | '？' | '・')
+}
+
+/// How much of a line-final closing mark `mark_w` wide that overflows the
+/// measure by `over` Word puts past the margin, or `None` when it wraps.
+/// Word online probe 2026-12-12 (tokyo_startup's justified 10.5pt Yu Mincho
+/// text ending in 。、）」, right indent stepped 0.5pt): a mark with half its
+/// width free keeps that half inside and hangs its blank half; with less, it
+/// starts at the margin and hangs whole; once its start is past the margin
+/// the word wraps. Marks earlier on the line are compressed first, for the
+/// whole word or else for all but the blank half (tokyo_startup p3: "・" and
+/// "、" give 5.25pt so "る" fits and its "。" hangs half). Left-aligned lines wrap a mark that does not fit (the
+/// earlier failed attempt hung marks in left-aligned and compat-14 text).
+fn hanging_mark_cut(over: f32, mark_w: f32) -> Option<f32> {
+    if over <= 0.0 || over > mark_w + 0.001 {
+        None
+    } else if over <= mark_w / 2.0 + 0.001 {
+        Some(mark_w / 2.0)
+    } else {
+        Some(mark_w)
+    }
 }
 
 /// Full-width opening brackets, blank on their left, which `compressPunctuation`
@@ -2296,6 +2330,7 @@ pub(super) fn build_paragraph_lines(
     let mut lines: Vec<TextLine> = Vec::new();
     // Indices of lines that kept a word by squeezing their spaces.
     let mut squeezed_lines: Vec<usize> = Vec::new();
+    let mut hung_lines: Vec<usize> = Vec::new();
     let mut current_chunks: Vec<WordChunk> = Vec::new();
     // A display equation broke over lines (see the group alignment below).
     let mut display_wrapped = false;
@@ -2924,8 +2959,7 @@ pub(super) fn build_paragraph_lines(
             // squeezing the full-width punctuation already on the line (and,
             // under the 2010 layout, the word's own closing mark, whose cut
             // comes off its chunk once pushed).
-            let (proposed_x, overflows, own_mark_cut) = if overflows
-                && cjk.compress_punct
+            let pull_ok = cjk.compress_punct
                 && cjk.punct_pull
                 && !current_chunks.is_empty()
                 && !in_right_region
@@ -2934,12 +2968,13 @@ pub(super) fn build_paragraph_lines(
                 // Word compares in whole twips, so exactly half an em free
                 // pulls (chinese_costume_design_course: 4.5pt free at 9pt).
                 && super::helpers::twips(cur_max - proposed_x)
-                    >= super::helpers::twips(cjk.punct_pull_free_em * eff_fs)
+                    >= super::helpers::twips(cjk.punct_pull_free_em * eff_fs);
+            let (proposed_x, overflows, own_mark_cut) = if overflows
+                && pull_ok
                 && let Some(cut) = compress_punctuation(
                     &mut current_chunks,
                     proposed_x + ww - cur_max,
-                    (cjk.punct_cut_last && word.ends_with(is_compressible_punct))
-                        .then_some(eff_fs),
+                    (cjk.punct_cut_last && word.ends_with(is_compressible_punct)).then_some(eff_fs),
                 ) {
                 current_x = current_chunks.last().map_or(0.0, |c| c.x_offset + c.width);
                 (pen_x(current_x, pending_space_w), false, cut)
@@ -2954,7 +2989,7 @@ pub(super) fn build_paragraph_lines(
             } else {
                 0.0
             };
-            let (proposed_x, overflows) = if overflows
+            let (proposed_x, mut overflows) = if overflows
                 && cjk.squeeze_auto_gaps
                 && !in_right_region
                 && let Some(cut) = squeeze_auto_gaps(
@@ -2971,6 +3006,42 @@ pub(super) fn build_paragraph_lines(
             } else {
                 (proposed_x, overflows)
             };
+
+            // Failing the above, a closing mark ending the word may hang: its
+            // blank half, with the marks before it compressed for the rest if
+            // need be, else the whole mark (`hanging_mark_cut`).
+            let mut own_mark_cut = own_mark_cut;
+            let mut proposed_x = proposed_x;
+            if overflows
+                && cjk.hang_punct
+                && !in_right_region
+                && let Some(mark) = word.chars().last().filter(|c| hangs_past_margin(*c))
+            {
+                let mark_w = entry.char_width_1000(mark) * eff_fs / 1000.0;
+                let over = proposed_x + ww + word_closing_pad - cur_max;
+                let cut = match hanging_mark_cut(over, mark_w) {
+                    Some(half) if half < mark_w => Some(half),
+                    whole
+                        if pull_ok
+                            && compress_punctuation(
+                                &mut current_chunks,
+                                over - mark_w / 2.0,
+                                None,
+                            )
+                            .is_some() =>
+                    {
+                        current_x = current_chunks.last().map_or(0.0, |c| c.x_offset + c.width);
+                        proposed_x = pen_x(current_x, pending_space_w);
+                        Some(mark_w / 2.0)
+                    }
+                    whole => whole,
+                };
+                if let Some(cut) = cut {
+                    overflows = false;
+                    own_mark_cut = cut;
+                    hung_lines.push(lines.len());
+                }
+            }
 
             // When leading spaces push the first word past the line width,
             // emit a blank line for the spaces and start the word at x=0.
@@ -3362,6 +3433,11 @@ pub(super) fn build_paragraph_lines(
         if let Some(line) = lines.get_mut(i) {
             line.squeezed = true;
             line.squeeze_chars = cjk.squeeze_line;
+        }
+    }
+    for i in hung_lines {
+        if let Some(line) = lines.get_mut(i) {
+            line.hangs_mark = true;
         }
     }
     if skip.get() > 0 {
@@ -4428,6 +4504,7 @@ mod tests {
             hyphen_breaks: true,
             dash_nbsp_breaks: true,
             squeeze_auto_gaps: false,
+            hang_punct: false,
             squeeze_line: false,
             line_reserve: 0.0,
             expand_shift_return: true,
@@ -4544,6 +4621,7 @@ mod tests {
                     hyphen_breaks: true,
                     dash_nbsp_breaks: true,
                     squeeze_auto_gaps: false,
+                    hang_punct: false,
                     punct_half_out: false,
                     expand_shift_return: true,
                     ul_trail_space: false,
@@ -5681,6 +5759,16 @@ mod tests {
         let plain = spaced_width(&entry, &run, "AV", 10.0);
         let with_zw = spaced_width(&entry, &run, "A\u{200B}\u{FEFF}V", 10.0);
         assert!((plain - with_zw).abs() < 1e-4, "{plain} vs {with_zw}");
+    }
+
+    #[test]
+    fn a_line_final_closing_mark_hangs_half_or_whole() {
+        // tokyo_startup probe, 10.5pt 。: 3pt over keeps half inside, 8pt
+        // over starts it at the margin, 11pt over wraps it.
+        assert_eq!(super::hanging_mark_cut(3.0, 10.5), Some(5.25));
+        assert_eq!(super::hanging_mark_cut(8.0, 10.5), Some(10.5));
+        assert_eq!(super::hanging_mark_cut(11.0, 10.5), None);
+        assert!(super::hangs_past_margin('。') && !super::hangs_past_margin('・'));
     }
 
     #[test]

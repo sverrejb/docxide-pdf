@@ -1169,7 +1169,8 @@ pub(super) fn render_paragraph_lines(
         // layout squeezes left-aligned lines too).
         let can_justify = match *alignment {
             Alignment::Justify => {
-                (global_line_idx != last_line_idx || squeezed) && !line.natural_width
+                (global_line_idx != last_line_idx || squeezed || line.hangs_mark)
+                    && !line.natural_width
             }
             Alignment::Distribute => true,
             _ => squeezed && !line.natural_width,

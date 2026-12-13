@@ -297,6 +297,9 @@ impl RenderContext<'_> {
             ),
             hyphen_breaks: breaks_after_hyphens(self.compat_mode, self.compress_punctuation),
             dash_nbsp_breaks: self.compat_mode < 15,
+            hang_punct: self.east_asian_lang
+                && self.compat_mode >= 15
+                && matches!(para.alignment, crate::model::Alignment::Justify),
             squeeze_auto_gaps: auto_space
                 && self.compat_mode >= 15
                 && matches!(para.alignment, crate::model::Alignment::Justify),
