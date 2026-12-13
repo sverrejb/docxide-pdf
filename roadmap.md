@@ -13,9 +13,22 @@ main checkout: gap-midpoint, pull-free, pull-scale, hang):**
   p2's "TIB において" line pulls at 1.13% with three marks, the "Global"
   sweep needed ~1.1%. The mark-count formula (`pull_free_share`) was swept
   on pure-CJK lines only.
-- japanese_summer_memories: Word wraps "シ" (and "や") where one "、" could
-  give the half em needed; how far a lone comma compresses before a pull
-  ties to the compressPunctuation cap item below.
+- **japanese_summer_memories_lesson_report (71.3 → 70.5 J, 90.0 → 88.9 S,
+  TxtBnd 0.80 → 0.76 since the hunt follow-up; accepted as a drop).** p1, the
+  activity table's middle column, row ④: Word's cell line is "④ 一番伝えたい
+  事柄を選び、ワーク" and the next "シートに書く。"; ours now ends "…、ワークシ"
+  and starts "ートに書く。". Since `word_pair_rule` lets "ー" start a line
+  (tokyo_startup's "スタ|ート"), "シ" alone is a candidate, and we pull it by
+  compressing the line's one "、" by its full half em (5.25pt at 10.5pt; free
+  before "シ" is exactly 5.25 on the ~162.75pt cell measure). Word keeps the
+  "、" full and wraps "シ" with "ート". Either Word won't break before "ー"
+  after "シ" here (same settings as tokyo: compat 15, compressPunctuation,
+  ja-JP, no strictFirstAndLastChars), or a lone comma gives less than half
+  an em before a pull (probe row H: Word stopped at ~4.3pt and wrapped).
+  Probe: tokyo's settings, "…選び、ワークシート" in a cell, right indent
+  stepped so the free room before "シ" runs from 6 to 4pt, with and without
+  the "、" — wraps with the comma at every step means the cap, wraps
+  without it means the break.
 - compressPunctuation cap: a lone "、" gives Word at most ~4.3pt (10.5pt Yu
   Mincho, probe row H) before the word wraps; we give up to ½ em (5.25).
 - A Latin "." ending a justified line in a Japanese document hangs past the
