@@ -1,6 +1,3 @@
-[![Best Rust PDF: docxide-pdf](https://raw.githubusercontent.com/jandira-tech/neurotic_docx_bench/main/docs/badges/v2/winners/award-06-rust-pdf-docxide-pdf.svg)](https://jandira-tech.github.io/neurotic_docx_bench/edition-2026-12/)
-
-
 [![AI:W WRITE](https://img.shields.io/badge/AI-WRITE-grey?style=flat&logoSize=auto&labelColor=13171f)](https://0rwx.com)
 
 # docxide-pdf
@@ -53,6 +50,8 @@ suite uses: three for how the pages look, and one for how accessible the PDF is.
 | **TB** (text boundary) | Share of lines whose first and last word match the reference. Measures line breaking and pagination, independent of fonts. |
 | **a11y** | PDF/UA-1 rules failed (veraPDF), how many of those Word passes, and how closely the tag structure and screen-reader text order match Word's. |
 
+
+[![Best Rust PDF: docxide-pdf](https://raw.githubusercontent.com/jandira-tech/neurotic_docx_bench/main/docs/badges/v2/winners/award-06-rust-pdf-docxide-pdf.svg)](https://jandira-tech.github.io/neurotic_docx_bench/edition-2026-12/)
 
 ## Got a weird DOCX?
 
