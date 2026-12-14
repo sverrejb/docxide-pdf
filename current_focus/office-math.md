@@ -101,10 +101,11 @@ fixtures `cases/math-*` (each with its `generate.py`): `math-wrap-right`,
   advance, each moved by the MATH cut-in kerns of a lone-glyph base: a
   superscript by the base's top-right kern plus the bottom-left kern of the
   script's first glyph (𝑒^𝑥: 65 + 65 units; x^10 by its 1), a subscript by the base's
-  bottom-right kern plus its first glyph's top-left (𝑒_max: −60; 𝑥₁'s 1:
-  −65 at 12–36pt). The script's corner is read the shift below each
-  height, the subscript's too: 𝑥₄'s 4 (−120 only above 0) takes none
-  (`mp36_variants`). Each kern is read at the
+  bottom-right kern plus its first glyph's top-left (𝑒_max: −60; 𝑎₁'s 1:
+  −65, within 0.09pt at 12/18/24/36pt; 𝑥₁ within 0.27pt but 0.25 too far
+  left at 12pt, where without the kern it was right). The script's corner
+  is read the shift below each height, the subscript's too: 𝑥₄'s 4 (−120
+  only above 0) takes none (`mp36_variants`). Each kern is read at the
   script's near edge and at the base's ink edge and the larger taken
   (OpenType's rule; no probe has the two differ). The superscript overhangs
   its box by the italic correction: what follows starts at advance + kern +
@@ -152,6 +153,10 @@ fixtures `cases/math-*` (each with its `generate.py`): `math-wrap-right`,
   scripts (plus the correction when a superscript clears it) and
   SpaceAfterScript, so + after 𝑥₁ sits no correction further. Probe
   `mp35_spacing`: every glyph within 0.15pt at 24pt but a subscript 1.
+- A paragraph holding an `m:oMathPara` and text of its own is aligned like
+  its text, from the margin (`mp33_runsize` row H, one row). Only the
+  alignment follows: the zone still lays out, wraps and keeps lines as
+  display math.
 - A typed space in a math run is the spacing: nothing is added beside it
   (the zone ", " is comma + 0.22em space).
 - An empty function argument is spaced like an inner atom (sin⬚ then 𝑐 a
@@ -266,6 +271,17 @@ fixtures `cases/math-*` (each with its `generate.py`): `math-wrap-right`,
   0.3–0.6pt lower than the half-surplus rule at every size from 10 to 72pt
   (an absolute offset, not a fraction of the em; the drop limit shows the
   same). Not found in the MATH constants; snapping is ±0.25pt.
+- 𝑥₁ at 12pt: with its 1's top-left kern 0.25pt left of Word's (7 in
+  `mp_lines`/`mp13_eqarr`, `mp36_variants_12`), right without it; 𝑎₁ and
+  𝑥₁ at 18–36pt want the kern. `math-subsup-shifts-12pt` drops 0.1 J from
+  it.
+- The sized-run path is probed for scripts only, yet it switches `ssty`
+  off for every glyph of the zone (fraction parts, limits, radical
+  degrees), and one zone-wide flag (first run's size vs the first
+  `m:ctrlPr`) decides it; Word decides per structure.
+- Placeholders, from the old list: sin⬚ exact; □²'s 2 0.14pt high (was 0.5
+  low); an inline ∫ with absent limits within 0.1pt, its operand 0.33pt
+  late (`mp23_nary` row F).
 - A display ∫ with empty limits makes a line 2pt deeper in Word
   (`mp23_nary` row 9); an empty radicand's line sits 0.25pt low
   (`mp24_empty` row E).

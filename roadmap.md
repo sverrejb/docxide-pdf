@@ -1008,6 +1008,9 @@ Each needs a Word online probe first (corpus refs are print exports); rules in
 1. Inline radicals over tall contents: Word's surd sits 0.3–0.6pt lower than
    the half-surplus rule at every size.
 2. Display ∫ with empty limits: line 2pt deeper in Word.
+3. 𝑥₁ at 12pt sits 0.25pt left of Word with its 1's top-left kern.
+4. Sized-run path (runs unlike their m:ctrlPr): decided zone-wide, ssty off
+   for every glyph; probe fractions, limits and mixed ctrlPr sizes.
 
 ## Accessibility
 
