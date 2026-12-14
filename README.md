@@ -1,3 +1,4 @@
+[![Best Rust PDF: docxide-pdf](https://raw.githubusercontent.com/jandira-tech/neurotic_docx_bench/main/docs/badges/v2/winners/award-06-rust-pdf-docxide-pdf.svg)](https://jandira-tech.github.io/neurotic_docx_bench/edition-2026-12/)
 [![AI:W WRITE](https://img.shields.io/badge/AI-WRITE-grey?style=flat&logoSize=auto&labelColor=13171f)](https://0rwx.com)
 
 # docxide-pdf
