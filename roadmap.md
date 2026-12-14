@@ -14,15 +14,25 @@ main checkout: gap-midpoint, pull-free, pull-scale, hang):**
   swept by mark count (the "Global" probe has three marks, tokyo_startup p2's
   "…等の" line two): probe a mixed line with one and with six marks if a
   fixture misses by a step.
-- Squeeze amounts on a kept line look quarter-point rounded in Word:
-  tokushima_judo p1 (y≈364) cuts each "、"/"。" by 0.50pt where ours cuts
-  ~0.57 (exact need), and wenzhou's p1/p2 cell lines sit 0.1–0.2pt left of
-  Word (−0.26 / −0.41 J once the 0.25pt fit round-up went, which had landed
-  on Word's amounts by accident). Probe: one-mark justified lines over by
-  0.05–0.6pt in 0.05 steps, read each mark's advance.
-- Squeeze amounts again: past a whole hanging mark Word squeezes the earlier
-  "、" by the overflow in 0.25pt steps and leaves it full under 0.25
-  (wholehang probe rows 0.05/0.1; ours squeezes 0.05/0.1). Same rule as above.
+- Squeezed marks on the device grid (tokushima_judo, wenzhou, chinese_costume,
+  tokyo_startup; probed 2026-12-14 from downloads/summer-probe): lines fit
+  to the exact cut, but Word draws each mark's cut in whole twips and then
+  places the glyphs with `glyph_grid`'s device steps (per-glyph pixel
+  advance, 1px catch-ups once 2px off). Cell probe: a 10.5pt "、" cut 3.85 /
+  4.15 / 4.35 draws 6.75 / 6.25 / 6.25 wide (kept lines can end 0.1pt past
+  the measure; wholehang rows under 0.25 stay full). Simulating
+  `device_steps` on our exact advances with twip cuts reproduces tokyo p5
+  y≈521 ("人、公立…", 0.88 → 0.90, 9.50pt marks plus 10.74 catch-ups on 国
+  and 立) with no misses, and costume p2 y≈555 with one (the bump on 息 lands
+  one glyph early: the "（" lead's side). Blocker: the lines are justified
+  (`MixedJustify`) and `device_grid` skips mixed lines and East Asian
+  text; Word's justified CJK stretch is gridded too (10.74 / 10.99). Needs
+  MixedJustify's stretch fed as `apart`, and an East Asian line-start rule
+  (the Latin one puts tokyo's centred lines 0.1pt right of Word). Rounding
+  each cut alone and shifting what follows over-cuts on many-mark lines
+  (costume −0.2, medical −0.3, tokyo −0.3); don't ship that. The middle dot
+  gives half its cut on each side in Word (tokyo p3 "携・": 1.25 + 1.25);
+  we take it all from its right.
 - Line fit residual: at a 2tw left indent Word wraps a word that fits the
   exact measure to the twip (edge probe L2 162.75, plain probe L2 157.50);
   every other row of the 245 fits exactly. Probe kit for line-fit questions:
