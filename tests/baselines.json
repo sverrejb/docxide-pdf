@@ -12845,9 +12845,9 @@
     "a11y_text": 0.9819
   },
   "scraped/slovak_public_procurement_purchase_contract": {
-    "jaccard": 0.8244,
-    "ssim": 0.9158,
-    "text_boundary": 0.9943,
+    "jaccard": 0.8107,
+    "ssim": 0.9081,
+    "text_boundary": 0.9914,
     "ua_fail": 3,
     "a11y_missing": 0,
     "ua_deficit": 1,
