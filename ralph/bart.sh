@@ -22,8 +22,8 @@ for ((i=1; i<=iterations; i++)); do
     echo "Iteration $i / $iterations — $(date '+%Y-%m-%d %H:%M:%S')"
     echo "====================================="
 
-  result=$(claude --permission-mode acceptEdits --model opus -p "@${progress} \
-  Use xhigh reasoning effort throughout. Stay on the main branch — never create or switch branches. \
+  result=$(claude --permission-mode acceptEdits --model opus --effort xhigh -p "@${progress} \
+  Stay on the main branch — never create or switch branches. \
   You are to do the following steps:
 0. Read ./ralph/bart_progress.md \
 1. Select from the top the first unsolved problem from tests/output/annotations.json. You are to work on ONE and ONLY ONE annotation. Update the progress file with the selected annotation when selected. \

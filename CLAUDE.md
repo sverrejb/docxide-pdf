@@ -9,7 +9,7 @@ Word-generated reference PDFs by visual comparison.
 
 ```bash
 cargo build | cargo check | cargo fmt | cargo clippy
-./tools/run-tests.sh                              # ALWAYS this, never raw cargo test
+./tools/run-tests.sh                              # use this, not raw cargo test: compact output, safe with src/ edits mid-run
 ./tools/run-tests.sh --test visual_comparison     # one suite (a module of tests/suite/main.rs)
 ./tools/run-tests.sh --case case5                 # one fixture, full directory name
 ./tools/run-tests.sh --test accessibility         # PDF/UA-1 + structure parity (brew install verapdf poppler)

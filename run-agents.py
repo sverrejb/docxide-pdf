@@ -42,6 +42,7 @@ WML_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
 # Gitignored dirs to symlink into worktrees (shared, read-heavy)
 SYMLINK_DIRS = [
+    "fonts",  # without it every score collapses to the fallback font
     "tests/fixtures/scraped",
     "tools/target",
     "target",
@@ -579,297 +580,203 @@ def setup_worktree(case_name: str, resume: bool = False) -> Path:
 # ── Prompt ───────────────────────────────────────────────────────────────────
 
 
+def _history_section(history: str) -> str:
+    if not history:
+        return ""
+    return (
+        "\n## History from previous runs\n"
+        "This log from earlier agent runs on this case records what was tried, what worked and what"
+        " failed, so you can build on it instead of repeating an approach that already failed.\n\n"
+        f"```\n{history}\n```\n"
+    )
+
+
+def _environment_section(case_name: str, case_path: str) -> str:
+    return f"""\
+## Environment
+- `./tools/run-tests.sh --case {case_name} --test visual_comparison` scores this case.
+  `./tools/run-tests.sh --test visual_comparison` runs every case and reports only regressions and
+  improvements. Use this script rather than raw `cargo test`: it prints a few lines instead of
+  several hundred (`--verbose` gives the full output when you need it).
+- After a run, tests/output/{case_path}/ holds reference/, generated/ and diff/ page images. In the
+  diffs, blue is ink only Word has and red is ink only we have.
+- `./tools/target/debug/docx-inspect tests/fixtures/{case_path}/input.docx [part]` lists the ZIP
+  entries or prints one part (some parts are very large, so print the one you need).
+  `./tools/target/debug/analyze-fixtures --grep "pattern"` finds other fixtures that use an element.
+- The OOXML spec is available through mcp__local-rag__query_documents.
+- If the case scores badly because a font is missing, note that and work on what else is wrong.
+
+## Constraints
+- Leave test fixtures, reference PDFs, the test harness and the scoring thresholds unchanged: the
+  scores only mean something while those stay fixed.
+- Other agents are changing the same code in parallel, so unrelated refactors turn into merge
+  conflicts."""
+
+
+def _progress_section(progress_file: Path) -> str:
+    return f"""\
+## Progress log
+I follow runs with `tail -f`, so append a timestamped line to the progress file when you learn or
+change something notable (a finding, a code change, a test result):
+  echo "$(date '+%H:%M:%S') — <what you did and what happened>" >> "{progress_file}\""""
+
+
+def _finishing_section(
+    case_name: str,
+    case_path: str,
+    history_path: Path,
+    outcome_path: Path,
+    history_items: str,
+    extra_json: str = "",
+    extra_rules: str = "",
+) -> str:
+    return f"""\
+## Finishing
+This is an unattended run: nobody answers questions, and an orchestrator script reads the outcome
+file to decide what happens to your branch. It merges the branch into main when "improved" is true
+and "regressions" is empty, and leaves it for manual review otherwise. The outcome file is its
+signal that everything else is in place, so write it last, whether or not the scores improved.
+
+1. Run the full visual suite (`./tools/run-tests.sh --test visual_comparison`) to see what your
+   change did to the other cases.
+2. Accept baselines for the changed scores: `./tools/target/debug/accept-baselines`
+3. Append a summary of this run to `{history_path}`. The file persists, and the next agent on this
+   case starts from it: {history_items}
+4. Commit the code and the updated baselines with a descriptive message that ends with this trailer
+   on its own line:
+   Automated-by: run-agents.py ({case_name})
+5. Write `{outcome_path}`:
+
+```json
+{{
+  "case": "{case_name}",
+  "case_path": "{case_path}",
+  "improved": true,
+  "target_before": {{"jaccard": 0.0, "ssim": 0.0}},
+  "target_after": {{"jaccard": 0.0, "ssim": 0.0}},
+  "regressions": [],{extra_json}
+  "environment_problems": [],
+  "summary": "What you changed and why"
+}}
+```
+
+- "improved" is true only if Jaccard or SSIM rose by at least 0.005 (0.5%) on this case.
+- "regressions" lists every other case whose Jaccard or SSIM dropped by more than 0.02 (2%) against
+  the committed baselines.json, as {{"case": "name", "metric": "jaccard|ssim", "before": 0.0, "after": 0.0}}.
+- "environment_problems" lists anything wrong with the task or the environment that got in your way
+  or made a result untrustworthy: a missing font or file, a tool that failed or printed nothing, a
+  test that would not run, an instruction here that contradicts the repository. One short string
+  each; leave it empty when there was nothing.
+- "summary" says what you did. With code changes, list each briefly (e.g. "Implemented fldSimple
+  PAGE/NUMPAGES fields in header_footer.rs; added WMF fallback rendering in images.rs"). Without
+  any, start it with "NO CODE CHANGES" and say why.{extra_rules}"""
+
+
 def build_prompt(case_name: str, case_path: str, progress_file: Path, logs_dir: Path) -> str:
     scores = get_scores(case_path)
     annotations = get_annotations(case_name, case_path)
-    history = get_case_history(case_name)
     history_path = history_file_for(case_name)
+    outcome_path = logs_dir / (case_name + ".outcome.json")
 
     annotations_section = ""
     if annotations:
-        formatted = format_annotations(annotations)
         annotations_section = (
-            f"\n        **Human-annotated issues ({len(annotations)}):** These are manually identified rendering problems"
-            f" for this case. Prioritize fixing these — they describe exactly what's wrong and where.\n\n"
-            f"{formatted}\n"
+            f"\n## Human-annotated issues ({len(annotations)})\n"
+            "Rendering problems a person marked on this case's pages (x from the left, y from the"
+            " bottom, in PDF points). Start with these: they say exactly what is wrong and where.\n\n"
+            f"{format_annotations(annotations)}\n"
         )
 
-    history_section = ""
-    if history:
-        history_section = (
-            "\n        ## History from previous runs\n"
-            "        The following is a log from previous agent runs on this case. Read it carefully —"
-            " it documents what was tried, what worked, what failed, and what was learned."
-            " Do NOT repeat failed approaches.\n\n"
-            f"        ```\n{history}\n        ```\n"
-        )
+    finishing = _finishing_section(
+        case_name, case_path, history_path, outcome_path,
+        history_items=(
+            "the date, starting and ending scores, what you found (DOCX features, root causes),"
+            " what you tried and whether it worked, what you changed and why, what remains, and"
+            " dead ends to avoid."
+        ),
+    )
 
-    return dedent(f"""\
-        You are working on the docxide-pdf project — a Rust library that converts DOCX files to PDF.
-        Your task is to improve the rendering quality for a specific test fixture: **{case_name}** (path: tests/fixtures/{case_path}/).
+    return f"""\
+You are improving how docxide-pdf, a Rust library that converts DOCX to PDF and aims to match
+Word's PDF export, renders one test fixture: **{case_name}** (tests/fixtures/{case_path}/). You
+are in your own git worktree of the repository.
 
-        ## Current scores
-        {scores}
-        {history_section}
-        ## Your goal
-        Improve the Jaccard similarity and/or SSIM score for this case. Even small improvements (1-5%) are valuable. Focus on the most impactful issues first.
+## Current scores
+{scores}
+{_history_section(get_case_history(case_name))}
+## Goal
+Raise the Jaccard and/or SSIM score for this case by fixing what is wrong or missing in our
+output: missing borders, backgrounds, images, shapes, text effects, paragraph properties, or whole
+content blocks that never reach the page. Small gains (1-5%) count.
 
-        ## PRIME DIRECTIVE — what to focus on
-        Focus on **bugs, missing features, and things we are not rendering** — e.g. missing borders, backgrounds, images, shapes, text effects, paragraph properties, or entire content blocks that are absent from our output.
+Leave spacing and drift alone: word and character spacing, kerning, line height, and positional
+drift that accumulates down or across a page. Those are systemic and tracked separately, so this
+run's time is better spent on what is plainly wrong or absent.
+{annotations_section}
+{_environment_section(case_name, case_path)}
 
-        Do NOT work on:
-        - Word/character spacing or kerning precision
-        - Line height or line spacing drift
-        - Vertical or horizontal positional drift/accumulation
-        - Any x/y micro-alignment issues
+{_progress_section(progress_file)}
 
-        These spacing/drift issues are known and tracked separately. Your time is best spent on things that are completely wrong or missing, not on fine-tuning positions.
-
-        ## Progress logging
-        After each significant action (investigation finding, code change, test run), append a timestamped entry to your progress file:
-          echo "$(date '+%H:%M:%S') — <what you did and what happened>" >> "{progress_file}"
-
-        Do this throughout your work so I can monitor progress.
-
-        ## Workflow
-        1. **Investigate first.** Run the test for just this case to confirm the baseline:
-           ./tools/run-tests.sh --case {case_name} --test visual_comparison
-           Log the starting scores.
-
-        2. **Inspect the fixture.** Use `./tools/target/debug/docx-inspect tests/fixtures/{case_path}/input.docx` to list ZIP entries. Then dump only the specific XML files you need (e.g. `word/document.xml`, `word/styles.xml`). Do NOT dump everything at once — large XML files waste context.
-
-        3. **Compare output.** After running the test, look at the diff images in tests/output/{case_path}/diff/ — blue pixels = reference only, red = generated only. The reference screenshots are in tests/output/{case_path}/reference/ and generated in tests/output/{case_path}/generated/.
-        {annotations_section}
-        4. **Identify the root cause.** What's the biggest visual difference? Is it a missing feature, wrong spacing, missing font, incorrect layout?
-
-        5. **Make targeted fixes** in the Rust source code. Focus on fixes that help this case without breaking others. After each change, run:
-           ./tools/run-tests.sh --case {case_name} --test visual_comparison
-           to see if scores improved.
-
-        6. **Check for regressions.** Before finalizing, run the full test suite:
-           ./tools/run-tests.sh --test visual_comparison
-           This produces compact output showing only regressions and improvements.
-
-        7. **Accept baselines** for all changed scores:
-           ./tools/target/debug/accept-baselines
-
-        ## Token efficiency — IMPORTANT
-        - ALWAYS use `./tools/run-tests.sh` instead of raw `cargo test` — it produces ~2 lines instead of ~666
-        - Use `./tools/run-tests.sh --verbose` ONLY if you need full output for debugging
-        - When reading source files, read only the specific line ranges you need, not entire files
-        - When inspecting DOCX XML, dump only the specific internal file you need, not all of them
-        - Do NOT re-read files you've already read unless you've made changes to them
-        - Keep bash command output short — use head/tail/grep to filter
-
-        ## Finalization — MANDATORY
-
-        **Step 1: Update the case history log.** Append a summary of this run to the persistent history file at `{history_path}`. This file persists across runs so future agents learn from your work. Write in plain text, appending to whatever is already there. Include:
-        - Date and starting/ending scores
-        - What you investigated and found (DOCX features, root causes)
-        - What you tried and whether it worked or not
-        - What you changed and why
-        - What remains to be done
-        - Any dead ends future agents should avoid
-
-        **Step 2: Write the outcome file.**
-        When you are done (whether you improved scores or not), you MUST write an outcome file.
-        This file is machine-read by the orchestrator script to decide whether to auto-merge your work.
-
-        **Write this file as your very last action** to the path: `{logs_dir / (case_name + ".outcome.json")}`
-
-        The JSON must have this structure:
-        ```json
-        {{
-          "case": "{case_name}",
-          "case_path": "{case_path}",
-          "improved": true,
-          "target_before": {{"jaccard": 0.0, "ssim": 0.0}},
-          "target_after": {{"jaccard": 0.0, "ssim": 0.0}},
-          "regressions": [],
-          "summary": "Description of what you changed and why"
-        }}
-        ```
-
-        Rules for the outcome:
-        - **"improved": true** only if Jaccard OR SSIM increased by at least 0.5% (0.005) on the target case
-        - **"regressions"** lists ANY other case where Jaccard or SSIM dropped by more than 2% (0.02) compared to the committed baselines.json. Each entry: {{"case": "name", "metric": "jaccard|ssim", "before": 0.0, "after": 0.0}}. Leave as empty array [] if no regressions.
-        - **"summary"** MUST describe what you actually did:
-          - If you changed code: list each change briefly (e.g. "Implemented fldSimple PAGE/NUMPAGES fields in header_footer.rs; added WMF fallback rendering in images.rs")
-          - If you made NO code changes: explicitly state "NO CODE CHANGES" and explain why (e.g. "NO CODE CHANGES — all remaining differences are systemic text spacing drift")
-        - **Commit your changes** (code + updated baselines.json) before writing the outcome file. Use a descriptive commit message. End every commit message with this trailer on its own line:
-          Automated-by: run-agents.py ({case_name})
-
-        The orchestrator will:
-        - **Auto-merge** your branch into main if improved=true AND regressions=[]
-        - **Flag for manual review** if there are regressions or if the outcome is ambiguous
-
-        ## Important rules
-        - Do NOT modify test fixtures or reference PDFs
-        - Do NOT modify the test harness or scoring thresholds
-        - Keep changes minimal and focused — don't refactor unrelated code
-        - If the case fails due to missing fonts, log that finding and move on to layout/rendering issues instead
-        - The DOCX spec can be queried via the local RAG tool (mcp__local-rag__query_documents) if you need to look up XML element semantics
-
-        ## Key environment
-        - Run tests (compact): ./tools/run-tests.sh --case {case_name} --test visual_comparison
-        - Run tests (verbose): ./tools/run-tests.sh --case {case_name} --test visual_comparison --verbose
-        - Run full suite: ./tools/run-tests.sh
-        - Inspect DOCX: ./tools/target/debug/docx-inspect tests/fixtures/{case_path}/input.docx [path]
-        - Analysis: ./tools/target/debug/analyze-fixtures --grep "pattern"
-    """)
+{finishing}
+"""
 
 
 def build_discovery_prompt(case_name: str, case_path: str, progress_file: Path, logs_dir: Path) -> str:
     """Prompt for newly discovered fixtures — emphasizes feature analysis over score chasing."""
-    history = get_case_history(case_name)
     history_path = history_file_for(case_name)
+    outcome_path = logs_dir / (case_name + ".outcome.json")
 
-    history_section = ""
-    if history:
-        history_section = (
-            "\n        ## History from previous runs\n"
-            "        The following is a log from previous agent runs on this case. Read it carefully —"
-            " it documents what was tried, what worked, what failed, and what was learned."
-            " Do NOT repeat failed approaches.\n\n"
-            f"        ```\n{history}\n        ```\n"
-        )
+    finishing = _finishing_section(
+        case_name, case_path, history_path, outcome_path,
+        history_items=(
+            "the date, starting and ending scores, which DOCX features the document uses, what"
+            " you found, what you tried and whether it worked, what remains, and either"
+            ' "systemic-only" or the list of specific feature gaps.'
+        ),
+        extra_json="""
+  "discovery_analysis": {
+    "features_found": ["DOCX", "features", "the", "document", "uses"],
+    "unhandled_features": ["features", "we", "do", "not", "support"],
+    "systemic_only": false,
+    "classification": "actionable|systemic-only|mixed"
+  },""",
+        extra_rules="""
+- "discovery_analysis" records what the fixture uses and what we do not handle. When
+  "systemic_only" is true, "improved" is false.""",
+    )
 
-    return dedent(f"""\
-        You are working on the docxide-pdf project — a Rust library that converts DOCX files to PDF.
-        This is a **newly discovered** test fixture: **{case_name}** (path: tests/fixtures/{case_path}/).
-        It has never been tested before. Your job is to analyze it thoroughly and fix any rendering issues that are caused by
-        unhandled features, missing implementations, or bugs in our code.
-        {history_section}
-        ## Your goal
-        1. Run the test and establish a baseline score
-        2. Thoroughly analyze what DOCX features this document uses
-        3. Identify which features we handle poorly or not at all
-        4. **Fix everything you can.** Implement missing features, fix bugs, handle edge cases. Nothing is "out of scope" except the systemic issues listed below.
-        5. Only terminate early if the score gap is ENTIRELY caused by systemic text rendering issues (spacing, kerning, line height, drift) — meaning there is literally nothing else wrong.
+    return f"""\
+You are working on docxide-pdf, a Rust library that converts DOCX to PDF and aims to match Word's
+PDF export. **{case_name}** (tests/fixtures/{case_path}/) is a newly added test fixture that has
+never been scored. You are in your own git worktree of the repository.
+{_history_section(get_case_history(case_name))}
+## Goal
+Find out which DOCX features this document uses, which of them we render badly or not at all, and
+fix those. New fixtures are how this project finds unhandled features, so implementing one is the
+job here rather than scope creep: a field code (fldSimple, SECTIONPAGES, NUMPAGES, DOCPROPERTY,
+PAGE), an image format such as WMF or EMF, an XML element we ignore. The same goes for bugs:
+missing borders, shading or fills; missing or broken images, shapes and drawings; missing text
+effects; content blocks that never reach the page; wrong colours or fonts; tables with missing
+cells, wrong column widths or missing gridlines; headers and footers; list numbering and bullets.
+A difference being small in pixels is not a reason to skip it.
 
-        ## WHAT TO FIX — everything except systemic text rendering
-        You must attempt to fix ANY issue that is not in the narrow systemic exclusion list below. This includes but is not limited to:
-        - Missing borders, backgrounds, shading, or fills
-        - Missing or broken images, shapes, or drawings (including WMF/EMF — implement basic support if needed)
-        - Missing text effects (bold, italic, underline, strikethrough, smallcaps, allcaps, etc.)
-        - Entirely missing content blocks (paragraphs, table rows, sections)
-        - Wrong colors or wrong fonts being selected
-        - Tables with missing cells, wrong column widths, or missing gridlines
-        - Headers/footers not rendered or rendered incorrectly
-        - Field codes (fldSimple, SECTIONPAGES, NUMPAGES, DOCPROPERTY, PAGE, etc.) — implement them
-        - List numbering or bullet issues
-        - Any DOCX feature that we simply don't handle at all — implement it
-        - Anything that looks like a bug (wrong rendering) vs. imprecision (slightly off rendering)
-        - Even "small pixel impact" issues — fix them. Every improvement counts.
+The one exception is systemic text rendering, which is tracked separately: word and character
+spacing, kerning, line height, glyph-width differences between fonts, positional drift, and page
+breaks that move because of that drift. Content that is present and correct but shifted by a few
+pixels belongs there.
 
-        **Do NOT dismiss issues as "out of scope" or "too small to matter".** If you can see a difference in the diff that isn't systemic spacing, you should try to fix it. Implement new features if needed. The whole point of this project is to get closer to Word's output.
+Finishing without a code change is the right outcome only when the diff images show the right
+structure on every page and every remaining difference is of that systemic kind. That should be
+rare; one missing field code, unsupported image format or missing border means there is still work
+to do. When you cannot tell which kind a difference is, treat it as fixable.
 
-        ## EARLY TERMINATION — only for truly systemic-only cases
-        You may ONLY terminate early if, after investigation, the diff images show that our output has the **right structure** and the ONLY remaining differences are ALL of these systemic types:
-        - Word/character spacing or kerning precision
-        - Line height or line spacing drift
-        - Vertical or horizontal positional drift/accumulation
-        - Font metric differences (slightly different glyph widths)
-        - Page break position differences caused by accumulated spacing drift
+{_environment_section(case_name, case_path)}
 
-        If there is ANYTHING else wrong — even one missing field code, one unsupported image format, one missing border — you must attempt to fix it before terminating.
+{_progress_section(progress_file)}
+Include your feature analysis there once you have it: what is fixable and what is systemic.
 
-        ## Progress logging
-        After each significant action, append a timestamped entry to your progress file:
-          echo "$(date '+%H:%M:%S') — <what you did and what happened>" >> "{progress_file}"
-
-        ## Workflow
-        1. **Run the initial test** to establish a baseline:
-           ./tools/run-tests.sh --case {case_name} --test visual_comparison
-           Log the starting scores.
-
-        2. **Inspect the fixture thoroughly.** Use `./tools/target/debug/docx-inspect tests/fixtures/{case_path}/input.docx` to list ZIP entries.
-           Then examine key XML files:
-           - `word/document.xml` — what elements and features are used?
-           - `word/styles.xml` — any unusual styles?
-           - Check for: tables, images, charts, shapes, textboxes, headers/footers, numbering, etc.
-
-        3. **Analyze the diff images.** Look at tests/output/{case_path}/diff/ — blue = reference only, red = generated only.
-           Be thorough — look at EVERY page. Categorize what you see:
-           - **Fixable issues** (missing elements, wrong rendering, unsupported features, missing field codes, unsupported image formats, wrong colors, missing effects) → FIX THESE
-           - **Spacing/drift issues** (content present and correct but shifted by a few pixels) → these are systemic, skip them
-           Write your analysis to the progress file. When in doubt, it's fixable.
-
-        4. **If ALL issues are truly systemic spacing/drift with zero fixable issues:** Skip to Finalization. This should be rare.
-
-        5. **Fix everything you can.** Implement missing features, fix bugs, add support for new formats. After each change, run:
-           ./tools/run-tests.sh --case {case_name} --test visual_comparison
-
-        6. **Check for regressions** before finalizing:
-           ./tools/run-tests.sh --test visual_comparison
-
-        7. **Accept baselines** for all changed scores:
-           ./tools/target/debug/accept-baselines
-
-        ## Token efficiency — IMPORTANT
-        - ALWAYS use `./tools/run-tests.sh` instead of raw `cargo test`
-        - Use `./tools/run-tests.sh --verbose` ONLY if you need full output for debugging
-        - Read only specific line ranges, not entire files
-        - When inspecting DOCX XML, dump only the specific internal file you need
-        - Keep bash command output short — use head/tail/grep to filter
-
-        ## Finalization — MANDATORY
-
-        **Step 1: Update the case history log.** Append a summary to `{history_path}`. Include:
-        - Date and starting/ending scores
-        - Full feature analysis: what DOCX features this document uses
-        - What you investigated and found
-        - What you tried and whether it worked
-        - What remains to be done
-        - Classification: "systemic-only" if no actionable issues, or list of specific feature gaps
-
-        **Step 2: Write the outcome file.**
-        Write this file as your very last action to: `{logs_dir / (case_name + ".outcome.json")}`
-
-        ```json
-        {{
-          "case": "{case_name}",
-          "case_path": "{case_path}",
-          "improved": true,
-          "target_before": {{"jaccard": 0.0, "ssim": 0.0}},
-          "target_after": {{"jaccard": 0.0, "ssim": 0.0}},
-          "regressions": [],
-          "discovery_analysis": {{
-            "features_found": ["list", "of", "DOCX", "features", "used"],
-            "unhandled_features": ["features", "we", "dont", "support"],
-            "systemic_only": false,
-            "classification": "actionable|systemic-only|mixed"
-          }},
-          "summary": "Description of what you found and changed"
-        }}
-        ```
-
-        Rules for the outcome:
-        - **"improved": true** only if Jaccard OR SSIM increased by at least 0.5% (0.005)
-        - **"regressions"** lists ANY other case where Jaccard or SSIM dropped by more than 2% (0.02)
-        - **"discovery_analysis"** is specific to discovery mode — document what features the fixture uses
-        - If `systemic_only` is true, set `improved` to false
-        - **"summary"** MUST describe what you actually did:
-          - If you changed code: list each change briefly (e.g. "Implemented fldSimple PAGE/NUMPAGES fields in header_footer.rs; added WMF fallback rendering in images.rs")
-          - If you made NO code changes: explicitly state "NO CODE CHANGES" and explain why (e.g. "NO CODE CHANGES — all remaining differences are systemic text spacing drift")
-        - **Commit your changes** (code + baselines.json) before writing the outcome file. End every commit message with:
-          Automated-by: run-agents.py ({case_name})
-
-        ## Important rules
-        - Do NOT modify test fixtures or reference PDFs
-        - Do NOT modify the test harness or scoring thresholds
-        - Keep changes focused but DO implement new features when needed — adding a WMF renderer, implementing fldSimple fields, handling a new XML element are all in scope
-        - If the case fails due to missing fonts, log that and move on to other issues you CAN fix
-        - The DOCX spec can be queried via the local RAG tool (mcp__local-rag__query_documents)
-        - **Nothing is "out of scope" except systemic text spacing.** If a feature is missing, implement it. If a format is unsupported, add support. That is the job.
-
-        ## Key environment
-        - Run tests (compact): ./tools/run-tests.sh --case {case_name} --test visual_comparison
-        - Run tests (verbose): ./tools/run-tests.sh --case {case_name} --test visual_comparison --verbose
-        - Run full suite: ./tools/run-tests.sh
-        - Inspect DOCX: ./tools/target/debug/docx-inspect tests/fixtures/{case_path}/input.docx [path]
-        - Analysis: ./tools/target/debug/analyze-fixtures --grep "pattern"
-    """)
+{finishing}
+"""
 
 
 # ── Agent launcher ───────────────────────────────────────────────────────────
@@ -910,7 +817,7 @@ def build_resume_prompt(case_name: str, case_path: str, progress_file: Path, log
         1. Read the progress log to see what you already investigated, tried, and concluded.
         2. Run `git status` and `git diff main...HEAD` in the current directory to see uncommitted/committed work.
         3. Read the case history file (path mentioned below in the original prompt) for context from earlier runs.
-        4. Continue from where you left off — do NOT redo investigation that's already in the log.
+        4. Continue from where you left off; the investigation already in the log does not need redoing.
         5. The end goal is unchanged: improve scores for this case and write the outcome file as your last action.
 
         Append a fresh entry to the progress log noting that you've resumed and summarizing what you found
@@ -1038,7 +945,10 @@ def parse_outcome(outcome_file: str) -> dict | None:
         # Discovery analysis (optional, only in discover mode)
         discovery = data.get("discovery_analysis")
 
+        problems = data.get("environment_problems", [])
+
         return {
+            "environment_problems": problems if isinstance(problems, list) else [str(problems)],
             "improved": bool(improved),
             "regressions": reg if isinstance(reg, list) else [],
             "summary": summary,
@@ -1177,6 +1087,7 @@ def process_results(
     merged = []
     flagged = []
     no_outcome = []
+    env_problems = []
 
     for r in results:
         case_name = r["case"]
@@ -1213,6 +1124,10 @@ def process_results(
         print(f"  Summary: {outcome['summary']}")
         print(f"  Jaccard: {before.get('jaccard', '?')} -> {after.get('jaccard', '?')}")
         print(f"  SSIM:    {before.get('ssim', '?')} -> {after.get('ssim', '?')}")
+
+        for problem in outcome.get("environment_problems", []):
+            print(f"  Environment problem: {problem}")
+            env_problems.append((case_name, str(problem)))
 
         discovery = outcome.get("discovery_analysis")
         if discovery and isinstance(discovery, dict):
@@ -1274,6 +1189,12 @@ def process_results(
         print(f"  git log --oneline main..HEAD")
         print(f"  git diff main")
         print(f"  # If happy: git -C {REPO_ROOT} merge agent/agent-<case>")
+        print()
+
+    if env_problems:
+        print(f"Environment problems the agents reported ({len(env_problems)}):")
+        for c, problem in env_problems:
+            print(f"  * {c}: {problem}")
         print()
 
     if no_outcome:

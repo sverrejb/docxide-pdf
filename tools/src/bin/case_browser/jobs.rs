@@ -131,8 +131,9 @@ pub fn fix(root: &Path, log: &Path, case: &CaseInfo, ann: &Annotation) -> std::i
          Note: {note}\n\
          \n\
          Analyze the annotation against the input, our output and the reference; use the \
-         coordinates to pinpoint the problem; consult the specs via the local-rag MCP. Plan a \
-         fix and implement it now, do not defer or reason yourself out of it. Verify with \
+         coordinates to pinpoint the problem; consult the specs via the local-rag MCP. Implement \
+         the fix in this run: nobody follows up on this session, so a diagnosis or a plan \
+         without the code change only counts when the problem is not fixable. Verify with \
          ./tools/run-tests.sh --group {group} --case {name}, then the full ./tools/run-tests.sh \
          for regressions. If the problem is fixed without substantial regressions, commit on \
          the current branch and set \"fixed\": true on annotation id {id} in \
