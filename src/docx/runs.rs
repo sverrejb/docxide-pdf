@@ -1349,6 +1349,14 @@ pub(super) fn paragraph_kashida(
 fn display_math_alignment(para: roxmltree::Node) -> Option<crate::model::Alignment> {
     use crate::model::Alignment;
     let omp = display_math(para)?;
+    let has_text = para
+        .children()
+        .filter(|n| n.has_tag_name((WML_NS, "r")))
+        .flat_map(|r| r.descendants())
+        .any(|t| t.has_tag_name((WML_NS, "t")) && t.text().is_some_and(|s| !s.is_empty()));
+    if has_text {
+        return None;
+    }
     let jc = math_val(omp, "oMathParaPr", "jc");
     Some(match jc {
         Some("left") => Alignment::Left,
