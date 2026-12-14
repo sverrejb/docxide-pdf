@@ -1018,8 +1018,6 @@ Each needs a Word online probe first (corpus refs are print exports); rules in
   (nested-negative-float-center-anchor's outer 2×3, who_prescribing,
   bush_fires); one-cell ones are done (`TableTags::top_level`), no rule
   found for the rest.
-- A character no font has draws nothing; Word advances by the font's
-  .notdef width (emilia_romagna: the line sits 6.6pt left of Word's).
 
 Backlog (details in `current_focus/A11Y.md`):
 1. Math speech reads matrices and accents as their contents in order.
