@@ -530,7 +530,7 @@ impl<'a> Ctx<'a> {
     /// empty numerator, script, limit, radicand, matrix cell or delimiter;
     /// probes `mp23_nary`–`mp25_empty`).
     fn placeholder(&self, st: St) -> B {
-        let gid = self.font.glyph('\u{2B1A}', st.script_level());
+        let gid = self.font.glyph('\u{2B1A}', self.ssty_level(st));
         let (w, asc, desc) = self.font.metrics(gid, self.size(st));
         B {
             w,
@@ -744,7 +744,14 @@ impl<'a> Ctx<'a> {
                 let mut name_b = self.row(name, st);
                 name_b.first = Class::Op;
                 name_b.last = Class::Op;
-                self.hbox(vec![name_b, self.row(body, st)], st)
+                let mut body_b = self.row(body, st);
+                if body.is_empty() {
+                    // Word spaces an empty argument like an inner atom: sin⬚
+                    // then c sits a thin space further (`mp25_empty` row C).
+                    body_b.first = Class::Inner;
+                    body_b.last = Class::Inner;
+                }
+                self.hbox(vec![name_b, body_b], st)
             }
             MathNode::Accent { chr, body } => self.accent(*chr, body, st),
             MathNode::Bar { top, body } => self.bar(*top, body, st),
