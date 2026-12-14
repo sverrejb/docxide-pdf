@@ -201,6 +201,8 @@ pub struct MathSettings {
     /// `m:wrapIndent` in points: how far a display equation's continuation
     /// lines are indented (default 1440 twips).
     pub wrap_indent: f32,
+    /// `m:wrapRight`: continuation lines go flush right instead of indented.
+    pub wrap_right: bool,
     /// `m:brkBin` after: a display equation breaks after an operator, not
     /// before it.
     pub break_after: bool,
@@ -214,6 +216,7 @@ impl Default for MathSettings {
             int_under_over: false,
             nary_under_over: true,
             wrap_indent: 72.0,
+            wrap_right: false,
             break_after: false,
         }
     }

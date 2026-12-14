@@ -3556,7 +3556,25 @@ pub(super) fn build_paragraph_lines(
             .iter()
             .filter(|l| display(l))
             .fold(0.0f32, |w, l| w.max(l.total_width));
-        for line in lines.iter_mut().filter(|l| display(l)) {
+        // m:wrapRight: the first line flush left, the rest flush right, over
+        // the whole measure (probe `mp18_wright`: 𝑦 at the margin, every
+        // continuation line ending at the right margin).
+        let wrap_right = lines
+            .iter()
+            .flat_map(|l| &l.chunks)
+            .any(|c| c.math.as_ref().is_some_and(|m| m.display && m.wrap_right));
+        let group_w = if wrap_right {
+            group_w.max(left_max(0))
+        } else {
+            group_w
+        };
+        for (i, line) in lines.iter_mut().filter(|l| display(l)).enumerate() {
+            if wrap_right && i > 0 {
+                let dx = group_w - line.total_width;
+                for c in &mut line.chunks {
+                    c.x_offset += dx;
+                }
+            }
             line.total_width = group_w;
         }
     }

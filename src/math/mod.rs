@@ -36,10 +36,11 @@ pub struct MathBox {
     /// Each top-level atom's start, ascent and descent: a broken zone's parts
     /// take only their own atoms' height.
     atoms: Vec<(f32, f32, f32)>,
-    /// A display zone (`m:oMathPara`), and how far its continuation lines
-    /// are indented.
+    /// A display zone (`m:oMathPara`), how far its continuation lines are
+    /// indented, and whether they go flush right instead (`m:wrapRight`).
     pub display: bool,
     pub wrap_indent: f32,
+    pub wrap_right: bool,
     /// The math font's own line box at the zone's size (`MathFont::line_metrics`):
     /// what a line of nothing but plain math is sized by.
     pub line_ascent: f32,
@@ -156,6 +157,7 @@ impl MathBox {
                 atoms,
                 display: self.display,
                 wrap_indent: self.wrap_indent,
+                wrap_right: self.wrap_right,
                 leading: self.leading,
                 line_ascent: self.line_ascent,
                 line_descent: self.line_descent,
@@ -212,7 +214,15 @@ pub(crate) fn layout(
     MathBox {
         atoms: extents,
         display,
-        wrap_indent: settings.wrap_indent,
+        // Word (probe `mp18_wright`): flush-right continuation lines take no
+        // indent, so a relation anywhere past the line start ends the line:
+        // y=a1x1+… puts 𝑦 alone on the first line.
+        wrap_indent: if settings.wrap_right {
+            0.0
+        } else {
+            settings.wrap_indent
+        },
+        wrap_right: settings.wrap_right,
         breaks,
         // A zone ending in an italic glyph keeps its italic correction: text
         // after x̂ starts 0.36pt further on (probe `mp22_acc`, four zones).

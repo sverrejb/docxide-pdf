@@ -272,6 +272,24 @@ fn display_breaks_prefer_relations_past_the_wrap_indent() {
 }
 
 #[test]
+fn wrap_right_breaks_at_the_first_relation() {
+    // Word (probe mp18_wright): with m:wrapRight, y=a1x1+… puts 𝑦 alone on
+    // the first line, however much more would fit.
+    let terms: String = (1..12).map(|i| format!("+a{i}x{i}")).collect();
+    let data = cambria_math();
+    let font = MathFont::new(&data, 1).expect("Cambria Math face");
+    let settings = MathSettings {
+        wrap_right: true,
+        ..MathSettings::default()
+    };
+    let root = vec![run(&format!("y=a0x0{terms}"))];
+    let b = layout(&root, true, 12.0, &font, &settings, &|_, _, _| None);
+    let (head, tail) = b.fit(200.0).unwrap();
+    assert_eq!(glyphs(&head).len(), 1);
+    assert_eq!(glyphs(&tail)[0].0, '=');
+}
+
+#[test]
 fn accent_fits_within_its_base() {
     // Word (probe mp22_acc): the widest hat that fits on both sides of the
     // attachment point; 𝐴's apex leaves less room than 𝐻 gives, and a hat
