@@ -116,6 +116,8 @@ pub(crate) struct TableTags {
     /// Tables nested in a cell, by (row, cell, item), kept between the pieces
     /// of a row split across pages.
     nested: HashMap<(usize, usize, usize), TableTags>,
+    /// No Table element: the cell's contents go straight into `table`.
+    flat: bool,
 }
 
 impl TableTags {
@@ -136,6 +138,18 @@ impl TableTags {
         }
     }
 
+    /// A top-level layout box (`Table::is_layout_box`): Word tags its
+    /// paragraphs, pictures and nested tables as if no table were there (282
+    /// fixtures; it keeps a nested one, and one with a border or shading), and
+    /// a reader is spared a one-cell table with a header and no body.
+    pub(super) fn flat(parent: usize) -> Self {
+        Self {
+            table: parent,
+            flat: true,
+            ..Default::default()
+        }
+    }
+
     /// Word gives a table whose rows are all headers an empty TBody (PDF/UA 7.2-14).
     pub(super) fn finish(&mut self, tags: &mut Tags) {
         if self.head.is_some() && self.body.is_none() {
@@ -144,6 +158,9 @@ impl TableTags {
     }
 
     fn cell(&mut self, tags: &mut Tags, row: usize, cell: usize, col_span: i32) -> usize {
+        if self.flat {
+            return self.table;
+        }
         if let Some(&c) = self.cells.get(&(row, cell)) {
             return c;
         }
