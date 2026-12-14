@@ -698,7 +698,7 @@ Open queue from the large-corpus and focus-fixture rounds:
   also restarts where `noProof` (not parsed) or `szCs` (parsed, not compared)
   differ, and at ~490-character internal boundaries no model can see.
 - Missing fonts: names with `;` (Word takes "Open Sans;Arial" literally, we
-  split), and "Open Sans" → Segoe UI (`current_focus/merge-regressions.md`
+  split), and "Open Sans" → Segoe UI (`git show 009cde6cc:current_focus/merge-regressions.md`
   item 5). Courier → Courier New is Windows' substitute, unverified for Mac
   Word.
 - **Online glyph positioning** (`src/pdf/glyph_grid.rs`,
@@ -713,6 +713,8 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 ## Tables
 
+- dutch_government_budget_letter: a borderless one-row table ~2pt short;
+  an old +0.5pt/row fudge used to hide part of it.
 - **Glyph starts: Word's writer stretch** (2026-12-05 probes, eight page
   widths): x on the page = device px × W/(W − 1 px), W the page width on the
   0.25pt grid, then 0.1 px steps; `writer_stretched` does y and table rules.
@@ -1144,6 +1146,12 @@ Backlog (details in `current_focus/A11Y.md`):
 
 ## Architecture and code structure
 
+- Supplied fonts still reach `FontIndex` through a thread-local; passing
+  `&options.fonts` with the index (about 6 signatures) would delete
+  `install`. `pdf::render`/`render_pass` return `Result` but never fail.
+- Other repos still on the pre-0.22 API (need the user's OK): the
+  docxide-template README example, docxide-demo `src/main.rs`
+  (`convert_docx_bytes_to_pdf_bytes`).
 - **Paginator extraction**: a pass producing `Vec<Page>` of positioned
   elements, so widow/keep logic leaves the render loop, look-back wrapping
   becomes possible and PAGE/NUMPAGES resolve after layout.
@@ -1170,8 +1178,7 @@ Backlog (details in `current_focus/A11Y.md`):
   `embed_reflection`.
 - Floating-table keep-together could be geometric (`fp.y > saved`) instead of
   reading raw `tblpY` (`text_anchor_offset`).
-- Spring-cleaning next rounds (`current_focus/spring_cleaning.md`, whose
-  "Not done" list is otherwise still accurate). Left: `assemble_pdf_pages`
+- Spring-cleaning leftovers: `assemble_pdf_pages`
   parameter bundling, `PageBuilder` (parallel `all_*` Vecs) →
   `Vec<FinishedPage>`, the 4× textbox layout.
 - `pdf/images.rs`: the seven per-kind name maps remain beside the shared
@@ -1284,6 +1291,10 @@ All are meant to keep output identical unless the entry says otherwise.
 
 ## Performance
 
+- File size: `src/pdf/table.rs` and list labels still write a `Td` and `Tj`
+  per word (body lines are one TJ). Still larger than Word's export:
+  missing_font_substitution, case42 (images), 8 `vml-*`, 4
+  `picture-padding-*`.
 - JPEG decode is most of what pictures still cost (case59: five 5000-px
   photos shown at 211×224). A scaled (DCT 1/2–1/8) decode for large
   downscales would cut it; zune-jpeg has none. PNG/BMP resampling still

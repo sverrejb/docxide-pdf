@@ -15,7 +15,7 @@ is automated yet; the work is to build a paced, resumable check and run it.
   Probes exported in December could not reproduce the October drawing, which
   cost a night of chasing a "switch" that was Word's build.
 - Word's output also drifted once before (`dc0fc19f`, 20 online references
-  refreshed, see `online-references.md` §3). The online export runs on
+  refreshed, see `git show 009cde6cc:current_focus/online-references.md` §3). The online export runs on
   Microsoft's service, so its build changes without anything changing here.
 
 ## 2. Status

@@ -61,7 +61,7 @@ Structural, no probe needed:
 
 ## 2. Probe 1: how Word places glyphs inside a run
 
-### What is already known (`current_focus/online-references.md` §4a)
+### What is already known (`git show 009cde6cc:current_focus/online-references.md` §4a)
 
 - Layout widths (line breaking, run starts) are the exact font widths.
 - Inside a run the PDF draws each glyph step on a 0.25pt grid (288 dpi): a
@@ -150,7 +150,7 @@ widths) was wrong too: the shrink is the PDF writer's (item 5).
    advance is written as W − adj with adj = ceil(W − D) + [D > W] (D the
    device advance in 1/1000 em), so the drawn advance is one unit
    (size/1000 pt) short whenever D > W. Over a line this is the
-   "~0.07 % in-run shrink" of online-references.md §4a: a rendering
+   "~0.07 % in-run shrink" of `git show 009cde6cc:current_focus/online-references.md` §4a: a rendering
    artifact of the writer, face-dependent only through how often a glyph's
    nearest pixel lies above its rounded width. Not a layout effect.
 

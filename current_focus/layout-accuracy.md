@@ -266,7 +266,7 @@ Ordered roughly by expected gain. Corpus counts are clean documents.
 **Text and fonts**
 18. Online references place glyphs with rounded advances (Calibri 'o' 6.003pt
     at 11.5pt vs 6.06); an empirical 0.07% shrink gains +0.6 J but is not a
-    rule yet (`current_focus/online-references.md` §4a).
+    rule yet (`git show 009cde6cc:current_focus/online-references.md` §4a).
 19. `w:lvlJc` is not parsed: right-aligned "1." markers end at the indent in
     Word, start there in ours.
 20. Missing-font substitution: Cambria/Calibri holds for ~95% of 103 truly

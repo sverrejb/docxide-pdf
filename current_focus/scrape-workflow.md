@@ -127,8 +127,7 @@ lists 566k, Word export takes ~3 s each).
    rasterise with mutool, score with `page-metrics`, pick per case the page with the lowest
    per-page Jaccard (or `--pages`), and write `tests/output/ab/<label>/index.html` + JPEGs
    (Word | before | after, scores table) ready for `publish_files`. The skill's step 4 keeps
-   `tests/output/before-scraped/` as the "before" dir. Fix the stale `ab_view` reference in
-   `current_focus/merge-regressions.md`. The 2026-12-04 page (artifact "Scrape round
+   `tests/output/before-scraped/` as the "before" dir. The 2026-12-04 page (artifact "Scrape round
    2026-12-03") is the target look.
 
 7. **`tools/line_fit.py`: one measuring tool.** ~1.5 h, the only new file.
