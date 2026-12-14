@@ -79,7 +79,18 @@ geometry). Online positions snap to 0.25pt, so single readings carry ±0.125pt.
   7.95 at 12pt (Word 9.05 / 7.95); inline parts at script size, 7.0 / 6.0.
   No padding: the bar is exactly as wide as the wider part.
 - Scripts: superscript at advance + italic correction, subscript at the
-  advance; MATH shift rules.
+  advance, each moved by the MATH cut-in kerns of a lone-glyph base: a
+  superscript by the base's top-right kern plus a one-glyph script's
+  bottom-left kern (𝑒^𝑥: 65 + 65 units), a subscript by the base's
+  bottom-right kern only (𝑒_max: −60; 𝑥₁'s 1 ignores its own top-left −65:
+  seven of them in `mp_lines`/`mp13_eqarr`). Each kern is read at the
+  script's near edge and at the base's ink edge and the larger taken
+  (OpenType's rule; no probe has the two differ). The superscript overhangs
+  its box by the italic correction: what follows starts at advance + kern +
+  script width + SpaceAfterScript. Probes `mp30_norscript`, `mp31_subsup`
+  (12, 24pt; m:nor and math scripts, sSub, sSup, sSubSup): one-glyph scripts
+  start within 0.1pt of Word at 24pt (𝑦² 0.15); `mp6_break`'s a_i x^i
+  terms drift 0.33pt instead of 0.42. MATH shift rules for the heights.
 - Radicals: the surd is the first variant at least body + gap + rule tall.
   Inline, a taller surd shares its surplus above and below the body (the
   gap grows by half); in display the bar keeps the display gap and the
@@ -197,8 +208,11 @@ geometry). Online positions snap to 0.25pt, so single readings carry ±0.125pt.
   (1440 twips by default) further in, and the lines are aligned as a group:
   centred, the widest line (indent included) decides where they all start.
   The equation never splits over pages. Probes `mp17_wrap`–`mp21_relmin`:
-  every line's start and end within 0.6pt. `m:wrapRight` (continuation
-  lines flush right) is not done.
+  every line's start and end within 0.6pt.
+- `m:wrapRight`: the first line flush left, continuation lines flush right
+  across the measure, no wrap indent, so a relation anywhere past the line
+  start ends the line (y=a1x1+… puts 𝑦 alone on line 1). Probe
+  `mp18_wright`, one equation: all four lines within 0.4pt.
 - Each part of a broken zone is as tall as its own atoms: a fraction at the
   zone's start raises only the first line (probe `mp16_brk`: baselines within
   0.18pt).
@@ -211,8 +225,18 @@ geometry). Online positions snap to 0.25pt, so single readings carry ±0.125pt.
   0.3–0.6pt lower than the half-surplus rule at every size from 10 to 72pt
   (an absolute offset, not a fraction of the em; the drop limit shows the
   same). Not found in the MATH constants; snapping is ±0.25pt.
-- `m:wrapRight` (continuation lines flush right) is not done.
-- An `m:nor` superscript sits 0.6pt closer to its base than Word's (e^max).
+- Math runs whose `w:sz` differs from the paragraph style's size take
+  another path in Word: script levels draw the base glyphs (no `ssty`), a
+  sSubSup's two scripts both start at the base's advance, and the shifts
+  differ (𝑖 5pt down at 8.5pt, ours 3.1). Probes `mp_sizes` (every row but
+  S12, whose run size equals the style's) and `mp31_subsup_24` row H. Probe
+  the shifts before building it; real documents often size math runs.
+- In an equation array the = after 𝑥₁& sits 0.63pt nearer in Word than
+  ours (`mp13_eqarr`; was 0.75 before the cut-in kerns); outside arrays what
+  follows a script is right, so perhaps no SpaceAfterScript at a segment end.
+- A script that is a box (𝑥_𝑖^(𝑦²)) takes no kern on its side; Word's 𝑦²
+  starts 0.45pt further right at 12pt (its first glyph's bottom-left kern
+  would give 0.27).
 - An inline n-ary operator with placeholder limits stands 2.6pt too low; a
   function with an empty argument is 2pt short; a sup over an empty sub
   sits 0.5pt low.

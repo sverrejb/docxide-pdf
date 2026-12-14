@@ -874,9 +874,17 @@ impl<'a> Ctx<'a> {
         let sup_b = sup.map(|r| self.row(r, st.sup()));
         if !pre {
             let (bw, ic) = (base.w, base.ic);
-            // The superscript clears the base's italic correction.
             let drop = base.single_glyph.is_none();
-            return self.attach(base, sub_b, sup_b, (bw, bw + ic), drop, st);
+            let (sub_x, sup_x) = self.cut_ins(&base, sub_b.as_ref(), sup_b.as_ref(), drop, st);
+            // The superscript clears the base's italic correction but
+            // overhangs its box by it: what follows 𝑒^max sits kern − ic
+            // further on, after 𝑥^6 where they cancel not at all (probes
+            // `mp30_norscript`, `mp6_break`).
+            let sub_end = sub_b.as_ref().map_or(bw, |s| bw + sub_x + s.w);
+            let sup_end = sup_b.as_ref().map_or(bw, |s| bw + sup_x + s.w);
+            let mut b = self.attach(base, sub_b, sup_b, (bw + sub_x, bw + ic + sup_x), drop, st);
+            b.w = bw.max(sub_end).max(sup_end) + self.k(st, Constants::space_after_script);
+            return b;
         }
         let drop = base.single_glyph.is_none();
         let (sub_shift, sup_shift) =
@@ -918,6 +926,48 @@ impl<'a> Ctx<'a> {
         }
         b.w += self.k(st, Constants::space_after_script);
         b
+    }
+
+    /// The MATH cut-in kerns of a lone-glyph base and its scripts (sub, sup),
+    /// each the larger of the sums at the script's near edge and at the
+    /// base's ink edge (OpenType's rule; no probe has the two differ). Word
+    /// (probes `mp30_norscript`, `mp31_subsup`, 12 and 24pt): 𝑒^max's text
+    /// starts at 𝑒's top-right kern (0.76pt at 24pt), 𝑒^𝑥 adds 𝑥's
+    /// bottom-left; 𝑒_max sits −60 units nearer. A subscript takes only the
+    /// base's kern: 𝑥₁'s 1 would cut in 0.27pt by its own top-left kern, and
+    /// Word's doesn't (`mp_lines`, `mp13_eqarr`: seven of them).
+    // ponytail: only one-glyph superscripts kern on their side; a longer
+    // script would need its first glyph's corner.
+    fn cut_ins(
+        &self,
+        base: &B,
+        sub: Option<&B>,
+        sup: Option<&B>,
+        drop: bool,
+        st: St,
+    ) -> (f32, f32) {
+        use font::Corner;
+        let Some(gid) = base.single_glyph else {
+            return (0.0, 0.0);
+        };
+        let size = self.size(st);
+        let (sub_shift, sup_shift) = self.script_shifts(base, sub, sup, drop, st);
+        let larger = |sums: [f32; 2]| sums[0].max(sums[1]);
+        let sub_x = sub.map_or(0.0, |s| {
+            let heights = [s.asc - sub_shift, -base.desc];
+            larger(heights.map(|h| self.font.kern(gid, Corner::BottomRight, h, size)))
+        });
+        let sup_x = sup.map_or(0.0, |s| {
+            let script = |h: f32| {
+                s.single_glyph.map_or(0.0, |g| {
+                    self.font
+                        .kern(g, Corner::BottomLeft, h - sup_shift, self.size(st.sup()))
+                })
+            };
+            let heights = [sup_shift - s.desc, base.asc];
+            larger(heights.map(|h| self.font.kern(gid, Corner::TopRight, h, size) + script(h)))
+        });
+        (sub_x, sup_x)
     }
 
     /// Script shifts (sub down, sup up), the OpenType MATH rules. With

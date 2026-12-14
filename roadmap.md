@@ -1005,11 +1005,13 @@ since d3368996f; unconfirmed without an Arabic fixture.
 
 Each needs a Word online probe first (corpus refs are print exports); rules in
 `current_focus/office-math.md`.
-1. `m:wrapRight`: continuation lines of a wrapped display equation flush
-   right.
+1. Math runs whose `w:sz` differs from the paragraph style's size: Word
+   draws script levels without `ssty`, starts a sSubSup's scripts together
+   at the base's advance, and shifts them differently (`mp_sizes`,
+   `mp31_subsup_24` row H).
 2. Inline radicals over tall contents: Word's surd sits 0.3–0.6pt lower than
    the half-surplus rule at every size.
-3. An `m:nor` superscript sits 0.6pt closer to its base than Word's (e^max).
+3. Box scripts take no cut-in kern (𝑥_𝑖^(𝑦²): 𝑦² 0.45pt short at 12pt).
 4. Placeholders: an inline n-ary with placeholder limits stands 2.6pt too
    low; a function with an empty argument is 2pt short; a sup over an empty
    sub sits 0.5pt low.

@@ -4,6 +4,13 @@ use ttf_parser::gsub::{AlternateSubstitution, SingleSubstitution, SubstitutionSu
 use ttf_parser::math::{Constants, MathValue};
 use ttf_parser::{Face, GlyphId, Tag};
 
+#[derive(Clone, Copy)]
+pub(super) enum Corner {
+    TopRight,
+    BottomRight,
+    BottomLeft,
+}
+
 pub(crate) struct MathFont<'a> {
     face: Face<'a>,
     constants: Constants<'a>,
@@ -163,6 +170,32 @@ impl<'a> MathFont<'a> {
             .and_then(|i| i.italic_corrections)
             .and_then(|c| c.get(GlyphId(gid)))
             .map_or(0.0, |v| self.pt(v.value as f32, size))
+    }
+
+    /// The MATH cut-in kern of `gid`'s `corner` at `height` points above its
+    /// baseline: the kern of the first correction height above it, else the last.
+    pub(super) fn kern(&self, gid: u16, corner: Corner, height: f32, size: f32) -> f32 {
+        let info = self
+            .face
+            .tables()
+            .math
+            .and_then(|m| m.glyph_info)
+            .and_then(|i| i.kern_infos)
+            .and_then(|k| k.get(GlyphId(gid)));
+        let Some(k) = info.and_then(|i| match corner {
+            Corner::TopRight => i.top_right,
+            Corner::BottomRight => i.bottom_right,
+            Corner::BottomLeft => i.bottom_left,
+        }) else {
+            return 0.0;
+        };
+        let i = (0..k.count())
+            .find(|&i| {
+                k.height(i)
+                    .is_some_and(|h| height < self.pt(h.value as f32, size))
+            })
+            .unwrap_or(k.count());
+        k.kern(i).map_or(0.0, |v| self.pt(v.value as f32, size))
     }
 
     pub(super) fn top_accent_attachment(&self, gid: u16, size: f32) -> Option<f32> {

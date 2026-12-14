@@ -272,6 +272,27 @@ fn display_breaks_prefer_relations_past_the_wrap_indent() {
 }
 
 #[test]
+fn scripts_take_the_math_cut_in_kerns() {
+    // Word (probe mp30_norscript, 24pt): 𝑒^𝑥's 𝑥 at 13.75 past 𝑒's origin =
+    // advance + italic correction + 𝑒's top-right kern (65) + 𝑥's
+    // bottom-left kern (65 at script size); 𝑒_𝑥's 𝑥 at advance − 60.
+    let u = |v: f32, size: f32| v * size / 2048.0;
+    let scripts = |sub: bool| MathNode::Scripts {
+        base: vec![run("e")],
+        sub: sub.then(|| vec![run("x")]),
+        sup: (!sub).then(|| vec![run("x")]),
+        pre: false,
+    };
+    let b = layout_at(vec![scripts(false)], false, 24.0);
+    let x = glyphs(&b)[1].1;
+    let want = u(1016.0 + 45.0 + 65.0, 24.0) + u(65.0, 17.5);
+    assert!((x - want).abs() < 0.01, "sup at {x}, want {want}");
+    let b = layout_at(vec![scripts(true)], false, 24.0);
+    let x = glyphs(&b)[1].1;
+    assert!((x - u(1016.0 - 60.0, 24.0)).abs() < 0.01, "sub at {x}");
+}
+
+#[test]
 fn wrap_right_breaks_at_the_first_relation() {
     // Word (probe mp18_wright): with m:wrapRight, y=a1x1+… puts 𝑦 alone on
     // the first line, however much more would fit.
