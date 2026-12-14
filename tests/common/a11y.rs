@@ -500,7 +500,7 @@ pub fn docx_paragraphs(xml: &str) -> Result<Vec<String>, String> {
 /// "Heading pending" in the XML while the page says the real heading.
 fn recomputed_field(instr: &str) -> bool {
     instr.split_whitespace().next().is_some_and(|kw| {
-        ["PAGE", "NUMPAGES", "STYLEREF", "PAGEREF"]
+        ["PAGE", "NUMPAGES", "SECTIONPAGES", "STYLEREF", "PAGEREF"]
             .iter()
             .any(|f| kw.eq_ignore_ascii_case(f))
     })
