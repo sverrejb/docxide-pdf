@@ -587,7 +587,7 @@
     "7b3c0f8dec9448880e28b9fc5a96774edb363d80d973dcc217e715ebaf64d6f9"
   ],
   "cases/case221": [
-    "aa5cd4d4f3594de15aa500fe8b6c2a7033155bad6fe920f56f9524c6ab31c0a9"
+    "dc1501ebbdc96a10699f77c4fee797a318222d8b36f51e3e1e09f5b715c18cf9"
   ],
   "cases/case23": [
     "ebbc743d113132d65a117be11166ec8c129d291783515d1da9189665b14863de"
@@ -2169,11 +2169,23 @@
   "cases/mark_small_cell_trailing_break": [
     "53ad7a994f7b1fff6dfe0cfeb4cc791efde9b8b60afdde77af6641f35fb0e1da"
   ],
+  "cases/math-ctrlpr-size": [
+    "8c4a9c2bade3bbea0e485702d67bc1e41d08ba503bf8d38ad84e41c1c4538825"
+  ],
+  "cases/math-empty-arguments": [
+    "81c18cdd34f0a4f21a69b695576a73e35c0967df0d736ed524686254cb214ce4"
+  ],
+  "cases/math-empty-function-matrix": [
+    "2a7f2532a39c537ef2c8c6f32ead6f6bad87ab92aadb6970d91b76357360be2c"
+  ],
   "cases/math-eqarr-scripts": [
-    "d1bb6b7d6da3b1cfe23bc77b289846a1ac8e6e2ddb1d775ca66cd697d0e9180d"
+    "b62c6fd0475a0be3f3810dd5513d1172c2597cd7553051319d8ec3dacd7a7073"
   ],
   "cases/math-inline-break-scripts": [
-    "455cbc1ce0a837008342cff6523a7a11381cf15a491c4a1b9875a630b618c767"
+    "c0e8fcc4c7d7469642387d190e9cc772989501ae78e66ffa78ec651fde11b5b8"
+  ],
+  "cases/math-run-size": [
+    "222b13ebf79109f33153936f146e9f79872c45dd50c54d30ecbd8aa2a809783b"
   ],
   "cases/math-script-kerns-12pt": [
     "11c7e2624b220c315c6e6158d3c4c3c047f9592ae5ee92aa85428e8cfb08a913"
@@ -2181,11 +2193,17 @@
   "cases/math-script-kerns-24pt": [
     "8b995a60e8cfad7ac904e9ca1cf24c2204dfe3cdf6cfb409e49a8f830193d3fe"
   ],
+  "cases/math-spacing-12pt": [
+    "df288aa049f82de27f8ecab50f9226d9c1c7914d3865bf4deb928da1dddb27e1"
+  ],
+  "cases/math-spacing-24pt": [
+    "113783cf9b5a95732608fc3f3fa67cfb7ba44f96f24972ff2eaf9acedc7f15aa"
+  ],
   "cases/math-subsup-12pt": [
     "9b5adfbc97d7495b2b8e120e7d8222738e1928d2ebee7db6b762c9225c416ebb"
   ],
   "cases/math-subsup-24pt": [
-    "ac0f529fcd5569ba9ea7c8507b60b4c1c6ad55a0369a8ad6338ec2846dab4f6a"
+    "688eed7709d1f418dc6f8f7c6ff9bd4c3fd177fdefc1a6f1705419e4dcf54f58"
   ],
   "cases/math-subsup-shifts-12pt": [
     "0343c74d51e1045dee84e7a19da79e5567479f3bc388c3f9f9c11215ad72d761"

@@ -17,8 +17,9 @@ geometry). Online positions snap to 0.25pt, so single readings carry ±0.125pt.
 
 `cases/case221`, `scraped/pendulum_mechanics_oscillation_lab`, and the probe
 fixtures `cases/math-*` (each with its `generate.py`): `math-wrap-right`,
-`math-script-kerns-12pt`/`-24pt`, `math-subsup-12pt`/`-24pt` (row H: the
-`w:sz` path below), `math-subsup-shifts-12pt`/`-24pt`, `math-inline-break-scripts`, `math-eqarr-scripts`.
+`math-script-kerns-12pt`/`-24pt`, `math-subsup-12pt`/`-24pt`, `math-subsup-shifts-12pt`/`-24pt`,
+`math-run-size`, `math-ctrlpr-size`, `math-empty-arguments`,
+`math-empty-function-matrix`, `math-spacing-12pt`/`-24pt`, `math-inline-break-scripts`, `math-eqarr-scripts`.
 
 ## Pipeline
 
@@ -59,6 +60,16 @@ fixtures `cases/math-*` (each with its `generate.py`): `math-wrap-right`,
   hyphen and an = gets no operator space. Its ink, not the text font's line
   box, sizes it: the math lines keep their height (probe `mp14_nor`, Calibri
   and Times New Roman documents: positions within 0.1pt).
+
+- A structure takes its size from its `m:ctrlPr` (Word writes it like the
+  runs'), else the paragraph style's. When its runs are sized otherwise
+  (`w:sz` with no ctrlPr: python-docx documents), Word draws script levels
+  in the base glyphs (no `ssty`), sets scripts at the base's bare advance
+  as if it were a box (no italic correction, kerns or overhang; shifts hang
+  from its ink), and takes the shifts and SpaceAfterScript at the
+  structure's size: 9pt runs in 12pt text raise a superscript 4.50 (12pt's
+  SuperscriptShiftUp). Probes `mp33_runsize` (label and paragraph-mark sizes
+  don't matter), `mp34_ctrlpr`, `mp_sizes`: within 0.25pt.
 
 ### Spacing
 - TeX's table with thin 3/18, medium 4/18, thick 5/18 em: `a+b` 2.67pt each
@@ -128,8 +139,19 @@ fixtures `cases/math-*` (each with its `generate.py`): `math-wrap-right`,
   fractions, nested fractions, delimiters and radicals) agree for a
   shortfall in [4.47, 4.58) pt at 12pt. A
   `m:sepChr` without a value draws no separator.
+- A delimiter whose glyphs stretch past their base form is an inner atom:
+  a thin space from ordinary neighbours (𝑎(½)𝑐, a matrix in parentheses;
+  not 𝑎(𝑥)𝑐 or 𝑎(𝑥²)𝑐). Probe `mp35_spacing`, `mp25_empty`.
+- A scripted letter starts upright and ends without its base's italic
+  correction: 𝑎𝑥² keeps 𝑎's correction before the 𝑥; the atom ends at its
+  scripts (plus the correction when a superscript clears it) and
+  SpaceAfterScript, so + after 𝑥₁ sits no correction further. Probe
+  `mp35_spacing`: every glyph within 0.15pt at 24pt but a subscript 1.
 - A typed space in a math run is the spacing: nothing is added beside it
   (the zone ", " is comma + 0.22em space).
+- An empty function argument is spaced like an inner atom (sin⬚ then 𝑐 a
+  thin space further, `mp25_empty`); an empty script base acts as a lone
+  glyph, so □²'s 2 rises by SuperscriptShiftUp (`mp24_empty`).
 - An empty argument keeps its room: an invisible ⬚ (U+2B1A) at the
   argument's size, ink height included, in place of an empty or absent
   numerator, denominator, script, script base, n-ary limit, radicand,
@@ -239,20 +261,13 @@ fixtures `cases/math-*` (each with its `generate.py`): `math-wrap-right`,
   0.3–0.6pt lower than the half-surplus rule at every size from 10 to 72pt
   (an absolute offset, not a fraction of the em; the drop limit shows the
   same). Not found in the MATH constants; snapping is ±0.25pt.
-- Math runs whose `w:sz` differs from the paragraph style's size take
-  another path in Word: script levels draw the base glyphs (no `ssty`), a
-  sSubSup's two scripts both start at the base's advance, and the shifts
-  differ (𝑖 5pt down at 8.5pt, ours 3.1). Probes `mp_sizes` (every row but
-  S12, whose run size equals the style's) and `mp31_subsup_24` row H. Lead:
-  row H's 12pt zone in a 24pt paragraph shifts its scripts 8.75 up and 5.00
-  down, the 24pt document's lone-script values: the shifts may come from
-  the paragraph's size and only the glyphs from the run's. Probe which size
-  (style, paragraph mark, neighbouring text) before building it.
-- What follows some scripted bases sits too far right: = after 𝑥₁ by
-  0.63pt (`mp13_eqarr`, with or without &), + after 𝑎₀ 0.31, after 𝑥¹ 0.37,
-  after 𝑥² 0.12 (`mp6_break`); after 𝑒^max and 𝑥_𝑖^2 it is right. Not the
-  script's ink (the 2 has the wider right bearing). Next: tabulate script
-  glyph × side × following class.
-- An inline n-ary operator with placeholder limits stands 2.6pt too low; a
-  function with an empty argument is 2pt short; a sup over an empty sub
-  sits 0.5pt low.
+- A subscript 1 sits 0.54pt right of Word's at 24pt (`mp35_spacing` rows E,
+  G, H, M), exactly its ssty top-left kern (−65), but at 12pt seven 𝑥₁ in
+  `mp_lines`/`mp13_eqarr` show no kern: find what separates them before
+  applying script-side kerns to subscripts.
+- (½) in parentheses: Word takes the 19.80pt paren variant, ours the 14.50
+  (our cover 14.36 for a shortfall in [4.47, 4.58)); digits' ink is lower
+  than letters', so the cover may not be ink. Probe digit-only contents.
+- A display ∫ with empty limits makes a line 2pt deeper in Word
+  (`mp23_nary` row 9); an empty radicand's line sits 0.25pt low
+  (`mp24_empty` row E).

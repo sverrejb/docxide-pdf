@@ -1744,8 +1744,8 @@
     "a11y_text": 0.325
   },
   "cases/case221": {
-    "jaccard": 0.7356,
-    "ssim": 0.8584,
+    "jaccard": 0.7445,
+    "ssim": 0.8646,
     "text_boundary": 0.7895,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -6214,9 +6214,38 @@
     "a11y_struct": 0.375,
     "a11y_text": 1.0
   },
+  "cases/math-ctrlpr-size": {
+    "jaccard": 0.8971,
+    "ssim": 0.9723,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "cases/math-empty-arguments": {
+    "jaccard": 0.9468,
+    "ssim": 0.9803,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "cases/math-empty-function-matrix": {
+    "jaccard": 0.9418,
+    "ssim": 0.9881,
+    "text_boundary": 0.8333,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
   "cases/math-eqarr-scripts": {
-    "jaccard": 0.4176,
-    "ssim": 0.8068,
+    "jaccard": 0.483,
+    "ssim": 0.9236,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -6225,12 +6254,22 @@
     "a11y_text": 1.0
   },
   "cases/math-inline-break-scripts": {
-    "jaccard": 0.7806,
-    "ssim": 0.8816,
+    "jaccard": 0.8002,
+    "ssim": 0.8934,
     "text_boundary": 0.8,
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "cases/math-run-size": {
+    "jaccard": 0.8661,
+    "ssim": 0.9625,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
@@ -6254,6 +6293,26 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "cases/math-spacing-12pt": {
+    "jaccard": 0.3079,
+    "ssim": 0.9159,
+    "text_boundary": 0.9286,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "cases/math-spacing-24pt": {
+    "jaccard": 0.3098,
+    "ssim": 0.9136,
+    "text_boundary": 0.9286,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
   "cases/math-subsup-12pt": {
     "jaccard": 0.8554,
     "ssim": 0.9396,
@@ -6265,8 +6324,8 @@
     "a11y_text": 1.0
   },
   "cases/math-subsup-24pt": {
-    "jaccard": 0.5393,
-    "ssim": 0.9578,
+    "jaccard": 0.9072,
+    "ssim": 0.9614,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,

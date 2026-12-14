@@ -1290,7 +1290,18 @@ impl<'a> Ctx<'a> {
             }
         }
         parts.extend(close.map(|c| fence(c, Class::Close)));
+        // Delimiters stretched past their glyph make an inner atom, a thin
+        // space from ordinary neighbours: 𝑎(½)𝑐 and 𝑎(matrix)𝑐, not 𝑎(𝑥)𝑐 or
+        // 𝑎(𝑥²)𝑐 (probe `mp35_spacing`).
+        let grown = open.or(close).is_some_and(|ch| {
+            let plain = self.glyph(ch, st, None);
+            parts.iter().any(|p| p.fence > plain.asc + plain.desc + 0.01)
+        });
         let mut b = self.hbox(parts, st);
+        if grown {
+            b.first = Class::Inner;
+            b.last = Class::Inner;
+        }
         b.first_italic = false;
         b.ic = 0.0;
         b
