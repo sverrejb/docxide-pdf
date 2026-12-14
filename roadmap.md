@@ -59,7 +59,8 @@ main checkout: gap-midpoint, pull-free, pull-scale, hang):**
   the gap beside its floating table, 0.5pt offsets on pages 10–11;
   pediatric_triage outline joins, centre-anchored boxes 0.25pt high,
   horizontal drift, arrow wing taper, VML-fallback arrows, and its tagging
-  (TxtBnd 66.7, a11y_missing 96: flowchart box text not in the tree?);
+  (TxtBnd 66.7, a11y_missing 96: one of its two "after hours" paragraphs
+  is neither drawn nor tagged by us; Word draws and tags both);
   anchor_meadow inline boxes ignore text and pictures on their line and
   never wrap (`place_on_line`, placed in the parser).
 - `tblpYSpec` under page or margin anchors (top/center/bottom/inside/outside
@@ -1015,7 +1016,17 @@ Each needs a Word online probe first (corpus refs are print exports); rules in
 ## Accessibility
 
 - wine_viticulture_course_certificate: 82 letters missing from our tag tree,
-  A11yTx 71% (new fixture 2026-12-10); the certificate text sits in text boxes.
+  A11yTx 71% (new fixture 2026-12-10); the certificate text sits in text
+  boxes, is drawn, and Word tags it. Next a11y step (A11Y.md "Now").
+- emilia_romagna_healthy_schools_form draws 3 `.notdef` list labels from
+  `Symbol` (the DOCX asks for Noto Sans Symbols); the only rule we fail
+  that Word passes, apart from the "in" titles.
+- Harness: the coverage reader keeps SECTIONPAGES' cached result
+  (section-pages-* report 1–3 missing); 7.1-9 counts as a deficit against
+  the 64 references Word exported with `dc:title` "in" since 2026-12-03.
+- Content Word draws and we don't (counted by `a11y_missing`, a layout
+  bug): text-box-cell-clip (690 letters, lines 4+ of the cell textbox),
+  torture_test (39, "Third paragraph, right-hand box, near its bottom").
 
 Backlog (details in `current_focus/A11Y.md`):
 1. Math speech reads matrices and accents as their contents in order.
