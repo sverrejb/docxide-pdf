@@ -239,13 +239,17 @@ pub(super) fn parse_math_settings(settings_root: roxmltree::Node) -> MathSetting
         return s;
     };
     let val = |name| math_child(pr, name)?.attribute((MATH_NS, "val"));
+    let on = |name| {
+        math_child(pr, name).map(|n| {
+            n.attribute((MATH_NS, "val"))
+                .is_none_or(super::parse_on_off)
+        })
+    };
     if let Some(font) = val("mathFont") {
         s.font = font.to_string();
     }
-    if let Some(n) = math_child(pr, "smallFrac") {
-        s.small_frac = n
-            .attribute((MATH_NS, "val"))
-            .is_none_or(super::parse_on_off);
+    if let Some(on) = on("smallFrac") {
+        s.small_frac = on;
     }
     if let Some(v) = val("intLim") {
         s.int_under_over = v == "undOvr";
@@ -256,10 +260,7 @@ pub(super) fn parse_math_settings(settings_root: roxmltree::Node) -> MathSetting
     if let Some(twips) = val("wrapIndent").and_then(|v| v.parse().ok()) {
         s.wrap_indent = super::twips_to_pts(twips);
     }
-    s.wrap_right = math_child(pr, "wrapRight").is_some_and(|n| {
-        n.attribute((MATH_NS, "val"))
-            .is_none_or(super::parse_on_off)
-    });
+    s.wrap_right = on("wrapRight").unwrap_or(false);
     s.break_after = val("brkBin") == Some("after");
     s
 }

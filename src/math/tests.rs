@@ -27,15 +27,25 @@ fn glyphs(b: &MathBox) -> Vec<(char, f32, f32, f32)> {
 }
 
 fn layout_at(root: Vec<MathNode>, display: bool, size: f32) -> MathBox {
+    layout_with(root, display, size, size, &MathSettings::default())
+}
+
+fn layout_with(
+    root: Vec<MathNode>,
+    display: bool,
+    size: f32,
+    structure_size: f32,
+    settings: &MathSettings,
+) -> MathBox {
     let data = cambria_math();
     let font = MathFont::new(&data, 1).expect("Cambria Math face");
     layout(
         &root,
         display,
         size,
-        size,
+        structure_size,
         &font,
-        &MathSettings::default(),
+        settings,
         &|_, _, _| None,
     )
 }
@@ -338,15 +348,7 @@ fn runs_sized_unlike_their_structures() {
         sup: Some(vec![run("y")]),
         pre: false,
     }];
-    let b = layout(
-        &root,
-        false,
-        9.0,
-        12.0,
-        &font,
-        &MathSettings::default(),
-        &|_, _, _| None,
-    );
+    let b = layout_with(root, false, 9.0, 12.0, &MathSettings::default());
     let g = glyphs(&b);
     let (adv, _, _) = font.metrics(font.glyph('\u{1D465}', 0), 9.0);
     assert!(
@@ -359,7 +361,6 @@ fn runs_sized_unlike_their_structures() {
         "shift {}",
         g[1].2
     );
-    let ch = |c: char| font.glyph(c, 0);
     let gid = b.items.iter().find_map(|it| match it {
         MathItem::Glyph {
             gid,
@@ -368,7 +369,7 @@ fn runs_sized_unlike_their_structures() {
         } => Some(*gid),
         _ => None,
     });
-    assert_eq!(gid, Some(ch('\u{1D466}')));
+    assert_eq!(gid, Some(font.glyph('\u{1D466}', 0)));
 }
 
 #[test]
@@ -376,14 +377,17 @@ fn wrap_right_breaks_at_the_first_relation() {
     // Word (probe mp18_wright): with m:wrapRight, y=a1x1+… puts 𝑦 alone on
     // the first line, however much more would fit.
     let terms: String = (1..12).map(|i| format!("+a{i}x{i}")).collect();
-    let data = cambria_math();
-    let font = MathFont::new(&data, 1).expect("Cambria Math face");
     let settings = MathSettings {
         wrap_right: true,
         ..MathSettings::default()
     };
-    let root = vec![run(&format!("y=a0x0{terms}"))];
-    let b = layout(&root, true, 12.0, 12.0, &font, &settings, &|_, _, _| None);
+    let b = layout_with(
+        vec![run(&format!("y=a0x0{terms}"))],
+        true,
+        12.0,
+        12.0,
+        &settings,
+    );
     let (head, tail) = b.fit(200.0).unwrap();
     assert_eq!(glyphs(&head).len(), 1);
     assert_eq!(glyphs(&tail)[0].0, '=');

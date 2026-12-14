@@ -163,11 +163,12 @@ impl<'a> MathFont<'a> {
         (self.pt(adv, size), self.pt(asc, size), self.pt(desc, size))
     }
 
+    fn glyph_info(&self) -> Option<ttf_parser::math::GlyphInfo<'a>> {
+        self.face.tables().math?.glyph_info
+    }
+
     pub(super) fn italic_correction(&self, gid: u16, size: f32) -> f32 {
-        self.face
-            .tables()
-            .math
-            .and_then(|m| m.glyph_info)
+        self.glyph_info()
             .and_then(|i| i.italic_corrections)
             .and_then(|c| c.get(GlyphId(gid)))
             .map_or(0.0, |v| self.pt(v.value as f32, size))
@@ -177,10 +178,7 @@ impl<'a> MathFont<'a> {
     /// baseline: the kern of the first correction height above it, else the last.
     pub(super) fn kern(&self, gid: u16, corner: Corner, height: f32, size: f32) -> f32 {
         let info = self
-            .face
-            .tables()
-            .math
-            .and_then(|m| m.glyph_info)
+            .glyph_info()
             .and_then(|i| i.kern_infos)
             .and_then(|k| k.get(GlyphId(gid)));
         let Some(k) = info.and_then(|i| match corner {
@@ -202,10 +200,7 @@ impl<'a> MathFont<'a> {
 
     pub(super) fn top_accent_attachment(&self, gid: u16, size: f32) -> Option<f32> {
         let v = self
-            .face
-            .tables()
-            .math?
-            .glyph_info?
+            .glyph_info()?
             .top_accent_attachments?
             .get(GlyphId(gid))?;
         Some(self.pt(v.value as f32, size))

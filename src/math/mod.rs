@@ -927,24 +927,34 @@ impl<'a> Ctx<'a> {
         if !pre {
             let lone = base.single_glyph.is_some() && !self.sized;
             let (bw, ic) = (base.w, if self.sized { 0.0 } else { base.ic });
-            let drop = !lone;
-            let (sub_x, sup_x) = if lone {
-                self.cut_ins(&base, sub_b.as_ref(), sup_b.as_ref(), drop, st)
-            } else {
-                (0.0, 0.0)
-            };
+            let (sub_shift, sup_shift) =
+                self.script_shifts(&base, sub_b.as_ref(), sup_b.as_ref(), !lone, st);
+            let (sub_x, sup_x) = self.cut_ins(
+                &base,
+                sub_b.as_ref(),
+                sup_b.as_ref(),
+                (sub_shift, sup_shift),
+                st,
+            );
             // The superscript clears the base's italic correction; the atom
             // ends where its scripts do, plus SpaceAfterScript, and neither
             // carries the base's italic correction on nor starts "italic":
             // 𝑎𝑥² keeps 𝑎's correction before the 𝑥, and + after 𝑥₁ sits
             // no correction further (probe `mp35_spacing`, 24pt: within
             // 0.15pt where 𝑥₁+ was 0.7 and 𝑎𝑥² 0.6 off).
-            let sub_end = sub_b.as_ref().map_or(bw, |s| bw + sub_x + s.w);
-            let sup_end = sup_b.as_ref().map_or(bw, |s| bw + ic + sup_x + s.w);
-            let mut b = self.attach(base, sub_b, sup_b, (bw + sub_x, bw + ic + sup_x), drop, st);
-            b.w = bw.max(sub_end).max(sup_end) + self.ks(st, Constants::space_after_script);
-            b.ic = 0.0;
-            b.first_italic = false;
+            let mut b = B {
+                first: base.first,
+                last: base.last,
+                ..B::empty()
+            };
+            b.put(base, 0.0, 0.0);
+            if let Some(s) = sub_b {
+                b.put(s, bw + sub_x, -sub_shift);
+            }
+            if let Some(s) = sup_b {
+                b.put(s, bw + ic + sup_x, sup_shift);
+            }
+            b.w += self.ks(st, Constants::space_after_script);
             return b;
         }
         let drop = base.single_glyph.is_none();
@@ -1004,37 +1014,38 @@ impl<'a> Ctx<'a> {
         base: &B,
         sub: Option<&B>,
         sup: Option<&B>,
-        drop: bool,
+        (sub_shift, sup_shift): (f32, f32),
         st: St,
     ) -> (f32, f32) {
         use font::Corner;
-        let Some(gid) = base.single_glyph else {
+        let Some(gid) = base.single_glyph.filter(|_| !self.sized) else {
             return (0.0, 0.0);
         };
         let size = self.size(st);
-        let (sub_shift, sup_shift) = self.script_shifts(base, sub, sup, drop, st);
         let larger = |sums: [f32; 2]| sums[0].max(sums[1]);
         // The script's own corner is read `shift` below each height, the
         // subscript's too (its shift taken as a distance): 𝑥₁'s 1 cuts in by
         // its top-left −65 at 12–36pt, 𝑥₄'s 4 (−120 only above 0) not at all
         // (probe `mp36_variants`).
-        let script = |s: &B, corner, h: f32, shift: f32| {
-            s.first_glyph().map_or(0.0, |(g, y, size)| {
+        let script = |first: Option<(u16, f32, f32)>, corner, h: f32, shift: f32| {
+            first.map_or(0.0, |(g, y, size)| {
                 self.font.kern(g, corner, h - shift - y, size)
             })
         };
         let sub_x = sub.map_or(0.0, |s| {
+            let first = s.first_glyph();
             let heights = [s.asc - sub_shift, -base.desc];
             larger(heights.map(|h| {
                 self.font.kern(gid, Corner::BottomRight, h, size)
-                    + script(s, Corner::TopLeft, h, sub_shift)
+                    + script(first, Corner::TopLeft, h, sub_shift)
             }))
         });
         let sup_x = sup.map_or(0.0, |s| {
+            let first = s.first_glyph();
             let heights = [sup_shift - s.desc, base.asc];
             larger(heights.map(|h| {
                 self.font.kern(gid, Corner::TopRight, h, size)
-                    + script(s, Corner::BottomLeft, h, sup_shift)
+                    + script(first, Corner::BottomLeft, h, sup_shift)
             }))
         });
         (sub_x, sup_x)

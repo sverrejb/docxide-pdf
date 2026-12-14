@@ -1352,7 +1352,7 @@ fn display_math_alignment(para: roxmltree::Node) -> Option<crate::model::Alignme
     let has_text = para
         .children()
         .filter(|n| n.has_tag_name((WML_NS, "r")))
-        .flat_map(|r| r.descendants())
+        .flat_map(|r| r.children())
         .any(|t| t.has_tag_name((WML_NS, "t")) && t.text().is_some_and(|s| !s.is_empty()));
     if has_text {
         return None;
@@ -1399,19 +1399,19 @@ fn math_zone_run(
         .find(|n| n.has_tag_name((MATH_NS, "r")))
         .and_then(super::math::run_rpr);
     let mut run = (parser.format)(first_rpr).text_run(text, None);
-    // Structures take their size from their m:ctrlPr, which Word writes
-    // like the runs'; without one, the paragraph style's.
-    let ctrl_rpr = omath
-        .descendants()
-        .find(|n| n.has_tag_name((MATH_NS, "ctrlPr")))
-        .and_then(|c| c.children().find(|n| n.has_tag_name((WML_NS, "rPr"))));
     // A zone of bare runs has no structures to size otherwise.
     let bare = root
         .iter()
         .all(|n| matches!(n, crate::model::MathNode::Run(_)));
+    // Structures take their size from their m:ctrlPr, which Word writes
+    // like the runs'; without one, the paragraph style's.
     let structure_size = if bare {
         run.font_size
     } else {
+        let ctrl_rpr = omath
+            .descendants()
+            .find(|n| n.has_tag_name((MATH_NS, "ctrlPr")))
+            .and_then(super::math::run_rpr);
         (parser.format)(ctrl_rpr).font_size
     };
     let spoken = super::math_speech::speak(omath);
