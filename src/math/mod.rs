@@ -357,7 +357,9 @@ impl B {
         self.items
             .iter()
             .filter_map(|it| match it {
-                MathItem::Glyph { gid, x, y, size, .. } if *x < 0.01 => Some((*gid, *y, *size)),
+                MathItem::Glyph {
+                    gid, x, y, size, ..
+                } if *x < 0.01 => Some((*gid, *y, *size)),
                 _ => None,
             })
             .next()
@@ -1012,18 +1014,28 @@ impl<'a> Ctx<'a> {
         let size = self.size(st);
         let (sub_shift, sup_shift) = self.script_shifts(base, sub, sup, drop, st);
         let larger = |sums: [f32; 2]| sums[0].max(sums[1]);
+        // The script's own corner is read `shift` below each height, the
+        // subscript's too (its shift taken as a distance): 𝑥₁'s 1 cuts in by
+        // its top-left −65 at 12–36pt, 𝑥₄'s 4 (−120 only above 0) not at all
+        // (probe `mp36_variants`).
+        let script = |s: &B, corner, h: f32, shift: f32| {
+            s.first_glyph().map_or(0.0, |(g, y, size)| {
+                self.font.kern(g, corner, h - shift - y, size)
+            })
+        };
         let sub_x = sub.map_or(0.0, |s| {
             let heights = [s.asc - sub_shift, -base.desc];
-            larger(heights.map(|h| self.font.kern(gid, Corner::BottomRight, h, size)))
+            larger(heights.map(|h| {
+                self.font.kern(gid, Corner::BottomRight, h, size)
+                    + script(s, Corner::TopLeft, h, sub_shift)
+            }))
         });
         let sup_x = sup.map_or(0.0, |s| {
-            let script = |h: f32| {
-                s.first_glyph().map_or(0.0, |(g, y, size)| {
-                    self.font.kern(g, Corner::BottomLeft, h - sup_shift - y, size)
-                })
-            };
             let heights = [sup_shift - s.desc, base.asc];
-            larger(heights.map(|h| self.font.kern(gid, Corner::TopRight, h, size) + script(h)))
+            larger(heights.map(|h| {
+                self.font.kern(gid, Corner::TopRight, h, size)
+                    + script(s, Corner::BottomLeft, h, sup_shift)
+            }))
         });
         (sub_x, sup_x)
     }
@@ -1254,7 +1266,8 @@ impl<'a> Ctx<'a> {
             .iter()
             .fold((0.0f32, 0.0f32), |(a, d), b| (a.max(b.asc), d.max(b.desc)));
         // Delimiters cover the content symmetrically about the axis (TeX's
-        // δ) less a 3/8 em shortfall, and grow past any delimiter inside them;
+        // δ) less a 3/8 em shortfall (but see the share below), and grow past
+        // any delimiter inside them;
         // even at base size they sit centred on the axis. m:grow off keeps the
         // base glyph. Fitted on 36 Word probes at 12pt (inline and display
         // x, y, b², x+y, fractions, nested fractions and delimiters): all but
@@ -1262,7 +1275,14 @@ impl<'a> Ctx<'a> {
         // in [4.47, 4.58) pt.
         let inner = bodies.iter().map(|b| b.fence).fold(0.0f32, f32::max);
         let target = if grow {
-            let cover = 2.0 * (asc - axis).max(desc + axis) - size * 3.0 / 8.0;
+            let delta2 = 2.0 * (asc - axis).max(desc + axis);
+            // Also at least a share of δ, as TeX's delimiterfactor: Word's
+            // (½) takes the 19.80pt paren where δ less the shortfall asks
+            // only 14.36. Any share in [0.77, 0.85) fits 119 of 121 Word
+            // delimiters (`mp5_delim`, `mp24`–`mp26`, `mp35_spacing`,
+            // `mp36_variants` at 12–36pt; the misses an inline ∑'s, as
+            // before); TeX's 0.901 fits 83.
+            let cover = (delta2 - size * 3.0 / 8.0).max(delta2 * 0.8);
             // A hair over the inner delimiter takes the next variant.
             cover.max(inner + 0.01)
         } else {
@@ -1295,7 +1315,9 @@ impl<'a> Ctx<'a> {
         // 𝑎(𝑥²)𝑐 (probe `mp35_spacing`).
         let grown = open.or(close).is_some_and(|ch| {
             let plain = self.glyph(ch, st, None);
-            parts.iter().any(|p| p.fence > plain.asc + plain.desc + 0.01)
+            parts
+                .iter()
+                .any(|p| p.fence > plain.asc + plain.desc + 0.01)
         });
         let mut b = self.hbox(parts, st);
         if grown {

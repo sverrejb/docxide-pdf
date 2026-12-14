@@ -8,6 +8,7 @@ use ttf_parser::{Face, GlyphId, Tag};
 pub(super) enum Corner {
     TopRight,
     BottomRight,
+    TopLeft,
     BottomLeft,
 }
 
@@ -185,6 +186,7 @@ impl<'a> MathFont<'a> {
         let Some(k) = info.and_then(|i| match corner {
             Corner::TopRight => i.top_right,
             Corner::BottomRight => i.bottom_right,
+            Corner::TopLeft => i.top_left,
             Corner::BottomLeft => i.bottom_left,
         }) else {
             return 0.0;

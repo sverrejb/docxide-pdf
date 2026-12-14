@@ -314,9 +314,15 @@ fn sub_sup_gap_opens_both_ways() {
         (g[2].2, -g[1].2)
     };
     let (up, down) = shifts("2");
-    assert!((up - 9.5).abs() < 0.3 && (down - 6.0).abs() < 0.3, "x_i^2: {up} {down}");
+    assert!(
+        (up - 9.5).abs() < 0.3 && (down - 6.0).abs() < 0.3,
+        "x_i^2: {up} {down}"
+    );
     let (up, down) = shifts("y");
-    assert!((up - 12.25).abs() < 0.3 && (down - 7.5).abs() < 0.3, "x_i^y: {up} {down}");
+    assert!(
+        (up - 12.25).abs() < 0.3 && (down - 7.5).abs() < 0.3,
+        "x_i^y: {up} {down}"
+    );
 }
 
 #[test]
@@ -332,14 +338,34 @@ fn runs_sized_unlike_their_structures() {
         sup: Some(vec![run("y")]),
         pre: false,
     }];
-    let b = layout(&root, false, 9.0, 12.0, &font, &MathSettings::default(), &|_, _, _| None);
+    let b = layout(
+        &root,
+        false,
+        9.0,
+        12.0,
+        &font,
+        &MathSettings::default(),
+        &|_, _, _| None,
+    );
     let g = glyphs(&b);
     let (adv, _, _) = font.metrics(font.glyph('\u{1D465}', 0), 9.0);
-    assert!((g[1].1 - adv).abs() < 0.01, "sup at {}, advance {adv}", g[1].1);
-    assert!((g[1].2 - 750.0 * 12.0 / 2048.0).abs() < 0.01, "shift {}", g[1].2);
+    assert!(
+        (g[1].1 - adv).abs() < 0.01,
+        "sup at {}, advance {adv}",
+        g[1].1
+    );
+    assert!(
+        (g[1].2 - 750.0 * 12.0 / 2048.0).abs() < 0.01,
+        "shift {}",
+        g[1].2
+    );
     let ch = |c: char| font.glyph(c, 0);
     let gid = b.items.iter().find_map(|it| match it {
-        MathItem::Glyph { gid, ch: '\u{1D466}', .. } => Some(*gid),
+        MathItem::Glyph {
+            gid,
+            ch: '\u{1D466}',
+            ..
+        } => Some(*gid),
         _ => None,
     });
     assert_eq!(gid, Some(ch('\u{1D466}')));

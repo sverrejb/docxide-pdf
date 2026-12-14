@@ -1007,10 +1007,7 @@ Each needs a Word online probe first (corpus refs are print exports); rules in
 `current_focus/office-math.md`.
 1. Inline radicals over tall contents: Word's surd sits 0.3–0.6pt lower than
    the half-surplus rule at every size.
-2. A subscript 1 kerns by its top-left kern at 24pt but not at 12pt
-   (`math-spacing-24pt` vs `mp_lines`).
-3. (½) in parentheses takes Word's next paren variant up.
-4. Display ∫ with empty limits: line 2pt deeper in Word.
+2. Display ∫ with empty limits: line 2pt deeper in Word.
 
 ## Accessibility
 

@@ -100,8 +100,10 @@ fixtures `cases/math-*` (each with its `generate.py`): `math-wrap-right`,
   advance, each moved by the MATH cut-in kerns of a lone-glyph base: a
   superscript by the base's top-right kern plus the bottom-left kern of the
   script's first glyph (𝑒^𝑥: 65 + 65 units; x^10 by its 1), a subscript by the base's
-  bottom-right kern only (𝑒_max: −60; 𝑥₁'s 1 ignores its own top-left −65:
-  seven of them in `mp_lines`/`mp13_eqarr`). Each kern is read at the
+  bottom-right kern plus its first glyph's top-left (𝑒_max: −60; 𝑥₁'s 1:
+  −65 at 12–36pt). The script's corner is read the shift below each
+  height, the subscript's too: 𝑥₄'s 4 (−120 only above 0) takes none
+  (`mp36_variants`). Each kern is read at the
   script's near edge and at the base's ink edge and the larger taken
   (OpenType's rule; no probe has the two differ). The superscript overhangs
   its box by the italic correction: what follows starts at advance + kern +
@@ -137,7 +139,9 @@ fixtures `cases/math-*` (each with its `generate.py`): `math-wrap-right`,
   2·max(asc − axis, desc + axis), and always one size past a delimiter inside
   them: all 36 probes (`mp5_delim`: x, y, b², x+y, inline and display
   fractions, nested fractions, delimiters and radicals) agree for a
-  shortfall in [4.47, 4.58) pt at 12pt. A
+  shortfall in [4.47, 4.58) pt at 12pt, and at least 0.8 of 2δ (TeX's
+  delimiterfactor; any share in [0.77, 0.85) fits 119 of 121 delimiters,
+  `mp36_variants`' (½) and (𝑎/2) at 12–36pt among them). A
   `m:sepChr` without a value draws no separator.
 - A delimiter whose glyphs stretch past their base form is an inner atom:
   a thin space from ordinary neighbours (𝑎(½)𝑐, a matrix in parentheses;
@@ -261,13 +265,6 @@ fixtures `cases/math-*` (each with its `generate.py`): `math-wrap-right`,
   0.3–0.6pt lower than the half-surplus rule at every size from 10 to 72pt
   (an absolute offset, not a fraction of the em; the drop limit shows the
   same). Not found in the MATH constants; snapping is ±0.25pt.
-- A subscript 1 sits 0.54pt right of Word's at 24pt (`mp35_spacing` rows E,
-  G, H, M), exactly its ssty top-left kern (−65), but at 12pt seven 𝑥₁ in
-  `mp_lines`/`mp13_eqarr` show no kern: find what separates them before
-  applying script-side kerns to subscripts.
-- (½) in parentheses: Word takes the 19.80pt paren variant, ours the 14.50
-  (our cover 14.36 for a shortfall in [4.47, 4.58)); digits' ink is lower
-  than letters', so the cover may not be ink. Probe digit-only contents.
 - A display ∫ with empty limits makes a line 2pt deeper in Word
   (`mp23_nary` row 9); an empty radicand's line sits 0.25pt low
   (`mp24_empty` row E).
