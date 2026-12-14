@@ -574,6 +574,26 @@ pub(crate) fn rescue_fonts(
     groups.into_iter().collect()
 }
 
+/// The characters of `chars` that `rescue_fonts` finds no face for: an
+/// East Asian one always gets a CJK face, any other none of its
+/// `symbol_candidates` has.
+pub(crate) fn unrescuable(chars: &FastSet<char>, font_index: &FontIndex) -> FastSet<char> {
+    let mut covered: HashMap<&str, FastSet<char>> = HashMap::new();
+    chars
+        .iter()
+        .copied()
+        .filter(|&ch| {
+            !crate::docx::is_east_asian_char(ch)
+                && !symbol_candidates(ch).any(|name| {
+                    covered
+                        .entry(name)
+                        .or_insert_with(|| covered_chars(name, chars, font_index))
+                        .contains(&ch)
+                })
+        })
+        .collect()
+}
+
 /// Word's fallback order for a non-East-Asian character the run font lacks
 /// (online export probe 2026-10-29: 151 characters under Arial, Aptos, Calibri
 /// and Times New Roman). Misc Symbols and Dingbats (☑ ★ ✓ ♠) come from the
@@ -826,6 +846,7 @@ pub(crate) fn register_font(
             leading_ratio: Some(r.metrics.leading_ratio),
             drop_slack_ratio: Some(r.metrics.drop_slack_ratio),
             char_to_gid: Some(r.metrics.char_to_gid),
+            notdef_codes: r.metrics.notdef_codes,
             char_widths_1000: Some(r.metrics.char_widths_1000),
             char_ink_1000: Some(r.metrics.char_ink_1000),
             kern_pairs: if r.metrics.kern_pairs.is_empty() {

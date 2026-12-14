@@ -53,6 +53,8 @@ pub(crate) struct FontMetrics {
     /// See `FontEntry::avg_char_width`.
     pub(crate) avg_char_width: Option<(u16, u16)>,
     pub(crate) char_to_gid: FastMap<char, u16>,
+    /// See `FontEntry::notdef_codes`.
+    pub(crate) notdef_codes: FastMap<char, u16>,
     pub(crate) char_widths_1000: FastMap<char, f32>,
     /// Each used character's ink above and below the baseline, per 1000 em.
     pub(crate) char_ink_1000: FastMap<char, (f32, f32)>,
@@ -135,6 +137,9 @@ pub(crate) struct FontEntry {
     /// The same for each character a fallback face draws, that face's.
     pub(crate) fallback_avg_char_width: FastMap<char, Option<(u16, u16)>>,
     pub(crate) char_to_gid: Option<FastMap<char, u16>>,
+    /// The code of each character no face has, which draws this face's
+    /// .notdef as Word does without writing code 0 (`embed::embed_truetype`).
+    pub(crate) notdef_codes: FastMap<char, u16>,
     pub(crate) char_widths_1000: Option<FastMap<char, f32>>,
     /// See `FontMetrics::char_ink_1000`.
     pub(crate) char_ink_1000: Option<FastMap<char, (f32, f32)>>,
@@ -219,6 +224,7 @@ impl FontEntry {
             leading_ratio: None,
             drop_slack_ratio: None,
             char_to_gid: None,
+            notdef_codes: FastMap::default(),
             char_widths_1000: None,
             char_ink_1000: None,
             kern_pairs: None,
@@ -350,7 +356,9 @@ impl FontEntry {
     /// `encode`, appending to `out`.
     pub(crate) fn encode_into(&self, text: &str, out: &mut Vec<u8>) {
         match &self.char_to_gid {
-            Some(map) => encoding::push_gids_noting(text, map, &self.drew_notdef, out),
+            Some(map) => {
+                encoding::push_gids_noting(text, map, &self.notdef_codes, &self.drew_notdef, out)
+            }
             None => encoding::push_winansi_bytes(text, out),
         }
     }

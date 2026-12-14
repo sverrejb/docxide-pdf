@@ -11582,11 +11582,11 @@
     "jaccard": 0.792,
     "ssim": 0.9229,
     "text_boundary": 0.8358,
-    "ua_fail": 4,
+    "ua_fail": 0,
     "a11y_missing": 0,
-    "ua_deficit": 3,
+    "ua_deficit": 0,
     "a11y_struct": 1.0,
-    "a11y_text": 0.9431
+    "a11y_text": 1.0
   },
   "scraped/english_town_council_report": {
     "jaccard": 0.9498,

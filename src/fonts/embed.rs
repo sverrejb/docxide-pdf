@@ -7,7 +7,7 @@ use ttf_parser::gpos::{PairAdjustment, PositioningSubtable};
 
 use super::encoding::winansi_to_char;
 use super::{CodeGlyph, FontContext, FontMetrics, FontRefs};
-use crate::fast_hash::FastMap;
+use crate::fast_hash::{FastMap, FastSet};
 
 pub(super) fn embed_truetype(
     pdf: &mut Pdf,
@@ -81,10 +81,33 @@ pub(super) fn embed_truetype(
             }
         }};
     }
+    let mut lacking = FastSet::default();
     for ch in chars {
-        if let Some(gid) = resolve_glyph(&face, ch) {
-            register!(ch, gid);
+        match resolve_glyph(&face, ch) {
+            Some(gid) => register!(ch, gid),
+            None => {
+                lacking.insert(ch);
+            }
         }
+    }
+    // A character no face has draws this face's .notdef, as in Word's PDFs,
+    // through a code of its own that the CIDToGIDMap sends to glyph 0 and
+    // ToUnicode reads as the character: emilia_romagna's Symbol U+F095 boxes,
+    // which stand for the form's checkboxes. Kept out of `char_to_gid`, so
+    // the per-character fallback still sees the face lacks it.
+    let mut notdef_chars: Vec<char> = if lacking.is_empty() {
+        Vec::new()
+    } else {
+        super::resolve::unrescuable(&lacking, ctx.font_index)
+            .into_iter()
+            .collect()
+    };
+    notdef_chars.sort_unstable();
+    for &ch in &notdef_chars {
+        let notdef = ttf_parser::GlyphId(0);
+        char_to_gid.insert(ch, remapper.remap(notdef.0));
+        char_glyph.insert(ch, notdef.0);
+        char_widths_1000.insert(ch, advance_1000(notdef));
     }
 
     // Each ligature the ligated runs hold becomes a stand-in character with
@@ -213,11 +236,15 @@ pub(super) fn embed_truetype(
     // U+0301 "dlo" (air_pollution_permit_form), also where the text uses its
     // precomposed character: it then takes a code of its own.
     let mut aliases: Vec<(u16, u16)> = Vec::new();
-    for ch in std::iter::once('\u{2011}').chain(composition_glyphs.iter().map(|&(c, ..)| c)) {
+    for ch in std::iter::once('\u{2011}')
+        .chain(composition_glyphs.iter().map(|&(c, ..)| c))
+        .chain(notdef_chars.iter().copied())
+    {
         let Some(&gid) = char_to_gid.get(&ch) else {
             continue;
         };
-        if char_to_gid.values().filter(|&&g| g == gid).count() > 1 {
+        // Code 0 itself would read as .notdef (PDF/UA 7.21.8).
+        if gid == 0 || char_to_gid.values().filter(|&&g| g == gid).count() > 1 {
             // The first CID past every remapped glyph, extra glyphs included.
             let cid = remapper.num_gids() + aliases.len() as u16;
             char_to_gid.insert(ch, cid);
@@ -423,6 +450,13 @@ pub(super) fn embed_truetype(
         .to_unicode(tounicode_ref);
 
     let lm = compute_line_metrics(&face, units);
+    let notdef_codes = notdef_chars
+        .iter()
+        .filter_map(|ch| {
+            char_widths_1000.remove(ch);
+            Some((*ch, char_to_gid.remove(ch)?))
+        })
+        .collect();
 
     Some(FontMetrics {
         widths_1000,
@@ -486,6 +520,7 @@ pub(super) fn embed_truetype(
         ),
         figures,
         char_to_gid,
+        notdef_codes,
         char_widths_1000,
         char_ink_1000,
         kern_pairs,

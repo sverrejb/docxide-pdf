@@ -52,7 +52,14 @@ pub(super) fn push_winansi_bytes(s: &str, out: &mut Vec<u8>) {
 /// Encode UTF-8 text as big-endian 2-byte glyph IDs for CIDFont content streams.
 pub(crate) fn encode_as_gids(text: &str, char_to_gid: &FastMap<char, u16>) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len() * 2);
-    push_gids_noting(text, char_to_gid, &std::cell::Cell::new(false), &mut out);
+    let none = FastMap::default();
+    push_gids_noting(
+        text,
+        char_to_gid,
+        &none,
+        &std::cell::Cell::new(false),
+        &mut out,
+    );
     out
 }
 
@@ -71,11 +78,12 @@ pub(crate) fn drawn_char_count(text: &str) -> usize {
         .count()
 }
 
-/// `encode_as_gids`, appending to `out` and setting `drew_notdef` when a
-/// char has no glyph.
+/// `encode_as_gids`, appending to `out`: a char with no glyph takes its
+/// `notdef_codes` code, else code 0, which sets `drew_notdef`.
 pub(super) fn push_gids_noting(
     text: &str,
     char_to_gid: &FastMap<char, u16>,
+    notdef_codes: &FastMap<char, u16>,
     drew_notdef: &std::cell::Cell<bool>,
     out: &mut Vec<u8>,
 ) {
@@ -83,10 +91,14 @@ pub(super) fn push_gids_noting(
         if is_non_drawing_format_char(ch) {
             continue;
         }
-        let gid = char_to_gid.get(&ch).copied().unwrap_or_else(|| {
-            drew_notdef.set(true);
-            0
-        });
+        let gid = char_to_gid
+            .get(&ch)
+            .or(notdef_codes.get(&ch))
+            .copied()
+            .unwrap_or_else(|| {
+                drew_notdef.set(true);
+                0
+            });
         out.extend_from_slice(&gid.to_be_bytes());
     }
 }
@@ -145,7 +157,13 @@ mod tests {
             for ch in ignored {
                 let drew_notdef = std::cell::Cell::new(false);
                 let mut out = Vec::new();
-                push_gids_noting(&format!("A{ch}B"), map, &drew_notdef, &mut out);
+                push_gids_noting(
+                    &format!("A{ch}B"),
+                    map,
+                    &FastMap::default(),
+                    &drew_notdef,
+                    &mut out,
+                );
                 assert_eq!(
                     out,
                     [0, 1, 0, 2],
@@ -162,8 +180,27 @@ mod tests {
         // U+2060 and U+2064 are still drawn (and mark drew_notdef if absent).
         let drew_notdef = std::cell::Cell::new(false);
         let mut out = Vec::new();
-        push_gids_noting("A\u{2060}\u{2064}B", &unmapped, &drew_notdef, &mut out);
+        push_gids_noting(
+            "A\u{2060}\u{2064}B",
+            &unmapped,
+            &FastMap::default(),
+            &drew_notdef,
+            &mut out,
+        );
         assert_eq!(out, [0, 1, 0, 3, 0, 0, 0, 2]);
         assert!(drew_notdef.get());
+        // A char no face has takes its own code for .notdef, never code 0.
+        let notdef_codes: FastMap<char, u16> = [('\u{2064}', 7)].into_iter().collect();
+        let drew_notdef = std::cell::Cell::new(false);
+        let mut out = Vec::new();
+        push_gids_noting(
+            "A\u{2064}",
+            &unmapped,
+            &notdef_codes,
+            &drew_notdef,
+            &mut out,
+        );
+        assert_eq!(out, [0, 1, 0, 7]);
+        assert!(!drew_notdef.get());
     }
 }
