@@ -2172,6 +2172,9 @@
   "cases/math-ctrlpr-size": [
     "8c4a9c2bade3bbea0e485702d67bc1e41d08ba503bf8d38ad84e41c1c4538825"
   ],
+  "cases/math-digit-scripts-36pt": [
+    "aa540b57ceafdf841f23ace42bff53b723529dff1e2292bfdd943dcd44756ec6"
+  ],
   "cases/math-empty-arguments": [
     "81c18cdd34f0a4f21a69b695576a73e35c0967df0d736ed524686254cb214ce4"
   ],

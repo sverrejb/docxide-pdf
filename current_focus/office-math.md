@@ -19,7 +19,8 @@ geometry). Online positions snap to 0.25pt, so single readings carry ±0.125pt.
 fixtures `cases/math-*` (each with its `generate.py`): `math-wrap-right`,
 `math-script-kerns-12pt`/`-24pt`, `math-subsup-12pt`/`-24pt`, `math-subsup-shifts-12pt`/`-24pt`,
 `math-run-size`, `math-ctrlpr-size`, `math-empty-arguments`,
-`math-empty-function-matrix`, `math-spacing-12pt`/`-24pt`, `math-inline-break-scripts`, `math-eqarr-scripts`.
+`math-empty-function-matrix`, `math-spacing-12pt`/`-24pt`,
+`math-digit-scripts-36pt`, `math-inline-break-scripts`, `math-eqarr-scripts`.
 
 ## Pipeline
 

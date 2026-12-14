@@ -6223,6 +6223,16 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "cases/math-digit-scripts-36pt": {
+    "jaccard": 0.8937,
+    "ssim": 0.9536,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
   "cases/math-empty-arguments": {
     "jaccard": 0.9468,
     "ssim": 0.9803,
