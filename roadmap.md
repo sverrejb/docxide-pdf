@@ -1180,7 +1180,8 @@ Backlog (details in `current_focus/A11Y.md`):
   `embed_reflection`.
 - Floating-table keep-together could be geometric (`fp.y > saved`) instead of
   reading raw `tblpY` (`text_anchor_offset`).
-- Spring-cleaning leftovers: `assemble_pdf_pages`
+- Spring-cleaning leftovers (the full "Not done" list, unchecked since
+  2026-10: `git show 009cde6cc:current_focus/spring_cleaning.md`): `assemble_pdf_pages`
   parameter bundling, `PageBuilder` (parallel `all_*` Vecs) →
   `Vec<FinishedPage>`, the 4× textbox layout.
 - `pdf/images.rs`: the seven per-kind name maps remain beside the shared
