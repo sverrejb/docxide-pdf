@@ -116,6 +116,19 @@ fn font_directories(extra: &[PathBuf], system: bool) -> Vec<PathBuf> {
     // here outrank earlier ones. Platform-specific system font directories first.
     #[cfg(target_os = "macos")]
     {
+        // Word for Mac keeps its fonts (Calibri, Cambria, Aptos, …) out of the
+        // system folders: bundled in the app and downloaded to Office's cloud
+        // cache. Lowest priority, so they only fill families the host lacks:
+        // where both have a face, Word's PDFs use the system build (Times New
+        // Roman 5.01, not DFonts' 7.00 with lineGap 0). Apple's Symbol still
+        // loses to Word's SymbolMT, as Mac-Roman-only faces rank below all others.
+        dirs.push("/Applications/Microsoft Word.app/Contents/Resources/DFonts".into());
+        if let Ok(home) = std::env::var("HOME") {
+            dirs.push(
+                PathBuf::from(&home)
+                    .join("Library/Group Containers/UBF8T346G9.Office/FontCache/4/CloudFonts"),
+            );
+        }
         dirs.extend([
             "/Library/Fonts".into(),
             "/System/Library/Fonts".into(),
@@ -167,6 +180,25 @@ mod tests {
         );
         let own = font_directories(&["a".into(), "b".into()], false);
         assert_eq!(own, [PathBuf::from("b"), "a".into()]);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn word_font_dirs_rank_below_system_dirs() {
+        let dirs = font_directories(&[], true);
+        let pos = |suffix: &str| dirs.iter().position(|d| d.ends_with(suffix)).unwrap();
+        assert!(pos("DFonts") < pos("/System/Library/Fonts"));
+        assert!(pos("CloudFonts") < pos("/System/Library/Fonts"));
+    }
+
+    #[test]
+    fn missing_font_dirs_are_skipped() {
+        let setup = FontSetup {
+            dirs: vec!["/nonexistent/docxide-fonts".into()],
+            cache: false,
+            system: false,
+        };
+        assert!(scan_font_dirs(&setup).lookup.is_empty());
     }
 }
 
