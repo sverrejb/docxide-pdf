@@ -345,6 +345,18 @@ struct B {
 }
 
 impl B {
+    /// The glyph the box starts with (id, baseline offset, size), when one
+    /// stands at its left edge.
+    fn first_glyph(&self) -> Option<(u16, f32, f32)> {
+        self.items
+            .iter()
+            .filter_map(|it| match it {
+                MathItem::Glyph { gid, x, y, size, .. } if *x < 0.01 => Some((*gid, *y, *size)),
+                _ => None,
+            })
+            .next()
+    }
+
     fn empty() -> Self {
         Self {
             w: 0.0,
@@ -936,8 +948,8 @@ impl<'a> Ctx<'a> {
     /// bottom-left; 𝑒_max sits −60 units nearer. A subscript takes only the
     /// base's kern: 𝑥₁'s 1 would cut in 0.27pt by its own top-left kern, and
     /// Word's doesn't (`mp_lines`, `mp13_eqarr`: seven of them).
-    // ponytail: only one-glyph superscripts kern on their side; a longer
-    // script would need its first glyph's corner.
+    // A superscript kerns by its first glyph's corner, so x^10 by its 1:
+    // Word's x^10…x^19 sit 0.25pt nearer than x^2 (`mp6_break`).
     fn cut_ins(
         &self,
         base: &B,
@@ -959,9 +971,8 @@ impl<'a> Ctx<'a> {
         });
         let sup_x = sup.map_or(0.0, |s| {
             let script = |h: f32| {
-                s.single_glyph.map_or(0.0, |g| {
-                    self.font
-                        .kern(g, Corner::BottomLeft, h - sup_shift, self.size(st.sup()))
+                s.first_glyph().map_or(0.0, |(g, y, size)| {
+                    self.font.kern(g, Corner::BottomLeft, h - sup_shift - y, size)
                 })
             };
             let heights = [sup_shift - s.desc, base.asc];
