@@ -473,7 +473,9 @@ fn register_math_font(
     };
     let mut boxes: Vec<crate::math::MathBox> = zones
         .iter()
-        .map(|(z, size)| crate::math::layout(&z.root, z.display, *size, &font, &doc.math, &measure))
+        .map(|(z, size)| {
+            crate::math::layout(&z.root, z.display, *size, z.structure_size, &font, &doc.math, &measure)
+        })
         .collect();
     let mut glyphs = BTreeMap::new();
     for item in boxes.iter().flat_map(|b| &b.items) {

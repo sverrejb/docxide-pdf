@@ -6,6 +6,9 @@
 pub struct MathZone {
     pub root: MathRow,
     pub display: bool,
+    /// The size its structures take (their `m:ctrlPr`'s, else the paragraph
+    /// style's): when the runs' size differs, Word lays scripts out otherwise.
+    pub structure_size: f32,
 }
 
 pub type MathRow = Vec<MathNode>;

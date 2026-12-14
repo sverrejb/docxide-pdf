@@ -177,11 +177,13 @@ impl MathBox {
     }
 }
 
-/// Lay out one zone at `size` points.
+/// Lay out one zone at `size` points whose structures are sized
+/// `structure_size` (`MathZone::structure_size`).
 pub(crate) fn layout(
     root: &MathRow,
     display: bool,
     size: f32,
+    structure_size: f32,
     font: &MathFont,
     settings: &MathSettings,
     text: TextMeasure,
@@ -190,6 +192,8 @@ pub(crate) fn layout(
         font,
         settings,
         base: size,
+        structure_base: structure_size,
+        sized: (size - structure_size).abs() > 0.01,
         display,
         text,
     };
@@ -210,7 +214,9 @@ pub(crate) fn layout(
     let strikes = cx.strikes(&atoms, &xs, st);
     let (mut b, breaks) = assemble(atoms, &xs, before);
     b.items.extend(strikes);
-    let (line_ascent, line_descent) = font.line_metrics(size);
+    // Sized runs keep their structures' line box and MathLeading
+    // (`mp33_runsize`: 9pt runs under 12pt structures make 12pt-math lines).
+    let (line_ascent, line_descent) = font.line_metrics(structure_size);
     MathBox {
         atoms: extents,
         display,
@@ -230,7 +236,7 @@ pub(crate) fn layout(
         ascent,
         descent,
         items: b.items,
-        leading: font.constant(Constants::math_leading, size),
+        leading: font.constant(Constants::math_leading, structure_size),
         line_ascent,
         line_descent,
     }
@@ -432,6 +438,14 @@ struct Ctx<'a> {
     font: &'a MathFont<'a>,
     settings: &'a MathSettings,
     base: f32,
+    structure_base: f32,
+    /// Runs sized unlike their structures (`m:ctrlPr`, else the paragraph
+    /// style): Word draws script levels in the base glyphs, sets scripts at
+    /// the base's bare advance as if it were a box, and takes their shifts at
+    /// the structures' size (probes `mp33_runsize`, `mp34_ctrlpr`: 9pt runs
+    /// with no ctrlPr in 12pt text raise a superscript 4.50, 12pt's
+    /// SuperscriptShiftUp; with a 9pt ctrlPr, 3.50 and ssty as usual).
+    sized: bool,
     /// A display zone (`m:oMathPara`).
     display: bool,
     text: TextMeasure<'a>,
@@ -446,12 +460,26 @@ type Constant<'a> = fn(&Constants<'a>) -> MathValue<'a>;
 
 impl<'a> Ctx<'a> {
     fn size(&self, st: St) -> f32 {
+        self.size_at(self.base, st)
+    }
+
+    fn size_at(&self, base: f32, st: St) -> f32 {
         let pct = match st.script_level() {
-            0 => return self.base,
+            0 => return base,
             1 => self.font.script_percent(),
             _ => self.font.script_script_percent(),
         };
-        half_point_floor(self.base * pct / 100.0)
+        half_point_floor(base * pct / 100.0)
+    }
+
+    /// The script level whose `ssty` alternates a glyph takes.
+    fn ssty_level(&self, st: St) -> usize {
+        if self.sized { 0 } else { st.script_level() }
+    }
+
+    /// A script-shift or SpaceAfterScript constant: at the structures' size.
+    fn ks(&self, st: St, f: Constant<'a>) -> f32 {
+        self.font.constant(f, self.size_at(self.structure_base, st))
     }
 
     /// A MATH constant in points at `st`'s size.
@@ -465,7 +493,7 @@ impl<'a> Ctx<'a> {
     }
 
     fn glyph(&self, ch: char, st: St, color: Option<[u8; 3]>) -> B {
-        let gid = self.font.glyph(ch, st.script_level());
+        let gid = self.font.glyph(ch, self.ssty_level(st));
         self.glyph_id(gid, ch, self.size(st), color)
     }
 
@@ -508,6 +536,9 @@ impl<'a> Ctx<'a> {
             w,
             asc,
             desc,
+            // A lone glyph's scripts don't hang from its ink: Word's □² raises
+            // the 2 by SuperscriptShiftUp (`mp24_empty` row G).
+            single_glyph: Some(gid),
             ..B::empty()
         }
     }
@@ -655,7 +686,7 @@ impl<'a> Ctx<'a> {
                     '\'' if run.normal.is_none() => '\u{2032}',
                     c => c,
                 };
-                let gid = self.font.glyph(drawn, st.script_level());
+                let gid = self.font.glyph(drawn, self.ssty_level(st));
                 let mut b = self.glyph_id(gid, drawn, size, run.color);
                 if italic {
                     b.first_italic = true;
@@ -885,17 +916,26 @@ impl<'a> Ctx<'a> {
         let sub_b = sub.map(|r| self.row(r, st.sub()));
         let sup_b = sup.map(|r| self.row(r, st.sup()));
         if !pre {
-            let (bw, ic) = (base.w, base.ic);
-            let drop = base.single_glyph.is_none();
-            let (sub_x, sup_x) = self.cut_ins(&base, sub_b.as_ref(), sup_b.as_ref(), drop, st);
-            // The superscript clears the base's italic correction but
-            // overhangs its box by it: what follows 𝑒^max sits kern − ic
-            // further on, after 𝑥^6 where they cancel not at all (probes
-            // `mp30_norscript`, `mp6_break`).
+            let lone = base.single_glyph.is_some() && !self.sized;
+            let (bw, ic) = (base.w, if self.sized { 0.0 } else { base.ic });
+            let drop = !lone;
+            let (sub_x, sup_x) = if lone {
+                self.cut_ins(&base, sub_b.as_ref(), sup_b.as_ref(), drop, st)
+            } else {
+                (0.0, 0.0)
+            };
+            // The superscript clears the base's italic correction; the atom
+            // ends where its scripts do, plus SpaceAfterScript, and neither
+            // carries the base's italic correction on nor starts "italic":
+            // 𝑎𝑥² keeps 𝑎's correction before the 𝑥, and + after 𝑥₁ sits
+            // no correction further (probe `mp35_spacing`, 24pt: within
+            // 0.15pt where 𝑥₁+ was 0.7 and 𝑎𝑥² 0.6 off).
             let sub_end = sub_b.as_ref().map_or(bw, |s| bw + sub_x + s.w);
-            let sup_end = sup_b.as_ref().map_or(bw, |s| bw + sup_x + s.w);
+            let sup_end = sup_b.as_ref().map_or(bw, |s| bw + ic + sup_x + s.w);
             let mut b = self.attach(base, sub_b, sup_b, (bw + sub_x, bw + ic + sup_x), drop, st);
-            b.w = bw.max(sub_end).max(sup_end) + self.k(st, Constants::space_after_script);
+            b.w = bw.max(sub_end).max(sup_end) + self.ks(st, Constants::space_after_script);
+            b.ic = 0.0;
+            b.first_italic = false;
             return b;
         }
         let drop = base.single_glyph.is_none();
@@ -936,7 +976,7 @@ impl<'a> Ctx<'a> {
         if let Some(s) = sup {
             b.put(s, sup_x, sup_shift);
         }
-        b.w += self.k(st, Constants::space_after_script);
+        b.w += self.ks(st, Constants::space_after_script);
         b
     }
 
@@ -998,21 +1038,21 @@ impl<'a> Ctx<'a> {
             (0.0, 0.0)
         };
         let mut sub_shift = sub.map_or(0.0, |s| {
-            self.k(st, Constants::subscript_shift_down)
-                .max(b_desc + self.k(st, Constants::subscript_baseline_drop_min))
-                .max(s.asc - self.k(st, Constants::subscript_top_max))
+            self.ks(st, Constants::subscript_shift_down)
+                .max(b_desc + self.ks(st, Constants::subscript_baseline_drop_min))
+                .max(s.asc - self.ks(st, Constants::subscript_top_max))
         });
         let mut sup_shift = sup.map_or(0.0, |s| {
             let up = if st.cramped {
-                self.k(st, Constants::superscript_shift_up_cramped)
+                self.ks(st, Constants::superscript_shift_up_cramped)
             } else {
-                self.k(st, Constants::superscript_shift_up)
+                self.ks(st, Constants::superscript_shift_up)
             };
-            up.max(b_asc - self.k(st, Constants::superscript_baseline_drop_max))
-                .max(s.desc + self.k(st, Constants::superscript_bottom_min))
+            up.max(b_asc - self.ks(st, Constants::superscript_baseline_drop_max))
+                .max(s.desc + self.ks(st, Constants::superscript_bottom_min))
         });
         if let (Some(sb), Some(sp)) = (sub, sup) {
-            let gap_min = self.k(st, Constants::sub_superscript_gap_min);
+            let gap_min = self.ks(st, Constants::sub_superscript_gap_min);
             let gap = (sup_shift - sp.desc) - (sb.asc - sub_shift);
             // Word opens a short gap symmetrically: x_i^2 moves its i down and
             // its 2 up by about half each (probe `mp31_subsup`: 2.45/4.40
@@ -1021,7 +1061,7 @@ impl<'a> Ctx<'a> {
             if gap < gap_min {
                 sub_shift += (gap_min - gap) / 2.0;
                 sup_shift += (gap_min - gap) / 2.0;
-                let max_bottom = self.k(st, Constants::superscript_bottom_max_with_subscript);
+                let max_bottom = self.ks(st, Constants::superscript_bottom_max_with_subscript);
                 sup_shift += (max_bottom - (sup_shift - sp.desc)).max(0.0);
             }
         }

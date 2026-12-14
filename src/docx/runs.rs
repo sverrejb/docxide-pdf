@@ -1343,7 +1343,9 @@ pub(super) fn paragraph_kashida(
 /// own `m:oMathParaPr/m:jc`, centred by default (`centerGroup`), whatever the
 /// paragraph's `w:jc` says. A math paragraph has its own justification (ISO
 /// 29500 Annex L); Word centres a `w:jc="both"` cell's equation. `None` for
-/// paragraphs without one.
+/// paragraphs without one, and for one that also holds text: Word sets that
+/// line like the paragraph's other text (`mp33_runsize` row H: "H " then the
+/// equation, from the left margin).
 fn display_math_alignment(para: roxmltree::Node) -> Option<crate::model::Alignment> {
     use crate::model::Alignment;
     let omp = display_math(para)?;
@@ -1389,6 +1391,21 @@ fn math_zone_run(
         .find(|n| n.has_tag_name((MATH_NS, "r")))
         .and_then(super::math::run_rpr);
     let mut run = (parser.format)(first_rpr).text_run(text, None);
+    // Structures take their size from their m:ctrlPr, which Word writes
+    // like the runs'; without one, the paragraph style's.
+    let ctrl_rpr = omath
+        .descendants()
+        .find(|n| n.has_tag_name((MATH_NS, "ctrlPr")))
+        .and_then(|c| c.children().find(|n| n.has_tag_name((WML_NS, "rPr"))));
+    // A zone of bare runs has no structures to size otherwise.
+    let bare = root
+        .iter()
+        .all(|n| matches!(n, crate::model::MathNode::Run(_)));
+    let structure_size = if bare {
+        run.font_size
+    } else {
+        (parser.format)(ctrl_rpr).font_size
+    };
     let spoken = super::math_speech::speak(omath);
     run.formula = (!spoken.is_empty()).then(|| std::sync::Arc::<str>::from(spoken));
     run.math = Some(std::sync::Arc::new(crate::model::MathZone {
@@ -1396,6 +1413,7 @@ fn math_zone_run(
         display: omath
             .parent()
             .is_some_and(|p| p.has_tag_name((MATH_NS, "oMathPara"))),
+        structure_size,
     }));
     Some(run)
 }
