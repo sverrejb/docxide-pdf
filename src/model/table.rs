@@ -227,21 +227,6 @@ pub struct Table {
 }
 
 impl Table {
-    /// One cell with no border, shading or pattern: a box for layout, whose
-    /// contents Word's tagged export reads as if no table were there.
-    pub fn is_layout_box(&self) -> bool {
-        let [row] = &self.rows[..] else {
-            return false;
-        };
-        let [cell] = &row.cells[..] else {
-            return false;
-        };
-        let b = &cell.borders;
-        ![b.top, b.bottom, b.left, b.right].iter().any(|e| e.present)
-            && cell.shading.is_none()
-            && cell.hatch.is_none()
-    }
-
     pub fn first_cell(&self) -> Option<&TableCell> {
         self.rows.first()?.cells.first()
     }

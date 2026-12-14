@@ -637,6 +637,12 @@ pub(super) fn render_single_textbox(
         picture_clip,
         grid_shift,
     };
+    // Only the tagged pass needs the overflow; the glow, shadow and
+    // reflection passes would draw it clipped away.
+    let ghost_text = BoxText {
+        stop_below: needs_clip.then_some(tb_y_top - tb_height),
+        ..box_text
+    };
 
     // Word paints the reflection first: its mirrored glow lies under the
     // shape's own glow.
@@ -651,7 +657,7 @@ pub(super) fn render_single_textbox(
         if !warped {
             let mut drawn = Content::recorded();
             render_textbox_paragraphs(
-                &box_text,
+                &ghost_text,
                 TextPass::ghost((0.0, 0.0), None, &mut Vec::new()),
                 &mut drawn,
                 ctx,
@@ -790,7 +796,7 @@ pub(super) fn render_single_textbox(
         content.set_line_join(pdf_writer::types::LineJoinStyle::RoundJoin);
         content.set_text_rendering_mode(pdf_writer::types::TextRenderingMode::Stroke);
         let pass = TextPass::ghost((0.0, 0.0), None, &mut discard_links);
-        render_textbox_paragraphs(&box_text, pass, content, ctx, gradient_specs);
+        render_textbox_paragraphs(&ghost_text, pass, content, ctx, gradient_specs);
         content.restore_state();
     }
 
@@ -805,7 +811,7 @@ pub(super) fn render_single_textbox(
         ];
         let offset = (shadow.offset_x, shadow.offset_y);
         let pass = TextPass::ghost(offset, Some(shadow_color), &mut discard_links);
-        render_textbox_paragraphs(&box_text, pass, content, ctx, gradient_specs);
+        render_textbox_paragraphs(&ghost_text, pass, content, ctx, gradient_specs);
         content.restore_state();
     }
 

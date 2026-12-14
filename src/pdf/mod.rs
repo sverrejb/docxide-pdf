@@ -1517,11 +1517,8 @@ fn render_pass(
                         }
                         let col_bounds =
                             (cols > 1 || frame.is_some()).then(|| geometry[state.current_col]);
-                        let table_tags = if table.is_layout_box() {
-                            tagging::TableTags::flat(tagging::ROOT)
-                        } else {
-                            tagging::TableTags::for_table(&mut state.pb.tags, tagging::ROOT, table)
-                        };
+                        let table_tags =
+                            tagging::TableTags::top_level(&mut state.pb.tags, tagging::ROOT, table);
                         state.pb.table_tags = Some(table_tags);
                         render_table(
                             table,

@@ -116,7 +116,7 @@ pub(crate) struct TableTags {
     /// Tables nested in a cell, by (row, cell, item), kept between the pieces
     /// of a row split across pages.
     nested: HashMap<(usize, usize, usize), TableTags>,
-    /// No Table element: the cell's contents go straight into `table`.
+    /// No Table element: `table` is the parent the cell's contents go into.
     flat: bool,
 }
 
@@ -138,15 +138,32 @@ impl TableTags {
         }
     }
 
-    /// A top-level layout box (`Table::is_layout_box`): Word tags its
-    /// paragraphs, pictures and nested tables as if no table were there (282
-    /// fixtures; it keeps a nested one, and one with a border or shading), and
-    /// a reader is spared a one-cell table with a header and no body.
-    pub(super) fn flat(parent: usize) -> Self {
-        Self {
-            table: parent,
-            flat: true,
-            ..Default::default()
+    /// A top-level table. One cell with no border, shading or pattern is a
+    /// box for layout: Word tags its paragraphs, pictures and nested tables as
+    /// if no table were there (282 fixtures; it keeps a nested one, and one
+    /// with a border or shading), and a reader is spared a one-cell table
+    /// with a header and no body.
+    pub(super) fn top_level(tags: &mut Tags, parent: usize, table: &crate::model::Table) -> Self {
+        let layout_box = match &table.rows[..] {
+            [row] => match &row.cells[..] {
+                [cell] => {
+                    let b = &cell.borders;
+                    ![b.top, b.bottom, b.left, b.right].iter().any(|e| e.present)
+                        && cell.shading.is_none()
+                        && cell.hatch.is_none()
+                }
+                _ => false,
+            },
+            _ => false,
+        };
+        if layout_box {
+            Self {
+                table: parent,
+                flat: true,
+                ..Default::default()
+            }
+        } else {
+            Self::for_table(tags, parent, table)
         }
     }
 
