@@ -293,6 +293,31 @@ fn scripts_take_the_math_cut_in_kerns() {
 }
 
 #[test]
+fn sub_sup_gap_opens_both_ways() {
+    // Word (probe mp32_subsup_shift, 24pt): x_i^2's 2 rises to 9.50 and its
+    // i drops to 6.00 (alone 8.75 and 5.00); x_i^y lifts the y until its
+    // bottom reaches SuperscriptBottomMaxWithSubscript (12.25).
+    let shifts = |sup: &str| {
+        let b = layout_at(
+            vec![MathNode::Scripts {
+                base: vec![run("x")],
+                sub: Some(vec![run("i")]),
+                sup: Some(vec![run(sup)]),
+                pre: false,
+            }],
+            false,
+            24.0,
+        );
+        let g = glyphs(&b);
+        (g[2].2, -g[1].2)
+    };
+    let (up, down) = shifts("2");
+    assert!((up - 9.5).abs() < 0.3 && (down - 6.0).abs() < 0.3, "x_i^2: {up} {down}");
+    let (up, down) = shifts("y");
+    assert!((up - 12.25).abs() < 0.3 && (down - 7.5).abs() < 0.3, "x_i^y: {up} {down}");
+}
+
+#[test]
 fn wrap_right_breaks_at_the_first_relation() {
     // Word (probe mp18_wright): with m:wrapRight, y=a1x1+… puts 𝑦 alone on
     // the first line, however much more would fit.

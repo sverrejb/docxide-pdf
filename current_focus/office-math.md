@@ -18,7 +18,7 @@ geometry). Online positions snap to 0.25pt, so single readings carry ±0.125pt.
 `cases/case221`, `scraped/pendulum_mechanics_oscillation_lab`, and the probe
 fixtures `cases/math-*` (each with its `generate.py`): `math-wrap-right`,
 `math-script-kerns-12pt`/`-24pt`, `math-subsup-12pt`/`-24pt` (row H: the
-`w:sz` path below), `math-inline-break-scripts`, `math-eqarr-scripts`.
+`w:sz` path below), `math-subsup-shifts-12pt`/`-24pt`, `math-inline-break-scripts`, `math-eqarr-scripts`.
 
 ## Pipeline
 
@@ -98,6 +98,13 @@ fixtures `cases/math-*` (each with its `generate.py`): `math-wrap-right`,
   (12, 24pt; m:nor and math scripts, sSub, sSup, sSubSup): one-glyph scripts
   start within 0.1pt of Word at 24pt (𝑦² 0.15); `mp6_break`'s a_i x^i
   terms drift 0.22pt instead of 0.42. MATH shift rules for the heights.
+- sSubSup: when the scripts' ink comes nearer than SubSuperscriptGapMin,
+  Word opens the gap half down, half up (x_i^2: i 2.45 → 2.75, 2 4.40 →
+  4.75 at 12pt), then lifts the superscript alone until its bottom reaches
+  SuperscriptBottomMaxWithSubscript (x_i^y's y to 12.25 at 24pt, whichever
+  subscript). OpenType lifts first and lowers the subscript for the rest,
+  which put x_i^2's i 0.6pt too low. Probe `mp32_subsup_shift` (12 rows ×
+  12, 24pt): every shift within 0.25pt.
 - Radicals: the surd is the first variant at least body + gap + rule tall.
   Inline, a taller surd shares its surplus above and below the body (the
   gap grows by half); in display the bar keeps the display gap and the
@@ -236,8 +243,11 @@ fixtures `cases/math-*` (each with its `generate.py`): `math-wrap-right`,
   another path in Word: script levels draw the base glyphs (no `ssty`), a
   sSubSup's two scripts both start at the base's advance, and the shifts
   differ (𝑖 5pt down at 8.5pt, ours 3.1). Probes `mp_sizes` (every row but
-  S12, whose run size equals the style's) and `mp31_subsup_24` row H. Probe
-  the shifts before building it; real documents often size math runs.
+  S12, whose run size equals the style's) and `mp31_subsup_24` row H. Lead:
+  row H's 12pt zone in a 24pt paragraph shifts its scripts 8.75 up and 5.00
+  down, the 24pt document's lone-script values: the shifts may come from
+  the paragraph's size and only the glyphs from the run's. Probe which size
+  (style, paragraph mark, neighbouring text) before building it.
 - What follows some scripted bases sits too far right: = after 𝑥₁ by
   0.63pt (`mp13_eqarr`, with or without &), + after 𝑎₀ 0.31, after 𝑥¹ 0.37,
   after 𝑥² 0.12 (`mp6_break`); after 𝑒^max and 𝑥_𝑖^2 it is right. Not the

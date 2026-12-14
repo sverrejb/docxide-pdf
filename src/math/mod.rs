@@ -1014,14 +1014,15 @@ impl<'a> Ctx<'a> {
         if let (Some(sb), Some(sp)) = (sub, sup) {
             let gap_min = self.k(st, Constants::sub_superscript_gap_min);
             let gap = (sup_shift - sp.desc) - (sb.asc - sub_shift);
+            // Word opens a short gap symmetrically: x_i^2 moves its i down and
+            // its 2 up by about half each (probe `mp31_subsup`: 2.45/4.40
+            // alone, 2.75/4.75 together at 12pt; OpenType's rule lowers only
+            // the subscript).
             if gap < gap_min {
-                sub_shift += gap_min - gap;
+                sub_shift += (gap_min - gap) / 2.0;
+                sup_shift += (gap_min - gap) / 2.0;
                 let max_bottom = self.k(st, Constants::superscript_bottom_max_with_subscript);
-                let delta = max_bottom - (sup_shift - sp.desc);
-                if delta > 0.0 {
-                    sup_shift += delta;
-                    sub_shift -= delta;
-                }
+                sup_shift += (max_bottom - (sup_shift - sp.desc)).max(0.0);
             }
         }
         (sub_shift, sup_shift)

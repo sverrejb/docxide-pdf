@@ -2182,10 +2182,16 @@
     "8b995a60e8cfad7ac904e9ca1cf24c2204dfe3cdf6cfb409e49a8f830193d3fe"
   ],
   "cases/math-subsup-12pt": [
-    "bd9f206fc86950c17d87fa633c6d5a7f59237b4e792fd21bf0a55fbd6252e3b3"
+    "9b5adfbc97d7495b2b8e120e7d8222738e1928d2ebee7db6b762c9225c416ebb"
   ],
   "cases/math-subsup-24pt": [
     "ac0f529fcd5569ba9ea7c8507b60b4c1c6ad55a0369a8ad6338ec2846dab4f6a"
+  ],
+  "cases/math-subsup-shifts-12pt": [
+    "0343c74d51e1045dee84e7a19da79e5567479f3bc388c3f9f9c11215ad72d761"
+  ],
+  "cases/math-subsup-shifts-24pt": [
+    "6f21b21bbf5dfe5a48abbbc5fc31dd8db5ea7022a6b320a14ab66bb95226c448"
   ],
   "cases/math-wrap-right": [
     "5809c9de505417ccec9e7e06904f544c49be03bd2197f20ea5060c9138320be2"

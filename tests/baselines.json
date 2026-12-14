@@ -6255,8 +6255,9 @@
     "a11y_text": 1.0
   },
   "cases/math-subsup-12pt": {
-    "jaccard": 0.4515,
-    "ssim": 0.9374,
+    "jaccard": 0.8554,
+    "ssim": 0.9396,
+    "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 1,
@@ -6266,6 +6267,26 @@
   "cases/math-subsup-24pt": {
     "jaccard": 0.5393,
     "ssim": 0.9578,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "cases/math-subsup-shifts-12pt": {
+    "jaccard": 0.8523,
+    "ssim": 0.9387,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "cases/math-subsup-shifts-24pt": {
+    "jaccard": 0.9132,
+    "ssim": 0.9705,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
