@@ -626,15 +626,13 @@ pub(super) fn render_single_textbox(
     let anchor_offset = anchor_offset(tb, &story, content_w, natural_w, available, ctx);
     let text_start = text_top - tb.margin_top - anchor_offset;
 
-    // For fixed-size textboxes, stop rendering content below the textbox bounds
-    let clip_bottom = needs_clip.then_some(tb_y_top - tb_height);
     let box_text = BoxText {
         story: &story,
         content_x,
         content_w,
         align_w,
         start_y: text_start,
-        clip_bottom,
+        stop_below: needs_clip.then_some(0.0),
         hf_sub: None,
         picture_clip,
         grid_shift,
@@ -872,7 +870,11 @@ pub(super) struct BoxText<'a> {
     pub(super) content_w: f32,
     pub(super) align_w: f32,
     pub(super) start_y: f32,
-    pub(super) clip_bottom: Option<f32>,
+    /// Text past a fixed-size box's bottom is still laid out, clipped out of
+    /// sight, until it runs off the page: Word extracts and tags it
+    /// (wine_viticulture's address line) and drops only what falls below the
+    /// page (air_pollution's last lines).
+    pub(super) stop_below: Option<f32>,
     pub(super) hf_sub: Option<&'a super::table_layout::HfSubstitution<'a>>,
     /// (x, y, w, h) a paragraph holding a picture is clipped to.
     pub(super) picture_clip: Option<(f32, f32, f32, f32)>,
@@ -925,7 +927,7 @@ pub(super) fn render_textbox_paragraphs(
         content_w,
         align_w,
         start_y,
-        clip_bottom,
+        stop_below,
         hf_sub,
         picture_clip,
         grid_shift,
@@ -944,7 +946,7 @@ pub(super) fn render_textbox_paragraphs(
         for (_, table) in story.tables.iter().filter(|(at, _)| *at == tp_idx) {
             cursor_y -= prev_space_after;
             prev_space_after = 0.0;
-            if clip_bottom.is_some_and(|bottom| cursor_y < bottom) {
+            if stop_below.is_some_and(|bottom| cursor_y < bottom) {
                 return;
             }
             let layout = TextboxTable::layout(table, align_w, ctx, hf_sub);
@@ -974,8 +976,7 @@ pub(super) fn render_textbox_paragraphs(
         } else {
             prev_space_after.max(tp.space_before)
         };
-        // Stop rendering when content overflows the textbox bounds
-        if let Some(bottom) = clip_bottom
+        if let Some(bottom) = stop_below
             && cursor_y - inter_gap < bottom
         {
             break;

@@ -511,7 +511,7 @@ pub(super) fn render_simple_textbox(
         content_w,
         align_w: content_w,
         start_y: tb_y_top - tb.margin_top - anchor_offset,
-        clip_bottom: clip.then_some(tb_y_top - tb_height),
+        stop_below: clip.then_some(0.0),
         hf_sub,
         picture_clip: None,
         grid_shift: Some(0.0),

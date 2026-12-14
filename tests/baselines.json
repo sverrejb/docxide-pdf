@@ -9576,10 +9576,10 @@
     "ssim": 0.9906,
     "text_boundary": 1.0,
     "ua_fail": 2,
-    "a11y_missing": 690,
+    "a11y_missing": 0,
     "ua_deficit": 0,
-    "a11y_struct": 0.6296,
-    "a11y_text": 0.4415
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
   },
   "cases/text-box-cell-linked": {
     "jaccard": 0.9631,
@@ -9996,10 +9996,10 @@
     "ssim": 0.9457,
     "text_boundary": 0.9821,
     "ua_fail": 3,
-    "a11y_missing": 39,
+    "a11y_missing": 0,
     "ua_deficit": 0,
-    "a11y_struct": 0.9492,
-    "a11y_text": 0.9071
+    "a11y_struct": 0.9661,
+    "a11y_text": 0.9299
   },
   "cases/tracked-changes-inline": {
     "jaccard": 0.7956,
@@ -10876,7 +10876,7 @@
     "ua_fail": 2,
     "a11y_missing": 18,
     "ua_deficit": 0,
-    "a11y_struct": 0.9735,
+    "a11y_struct": 1.0,
     "a11y_text": 0.7585
   },
   "scraped/alamo_colleges_lease_agreement": {
@@ -10886,7 +10886,7 @@
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 0,
-    "a11y_struct": 0.9778,
+    "a11y_struct": 0.9823,
     "a11y_text": 1.0
   },
   "scraped/alfies_arc_adult_safeguarding_policy": {
@@ -10916,7 +10916,7 @@
     "ua_fail": 2,
     "a11y_missing": 7,
     "ua_deficit": 0,
-    "a11y_struct": 0.9888,
+    "a11y_struct": 1.0,
     "a11y_text": 0.8895
   },
   "scraped/anchor_meadow_health_centre_letter": {
@@ -11190,7 +11190,7 @@
     "ua_fail": 3,
     "a11y_missing": 0,
     "ua_deficit": 0,
-    "a11y_struct": 0.9552,
+    "a11y_struct": 0.9853,
     "a11y_text": 1.0
   },
   "scraped/clean_energy_regulator_act": {
@@ -12267,10 +12267,10 @@
     "ssim": 0.9635,
     "text_boundary": 0.6667,
     "ua_fail": 3,
-    "a11y_missing": 96,
+    "a11y_missing": 0,
     "ua_deficit": 1,
-    "a11y_struct": 0.9071,
-    "a11y_text": 0.9521
+    "a11y_struct": 0.9336,
+    "a11y_text": 1.0
   },
   "scraped/pendulum_mechanics_oscillation_lab": {
     "jaccard": 0.792,
@@ -12279,7 +12279,7 @@
     "ua_fail": 3,
     "a11y_missing": 0,
     "ua_deficit": 0,
-    "a11y_struct": 0.9638,
+    "a11y_struct": 0.9783,
     "a11y_text": 0.9569
   },
   "scraped/physical_education_curriculum_map": {
@@ -13311,7 +13311,7 @@
     "ua_fail": 4,
     "a11y_missing": 0,
     "ua_deficit": 0,
-    "a11y_struct": 0.9617,
+    "a11y_struct": 0.9618,
     "a11y_text": 0.8339
   },
   "scraped/wenzhou_job_application_form": {
@@ -13369,10 +13369,10 @@
     "ssim": 0.9689,
     "text_boundary": 1.0,
     "ua_fail": 3,
-    "a11y_missing": 82,
+    "a11y_missing": 0,
     "ua_deficit": 1,
-    "a11y_struct": 0.9444,
-    "a11y_text": 0.7118
+    "a11y_struct": 0.9722,
+    "a11y_text": 1.0
   },
   "scraped/wisconsin_union_recertification_plan": {
     "jaccard": 0.8887,
