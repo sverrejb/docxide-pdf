@@ -418,9 +418,19 @@ fn deficit_counts_only_rules_worse_than_word() {
         jobs.pop().unwrap().1.unwrap()
     };
     // Word fails 5-1 (no pdfuaid) and one stray 7.1-3 check.
-    let word = json(&[("5", 1, 1, 0), ("7.1", 3, 1, 999), ("6.2", 1, 0, 1)]);
+    let word = json(&[
+        ("5", 1, 1, 0),
+        ("7.1", 3, 1, 999),
+        ("7.1", 9, 0, 1),
+        ("6.2", 1, 0, 1),
+    ]);
     assert!(a11y::ua_deficit(&word, &word).is_empty());
-    let ours = json(&[("5", 1, 1, 0), ("7.1", 3, 50, 50), ("6.2", 1, 1, 0)]);
+    let ours = json(&[
+        ("5", 1, 1, 0),
+        ("7.1", 3, 50, 50),
+        ("7.1", 9, 1, 0),
+        ("6.2", 1, 1, 0),
+    ]);
     assert_eq!(a11y::ua_deficit(&word, &ours), ["6.2-1", "7.1-3"]);
 }
 

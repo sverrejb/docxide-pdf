@@ -269,6 +269,10 @@ fn rule_summary(r: &serde_json::Value) -> (String, Rule) {
 /// larger share of the rule's checks than Word does. The share test matters for
 /// rules like 7.1-3 (untagged content) that Word fails on one stray item while
 /// an untagged PDF fails them everywhere.
+///
+/// 7.1-9 (no `dc:title`) never counts: we take the title from the DOCX's core
+/// properties, and Word's exports since 2026-12-03 title a document without
+/// one "in". A DOCX title we lose still raises `ua_fail`.
 pub fn ua_deficit<'a>(
     reference: &BTreeMap<String, Rule>,
     generated: &'a BTreeMap<String, Rule>,
@@ -278,6 +282,7 @@ pub fn ua_deficit<'a>(
         .iter()
         .filter(|(id, g)| {
             g.failed > 0
+                && *id != "7.1-9"
                 && reference
                     .get(*id)
                     .is_none_or(|r| r.failed == 0 || share(g) > share(r) + 0.01)
