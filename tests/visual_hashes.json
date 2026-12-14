@@ -2169,6 +2169,27 @@
   "cases/mark_small_cell_trailing_break": [
     "53ad7a994f7b1fff6dfe0cfeb4cc791efde9b8b60afdde77af6641f35fb0e1da"
   ],
+  "cases/math-eqarr-scripts": [
+    "d1bb6b7d6da3b1cfe23bc77b289846a1ac8e6e2ddb1d775ca66cd697d0e9180d"
+  ],
+  "cases/math-inline-break-scripts": [
+    "455cbc1ce0a837008342cff6523a7a11381cf15a491c4a1b9875a630b618c767"
+  ],
+  "cases/math-script-kerns-12pt": [
+    "11c7e2624b220c315c6e6158d3c4c3c047f9592ae5ee92aa85428e8cfb08a913"
+  ],
+  "cases/math-script-kerns-24pt": [
+    "8b995a60e8cfad7ac904e9ca1cf24c2204dfe3cdf6cfb409e49a8f830193d3fe"
+  ],
+  "cases/math-subsup-12pt": [
+    "bd9f206fc86950c17d87fa633c6d5a7f59237b4e792fd21bf0a55fbd6252e3b3"
+  ],
+  "cases/math-subsup-24pt": [
+    "ac0f529fcd5569ba9ea7c8507b60b4c1c6ad55a0369a8ad6338ec2846dab4f6a"
+  ],
+  "cases/math-wrap-right": [
+    "5809c9de505417ccec9e7e06904f544c49be03bd2197f20ea5060c9138320be2"
+  ],
   "cases/mce-choice-requires-understood": [
     "4c5f7782ffe0f97547a380b9b0f45d784eb405f903db0314fb4cde9d5c4414bd"
   ],

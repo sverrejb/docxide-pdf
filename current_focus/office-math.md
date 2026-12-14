@@ -13,6 +13,13 @@ reference, and the external corpus's one-construct-per-document math test
 documents (local print exports: 0.24pt position grid, otherwise the same
 geometry). Online positions snap to 0.25pt, so single readings carry ±0.125pt.
 
+## Fixtures
+
+`cases/case221`, `scraped/pendulum_mechanics_oscillation_lab`, and the probe
+fixtures `cases/math-*` (each with its `generate.py`): `math-wrap-right`,
+`math-script-kerns-12pt`/`-24pt`, `math-subsup-12pt`/`-24pt` (row H: the
+`w:sz` path below), `math-inline-break-scripts`, `math-eqarr-scripts`.
+
 ## Pipeline
 
 - `docx/math.rs`: OMML → `model::MathZone` tree (one zone per `m:oMath`;
@@ -80,8 +87,8 @@ geometry). Online positions snap to 0.25pt, so single readings carry ±0.125pt.
   No padding: the bar is exactly as wide as the wider part.
 - Scripts: superscript at advance + italic correction, subscript at the
   advance, each moved by the MATH cut-in kerns of a lone-glyph base: a
-  superscript by the base's top-right kern plus a one-glyph script's
-  bottom-left kern (𝑒^𝑥: 65 + 65 units), a subscript by the base's
+  superscript by the base's top-right kern plus the bottom-left kern of the
+  script's first glyph (𝑒^𝑥: 65 + 65 units; x^10 by its 1), a subscript by the base's
   bottom-right kern only (𝑒_max: −60; 𝑥₁'s 1 ignores its own top-left −65:
   seven of them in `mp_lines`/`mp13_eqarr`). Each kern is read at the
   script's near edge and at the base's ink edge and the larger taken
@@ -90,7 +97,7 @@ geometry). Online positions snap to 0.25pt, so single readings carry ±0.125pt.
   script width + SpaceAfterScript. Probes `mp30_norscript`, `mp31_subsup`
   (12, 24pt; m:nor and math scripts, sSub, sSup, sSubSup): one-glyph scripts
   start within 0.1pt of Word at 24pt (𝑦² 0.15); `mp6_break`'s a_i x^i
-  terms drift 0.33pt instead of 0.42. MATH shift rules for the heights.
+  terms drift 0.22pt instead of 0.42. MATH shift rules for the heights.
 - Radicals: the surd is the first variant at least body + gap + rule tall.
   Inline, a taller surd shares its surplus above and below the body (the
   gap grows by half); in display the bar keeps the display gap and the
@@ -231,12 +238,11 @@ geometry). Online positions snap to 0.25pt, so single readings carry ±0.125pt.
   differ (𝑖 5pt down at 8.5pt, ours 3.1). Probes `mp_sizes` (every row but
   S12, whose run size equals the style's) and `mp31_subsup_24` row H. Probe
   the shifts before building it; real documents often size math runs.
-- In an equation array the = after 𝑥₁& sits 0.63pt nearer in Word than
-  ours (`mp13_eqarr`; was 0.75 before the cut-in kerns); outside arrays what
-  follows a script is right, so perhaps no SpaceAfterScript at a segment end.
-- A script that is a box (𝑥_𝑖^(𝑦²)) takes no kern on its side; Word's 𝑦²
-  starts 0.45pt further right at 12pt (its first glyph's bottom-left kern
-  would give 0.27).
+- What follows some scripted bases sits too far right: = after 𝑥₁ by
+  0.63pt (`mp13_eqarr`, with or without &), + after 𝑎₀ 0.31, after 𝑥¹ 0.37,
+  after 𝑥² 0.12 (`mp6_break`); after 𝑒^max and 𝑥_𝑖^2 it is right. Not the
+  script's ink (the 2 has the wider right bearing). Next: tabulate script
+  glyph × side × following class.
 - An inline n-ary operator with placeholder limits stands 2.6pt too low; a
   function with an empty argument is 2pt short; a sup over an empty sub
   sits 0.5pt low.
