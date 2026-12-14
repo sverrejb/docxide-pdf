@@ -268,6 +268,10 @@ by ≥3pp J (120 on 2026-11-07), ours vs the best engine:
   93.9, displaced-anchor-narrow-compat12-overlap0-* 85.0.
 - 3pp: vml-group-picture-washout 96.8, case59 93.1.
 
+**Benchmark run 2026-12 (issue #188):** layout gaps left once fonts are present,
+the desktop-export geometry finding and two regressions since 0.23.0:
+`current_focus/bench-layout-gaps.md`.
+
 **External corpus round (2026-11-16):** the benchmark corpus re-scored in full
 (Word for Mac desktop references; tracked groups in the markup view). Before
 the round, J / SSIM means: clean (2480) 66.45 / 82.93, tracked (3410) 64.14 /
