@@ -86,24 +86,16 @@ Same configuration (fonts mirror, `--markup`), 0.23.0 against `009cde6cc`:
 the mean is 62.09 → 62.58. 55 documents rose more than 3 points and 25 fell
 more than 3, for −293 in total. Bisected:
 
-- **`a317a3dc7e`** ("compressPunctuation under compat 14 squeezes spaces at
-  any alignment"), `clean/0e847e911d` 43.6 → 8.2.
-  - A centred Courier New 12pt heading, 475.2pt on a 468pt measure. Settings:
-    compat 14, `compressPunctuation`, `wpJustification`, en-US with no East
-    Asian language.
-  - Word wraps "CAREGIVER"; we squeeze the spaces 7.2 → 6.3 and keep one line.
-    Every later line is then one line off on all 15 pages.
-  - Check with an online probe whether alignment or the missing East Asian
-    language decides it (`squeezes_spaces` in `src/pdf/mod.rs`).
-- **`3051dc8607`** ("Balanced spaces need a CJK default East Asian font, and
-  then every space is balanced"): `tracking_without_comments/ef7218d9e8`
-  56.5 → 10.1 and `a4ebc0e89c…redline_6a343424b7` 55.6 → 14.3 (30.1 at HEAD; the other
-  `a4ebc0e89c` redline went 29.4 → 25.2).
-  - Danish Arial text under `balanceSingleByteDoubleByteWidth`. docDefaults
-    has eastAsia MS Mincho, but the Normal style sets `eastAsia="Arial"`.
-  - Spaces become 5.0pt where Word draws 2.75. The rule probably needs the
-    run's own East Asian font to be CJK, not the default
-    (`balance_sbdb`, `src/pdf/layout.rs`).
+- **`a317a3dc7e`**, fixed in `0fb21c825` (2026-12-15): the 2010 layout's
+  squeeze and whole hyphenated words need a CJK default East Asian font
+  (online probes; neither alignment nor language decides it).
+  `clean/0e847e911d` 8.2 → 43.9.
+- **`3051dc8607`**, fixed in `62628f334` (2026-12-15): balancing widens
+  every space except a lone one between two non-East-Asian characters (the
+  default-font condition was right). All
+  20 `ef7218d9e8`/`a4ebc0e89c` redlines level or up (d7962d3334 10.0 → 45.8,
+  279b1319b4 30.1 → 55.7); 6a343424b7 (29.6) and d7962d3334 stay below
+  0.23.0 for another cause.
 - Not bisected:
   - `tracking_without_comments/98c8b73841` (−20.5) changed between
     `521fb1b32` and `d6f69a057`.
@@ -234,8 +226,7 @@ building anything. Roadmap: "Tracked changes and comments".
 
 ### L6. Line breaking: space widths and squeezes
 
-- Regressions `a317a3dc7e` and `3051dc8607` (§2): 0e847e911d, a4ebc0e89c and
-  ef7218d9e8.
+- Regressions `a317a3dc7e` and `3051dc8607` (§2): fixed 2026-12-15.
 - `clean/e8e3e98133`: U+2002 EN SPACE is measured as U+0020 (3pt where
   Word uses 6pt at 12pt). Replacing it with two spaces aligns page 1. This
   is roadmap Accessibility backlog item 4 ("space fallback lays

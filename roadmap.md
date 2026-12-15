@@ -560,17 +560,9 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 ## Line and paragraph layout
 
-- **Regression `a317a3dc7`** (bench #188): compat-14 `compressPunctuation`
-  squeezes spaces in a centred Latin Courier New heading (475.2pt on a 468pt
-  measure, en-US, no East Asian language); Word wraps it, we keep one line and
-  `clean/0e847e911d` drops 43.6 → 8.2. Probe whether alignment or the missing
-  East Asian language decides it (`squeezes_spaces`, `src/pdf/mod.rs`).
-- **Regression `3051dc860`** (bench #188): `balanceSingleByteDoubleByteWidth`
-  widens Danish Arial spaces to 5.0pt where Word draws 2.75
-  (`tracking_without_comments/ef7218d9e8` 56.5 → 10.1, a `a4ebc0e89c`
-  redline 55.6 → 30.1). docDefaults eastAsia is MS Mincho but Normal sets
-  `eastAsia="Arial"`: the rule probably needs the run's own East Asian font to
-  be CJK (`balance_sbdb`, `src/pdf/layout.rs`).
+- Bench #188 Danish Arial redlines still below 0.23.0 after the balanced-space
+  fix (`62628f334`): `a4ebc0e89c…redline_6a343424b7` 29.6 (0.23.0: 55.6),
+  `ef7218d9e8…redline_d7962d3334` 45.8 (56.5). Cause not looked for.
 - Header/footer extent (bench #188, 8 documents, the largest cluster): (a) a
   header paragraph before a non-floating `w:tbl` loses its `w:after` in
   `measure_header_height` (`Block::Table` branch skips `prev_space_after`;
