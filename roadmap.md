@@ -268,9 +268,24 @@ by ≥3pp J (120 on 2026-11-07), ours vs the best engine:
   93.9, displaced-anchor-narrow-compat12-overlap0-* 85.0.
 - 3pp: vml-group-picture-washout 96.8, case59 93.1.
 
-**Benchmark run 2026-12 (issue #188):** layout gaps left once fonts are present,
-the desktop-export geometry finding and two regressions since 0.23.0:
-`current_focus/bench-layout-gaps.md`.
+**Benchmark run 2026-12 (issue #188):** handover with per-document evidence in
+`current_focus/bench-layout-gaps.md`; the open items are filed under their areas
+below (marked "bench #188"). All evidence is Word for Mac local exports: probe
+each rule against an online export before building it.
+- **Decision pending: desktop-export geometry.** The bench's references put
+  baselines and drawn sizes on 0.24pt and glyphs at exact advances (no 288 dpi
+  device grid). A throwaway build doing that scored 70.1 Jaccard on 928 bench
+  documents (default 62.6; the best other engine 65.6) but loses on online
+  references (39.3 vs 44.8 on `_online/clean`). Only as an opt-in
+  `ConvertOptions` mode, with its own local-export probes; the online rules
+  stay as they are.
+- **Regressions since 0.23.0** (see Line and paragraph layout): `a317a3dc7`
+  and `3051dc860` bisected; three more drops not yet traced
+  (`tracking_without_comments/98c8b73841` between `521fb1b32` and
+  `d6f69a057`; `clean/2eaeebea1d` between `3051dc860` and `009cde6cc`;
+  `clean/010cd893de` body now in Times New Roman where Word draws Cambria).
+- Next sample: the 299 analysed-not-yet documents hold 2796 of the 5627
+  Jaccard points of per-document gap left after the geometry experiment.
 
 **External corpus round (2026-11-16):** the benchmark corpus re-scored in full
 (Word for Mac desktop references; tracked groups in the markup view). Before
@@ -545,6 +560,48 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 ## Line and paragraph layout
 
+- **Regression `a317a3dc7`** (bench #188): compat-14 `compressPunctuation`
+  squeezes spaces in a centred Latin Courier New heading (475.2pt on a 468pt
+  measure, en-US, no East Asian language); Word wraps it, we keep one line and
+  `clean/0e847e911d` drops 43.6 → 8.2. Probe whether alignment or the missing
+  East Asian language decides it (`squeezes_spaces`, `src/pdf/mod.rs`).
+- **Regression `3051dc860`** (bench #188): `balanceSingleByteDoubleByteWidth`
+  widens Danish Arial spaces to 5.0pt where Word draws 2.75
+  (`tracking_without_comments/ef7218d9e8` 56.5 → 10.1, a `a4ebc0e89c`
+  redline 55.6 → 30.1). docDefaults eastAsia is MS Mincho but Normal sets
+  `eastAsia="Arial"`: the rule probably needs the run's own East Asian font to
+  be CJK (`balance_sbdb`, `src/pdf/layout.rs`).
+- Header/footer extent (bench #188, 8 documents, the largest cluster): (a) a
+  header paragraph before a non-floating `w:tbl` loses its `w:after` in
+  `measure_header_height` (`Block::Table` branch skips `prev_space_after`;
+  render path unchecked), body 4–10pt high in `clean/b7e67597aa`,
+  `tracking_without_comments/e4a3a561ca`; (b) a full-width wrapSquare `wpg`
+  in a header paragraph pushes that paragraph and the body down
+  (`clean/3936a8fe56`), and an inline `wps` straightConnector1 (cy=0) is
+  dropped instead of taking its own line (`clean/e0fe3a82eb`,
+  `src/docx/images.rs`); (c) a left `w:ptab relativeTo=margin` behind the
+  pen starts a new footer line (`6b2515b2e1`, `ptab_alignment`); (d)
+  unexplained 25pt body offsets under an over-wide header table
+  (`2f76e1dd32`) and below empty keepNext headings (`clean/ce4c9d3b3d`).
+- Hidden paragraphs (bench #188): a paragraph mark hidden only through
+  `w:rStyle` → a character style with `w:vanish` still takes a line
+  (`build_paragraph` reads direct `w:vanish` only; `clean/4910ce2060`, +1
+  page), and fully vanished paragraphs still draw `pBdr`/`shd` and reserve
+  border padding (`clean/52545bbf00`, +1 page).
+- Spaces and squeezes (bench #188): U+2002 EN SPACE is laid out at U+0020's
+  width (`clean/e8e3e98133`; same cause as Accessibility backlog item 4); the
+  `wpJustification` squeeze cap `SQUEEZE_LINE_SPACES` = 2.5 was measured on
+  Courier New and is too small for TNR 12 (Word squeezes 4.1,
+  `89f9e4fb28`); a Heading1 with spaces and three tabs beside a left
+  wrapThrough logo wraps in ours, stays in Word (`clean/2da1da401d`).
+- Page-bottom fit (bench #188): a line holding only `w:br type=page` takes
+  its height from the following 18pt run, so the paragraph moves and leaves a
+  blank page (`clean/be269c4536`; break-line sizing in `line_metrics.rs`,
+  fit check in `paragraph.rs`). Low confidence: a list item's first line
+  0.71pt short with a Symbol bullet in compat 12 (`clean/88ca4973bc`); the
+  line after an 86pt inline picture at `line=360` 3pt too tall
+  (`2765643928`).
+
 - No break between "." and "[" with no space between them:
   environmental_law_clinic_china's "China…" + ".[" + "Moreover]" breaks
   between "." and "[" in ours on p31, while Word keeps them together and breaks
@@ -717,6 +774,19 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 ## Tables
 
+- Autofit widths (bench #188): `tblW 0 auto` with `tcW` in row 1 only,
+  cell spacing and `tblGrid` before `tblPr`: Word shrinks column 1 to about
+  min content plus a share, we keep the tcW (`clean/d7fdee1f87`,
+  `clean/7546c69e4c`); `tcW` disagreeing with `tblGrid`: Word follows the
+  grid (`clean/03aa687c07`); `gridCol` without `w:w` and no tblW/tcW: Word
+  autofits to content, we split evenly (`0edc50c464`).
+- Cell paragraphs miss body rules (bench #188): no implicit hanging-indent tab
+  stop (`resolve_tab_stops` only, no `add_hanging_tab_stop`; `clean/e33a1cf779`
+  55 pages vs 48); contextual spacing at a cell's end is limited to the default
+  paragraph style (`clean/c934a90fba`); cell text in a style without basedOn
+  and an empty `pPrDefault` spaced 278/240 instead of single, and a TOC
+  losing a linked character style's caps (`clean/12d245d664`).
+
 - dutch_government_budget_letter: a borderless one-row table ~2pt short;
   an old +0.5pt/row fudge used to hide part of it.
 - **Glyph starts: Word's writer stretch** (2026-12-05 probes, eight page
@@ -782,6 +852,18 @@ Open queue from the large-corpus and focus-fixture rounds:
 - Labels hanging outside a cell (probe Word first).
 
 ## Floats, frames and wrapping
+
+- Floats across a page break (bench #188): a page-anchored floating table
+  (`vertAnchor=page`) overrunning the bottom margin by 1.6pt stays on its page
+  in Word; the pagination rule only covers `vertAnchor=text`
+  (`clean/d9b54326f3`, `render_table`); a 3-page page-anchored table is
+  lifted by the overflow of the row crossing the margin so that row stays whole,
+  we split it (`clean/1587a40694`); `over_placed_text` amplifies a 0.46pt
+  drift into an extra page (`29379c07bf`); a paragraph-relative wrapSquare
+  picture is measured from above the paragraph's own `w:before` even when the
+  collapse absorbed it (`clean/559dcf675c`, `own_space_before`,
+  `float_overflow_h`); a topAndBottom text drop decided on page 1 is not
+  redone after the paragraph moves (`clean/cda773cac7`).
 
 - Inside/outside alignment is resolved per page only for header/footer text
   boxes (`HorizontalPosition::on_page`, by the displayed page number). Body and
@@ -923,6 +1005,16 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 ## Tracked changes and comments
 
+- Markup view, bench #188 (Word for Mac All Markup only, probe first):
+  deleted paragraph marks in headers/footers laid out as extra lines, offsetting
+  the body (`5ad6e6d44f` ×3); a footnote separator with a deleted mark keeps a
+  second line (`b6f757462e`, `parse_note_separator`); justified lines with
+  inserted runs end one space short (`d06f02170c`, `underline_line_end`);
+  deleted numbered paragraphs labelled "2.1." where Word shows "2.", and a
+  larger gap after a deleted topAndBottom picture (`2b328caeee`); page borders
+  only in `sectPrChange` drawn by Word, header of `line=14 auto` paragraphs
+  8.1pt short (`87dc2ebfec`); old numbering under `pPrChange` not drawn.
+
 - Revision markup (Word's inline All Markup: author colours, underline /
   strike, deleted text kept in the layout, change bars, moves) is opt-in:
   `ConvertOptions::revisions(RevisionView::Markup)` / `DOCXIDE_REVISIONS=markup`
@@ -953,6 +1045,11 @@ Open queue from the large-corpus and focus-fixture rounds:
   ifs and a minimal p25 repro do not show it; unexplained).
 
 ## Pictures, shapes, charts
+
+- Strict OOXML (bench #188, `with_comments_tracking/ab85c77154`): `wps` shapes
+  written under the `wp` prefix inside a wordprocessingShape `graphicData`
+  are dropped; a WMF stored as `image1.bin` is not drawn; `c:title` with no
+  `c:tx` and `autoTitleDeleted=0` should draw "Chart Title".
 
 - Compound outlines: `a:ln cmpd="dbl"` (VML `linestyle="thinThin"`) is
   drawn as one solid line. tokyo_housing_market_questionnaire's top text box
@@ -1092,6 +1189,12 @@ Backlog (details in `current_focus/A11Y.md`):
   the web to tell the docx apart from the Mac export path.
 
 ## Fonts
+
+- Substitutions to probe online (bench #188): Word draws Myriad Pro as Segoe
+  UI, we Calibri (`clean/1fef0faeb8`, `clean/42148810f2`); a complex-script
+  run in a missing charset-B2 font ("B Compset") draws in Arial in Word, Calibri
+  in ours (`clean/eed409137e`, theme minor Arab font Arial; complex-script
+  fallback in `resolve.rs`).
 
 - ningbo_tech_center p3: "（T-1年）" draws "T" unkerned before the hyphen in
   Word (6.5pt) although the run has w:kern 2; a fresh document with the same
