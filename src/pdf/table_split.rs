@@ -17,50 +17,38 @@ pub(super) fn compute_merge_spans(
     table: &Table,
     row_layouts: &[RowLayout],
 ) -> HashMap<(usize, usize), f32> {
-    // Build a grid index: vmerge_grid[row][grid_col] = VMerge value
-    let max_cols = table
-        .rows
-        .iter()
-        .map(|r| {
-            r.grid_before
-                + r.cells
-                    .iter()
-                    .map(|c| c.grid_span.max(1) as usize)
-                    .sum::<usize>()
-        })
-        .max()
-        .unwrap_or(0);
-    let mut vmerge_grid: Vec<Vec<VMerge>> = Vec::with_capacity(table.rows.len());
-    for row in &table.rows {
-        let mut row_vmerge = vec![VMerge::None; max_cols];
+    // A wide gridSpan or gridBefore need not allocate empty columns in every
+    // row. Only explicit continuations at the same grid column extend a merge.
+    let mut starts = Vec::new();
+    let mut continuations = std::collections::HashSet::new();
+    for (ri, row) in table.rows.iter().enumerate() {
         for (col, _, cell) in row.grid_cells() {
-            if col < max_cols {
-                row_vmerge[col] = cell.v_merge;
+            match cell.v_merge {
+                VMerge::Restart => starts.push((ri, col)),
+                VMerge::Continue => {
+                    continuations.insert((ri, col));
+                }
+                VMerge::None => {}
             }
         }
-        vmerge_grid.push(row_vmerge);
     }
 
     let mut spans = HashMap::new();
-    for (ri, row) in table.rows.iter().enumerate() {
-        for (grid_col, _, cell) in row.grid_cells() {
-            if cell.v_merge == VMerge::Restart {
-                let end = (ri + 1..table.rows.len())
-                    .find(|&next_ri| {
-                        grid_col >= max_cols || vmerge_grid[next_ri][grid_col] != VMerge::Continue
-                    })
-                    .unwrap_or(table.rows.len());
-                let mut below = 0.0f32;
-                for next_ri in (ri + 1..end).rev() {
-                    if below > 0.0 {
-                        spans.insert((next_ri, grid_col), below);
-                    }
-                    below += row_layouts[next_ri].height;
-                }
-                if below > 0.0 {
-                    spans.insert((ri, grid_col), below);
-                }
+    for (ri, col) in starts {
+        let mut end = ri + 1;
+        while continuations.contains(&(end, col)) {
+            end += 1;
+        }
+        // Preserve the bottom-up floating-point sum used for pagination.
+        let mut below = 0.0f32;
+        for next in (ri + 1..end).rev() {
+            if below > 0.0 {
+                spans.insert((next, col), below);
             }
+            below += row_layouts[next].height;
+        }
+        if below > 0.0 {
+            spans.insert((ri, col), below);
         }
     }
     spans
@@ -800,4 +788,33 @@ mod floating_nested_tests {
         };
         assert_eq!(para_block_height(&empty), 12.5);
     }
+}
+
+#[test]
+fn merged_heights_follow_grid_columns_and_stop_at_gaps() {
+    let xml = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl>
+    <w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p/></w:tc>
+      <w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p/></w:tc></w:tr>
+    <w:tr><w:trPr><w:gridBefore w:val="2"/></w:trPr>
+      <w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr>
+    <w:tr><w:trPr><w:gridBefore w:val="2"/></w:trPr>
+      <w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr>
+    <w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr>
+    <w:tr><w:trPr><w:gridBefore w:val="2"/></w:trPr>
+      <w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr>
+    </w:tbl></w:body></w:document>"#;
+    let doc = crate::docx::parse_document_xml(xml);
+    let crate::model::Block::Table(table) = &doc.sections[0].blocks[0] else {
+        panic!("expected table")
+    };
+    let rows = [5., 8., 13., 21., 34.].map(|height| RowLayout {
+        height,
+        cells: vec![],
+        split_min: None,
+        keeps_next: false,
+    });
+    assert_eq!(
+        compute_merge_spans(table, &rows),
+        HashMap::from([((0, 2), 21.), ((1, 2), 13.)])
+    );
 }
