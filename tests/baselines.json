@@ -11934,7 +11934,7 @@
     "a11y_text": 1.0
   },
   "scraped/japanese_hr_consultation_application": {
-    "jaccard": 0.7065,
+    "jaccard": 0.7064,
     "ssim": 0.7997,
     "text_boundary": 0.7556,
     "ua_fail": 0,
