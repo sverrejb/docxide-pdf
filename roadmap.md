@@ -1092,7 +1092,16 @@ tabs on its own (`bidi::reorder_tabbed_lines`, #190), without the lookahead
 past the tab or onto the next line that untabbed lines use for trailing
 neutrals; Word's right-to-left lines end 0.3–0.5pt past the right margin
 where ours end on it (rtl-tab-reorder, rtl-tab-stops: every line, tabbed or
-not, so the cases score J 50–64 with every word in place); Arabic
+not, so the cases score J 50–64 with every word in place); empty w:rtl
+marks in table cells: persian_watershed's (cs "B Zar", Latin theme Calibri,
+bold, 11pt) measure like Calibri in Word, while probes of body marks and
+persian_classroom's cells (cs B Mitra, altName Arial) take the cs font —
+probe a cell with a missing no-altName cs font before changing
+`paragraph_mark_run`; MV Boli (Thaana rescue, dhivehi_performance_review_form
+draws boxes) is not vendored: copy mvboli.ttf from Windows into the assets
+repo; double and art page borders draw too thick
+(persian_health_training_curriculum, persian_classroom_anxiety_questionnaire);
+the Dubai documents (arabic_uae_*) reflow a few lines per page; Arabic
 letters in a plain run whose font
 has Arabic glyphs should use that font (Word: Courier New), we use the cs
 font. Arabic in a face without Arabic glyphs probably rescues per character
