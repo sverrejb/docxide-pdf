@@ -683,8 +683,14 @@ fn measure_header_height(
                 } else {
                     (0.0, 0.0)
                 };
-                height +=
-                    top_band + table::compute_hf_table_height(table, ctx, content_w) + bottom_band;
+                // The paragraph above keeps its space after (Word online probe
+                // 2026-12-15: w:after 20pt moves a header table and the body 20pt
+                // down, and a footer's paragraph 20pt up; bench #188 e4a3a561ca,
+                // b7e67597aa).
+                height += prev_space_after
+                    + top_band
+                    + table::compute_hf_table_height(table, ctx, content_w)
+                    + bottom_band;
                 prev_space_after = 0.0;
                 prev_para = None;
             }
@@ -1256,6 +1262,9 @@ pub(super) fn render_header_footer(
     for (bi, block) in hf.blocks.iter().enumerate() {
         match block {
             Block::Table(table) => {
+                if table.position.is_none() {
+                    cursor_y -= prev_space_after;
+                }
                 table::render_header_footer_table(
                     table,
                     sp,
