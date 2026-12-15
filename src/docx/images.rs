@@ -623,6 +623,47 @@ pub(super) fn parse_run_drawing<R: Read + Seek>(
     }
 }
 
+/// Keep the anchor centre fixed while laying out the text along its long axis.
+/// Both VML and DrawingML store the dimensions before rotating the text.
+pub(super) fn orient_text(tb: &mut Textbox, bottom_up: bool) {
+    let (HorizontalPosition::Offset(x), VerticalPosition::Offset(y)) =
+        (tb.h_position, tb.v_position)
+    else {
+        return;
+    };
+    if tb.width_pt <= 0.0
+        || tb.height_pt <= tb.width_pt
+        || tb.rotation_deg != 0.0
+        || tb.width_pct_margin.is_some()
+        || !tb.tables.is_empty()
+        || tb.picture_fill.is_some()
+    {
+        return;
+    }
+    let delta = (tb.height_pt - tb.width_pt) / 2.0;
+    std::mem::swap(&mut tb.width_pt, &mut tb.height_pt);
+    tb.h_position = HorizontalPosition::Offset(x - delta);
+    tb.v_position = VerticalPosition::Offset(y + delta);
+    tb.v_offset_pt = y + delta;
+    tb.rotation_deg = if bottom_up { 270.0 } else { 90.0 };
+    let (l, r, t, b) = (
+        tb.margin_left,
+        tb.margin_right,
+        tb.margin_top,
+        tb.margin_bottom,
+    );
+    (
+        tb.margin_left,
+        tb.margin_right,
+        tb.margin_top,
+        tb.margin_bottom,
+    ) = if bottom_up {
+        (b, t, l, r)
+    } else {
+        (t, b, r, l)
+    };
+}
+
 fn parse_placed_drawing<R: Read + Seek>(
     drawing_node: roxmltree::Node,
     ctx: &mut ParseContext<'_, R>,
@@ -657,7 +698,19 @@ fn parse_placed_drawing<R: Read + Seek>(
                     width_pct_margin: pct_width_of_margin(container),
                     ..wsp
                 };
-                let textbox = place_anchored(container, (display_w, display_h), base);
+                let mut textbox = place_anchored(container, (display_w, display_h), base);
+                let direction = container
+                    .descendants()
+                    .find(|n| n.has_tag_name((WPS_NS, "wsp")))
+                    .and_then(|shape| {
+                        shape
+                            .children()
+                            .find(|n| n.has_tag_name((WPS_NS, "bodyPr")))
+                    })
+                    .and_then(|n| n.attribute("vert"));
+                if let Some(dir @ ("vert270" | "vert")) = direction {
+                    orient_text(&mut textbox, dir == "vert270");
+                }
                 return Some(RunDrawingResult::TextBox(textbox));
             }
             if let Some(conn) = parse_connector_from_wsp(container, ctx.theme) {
@@ -962,5 +1015,56 @@ mod inline_shape_height_tests {
         let xml = r#"<w:p xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><w:r><mc:AlternateContent><mc:Choice Requires="wp"><w:drawing><wp:inline><wp:extent cx="127000" cy="254000"/></wp:inline></w:drawing></mc:Choice><mc:Fallback><w:drawing><wp:inline><wp:extent cx="127000" cy="1270000"/></wp:inline></w:drawing></mc:Fallback></mc:AlternateContent></w:r></w:p>"#;
         let doc = roxmltree::Document::parse(xml).unwrap();
         assert!((inline_drawing_height(doc.root_element()) - 20.0).abs() < 0.001);
+    }
+}
+
+#[test]
+fn vertical_text_keeps_the_anchor_center_and_rotates_the_insets() {
+    let xml = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        xmlns:v="urn:schemas-microsoft-com:vml"
+        xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+        xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"
+        xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+      <w:body><w:p><w:r><w:drawing><wp:anchor>
+        <wp:positionH relativeFrom="page"><wp:posOffset>1270000</wp:posOffset></wp:positionH>
+        <wp:positionV relativeFrom="page"><wp:posOffset>254000</wp:posOffset></wp:positionV>
+        <wp:extent cx="254000" cy="1270000"/>
+        <a:graphic><a:graphicData><wps:wsp><wps:spPr/>
+          <wps:txbx><w:txbxContent><w:p><w:r><w:t>Vertical</w:t></w:r></w:p></w:txbxContent></wps:txbx>
+          <wps:bodyPr vert="vert" lIns="12700" rIns="25400" tIns="38100" bIns="50800"/>
+        </wps:wsp></a:graphicData></a:graphic>
+      </wp:anchor></w:drawing></w:r></w:p>
+      <w:p><w:r><w:pict><v:shape style="position:absolute;margin-left:100pt;margin-top:20pt;width:20pt;height:100pt">
+        <v:textbox style="mso-layout-flow-alt: bottom-to-top" inset="1pt,3pt,2pt,4pt">
+        <w:txbxContent><w:p><w:r><w:t>Legacy</w:t></w:r></w:p></w:txbxContent></v:textbox>
+      </v:shape></w:pict></w:r></w:p></w:body></w:document>"#;
+    for (input, angle, insets) in [
+        (xml, 90., [3., 4., 2., 1.]),
+        (
+            &xml.replace("vert=\"vert\"", "vert=\"vert270\""),
+            270.,
+            [4., 3., 1., 2.],
+        ),
+    ] {
+        let doc = crate::docx::parse_document_xml(input);
+        for (i, expected, margins) in [(0, angle, insets), (1, 270., [4., 3., 1., 2.])] {
+            let crate::model::Block::Paragraph(p) = &doc.sections[0].blocks[i] else {
+                panic!("expected paragraph")
+            };
+            let tb = &p.textboxes[0];
+            assert_eq!(tb.rotation_deg, expected);
+            assert_eq!((tb.width_pt, tb.height_pt), (100., 20.));
+            assert!(matches!(tb.h_position, HorizontalPosition::Offset(60.)));
+            assert!(matches!(tb.v_position, VerticalPosition::Offset(60.)));
+            assert_eq!(
+                [
+                    tb.margin_left,
+                    tb.margin_right,
+                    tb.margin_top,
+                    tb.margin_bottom
+                ],
+                margins
+            );
+        }
     }
 }
