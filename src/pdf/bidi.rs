@@ -290,7 +290,12 @@ fn line_units(line: &TextLine, base: u8) -> Vec<Unit> {
         gap,
     };
     let mut units = Vec::new();
-    let mut prev_end: Option<f32> = None;
+    // From 0, not from the first chunk: spaces a line starts with are part of
+    // it. In a right-to-left paragraph Word keeps them at the right end, so a
+    // title typed after a run of spaces sits left of the margin
+    // (arabic_morocco_consumer_price_index: ~30 spaces before its centred-looking
+    // title, 149pt).
+    let mut prev_end: Option<f32> = Some(0.0);
     for (ci, c) in line.chunks.iter().enumerate() {
         let e = emb(c.rtl);
         if let Some(end) = prev_end
@@ -444,8 +449,15 @@ pub(super) fn reorder_tabbed_lines(
                 rtl_paragraph: line.rtl_paragraph,
                 ..TextLine::default()
             };
+            // A stretch starts at its stop, not with spaces: order it from 0.
+            for c in &mut strip.chunks {
+                c.x_offset -= x0;
+            }
             if has_rtl(std::slice::from_ref(&strip)) {
                 reorder_strips(std::slice::from_mut(&mut strip), bidi, fonts);
+            }
+            for c in &mut strip.chunks {
+                c.x_offset += x0;
             }
             let offset = chunks.len();
             if strip.draw_order.is_empty() {
@@ -453,10 +465,6 @@ pub(super) fn reorder_tabbed_lines(
             } else {
                 reordered = true;
                 draw.extend(strip.draw_order.iter().map(|&i| i + offset));
-                // `reorder_line` lays a reordered stretch out from 0.
-                for c in &mut strip.chunks {
-                    c.x_offset += x0;
-                }
             }
             // A w:bidi paragraph measures its tab stops from the right
             // (§17.3.1.37): each stretch, laid out from the left, is mirrored
