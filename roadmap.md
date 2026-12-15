@@ -70,12 +70,12 @@ main checkout: gap-midpoint, pull-free, pull-scale, hang):**
 page; median 98.5 over 401 documents, 22 below 90):**
 - Wrong colour:
   - A classic chart's `c:style` and chartStyle part colours are not read.
-  - case43 (87.4) p1: the WordArt run's `w14:shadow` (grey, 60% transparent,
-    3pt blur, 2pt at 60°) is not drawn. Word exports it as a grey picture with
-    an SMask (192 dpi, alpha up to 100/255) drawn over the red text, which
-    shows as a grey rim right of and below each letter; behind every WordArt
-    shape it also draws a fully transparent picture. Our letters also sit
-    ~7pt higher. Only case43/case44 and dreher have visible text shadows.
+  - case43 p1: the WordArt run's blurred `w14:shadow` (grey, 60% transparent,
+    3pt blur, 2pt at 60°) is not drawn; only sharp ones are (vector copies).
+    Word exports it as a grey picture with an SMask (192 dpi, alpha up to
+    100/255) drawn over the red text, a grey rim right of and below each
+    letter. Header WordArt skips translucent shadows (no page alpha states
+    reach `render_hf_textbox`).
   - alpharetta_school_governance_council (75.6) p1: the title is synthetic
     bold Calibri Light with a `w14:textOutline`, and a text outline drops our
     synthetic bold. Word widens the gradient-filled glyph and centres the
@@ -90,9 +90,21 @@ page; median 98.5 over 401 documents, 22 below 90):**
   - australian_higher_education_guidelines (0.0) p21: Word's faint cream cell
     fill (#FEFEE3) is missing; its table borders are light where ours are black.
     Its reference is a desktop Word 2024 export, not online: re-export first.
-  - dreher_student_achievement_awards (58.4) p1: the WordArt title is a blue
-    gradient in Word and clipped at its top in ours; the "AAAA" WordArt is
-    large gradient blue in Word, small plain black in ours.
+  - dreher_student_achievement_awards (88.0) p1, WordArt (probes
+    tests/output/probes/2026-12-15/wordart):
+    - A `w14:shadow` grows an spAutoFit warp box: the "AAAA" text rect is
+      63.5pt in Word, 41.25 without the shadow. Growth is linear in the
+      shadow's vertical offset (TNR 36pt: |dy| 20/36/40 → +12.25/22.25/24.75;
+      24pt: 20 → +9.25), none for a horizontal one, and (sx−1)×~43 at 36pt
+      (×~29 at 24pt) for scale with any `algn`; same for Arial, lowercase.
+      Not modelled.
+    - Gradient stop alpha (`w14:alpha` on a `w14:gs`) is dropped: Word
+      draws it through a luminosity soft mask, so the title's top is lighter.
+    - With lIns/rIns 0 Word's ink stops 2.6pt short of a 126pt box's right
+      edge (probe p4); ours fills it.
+    - Arch and circle presets (`render_on_path`) still use the frame, not
+      the inset rect the envelope presets now fill (case43 ARCH TEXT larger
+      than Word's).
   - textbox-oversized-inline-image (81.2) p2: Word smooths the upscaled
     checkerboard picture, ours draws hard pixels.
   - text-box-table-autofit-pictures (89.4): P5's blue picture overflows the

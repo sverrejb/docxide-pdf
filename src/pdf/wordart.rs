@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::canvas::Content;
 use pdf_writer::types::TextRenderingMode;
@@ -6,9 +6,12 @@ use pdf_writer::{Name, Str};
 
 use crate::fonts::FontEntry;
 use crate::geometry::{self, ResolvedCommand};
-use crate::model::{TextFill, TextGlow, TextOutline, TextShadow, Textbox};
+use crate::model::{
+    AutoFit, HorizontalPosition, TextFill, TextGlow, TextOutline, TextShadow, Textbox,
+};
 
-use super::color::{fill_color_or_black, stroke_rgb};
+use super::color::{fill_color_or_black, fill_rgb, set_fill_alpha, stroke_rgb};
+use super::{GradientSpec, set_fill_pattern};
 
 /// Apply text outline rendering state to the PDF content stream; the caller
 /// calls `reset_text_outline` afterward.
@@ -17,8 +20,7 @@ pub(super) fn apply_text_outline(
     outline: &TextOutline,
     text_fill: Option<&TextFill>,
 ) {
-    content.set_line_width(outline.width_pt);
-    stroke_rgb(content, outline.color);
+    set_outline_pen(content, outline);
 
     let mode = match text_fill {
         Some(TextFill::NoFill) => TextRenderingMode::Stroke,
@@ -27,8 +29,19 @@ pub(super) fn apply_text_outline(
     content.set_text_rendering_mode(mode);
 }
 
+/// The outline's width, colour and, for `w14:round`, round joins;
+/// `reset_text_outline` puts the miter join back.
+fn set_outline_pen(content: &mut Content, outline: &TextOutline) {
+    content.set_line_width(outline.width_pt);
+    if outline.round_join {
+        content.set_line_join(pdf_writer::types::LineJoinStyle::RoundJoin);
+    }
+    stroke_rgb(content, outline.color);
+}
+
 pub(super) fn reset_text_outline(content: &mut Content) {
     content.set_text_rendering_mode(TextRenderingMode::Fill);
+    content.set_line_join(pdf_writer::types::LineJoinStyle::MiterJoin);
 }
 
 pub(super) fn find_text_shadow(tb: &Textbox) -> Option<&TextShadow> {
@@ -265,8 +278,7 @@ fn fill_and_stroke_glyphs(
     }
 
     if let Some(outline) = outline {
-        content.set_line_width(outline.width_pt);
-        stroke_rgb(content, outline.color);
+        set_outline_pen(content, outline);
         emit_stroke_paths(content);
         content.stroke();
     }
@@ -404,30 +416,19 @@ pub(super) fn evaluate_warp_boundaries(
     Some((top, bottom))
 }
 
-/// Warp a single point through the envelope boundaries.
-/// `gx`, `gy` are in flat text coordinate space (0..text_w, 0..text_h).
+/// Warp a point given as fractions of the text's width (`u`) and height
+/// (`v`, from the bottom) through the envelope boundaries.
 fn warp_point(
-    gx: f64,
-    gy: f64,
-    text_w: f64,
-    text_h: f64,
+    u: f64,
+    v: f64,
     boundary_w: f64,
     top: &SampledBoundary,
     bottom: &SampledBoundary,
 ) -> (f64, f64) {
-    let v = if text_h > 0.0 { gy / text_h } else { 0.5 };
-
-    let boundary_x = if text_w > 0.0 {
-        gx / text_w * boundary_w
-    } else {
-        boundary_w * 0.5
-    };
-
+    let boundary_x = u * boundary_w;
     let top_y = top.y_at(boundary_x);
     let bot_y = bottom.y_at(boundary_x);
-    let warped_y = bot_y + v * (top_y - bot_y);
-
-    (boundary_x, warped_y)
+    (boundary_x, bot_y + v * (top_y - bot_y))
 }
 
 /// The text, its formatting and the font file both WordArt renderers start
@@ -441,16 +442,54 @@ fn prepare(
     Some((info, font_data, face_index))
 }
 
+/// The rectangle a warp's text fills, in PDF coordinates (`top` its upper
+/// edge).
+#[derive(Clone, Copy)]
+pub(super) struct WarpRect {
+    pub x: f32,
+    pub top: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl WarpRect {
+    /// A DrawingML warp fills `inner`, the box inside its insets (Word online
+    /// probes 2026-12-15, tests/output/probes/2026-12-15/wordart: zero insets
+    /// fill the box, the default ones keep 7.2 and 3.6pt clear); VML
+    /// `fitshape` keeps its whole frame, from `(tb_x, tb_y_top)` down.
+    pub(super) fn of(tb: &Textbox, inner: Self, tb_x: f32, tb_y_top: f32) -> Self {
+        if tb.fit_shape {
+            Self {
+                x: tb_x,
+                top: tb_y_top,
+                w: inner.w,
+                h: tb.height_pt,
+            }
+        } else {
+            inner
+        }
+    }
+}
+
+/// What a warp paints with besides the content stream: the page's shading
+/// patterns and, where the page's ExtGStates are in reach, its fill alphas
+/// (without them a translucent shadow is left out).
+pub(super) struct WarpPaint<'a> {
+    pub gradient_specs: &'a mut Vec<GradientSpec>,
+    pub alpha_states: Option<&'a mut HashSet<u8>>,
+}
+
 /// Draw a text-warp preset's text as glyph outlines: through the envelope for
-/// two-boundary presets, along the path for arch and circle presets. Returns
-/// false (having drawn nothing) when the text is to be laid out flat instead.
+/// two-boundary presets and, given `on_path` (the box's left, top and inner
+/// width), along the path for arch and circle presets. Returns false (having
+/// drawn nothing) when the text is to be laid out flat instead.
 pub(super) fn render_wordart(
     tb: &Textbox,
     content: &mut Content,
     seen_fonts: &HashMap<String, FontEntry>,
-    tb_x: f32,
-    tb_y_top: f32,
-    content_w: f32,
+    rect: WarpRect,
+    paint: WarpPaint,
+    on_path: Option<(f32, f32, f32)>,
 ) -> bool {
     let Some((info, font_data, face_index)) = prepare(tb, seen_fonts) else {
         return false;
@@ -458,27 +497,38 @@ pub(super) fn render_wordart(
     let Some(face) = ttf_parser::Face::parse(&font_data, face_index).ok() else {
         return false;
     };
-    render_warped(tb, &info, &face, content, tb_x, tb_y_top, content_w)
-        || render_on_path(tb, &info, &face, content, tb_x, tb_y_top, content_w)
+    render_warped(tb, &info, &face, content, rect, paint)
+        || on_path.is_some_and(|(x, top, w)| render_on_path(tb, &info, &face, content, x, top, w))
 }
 
-/// Render a warped textbox: extract glyph outlines, warp them through the envelope,
-/// and emit as filled PDF paths. Returns true if rendering succeeded, false to fall back to flat.
-pub(super) fn render_warped_textbox(
-    tb: &Textbox,
-    content: &mut Content,
-    seen_fonts: &HashMap<String, FontEntry>,
-    tb_x: f32,
-    tb_y_top: f32,
-    content_w: f32,
-) -> bool {
-    let Some((info, font_data, face_index)) = prepare(tb, seen_fonts) else {
-        return false;
-    };
-    let Some(face) = ttf_parser::Face::parse(&font_data, face_index).ok() else {
-        return false;
-    };
-    render_warped(tb, &info, &face, content, tb_x, tb_y_top, content_w)
+/// The ink box of `char_advances` set on one baseline from x = 0, in points
+/// (y up): `[left, bottom, right, top]`.
+fn ink_box(face: &ttf_parser::Face, char_advances: &[(char, f64)], scale: f64) -> Option<[f64; 4]> {
+    let mut ink: Option<[f64; 4]> = None;
+    let mut cursor_x = 0.0;
+    for &(ch, advance) in char_advances {
+        if let Some(b) = face
+            .glyph_index(ch)
+            .and_then(|gid| face.glyph_bounding_box(gid))
+        {
+            let g = [
+                cursor_x + b.x_min as f64 * scale,
+                b.y_min as f64 * scale,
+                cursor_x + b.x_max as f64 * scale,
+                b.y_max as f64 * scale,
+            ];
+            ink = Some(ink.map_or(g, |i| {
+                [
+                    i[0].min(g[0]),
+                    i[1].min(g[1]),
+                    i[2].max(g[2]),
+                    i[3].max(g[3]),
+                ]
+            }));
+        }
+        cursor_x += advance;
+    }
+    ink.filter(|i| i[2] > i[0] && i[3] > i[1])
 }
 
 fn render_warped(
@@ -486,9 +536,8 @@ fn render_warped(
     info: &WordArtTextInfo,
     face: &ttf_parser::Face,
     content: &mut Content,
-    tb_x: f32,
-    tb_y_top: f32,
-    content_w: f32,
+    rect: WarpRect,
+    paint: WarpPaint,
 ) -> bool {
     let Some(warp) = &tb.text_warp else {
         return false;
@@ -497,69 +546,122 @@ fn render_warped(
     let units_per_em = face.units_per_em() as f64;
     let scale = info.font_size as f64 / units_per_em;
 
-    let descender = face.descender() as f64 / units_per_em * info.font_size as f64;
-    let ascender = face.ascender() as f64 / units_per_em * info.font_size as f64;
-    let glyph_extent = ascender - descender;
-
     let char_advances = compute_char_advances(face, &info.total_text, scale);
     let total_advance: f64 = char_advances.iter().map(|(_, a)| a).sum();
 
-    let text_w = total_advance.max(1.0);
-    // Word normalizes WordArt text height using font_size * (ascender / glyph_extent),
-    // which accounts for the ascender:descender ratio so that capital letters
-    // fill the shape height more completely (matching Word's rasterized output).
-    let text_h = info.font_size as f64 * ascender / glyph_extent;
-
-    let boundary_w = if tb.fit_shape {
-        content_w as f64
+    // VML `fitshape` maps the advance width and a box from the descender up
+    // to font_size × ascender / extent (matching Word's rasterized output).
+    // A DrawingML warp stretches the text's ink box over the whole rect, or,
+    // unwrapped, over the text's advance width (probes 2026-12-15).
+    let (env_w, [u0, v0, u_span, v_span]) = if tb.fit_shape {
+        let descender = face.descender() as f64 * scale;
+        let ascender = face.ascender() as f64 * scale;
+        let text_h = info.font_size as f64 * ascender / (ascender - descender);
+        (
+            rect.w as f64,
+            [0.0, descender, total_advance.max(1.0), text_h],
+        )
     } else {
-        text_w
+        let Some(ink) = ink_box(face, &char_advances, scale) else {
+            return false;
+        };
+        let w = if tb.no_text_wrap {
+            total_advance
+        } else {
+            rect.w as f64
+        };
+        (w, [ink[0], ink[1], ink[2] - ink[0], ink[3] - ink[1]])
     };
-    let boundary_h = tb.height_pt as f64;
+    let env_h = rect.h as f64;
     let Some((top_boundary, bottom_boundary)) =
-        evaluate_warp_boundaries(&warp.preset, &warp.adjustments, boundary_w, boundary_h)
+        evaluate_warp_boundaries(&warp.preset, &warp.adjustments, env_w, env_h)
     else {
         return false;
     };
 
-    let fill_color = resolve_fill_color(&info.fill, info.text_color);
-
-    content.save_state();
-    fill_color_or_black(content, fill_color);
-
+    // An unwrapped box that fits its text shrinks to it from where its
+    // alignment holds it (probe: an offset box keeps its left edge).
+    let shrink_at = match (&tb.auto_fit, tb.h_position) {
+        (AutoFit::Shape, HorizontalPosition::AlignRight) => 1.0,
+        (AutoFit::Shape, HorizontalPosition::AlignCenter)
+        | (AutoFit::None | AutoFit::Normal, _) => 0.5,
+        _ => 0.0,
+    };
+    let env_x = rect.x as f64 + (rect.w as f64 - env_w) * shrink_at;
     // Geometry engine already converts boundaries to PDF y-up coords (shape_h - scaled),
     // so boundary y=0 is bottom of envelope, y=boundary_h is top.
-    let envelope_top = top_boundary.max_y();
-    let x_offset = (content_w as f64 - boundary_w) / 2.0;
-
-    let transform = |cursor_x: f64, gx_font: f64, gy_font: f64| -> (f32, f32) {
-        let gx = cursor_x + gx_font * scale;
-        let gy = gy_font * scale - descender;
-
-        let (wx, wy) = warp_point(
-            gx,
-            gy,
-            text_w,
-            text_h,
-            boundary_w,
-            &top_boundary,
-            &bottom_boundary,
-        );
-
-        let pdf_x = (tb_x as f64 + x_offset + wx) as f32;
-        let pdf_y = (tb_y_top as f64 - envelope_top + wy) as f32;
-        (pdf_x, pdf_y)
-    };
+    let env_bottom = rect.top as f64 - top_boundary.max_y();
 
     let emit = |content: &mut Content| {
-        emit_all_glyphs(face, &char_advances, content, transform);
+        emit_all_glyphs(
+            face,
+            &char_advances,
+            content,
+            |cursor_x, gx_font, gy_font| {
+                let u = (cursor_x + gx_font * scale - u0) / u_span;
+                let v = (gy_font * scale - v0) / v_span;
+                let (wx, wy) = warp_point(u, v, env_w, &top_boundary, &bottom_boundary);
+                ((env_x + wx) as f32, (env_bottom + wy) as f32)
+            },
+        );
     };
 
-    emit(content);
+    content.save_state();
 
-    fill_and_stroke_glyphs(content, &info.outline, &info.fill, |content| {
-        emit(content);
+    // Word draws the shadow under the text: a copy of the drawn glyphs scaled
+    // about its `algn` point of the rect, then moved by `dist`.
+    // ponytail: a blurred shadow needs a raster, as the shape glow has.
+    let shadow = find_text_shadow(tb).filter(|s| {
+        !s.relief && s.blur_pt <= 0.0 && (s.alpha >= 1.0 || paint.alpha_states.is_some())
     });
+    if let Some(sh) = shadow {
+        content.save_state();
+        if let Some(states) = paint.alpha_states.filter(|_| sh.alpha < 1.0) {
+            set_fill_alpha(content, sh.alpha, states);
+        }
+        let ax = (env_x + sh.anchor.0 as f64 * env_w) as f32;
+        let ay = rect.top - sh.anchor.1 * rect.h;
+        let (sx, sy) = sh.scale;
+        content.transform([
+            sx,
+            0.0,
+            0.0,
+            sy,
+            ax * (1.0 - sx) + sh.offset_x,
+            ay * (1.0 - sy) + sh.offset_y,
+        ]);
+        fill_rgb(content, sh.color);
+        emit(content);
+        content.fill_nonzero();
+        content.restore_state();
+    }
+
+    match &info.fill {
+        Some(TextFill::Gradient { stops, angle_deg }) => {
+            // Word's ramp runs from one rect length before the rect's start
+            // edge to its far edge, so only the gradient's second half shows
+            // (probes 2026-12-15: 90° over 47, 101.25 and 25.5pt tall rects,
+            // 0° over a 419.75pt wide one; other angles unprobed).
+            let (sin_a, cos_a) = angle_deg.to_radians().sin_cos();
+            let (w, h) = (env_w as f32, rect.h);
+            let (x, y) = (env_x as f32, rect.top - h);
+            let name = GradientSpec::register(
+                paint.gradient_specs,
+                stops,
+                *angle_deg,
+                [
+                    x.min(x - cos_a * w),
+                    y.min(y + sin_a * h),
+                    w * (1.0 + cos_a.abs()),
+                    h * (1.0 + sin_a.abs()),
+                ],
+            );
+            set_fill_pattern(content, &name);
+        }
+        fill => fill_color_or_black(content, resolve_fill_color(fill, info.text_color)),
+    }
+    emit(content);
+    fill_and_stroke_glyphs(content, &info.outline, &info.fill, emit);
 
     content.restore_state();
     true

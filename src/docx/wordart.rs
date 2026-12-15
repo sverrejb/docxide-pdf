@@ -9,7 +9,7 @@ use super::textbox::parse_avlst;
 use super::vml_shape::{parse_vml_box_style, parse_vml_color, vml_style_prop};
 use super::{
     W14_NS, angle_attr, dml as find_dml, emu_attr_opt, find_child, frac_attr, parse_hex_color,
-    parse_on_off, parse_pt, resolve_theme_color_key,
+    parse_pt, resolve_theme_color_key,
 };
 
 fn find_w14<'a>(parent: roxmltree::Node<'a, 'a>, name: &str) -> Option<roxmltree::Node<'a, 'a>> {
@@ -18,15 +18,12 @@ fn find_w14<'a>(parent: roxmltree::Node<'a, 'a>, name: &str) -> Option<roxmltree
 
 /// Parsed WordArt-specific properties from wps:bodyPr.
 pub(super) struct WordArtBodyProps {
-    pub is_wordart: bool,
     pub text_warp: Option<TextWarp>,
     pub auto_fit: AutoFit,
 }
 
 /// Parse WordArt-related attributes from a wps:bodyPr node.
 pub(super) fn parse_wordart_body_pr(body_pr: roxmltree::Node) -> WordArtBodyProps {
-    let is_wordart = body_pr.attribute("fromWordArt").is_some_and(parse_on_off);
-
     let text_warp = find_dml(body_pr, "prstTxWarp").and_then(|prst| {
         let preset = prst.attribute("prst")?.to_string();
         let adjustments = parse_avlst(prst);
@@ -45,7 +42,6 @@ pub(super) fn parse_wordart_body_pr(body_pr: roxmltree::Node) -> WordArtBodyProp
     };
 
     WordArtBodyProps {
-        is_wordart,
         text_warp,
         auto_fit,
     }
@@ -58,7 +54,11 @@ pub(super) fn parse_text_outline(rpr: roxmltree::Node, theme: &ThemeFonts) -> Op
     let width_pt = emu_attr_opt(outline, (W14_NS, "w")).unwrap_or(0.75);
 
     let color = find_w14_solid_fill_color(outline, theme)?;
-    Some(TextOutline { width_pt, color })
+    Some(TextOutline {
+        width_pt,
+        color,
+        round_join: find_w14(outline, "round").is_some(),
+    })
 }
 
 /// Parse w14:textFill from a w:rPr node.
@@ -81,36 +81,59 @@ pub(super) fn parse_text_fill(rpr: roxmltree::Node, theme: &ThemeFonts) -> Optio
     None
 }
 
-/// Parse w14:shadow from a w:rPr node.
+/// Parse w14:shadow from a w:rPr node. Its colour is a direct child, its
+/// `w14:alpha` a transparency (dreher's 20% shadow: Word's mask is 204/255).
 pub(super) fn parse_text_shadow(rpr: roxmltree::Node, theme: &ThemeFonts) -> Option<TextShadow> {
     let shadow = find_w14(rpr, "shadow")?;
 
-    let color = find_w14_solid_fill_color(shadow, theme).unwrap_or([128, 128, 128]);
+    let color = resolve_w14_color(shadow, theme).unwrap_or([128, 128, 128]);
 
-    let blur_rad = emu_attr_opt(shadow, (W14_NS, "blurRad")).unwrap_or(0.0);
+    let blur_pt = emu_attr_opt(shadow, (W14_NS, "blurRad")).unwrap_or(0.0);
 
-    let dist = emu_attr_opt(shadow, (W14_NS, "dist")).unwrap_or(blur_rad.max(1.5));
+    let dist = emu_attr_opt(shadow, (W14_NS, "dist")).unwrap_or(0.0);
 
     // Direction in 60000ths of a degree, clockwise from right
-    let dir = angle_attr(shadow, (W14_NS, "dir")).unwrap_or(225.0);
+    let dir = angle_attr(shadow, (W14_NS, "dir")).unwrap_or(0.0);
 
-    let alpha = find_w14(shadow, "srgbClr")
-        .and_then(|srgb| find_w14(srgb, "alpha"))
+    let transparency = ["srgbClr", "schemeClr"]
+        .iter()
+        .find_map(|c| find_w14(shadow, c))
+        .and_then(|c| find_w14(c, "alpha"))
         .and_then(|a| frac_attr(a, (W14_NS, "val")))
-        .unwrap_or(0.6);
+        .unwrap_or(0.0);
+    let pct = |name| frac_attr(shadow, (W14_NS, name)).unwrap_or(1.0);
 
-    // Convert polar (dist, dir) to cartesian offsets
-    let dir_rad = dir.to_radians();
-    let offset_x = dist * dir_rad.cos();
-    let offset_y = dist * dir_rad.sin();
-
+    // Clockwise in a y-down space: down is negative PDF y.
+    let (sin, cos) = dir.to_radians().sin_cos();
     Some(TextShadow {
         color,
-        offset_x,
-        offset_y,
-        alpha,
-        relief: false,
+        offset_x: dist * cos,
+        offset_y: -dist * sin,
+        alpha: 1.0 - transparency,
+        blur_pt,
+        scale: (pct("sx"), pct("sy")),
+        anchor: shadow
+            .attribute((W14_NS, "algn"))
+            .and_then(rect_alignment)
+            .unwrap_or((0.5, 1.0)),
+        ..TextShadow::default()
     })
+}
+
+/// A DrawingML `algn` as fractions of a box from its left and its top.
+fn rect_alignment(algn: &str) -> Option<(f32, f32)> {
+    let fx = match algn {
+        "tl" | "l" | "bl" => 0.0,
+        "t" | "ctr" | "b" => 0.5,
+        "tr" | "r" | "br" => 1.0,
+        _ => return None,
+    };
+    let fy = match algn {
+        "tl" | "t" | "tr" => 0.0,
+        "l" | "ctr" | "r" => 0.5,
+        _ => 1.0,
+    };
+    Some((fx, fy))
 }
 
 /// Parse w14:glow from a w:rPr node.
@@ -268,4 +291,38 @@ fn parse_w14_gradient(grad: roxmltree::Node, theme: &ThemeFonts) -> Option<TextF
         .unwrap_or(0.0);
 
     Some(TextFill::Gradient { stops, angle_deg })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shadow(xml: &str) -> TextShadow {
+        let doc = format!(
+            r#"<w:rPr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="{W14_NS}">{xml}</w:rPr>"#
+        );
+        let doc = roxmltree::Document::parse(&doc).unwrap();
+        parse_text_shadow(doc.root_element(), &ThemeFonts::default()).unwrap()
+    }
+
+    #[test]
+    fn w14_shadow_reads_its_colour_transparency_scale_and_direction() {
+        // dreher's AAAA: 20% transparent, 125%, 44.4pt up-left, anchored top-left.
+        let s = shadow(
+            r#"<w14:shadow w14:blurRad="0" w14:dist="564007" w14:dir="14049741" w14:sx="125000" w14:sy="125000" w14:algn="tl"><w14:srgbClr w14:val="558DD3"><w14:alpha w14:val="20000"/></w14:srgbClr></w14:shadow>"#,
+        );
+        assert_eq!(s.color, [0x55, 0x8D, 0xD3]);
+        assert!((s.alpha - 0.8).abs() < 1e-6);
+        assert_eq!(s.scale, (1.25, 1.25));
+        assert_eq!(s.anchor, (0.0, 0.0));
+        // Up-left: left is negative x, up positive PDF y.
+        assert!((s.offset_x + 26.0).abs() < 0.05, "{}", s.offset_x);
+        assert!((s.offset_y - 36.0).abs() < 0.05, "{}", s.offset_y);
+        // Without w14:alpha the shadow is opaque.
+        let s = shadow(
+            r#"<w14:shadow w14:dist="25400" w14:dir="5400000"><w14:srgbClr w14:val="9999FF"/></w14:shadow>"#,
+        );
+        assert_eq!(s.alpha, 1.0);
+        assert!((s.offset_y + 2.0).abs() < 1e-4);
+    }
 }

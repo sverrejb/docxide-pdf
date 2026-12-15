@@ -592,6 +592,7 @@ impl ParagraphRunDefaults {
                         // which only happens with a sub-pixel stroke width.
                         width_pt: (font_size * 0.014).max(0.3),
                         color: color.unwrap_or([0, 0, 0]),
+                        round_join: false,
                     })
                 })
                 .or_else(|| char_style.and_then(|cs| cs.text_outline.clone()))
@@ -658,8 +659,8 @@ fn legacy_text_shadow(
         color,
         offset_x: d,
         offset_y: -d,
-        alpha: 1.0,
         relief: emboss || imprint,
+        ..TextShadow::default()
     })
 }
 

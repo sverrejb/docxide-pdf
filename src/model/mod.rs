@@ -1132,6 +1132,8 @@ pub fn take_shown_image(runs: &mut [Run]) -> (Option<EmbeddedImage>, f32) {
 pub struct TextOutline {
     pub width_pt: f32,
     pub color: [u8; 3],
+    /// `w14:round`: the outline's corners are drawn round.
+    pub round_join: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1147,12 +1149,36 @@ pub enum TextFill {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextShadow {
     pub color: [u8; 3],
+    /// PDF points, y up.
     pub offset_x: f32,
     pub offset_y: f32,
+    /// Opacity (`w14:alpha` is the transparency).
     pub alpha: f32,
+    pub blur_pt: f32,
+    /// `sx`/`sy`, scaled about the `anchor` point of the text.
+    pub scale: (f32, f32),
+    /// `algn` as fractions of the text's box from its left and its top.
+    pub anchor: (f32, f32),
     /// Legacy emboss/imprint: Word leaves the gray copy on the pen position,
     /// moves the face by -offset and draws a black copy at -2 × offset.
     pub relief: bool,
+}
+
+impl Default for TextShadow {
+    /// Opaque, sharp and unscaled, anchored at the bottom centre (`algn`'s
+    /// default).
+    fn default() -> Self {
+        Self {
+            color: [0, 0, 0],
+            offset_x: 0.0,
+            offset_y: 0.0,
+            alpha: 1.0,
+            blur_pt: 0.0,
+            scale: (1.0, 1.0),
+            anchor: (0.5, 1.0),
+            relief: false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

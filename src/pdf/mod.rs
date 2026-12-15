@@ -378,6 +378,27 @@ pub(super) struct GradientSpec {
 }
 
 impl GradientSpec {
+    /// Register a shading over the box `[x, y, w, h]` (`y` its bottom) and
+    /// return its pattern's name.
+    pub(super) fn register(
+        specs: &mut Vec<Self>,
+        stops: &[([u8; 3], f32)],
+        angle_deg: f32,
+        [x, y, w, h]: [f32; 4],
+    ) -> String {
+        let pattern_name = format!("Grd{}", specs.len());
+        specs.push(Self {
+            pattern_name: pattern_name.clone(),
+            stops: stops.to_vec(),
+            angle_deg,
+            x,
+            y,
+            w,
+            h,
+        });
+        pattern_name
+    }
+
     /// The axis of the axial shading, `[x0, y0, x1, y1]` in page space: through the box's
     /// centre at `angle_deg`, long enough for the box's corners.
     pub(super) fn axis(&self) -> [f32; 4] {
@@ -416,27 +437,23 @@ pub(super) fn render_shape_fill(
             content.restore_state();
         }
         ShapeFill::LinearGradient { stops, angle_deg } => {
-            let pat_name = format!("Grd{}", gradient_specs.len());
+            let pat_name = GradientSpec::register(gradient_specs, stops, *angle_deg, [x, y, w, h]);
             content.save_state();
             draw_shape_path(content, x, y, w, h, shape);
             content.clip_nonzero();
             content.end_path();
-            content.set_fill_color_space(pdf_writer::types::ColorSpaceOperand::Pattern);
-            content.set_fill_pattern([], Name(pat_name.as_bytes()));
+            set_fill_pattern(content, &pat_name);
             draw_shape_path(content, x, y, w, h, shape);
             content.fill_nonzero();
             content.restore_state();
-            gradient_specs.push(GradientSpec {
-                pattern_name: pat_name,
-                stops: stops.clone(),
-                angle_deg: *angle_deg,
-                x,
-                y,
-                w,
-                h,
-            });
         }
     }
+}
+
+/// Fill with a shading pattern `GradientSpec::register` gave the name of.
+pub(super) fn set_fill_pattern(content: &mut Content, name: &str) {
+    content.set_fill_color_space(pdf_writer::types::ColorSpaceOperand::Pattern);
+    content.set_fill_pattern([], Name(name.as_bytes()));
 }
 
 /// Record what STYLEREF reads from `para` under the style's id and name.

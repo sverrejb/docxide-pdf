@@ -760,7 +760,25 @@ pub(super) fn render_single_textbox(
     }
 
     // Text warp: render glyphs as warped paths instead of normal text
-    if warped && wordart::render_wordart(tb, content, ctx.fonts, tb_x, tb_y_top, align_w) {
+    let inner = wordart::WarpRect {
+        x: content_x,
+        top: text_top - tb.margin_top,
+        w: natural_w,
+        h: inner_h,
+    };
+    if warped
+        && wordart::render_wordart(
+            tb,
+            content,
+            ctx.fonts,
+            wordart::WarpRect::of(tb, inner, tb_x, tb_y_top),
+            wordart::WarpPaint {
+                gradient_specs: &mut *gradient_specs,
+                alpha_states: Some(&mut *alpha_states),
+            },
+            Some((tb_x, tb_y_top, align_w)),
+        )
+    {
         // The outlines stay artifacts; the text reads as one P (Word:
         // Sect > P with the text).
         let p = tags.add(sect, StructType::P);
@@ -803,14 +821,11 @@ pub(super) fn render_single_textbox(
     // Shadow pass: render all text offset by shadow distance in shadow color
     if let Some(shadow) = wordart::find_text_shadow(tb) {
         content.save_state();
-        let [sr, sg, sb] = shadow.color;
-        let shadow_color = [
-            (sr as f32 * shadow.alpha) as u8,
-            (sg as f32 * shadow.alpha) as u8,
-            (sb as f32 * shadow.alpha) as u8,
-        ];
+        if shadow.alpha < 1.0 {
+            set_fill_alpha(content, shadow.alpha, alpha_states);
+        }
         let offset = (shadow.offset_x, shadow.offset_y);
-        let pass = TextPass::ghost(offset, Some(shadow_color), &mut discard_links);
+        let pass = TextPass::ghost(offset, Some(shadow.color), &mut discard_links);
         render_textbox_paragraphs(&ghost_text, pass, content, ctx, gradient_specs);
         content.restore_state();
     }

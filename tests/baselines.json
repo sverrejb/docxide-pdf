@@ -1991,8 +1991,8 @@
     "a11y_text": 1.0
   },
   "cases/case43": {
-    "jaccard": 0.5037,
-    "ssim": 0.5354,
+    "jaccard": 0.8747,
+    "ssim": 0.9085,
     "text_boundary": 0.8333,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -2001,8 +2001,8 @@
     "a11y_text": 0.7101
   },
   "cases/case44": {
-    "jaccard": 0.5065,
-    "ssim": 0.5448,
+    "jaccard": 0.8017,
+    "ssim": 0.8245,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11535,8 +11535,8 @@
     "a11y_text": 1.0
   },
   "scraped/dreher_student_achievement_awards": {
-    "jaccard": 0.8592,
-    "ssim": 0.9328,
+    "jaccard": 0.8799,
+    "ssim": 0.9448,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,

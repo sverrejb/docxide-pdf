@@ -2016,7 +2016,27 @@ fn render_hf_textbox(
         .text_warp
         .as_ref()
         .is_some_and(|w| w.preset != "textNoShape")
-        && super::wordart::render_warped_textbox(tb, content, ctx.fonts, tb_x, tb_y_top, content_w)
+        && super::wordart::render_wordart(
+            tb,
+            content,
+            ctx.fonts,
+            super::wordart::WarpRect::of(
+                tb,
+                super::wordart::WarpRect {
+                    x: content_x,
+                    top: tb_y_top - tb.margin_top,
+                    w: content_w,
+                    h: (tb_height - tb.margin_top - tb.margin_bottom).max(0.0),
+                },
+                tb_x,
+                tb_y_top,
+            ),
+            super::wordart::WarpPaint {
+                gradient_specs,
+                alpha_states: None,
+            },
+            None,
+        )
     {
         if rotated {
             content.restore_state();

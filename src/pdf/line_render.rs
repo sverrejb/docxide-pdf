@@ -1599,22 +1599,17 @@ pub(super) fn render_paragraph_lines(
                                 above = above.max(a + c.y_offset);
                                 below = below.max(d - c.y_offset);
                             }
-                            let name = format!("Grd{}", gradient_specs.len());
-                            gradient_specs.push(super::GradientSpec {
-                                pattern_name: name.clone(),
-                                stops: stops.clone(),
+                            let name = super::GradientSpec::register(
+                                gradient_specs,
+                                stops,
                                 angle_deg,
-                                x: left,
-                                y: y - below,
-                                w: (right - left).max(1.0),
-                                h: above + below,
-                            });
+                                [left, y - below, (right - left).max(1.0), above + below],
+                            );
                             gradient_patterns[group] = Some(name.clone());
                             name
                         }
                     };
-                    content.set_fill_color_space(pdf_writer::types::ColorSpaceOperand::Pattern);
-                    content.set_fill_pattern([], Name(pat_name.as_bytes()));
+                    super::set_fill_pattern(content, &pat_name);
                     pattern_fill_active = true;
                     current_color = None;
                     chunk_uses_gradient = true;

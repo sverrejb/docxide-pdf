@@ -402,18 +402,14 @@ pub(super) fn parse_wsp_shape<R: Read + std::io::Seek>(
     let wa_props = body_pr
         .map(super::wordart::parse_wordart_body_pr)
         .unwrap_or(super::wordart::WordArtBodyProps {
-            is_wordart: false,
             text_warp: None,
             auto_fit: AutoFit::None,
         });
 
-    // Word's default body insets are 0.05" top/bottom and 0.1" left/right;
-    // WordArt's are zero.
-    let (v_inset, h_inset) = if wa_props.is_wordart {
-        (0.0, 0.0)
-    } else {
-        (3.6, 7.2)
-    };
+    // Word's default body insets are 0.05" top/bottom and 0.1" left/right,
+    // WordArt's too (online probe 2026-12-15: a textPlain box without lIns
+    // keeps its glyphs 7.2pt in, one with lIns="0" reaches its edge).
+    let (v_inset, h_inset) = (3.6, 7.2);
     let inset = |attr, default| {
         body_pr
             .and_then(|bp| emu_attr_opt(bp, attr))
