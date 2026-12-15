@@ -12311,24 +12311,24 @@
     "a11y_text": 0.9569
   },
   "scraped/persian_classroom_anxiety_questionnaire": {
-    "jaccard": 0.7026,
-    "ssim": 0.719
+    "jaccard": 0.6788,
+    "ssim": 0.6825
   },
   "scraped/persian_health_training_curriculum": {
-    "jaccard": 0.4177,
-    "ssim": 0.6334
+    "jaccard": 0.6447,
+    "ssim": 0.7532
   },
   "scraped/persian_isfahan_livestock_statistics": {
-    "jaccard": 0.9197,
-    "ssim": 0.9227
+    "jaccard": 0.925,
+    "ssim": 0.9268
   },
   "scraped/persian_thesis_defense_notice": {
-    "jaccard": 0.4621,
-    "ssim": 0.7647
+    "jaccard": 0.6179,
+    "ssim": 0.7646
   },
   "scraped/persian_watershed_course_list": {
-    "jaccard": 0.1405,
-    "ssim": 0.5256
+    "jaccard": 0.7037,
+    "ssim": 0.8504
   },
   "scraped/physical_education_curriculum_map": {
     "jaccard": 0.9125,
