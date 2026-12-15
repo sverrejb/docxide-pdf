@@ -50,6 +50,7 @@ suite uses: three for how the pages look, and one for how accessible the PDF is.
 | **TB** (text boundary) | Share of lines whose first and last word match the reference. Measures line breaking and pagination, independent of fonts. |
 | **a11y** | PDF/UA-1 rules failed (veraPDF), how many of those Word passes, and how closely the tag structure and screen-reader text order match Word's. |
 
+**Do note: **Theses results are from the same corpus of documents that docxide-pdf was built on. So the results might skew a bit to its advantage. For a less biased result, see the [neurotic_docx_bench](https://github.com/jandira-tech/neurotic_docx_bench)
 
 [![Best Rust PDF: docxide-pdf](https://raw.githubusercontent.com/jandira-tech/neurotic_docx_bench/main/docs/badges/v2/winners/award-06-rust-pdf-docxide-pdf.svg)](https://jandira-tech.github.io/neurotic_docx_bench/edition-2026-12/)
 
