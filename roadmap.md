@@ -994,8 +994,11 @@ GPOS mark anchors (harakat off-centre); mirrored brackets: glyphs are drawn
 left to right as Word does (2026-11-09, so MuPDF and pdfinfo read Word's
 text), but Word maps the mirrored glyph back to the logical character
 through a second font subset where we use ActualText; no joining across
-runs that differ in formatting; lines with tabs keep logical order
-(`build_tabbed_line` never reorders); tab stops not mirrored; Arabic
+runs that differ in formatting; lines with tabs order each stretch between
+tabs on its own (`bidi::reorder_tabbed_lines`, #190), without the lookahead
+past the tab or onto the next line that untabbed lines use for trailing
+neutrals; tab stops not mirrored (a w:bidi paragraph's tabs still run left
+to right); Arabic
 letters in a plain run whose font
 has Arabic glyphs should use that font (Word: Courier New), we use the cs
 font. Arabic in a face without Arabic glyphs probably rescues per character

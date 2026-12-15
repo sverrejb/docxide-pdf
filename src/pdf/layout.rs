@@ -933,6 +933,10 @@ pub(super) struct TextLine {
     /// First chunk after the line's last tab: justification stretches only the
     /// gaps from here on (Word starts the text at the tab stop).
     pub(super) justify_from: usize,
+    /// Chunks where a stretch between tabs starts, and where a tab's leader or
+    /// underline ends: bidi orders each stretch on its own
+    /// (`bidi::reorder_tabbed_lines`).
+    pub(super) tab_segments: Vec<usize>,
     /// The breaker kept this line's last word by narrowing its spaces
     /// (`SPACE_SQUEEZE`), so it is wider than the measure until justified.
     pub(super) squeezed: bool,
@@ -3837,10 +3841,12 @@ fn wrap_tabbed_line(
     result_lines: &mut Vec<TextLine>,
     chunks: &mut Vec<WordChunk>,
     justify_from: &mut usize,
+    tab_segments: &mut Vec<usize>,
     tabs: Option<(f32, Option<f32>)>,
 ) {
     let mut line = TextLine {
         justify_from: std::mem::take(justify_from),
+        tab_segments: std::mem::take(tab_segments),
         ..finish_line(chunks)
     };
     line.hold_tabs(tabs);
@@ -3964,6 +3970,8 @@ pub(super) fn build_tabbed_line(
     let mut result_lines: Vec<TextLine> = Vec::new();
     let mut squeezed_lines: Vec<usize> = Vec::new();
     let mut justify_from = 0usize;
+    // `TextLine::tab_segments` of the line being built.
+    let mut tab_segments: Vec<usize> = Vec::new();
     let mut all_chunks: Vec<WordChunk> = Vec::new();
     let mut current_x: f32 = 0.0;
     let mut pending_space_w: f32 = 0.0;
@@ -4131,6 +4139,7 @@ pub(super) fn build_tabbed_line(
                     &mut result_lines,
                     &mut all_chunks,
                     &mut justify_from,
+                    &mut tab_segments,
                     tab_line_metrics.take(),
                 );
                 if let Some(line) = result_lines.last_mut() {
@@ -4169,6 +4178,10 @@ pub(super) fn build_tabbed_line(
                     tab_line_metrics = Some((fs, lhr));
                 }
             }
+
+            // The text before the tab ends here; its leader or underline
+            // (if any) is a stretch of its own.
+            tab_segments.push(all_chunks.len());
 
             // Draw leader fill between end of previous text and start of aligned text
             let leader = resolved_leader;
@@ -4265,6 +4278,7 @@ pub(super) fn build_tabbed_line(
             current_x = seg_start;
             tab_stop_pos = Some(effective_tab_target);
             justify_from = all_chunks.len();
+            tab_segments.push(justify_from);
         }
 
         // Layout text in this segment from current_x
@@ -4275,6 +4289,7 @@ pub(super) fn build_tabbed_line(
                 let line = finish_line_with_break(&mut all_chunks);
                 let mut line = TextLine {
                     justify_from: std::mem::take(&mut justify_from),
+                    tab_segments: std::mem::take(&mut tab_segments),
                     total_width: line.total_width.max(current_x),
                     ..line
                 };
@@ -4314,6 +4329,7 @@ pub(super) fn build_tabbed_line(
                             &mut result_lines,
                             &mut all_chunks,
                             &mut justify_from,
+                            &mut tab_segments,
                             tab_line_metrics.take(),
                         );
                         tab_wrapped_line = false;
@@ -4490,6 +4506,7 @@ pub(super) fn build_tabbed_line(
                         &mut result_lines,
                         &mut all_chunks,
                         &mut justify_from,
+                        &mut tab_segments,
                         tab_line_metrics.take(),
                     );
                     tab_wrapped_line = false;
@@ -4570,6 +4587,7 @@ pub(super) fn build_tabbed_line(
         let line = finish_line(&mut all_chunks);
         let mut line = TextLine {
             justify_from: std::mem::take(&mut justify_from),
+            tab_segments: std::mem::take(&mut tab_segments),
             total_width: line.total_width.max(current_x),
             ..line
         };
@@ -4600,6 +4618,7 @@ pub(super) fn build_tabbed_line(
         }
     }
 
+    super::bidi::reorder_tabbed_lines(&mut result_lines, cjk.bidi, seen_fonts);
     finish_lines(&mut result_lines, &cjk);
     result_lines
 }
@@ -5585,6 +5604,64 @@ mod tests {
             "x_offset {} != {expected}",
             word.x_offset
         );
+    }
+
+    #[test]
+    fn tabbed_line_orders_right_to_left_text_after_the_tab() {
+        // "ab<tab>שלום עולם" (sverrejb/docxide-pdf#190): the Hebrew after the
+        // tab reads right to left from the stop, "עולם" on the left; "ab"
+        // and the stop keep their places. The Hebrew is drawn as one stretch
+        // from its left end (`show_rtl`), as on a line without a tab.
+        let text_run = |text: &str| Run {
+            text: text.to_string(),
+            ..make_run(10.0, VertAlign::Baseline, false)
+        };
+        let tab = Run {
+            is_tab: true,
+            ..make_run(10.0, VertAlign::Baseline, false)
+        };
+        let runs = [text_run("ab"), tab, text_run("שלום עולם")];
+        let mut fonts = HashMap::new();
+        fonts.insert("Arial".to_string(), FontEntry::stub());
+        let stops = [TabStop {
+            position: 100.0,
+            alignment: TabAlignment::Left,
+            leader: None,
+        }];
+        let lines = build_tabbed_line(
+            &runs,
+            &fonts,
+            &stops,
+            0.0,
+            400.0,
+            0.0,
+            0.0,
+            &HashMap::new(),
+            &HashMap::new(),
+            36.0,
+            &[],
+            15,
+            plain_layout(false),
+        );
+        assert_eq!(lines.len(), 1);
+        let line = &lines[0];
+        let texts: Vec<&str> = line.chunks.iter().map(|c| c.text.as_str()).collect();
+        assert_eq!(texts, ["ab", "עולם", "שלום"], "visual order");
+        assert!(line.chunks[0].x_offset.abs() < 0.01);
+        assert!(
+            (line.chunks[1].x_offset - 100.0).abs() < 0.01,
+            "the stretch starts at the stop, not {}",
+            line.chunks[1].x_offset
+        );
+        assert!(line.chunks[2].x_offset > line.chunks[1].x_offset);
+        assert!(line.chunks[1..].iter().all(|c| c.rtl_glyphs));
+        let drawn: Vec<&str> = line
+            .draw_order
+            .iter()
+            .map(|&i| line.chunks[i].text.as_str())
+            .collect();
+        assert_eq!(drawn, ["ab", "עולם", "שלום"], "draw order");
+        assert_eq!(line.justify_from, 1);
     }
 
     #[test]

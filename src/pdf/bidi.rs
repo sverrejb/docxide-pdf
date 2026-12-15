@@ -403,6 +403,91 @@ pub(super) fn reorder_lines(
     }
 }
 
+/// Reorder the lines of a paragraph with tabs (`build_tabbed_line`) for
+/// display. A tab is a segment separator (UAX #9 L1), so each stretch of a
+/// line between tabs (`TextLine::tab_segments`) is ordered on its own from
+/// where its tab stop put it, and the stretches keep their places: Arabic
+/// after "١-<tab>" reads right to left from the stop, as it does without a
+/// tab. Tab stops themselves are still laid out left to right, in w:bidi
+/// paragraphs too.
+pub(super) fn reorder_tabbed_lines(
+    lines: &mut [TextLine],
+    bidi: bool,
+    fonts: &HashMap<String, FontEntry>,
+) {
+    if !has_rtl(lines) {
+        return;
+    }
+    for line in lines.iter_mut() {
+        if !has_rtl(std::slice::from_ref(line)) {
+            continue;
+        }
+        let n = line.chunks.len();
+        let mut bounds: Vec<usize> = line
+            .tab_segments
+            .iter()
+            .copied()
+            .filter(|&b| b > 0 && b < n)
+            .collect();
+        bounds.sort_unstable();
+        bounds.dedup();
+        let mut rest = std::mem::take(&mut line.chunks).into_iter();
+        let mut chunks: Vec<WordChunk> = Vec::with_capacity(n);
+        let mut draw: Vec<usize> = Vec::with_capacity(n);
+        let mut new_bounds: Vec<usize> = Vec::with_capacity(bounds.len());
+        let mut justify_from = line.justify_from;
+        let mut reordered = false;
+        let mut prev = 0;
+        for end in bounds.into_iter().chain(std::iter::once(n)) {
+            if prev > 0 {
+                new_bounds.push(chunks.len());
+            }
+            // Splitting a chunk where its level changes adds chunks, so an
+            // index into the line moves with the stretches before it.
+            if line.justify_from == prev {
+                justify_from = chunks.len();
+            }
+            let seg: Vec<WordChunk> = rest.by_ref().take(end - prev).collect();
+            prev = end;
+            let x0 = seg.first().map_or(0.0, |c| c.x_offset);
+            let mut strip = TextLine {
+                chunks: seg,
+                // No lookahead: the next stretch is past a tab.
+                ends_with_break: true,
+                rtl_paragraph: line.rtl_paragraph,
+                ..TextLine::default()
+            };
+            for c in &mut strip.chunks {
+                c.x_offset -= x0;
+            }
+            strip.total_width = strip.chunks.last().map_or(0.0, |c| c.x_offset + c.width);
+            if has_rtl(std::slice::from_ref(&strip)) {
+                reorder_strips(std::slice::from_mut(&mut strip), bidi, fonts);
+            }
+            let offset = chunks.len();
+            if strip.draw_order.is_empty() {
+                draw.extend(offset..offset + strip.chunks.len());
+            } else {
+                reordered = true;
+                draw.extend(strip.draw_order.iter().map(|&i| i + offset));
+            }
+            chunks.extend(strip.chunks.into_iter().map(|mut c| {
+                c.x_offset += x0;
+                c
+            }));
+        }
+        if line.justify_from >= n {
+            justify_from = chunks.len();
+        }
+        line.chunks = chunks;
+        line.tab_segments = new_bounds;
+        line.justify_from = justify_from;
+        if reordered {
+            line.draw_order = draw;
+        }
+    }
+}
+
 fn reorder_strips(lines: &mut [TextLine], bidi: bool, fonts: &HashMap<String, FontEntry>) {
     let base = u8::from(bidi);
     let by_pdf_name = super::fonts::by_pdf_name(fonts);
