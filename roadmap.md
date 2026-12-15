@@ -563,11 +563,7 @@ Open queue from the large-corpus and focus-fixture rounds:
 - Bench #188 Danish Arial redlines still below 0.23.0 after the balanced-space
   fix (`62628f334`): `a4ebc0e89c…redline_6a343424b7` 29.6 (0.23.0: 55.6),
   `ef7218d9e8…redline_d7962d3334` 45.8 (56.5). Cause not looked for.
-- Header/footer extent (bench #188, 8 documents, the largest cluster): (a) a
-  header paragraph before a non-floating `w:tbl` loses its `w:after` in
-  `measure_header_height` (`Block::Table` branch skips `prev_space_after`;
-  render path unchecked), body 4–10pt high in `clean/b7e67597aa`,
-  `tracking_without_comments/e4a3a561ca`; (b) a full-width wrapSquare `wpg`
+- Header/footer extent (bench #188, 8 documents, the largest cluster): (b) a full-width wrapSquare `wpg`
   in a header paragraph pushes that paragraph and the body down
   (`clean/3936a8fe56`), and an inline `wps` straightConnector1 (cy=0) is
   dropped instead of taking its own line (`clean/e0fe3a82eb`,

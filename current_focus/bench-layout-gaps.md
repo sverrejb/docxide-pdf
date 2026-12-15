@@ -134,13 +134,9 @@ not yet probed against an online export.
 A constant vertical offset on every page costs 30–80 Jaccard even when
 every line breaks the same way.
 
-- **L1a: space after before a header table** (high). Seen in
-  `tracking_without_comments/e4a3a561ca` (−10.1pt) and `clean/b7e67597aa`
-  (−4.05pt). Each offset equals that paragraph's `w:after`. A header paragraph
-  followed by a non-floating `w:tbl` loses its `w:spacing w:after`:
-  the `Block::Table` branch of `measure_header_height` adds the table
-  without `prev_space_after` and then resets it. The render path probably
-  does the same, but that is unchecked.
+- **L1a: space after before a header table**: fixed in `995274fbd`
+  (2026-12-15, online probe; measure and render both dropped it).
+  `e4a3a561ca` 12.4 → 59.9, `b7e67597aa` 10.3 → 45.1.
 - **L1b: header objects that move the header's own text** (medium).
   - `clean/3936a8fe56`: a full-width wrapSquare `wpg` group (585pt on a
     595pt page) anchored in a header paragraph with zero text width. Word
