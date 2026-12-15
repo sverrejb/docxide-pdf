@@ -106,6 +106,25 @@ pub(super) fn read_faces(data: &[u8], face_index: u32) -> Vec<CachedFace> {
         .collect()
 }
 
+/// The CloudFonts folder under each numbered version of Office for Mac's font
+/// cache (UBF8T346G9 is Microsoft's Apple team ID, fixed; the number is the
+/// cache format, 4 in Office 2016–365), oldest first so the newest wins. Its
+/// siblings (PreviewFont, Catalog) hold menu previews, not document fonts.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn office_cloud_font_dirs(cache: &Path) -> Vec<PathBuf> {
+    let mut versions: Vec<u32> = fs::read_dir(cache)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().to_str()?.parse().ok())
+        .collect();
+    versions.sort_unstable();
+    versions
+        .into_iter()
+        .map(|v| cache.join(v.to_string()).join("CloudFonts"))
+        .collect()
+}
+
 fn font_directories(extra: &[PathBuf], system: bool) -> Vec<PathBuf> {
     if !system {
         return extra.iter().rev().cloned().collect();
@@ -124,10 +143,9 @@ fn font_directories(extra: &[PathBuf], system: bool) -> Vec<PathBuf> {
         // loses to Word's SymbolMT, as Mac-Roman-only faces rank below all others.
         dirs.push("/Applications/Microsoft Word.app/Contents/Resources/DFonts".into());
         if let Ok(home) = std::env::var("HOME") {
-            dirs.push(
-                PathBuf::from(&home)
-                    .join("Library/Group Containers/UBF8T346G9.Office/FontCache/4/CloudFonts"),
-            );
+            dirs.extend(office_cloud_font_dirs(
+                &PathBuf::from(&home).join("Library/Group Containers/UBF8T346G9.Office/FontCache"),
+            ));
         }
         dirs.extend([
             "/Library/Fonts".into(),
@@ -188,7 +206,21 @@ mod tests {
         let dirs = font_directories(&[], true);
         let pos = |suffix: &str| dirs.iter().position(|d| d.ends_with(suffix)).unwrap();
         assert!(pos("DFonts") < pos("/System/Library/Fonts"));
-        assert!(pos("CloudFonts") < pos("/System/Library/Fonts"));
+    }
+
+    #[test]
+    fn office_cloud_fonts_take_every_cache_version_newest_last() {
+        let cache = std::env::temp_dir().join(format!("docxide-fontcache-{}", std::process::id()));
+        for d in ["4", "12", "PreviewFont", "Catalog"] {
+            fs::create_dir_all(cache.join(d)).unwrap();
+        }
+        let dirs = office_cloud_font_dirs(&cache);
+        let _ = fs::remove_dir_all(&cache);
+        assert_eq!(
+            dirs,
+            [cache.join("4/CloudFonts"), cache.join("12/CloudFonts")]
+        );
+        assert!(office_cloud_font_dirs(&cache).is_empty());
     }
 
     #[test]
