@@ -319,7 +319,7 @@ pub(super) fn quarter_pt(v: f32) -> f32 {
 /// How a chunk's glyphs are drawn, chosen once for the face and its shadow
 /// and relief copies.
 enum GlyphDraw<'a> {
-    Placed(&'a FontEntry, Vec<(&'a FontEntry, &'a str, f32, f32)>),
+    Placed(&'a FontEntry, &'a [(&'a FontEntry, &'a str, f32, f32)]),
     Extras(Vec<f32>),
     Rtl(&'a FontEntry),
     Fallbacks,
@@ -540,6 +540,23 @@ fn show_placed_faces(
     }
 }
 
+/// One buffer per line instead of one allocation per word. A missing
+/// range still distinguishes unplaced text from an empty placement.
+#[derive(Default)]
+struct LineGridPositions {
+    ranges: Vec<Option<std::ops::Range<usize>>>,
+    positions: Vec<f32>,
+}
+
+impl LineGridPositions {
+    fn get(&self, index: usize) -> Option<&[f32]> {
+        self.ranges
+            .get(index)?
+            .as_ref()
+            .map(|r| &self.positions[r.clone()])
+    }
+}
+
 /// Each chunk's glyph x positions as Word's online export draws them
 /// (`glyph_grid`), for the chunks the rule is known for. Chunks set edge to
 /// edge or a plain space apart share one grid, the line's exact positions;
@@ -552,13 +569,13 @@ fn device_grid(
     chunk_abs_x: &dyn Fn(usize, &WordChunk) -> f32,
     extra_per_gap: f32,
     line_start: (f32, f32),
-) -> Vec<Option<Vec<f32>>> {
+) -> LineGridPositions {
     use super::glyph_grid::{GridGlyph, drawn_positions};
     let flush = |line: &TextLine,
                  x0: f32,
                  seq: &mut Vec<GridGlyph>,
                  members: &mut Vec<(usize, usize)>,
-                 out: &mut [Option<Vec<f32>>]| {
+                 out: &mut LineGridPositions| {
         let px = quarter_pt;
         let shift = if (x0 - line_start.0).abs() < 1e-3 {
             px(line_start.1) - px(x0)
@@ -568,12 +585,18 @@ fn device_grid(
         let drawn = drawn_positions(x0, seq);
         for &(ci, first) in members.iter() {
             let n = line.chunks[ci].text.chars().count();
-            out[ci] = Some(drawn[first..first + n].iter().map(|x| x + shift).collect());
+            let start = out.positions.len();
+            out.positions
+                .extend(drawn[first..first + n].iter().map(|x| x + shift));
+            out.ranges[ci] = Some(start..out.positions.len());
         }
         seq.clear();
         members.clear();
     };
-    let mut out = vec![None; line.chunks.len()];
+    let mut out = LineGridPositions {
+        ranges: vec![None; line.chunks.len()],
+        positions: Vec::new(),
+    };
     let mut seq: Vec<GridGlyph> = Vec::new();
     // The current chunk's glyph advances (`grid_eligible`).
     let mut advances: Vec<(f32, f32)> = Vec::new();
@@ -1509,7 +1532,7 @@ pub(super) fn render_paragraph_lines(
                 line_start,
             )
         } else {
-            Vec::new()
+            LineGridPositions::default()
         };
         let leaders = leader_grid(line, &pdf_name_to_entry, &chunk_abs_x, line_start);
         let gradient_group = gradient_groups(&line.chunks);
@@ -1523,6 +1546,7 @@ pub(super) fn render_paragraph_lines(
 
             // Logical order, so the content stream (and the tags) read the
             // text as written even where bidi stored the chunks visually.
+            let mut glyphs = Vec::new();
             for k in 0..line.chunks.len() {
                 let chunk_idx = line.draw_order.get(k).copied().unwrap_or(k);
                 let chunk = &line.chunks[chunk_idx];
@@ -1788,7 +1812,7 @@ pub(super) fn render_paragraph_lines(
                 let char_extras = mixed
                     .as_ref()
                     .and_then(|m| m.char_extras(chunk_idx, &chunk.text));
-                let grid_xs = leader_xs.or_else(|| grid.get(chunk_idx).and_then(|g| g.as_deref()));
+                let grid_xs = leader_xs.or_else(|| grid.get(chunk_idx));
                 // Scaled glyphs at their measured advances: Word's land 0.15pt
                 // from these on average in char-scale-widths and 0.20pt in a
                 // justified Calibri 85% document, 0.17 and 0.22pt from Tz's nominal
@@ -1825,6 +1849,7 @@ pub(super) fn render_paragraph_lines(
                 let leader_face = leader_char.and_then(fallback_idx).map(|k| fallbacks[k]);
                 // The pen also moves by Tc, the letter spacing.
                 let tc = effective_cs * 1000.0 / chunk.font_size;
+                glyphs.clear();
                 let placed = grid_xs.zip(primary_entry).map(|(xs, &primary)| {
                     let entry = leader_face.unwrap_or(primary);
                     let glyph = |(i, ch): (usize, char), gx: &f32| {
@@ -1840,19 +1865,20 @@ pub(super) fn render_paragraph_lines(
                             face.char_width_1000(ch) + tc,
                         )
                     };
-                    let glyphs: Vec<_> = match leader_char {
-                        Some(c) => xs.iter().map(|gx| glyph((0, c), gx)).collect(),
-                        None => chunk
-                            .text
-                            .char_indices()
-                            .zip(xs)
-                            .map(|(ic, gx)| glyph(ic, gx))
-                            .collect(),
-                    };
-                    (entry, glyphs)
+                    match leader_char {
+                        Some(c) => glyphs.extend(xs.iter().map(|gx| glyph((0, c), gx))),
+                        None => glyphs.extend(
+                            chunk
+                                .text
+                                .char_indices()
+                                .zip(xs)
+                                .map(|(ic, gx)| glyph(ic, gx)),
+                        ),
+                    }
+                    entry
                 });
-                let draw = if let Some((entry, glyphs)) = placed {
-                    GlyphDraw::Placed(entry, glyphs)
+                let draw = if let Some(entry) = placed {
+                    GlyphDraw::Placed(entry, &glyphs)
                 } else if let Some(extras) = char_extras {
                     GlyphDraw::Extras(extras)
                 } else if let Some(entry) = primary_entry.filter(|_| chunk.rtl_glyphs) {
@@ -1966,7 +1992,7 @@ pub(super) fn render_paragraph_lines(
                         match &draw {
                             GlyphDraw::Placed(_, glyphs) => {
                                 let mut pen = 0.0;
-                                for &(_, text, x, advance) in glyphs {
+                                for &(_, text, x, advance) in glyphs.iter() {
                                     show(&mut run, placed_move(&mut pen, x, advance), text);
                                 }
                             }
@@ -2007,7 +2033,7 @@ pub(super) fn render_paragraph_lines(
                     match draw {
                         GlyphDraw::Placed(entry, glyphs) => {
                             let trailing = boundary_space.then_some(" ");
-                            show_placed_faces(content, entry, &glyphs, chunk.font_size, trailing);
+                            show_placed_faces(content, entry, glyphs, chunk.font_size, trailing);
                         }
                         GlyphDraw::Extras(extras) => {
                             // Only the East Asian gaps widen: one Tc per segment, the
