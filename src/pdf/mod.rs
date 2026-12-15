@@ -856,26 +856,21 @@ fn bookmark_page_label(pages: &BookmarkPages, bookmark: &str) -> Option<String> 
 
 pub fn render(doc: &Document, options: &ConvertOptions) -> Result<Vec<u8>, Error> {
     let _splits = layout::SplitCache::begin();
-    // Keep encoded pixels local to this conversion and only for documents
-    // whose fields or section alignment can trigger another layout pass.
-    let mut has_page_fields = false;
-    let mut has_refs = false;
-    for field in body_runs(doc).filter_map(|run| run.field_code.as_ref()) {
-        has_refs |= matches!(field, FieldCode::PageRef(_));
-        if field.is_page_count() {
-            has_page_fields = true;
-            break;
-        }
-    }
-    let mut pictures = (has_page_fields
-        || has_refs
-        || doc.sections.iter().any(|section| {
+    // Word shows body PAGE, NUMPAGES and SECTIONPAGES fields live, not their cached result,
+    // and their values are known only once the document is paginated.
+    let has_page_fields =
+        body_runs(doc).any(|r| r.field_code.as_ref().is_some_and(FieldCode::is_page_count));
+    // The picture cache hashes every picture's bytes, so keep it to documents
+    // that may need another pass (case59: 28 MB of photos, one pass).
+    let may_repeat = has_page_fields
+        || body_runs(doc).any(|r| matches!(r.field_code, Some(FieldCode::PageRef(_))))
+        || doc.sections.iter().any(|s| {
             matches!(
-                section.properties.vertical_align,
+                s.properties.vertical_align,
                 PageVerticalAlign::Center | PageVerticalAlign::Bottom
             )
-        }))
-    .then(images::Pictures::default);
+        });
+    let mut pictures = may_repeat.then(images::Pictures::default);
     let (pdf, page_fields, valign_offsets, moved_refs) =
         render_pass(doc, None, &[], None, options, pictures.as_mut())?;
     if !has_page_fields && !valign_offsets.iter().any(|&off| off > 0.0) && moved_refs.is_none() {

@@ -88,10 +88,14 @@ pub(super) struct Pictures {
 }
 
 impl Pictures {
+    fn get(&self, key: &ImageKey) -> Option<Arc<EncodedPixels>> {
+        self.entries.get(key).cloned()
+    }
+
+    // ponytail: fixed caps bound what a single-pass document holds until render returns.
+    // Only the encoded copies count: the Document already owns the sources.
     fn remember(&mut self, key: &ImageKey, raster: EncodedPixels) {
-        let cost = key.data.capacity()
-            + raster.data.capacity()
-            + raster.mask.as_ref().map_or(0, Vec::capacity);
+        let cost = raster.data.capacity() + raster.mask.as_ref().map_or(0, Vec::capacity);
         if self.entries.len() < 128 && self.bytes + cost <= 12 * 1024 * 1024 {
             self.entries.insert(key.clone(), Arc::new(raster));
             self.bytes += cost;
@@ -835,11 +839,7 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
                 let soft_edge = img.soft_edge.as_ref();
                 let job = JpegJob {
                     key: key.clone(),
-                    cached: self
-                        .pictures
-                        .as_ref()
-                        .and_then(|cache| cache.entries.get(key))
-                        .cloned(),
+                    cached: self.pictures.as_ref().and_then(|cache| cache.get(key)),
                     img: img.clone(),
                     xobj_ref,
                     soft_edge: soft_edge.map(|se| (self.next_ref(), se.radius / display_width)),
@@ -849,12 +849,7 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
                 self.jpeg_jobs.push(job);
             }
             ImageFormat::Png | ImageFormat::Bmp => {
-                if let Some(pixels) = self
-                    .pictures
-                    .as_ref()
-                    .and_then(|cache| cache.entries.get(key))
-                    .cloned()
-                {
+                if let Some(pixels) = self.pictures.as_ref().and_then(|cache| cache.get(key)) {
                     self.write_raster(xobj_ref, &pixels, None);
                     return xobj_ref;
                 }
@@ -1024,33 +1019,21 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
                     return xobj_ref;
                 }
 
-                let mut mask = None;
-                let smask_ref = if has_alpha {
-                    let compressed_alpha = crate::compression::zlib(&alpha_data, 6);
-                    let mask_ref = self.next_ref();
-                    // Alpha mask: no interpolate (matches Word's output on case12).
-                    write_gray_mask_xobject(self.pdf, mask_ref, &compressed_alpha, w, h, false);
-                    mask = Some(compressed_alpha);
-                    Some(mask_ref)
-                } else {
-                    None
-                };
-
+                let mask = has_alpha.then(|| crate::compression::zlib(&alpha_data, 6));
                 let rgb = image::RgbImage::from_raw(w, h, rgb_data)
                     .expect("RGB data size matches dimensions");
                 let jpeg = if self.fast { None } else { encode_jpeg(&rgb) };
                 let (filter, data) = encode_rgb(rgb.as_raw(), jpeg);
-                write_image_xobject(self.pdf, xobj_ref, &data, filter, (w, h), 3, smask_ref);
+                let pixels = EncodedPixels {
+                    size: (w, h),
+                    filter,
+                    data,
+                    mask,
+                };
+                // Alpha mask: no interpolate (matches Word's output on case12).
+                self.write_raster(xobj_ref, &pixels, None);
                 if let Some(cache) = &mut self.pictures {
-                    cache.remember(
-                        key,
-                        EncodedPixels {
-                            size: (w, h),
-                            filter,
-                            data,
-                            mask,
-                        },
-                    );
+                    cache.remember(key, pixels);
                 }
             }
             ImageFormat::Emf | ImageFormat::Svg => {
