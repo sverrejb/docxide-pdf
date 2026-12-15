@@ -282,6 +282,7 @@ struct ParagraphRunDefaults {
     ligatures: bool,
     number_forms: crate::model::NumberForms,
     ligatures_allowed: bool,
+    latinless_fonts: std::sync::Arc<std::collections::HashSet<String>>,
     position: Option<f32>,
     east_asia_font: Option<String>,
     cs_font: Option<String>,
@@ -375,6 +376,7 @@ impl ParagraphRunDefaults {
                     .unwrap_or(defaults.number_forms.form),
             },
             ligatures_allowed: defaults.ligatures_allowed,
+            latinless_fonts: defaults.latinless_fonts.clone(),
             position: run.and_then(|r| r.position).or(defaults.position),
             east_asia_font: style_or_clone(|r| r.east_asia_font.as_ref(), &defaults.east_asia_font),
             cs_font: style_or_clone(|r| r.cs_font.as_ref(), &defaults.cs_font),
@@ -432,6 +434,11 @@ impl ParagraphRunDefaults {
             .cs_font
             .or_else(|| char_style.and_then(|cs| cs.cs_font.clone()))
             .or_else(|| self.cs_font.clone());
+        let latin_font = own
+            .font_name
+            .clone()
+            .or_else(|| char_style_font_name.clone())
+            .unwrap_or_else(|| self.font_name.clone());
         let (font_name, font_size, bold, italic) = if complex.applies() {
             (
                 cs_font_name
@@ -455,8 +462,15 @@ impl ParagraphRunDefaults {
             )
         };
 
+        // Persian "B Zar" / "B Nazanin" declare only the Arabic code page: Word
+        // draws a w:rtl run's Latin letters and digits in it in the Latin font
+        // (persian_watershed: "6014226" in Calibri Bold, Courier New once the
+        // theme's Latin font is; persian_thesis: "EEG", "29" in Calibri).
+        let latin_font_name =
+            (complex.applies() && self.latinless_fonts.contains(&font_name)).then_some(latin_font);
         Run {
             font_size,
+            latin_font_name,
             font_name,
             east_asia_font_name: own
                 .east_asia_font
@@ -732,7 +746,10 @@ fn split_run_by_script(run: Run) -> Vec<Run> {
     let code_page_fallback = (is_code_page_variant(&run.font_name)
         && run.text.chars().any(is_non_latin_letter))
     .then(|| "Calibri".to_string());
-    if run.text.is_empty() || (ea_font.is_none() && !has_cs && code_page_fallback.is_none()) {
+    let latin_font = run.latin_font_name.clone();
+    if run.text.is_empty()
+        || (ea_font.is_none() && !has_cs && code_page_fallback.is_none() && latin_font.is_none())
+    {
         return vec![run];
     }
     // Word draws complex-script letters in the cs font, in Arial when the
@@ -749,6 +766,8 @@ fn split_run_by_script(run: Run) -> Vec<Run> {
             ea_font.as_ref()
         } else if code_page_fallback.is_some() && is_non_latin_letter(ch) {
             code_page_fallback.as_ref()
+        } else if ch.is_ascii_digit() || (ch.is_alphabetic() && !is_non_latin_letter(ch)) {
+            latin_font.as_ref()
         } else {
             None
         }
@@ -2276,6 +2295,30 @@ mod tests {
         };
         assert_eq!(split(None), expect("Arial"));
         assert_eq!(split(Some("Tahoma")), expect("Tahoma"));
+    }
+
+    #[test]
+    fn latin_letters_and_digits_leave_a_latinless_cs_font() {
+        // persian_watershed / persian_thesis: a w:rtl run in "B Zar", whose
+        // w:sig lists only the Arabic code page, draws "EEG 29" in Calibri.
+        let mut r = run("EEG 29 (سلام)", None, None);
+        r.font_name = "B Zar".into();
+        r.cs_font_name = Some("B Zar".into());
+        r.latin_font_name = Some("Calibri".into());
+        let got: Vec<(String, String)> = split_run_by_script(r)
+            .into_iter()
+            .map(|r| (r.text, r.font_name))
+            .collect();
+        let seg = |t: &str, f: &str| (t.to_string(), f.to_string());
+        assert_eq!(
+            got,
+            [
+                seg("EEG 29 ", "Calibri"),
+                seg("(", "B Zar"),
+                seg("سلام", "B Zar"),
+                seg(")", "B Zar")
+            ]
+        );
     }
 
     #[test]

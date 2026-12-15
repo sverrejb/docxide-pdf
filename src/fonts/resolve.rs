@@ -1131,6 +1131,7 @@ mod tests {
                         alt_name,
                         family,
                         charset: None,
+                        latin_code_page: true,
                     };
                     (name.to_string(), e)
                 })

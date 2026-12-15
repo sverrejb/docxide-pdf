@@ -293,6 +293,10 @@ pub struct FontTableEntry {
     /// Windows charset byte (`w:charset`, hex in the XML): 0x80 Shift-JIS, 0x81 Hangul,
     /// 0x86 GB2312, 0x88 Big5. Word keys missing-font substitution on it.
     pub charset: Option<u8>,
+    /// False when `w:sig` lists code pages (`csb0`) without Latin-1: Word then
+    /// draws Latin letters and digits of a complex-script run in this font in
+    /// the run's Latin font (`Run::latin_font_name`).
+    pub latin_code_page: bool,
 }
 
 pub type FontTable = HashMap<String, FontTableEntry>;
@@ -963,6 +967,9 @@ pub struct Run {
     pub east_asia_hint: bool,
     /// `w:rFonts@cs`: the font for complex-script letters (Arabic, Hebrew, Thai, …).
     pub cs_font_name: Option<String>,
+    /// A complex-script run's Latin font, for its Latin letters and digits,
+    /// when its cs font declares no Latin code page (`FontTableEntry::latin_code_page`).
+    pub latin_font_name: Option<String>,
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
@@ -1165,6 +1172,7 @@ impl Default for Run {
             east_asia_font_name: None,
             east_asia_hint: false,
             cs_font_name: None,
+            latin_font_name: None,
             bold: false,
             italic: false,
             underline: false,

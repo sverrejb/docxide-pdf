@@ -1096,8 +1096,12 @@ not, so the cases score J 50–64 with every word in place); empty w:rtl
 marks in table cells: persian_watershed's (cs "B Zar", Latin theme Calibri,
 bold, 11pt) measure like Calibri in Word, while probes of body marks and
 persian_classroom's cells (cs B Mitra, altName Arial) take the cs font —
-probe a cell with a missing no-altName cs font before changing
-`paragraph_mark_run`; MV Boli (Thaana rescue, dhivehi_performance_review_form
+Latin letters and digits of a w:rtl run whose cs font declares only the
+Arabic code page go to the Latin font (`Run::latin_font_name`) only when
+Word has that font: persian_classroom's digits in B Mitra runs (Latin font
+IRANYekan, missing) stay Arial, B Mitra's altName; we split at parse time,
+where availability is unknown, and draw them in IRANYekan's Calibri (J 70.3
+-> 67.9); MV Boli (Thaana rescue, dhivehi_performance_review_form
 draws boxes) is not vendored: copy mvboli.ttf from Windows into the assets
 repo; double and art page borders draw too thick
 (persian_health_training_curriculum, persian_classroom_anxiety_questionnaire);

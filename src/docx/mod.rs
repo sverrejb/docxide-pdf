@@ -156,11 +156,7 @@ fn comment_ranges(root: roxmltree::Node) -> CommentRanges {
             let text_before = n
                 .ancestors()
                 .find(|a| a.has_tag_name((WML_NS, "p")))
-                .is_some_and(|p| {
-                    p.descendants()
-                        .take_while(|d| *d != n)
-                        .any(|d| has_text(d))
-                });
+                .is_some_and(|p| p.descendants().take_while(|d| *d != n).any(|d| has_text(d)));
             if !text_before {
                 unballooned.extend(id(n));
             }
@@ -1123,6 +1119,13 @@ fn parse_zip<R: Read + std::io::Seek>(
     let rels = parse_part_relationships(zip, "word/document.xml");
     let ft = parse_font_table(zip);
     let (embedded_fonts, font_table) = (ft.embedded_fonts, ft.font_table);
+    styles.defaults.latinless_fonts = std::sync::Arc::new(
+        font_table
+            .iter()
+            .filter(|(_, e)| !e.latin_code_page)
+            .map(|(name, _)| name.clone())
+            .collect(),
+    );
     let mut media = media::MediaParts::default();
     let (footnotes, footnote_separator) = parse_footnotes(
         zip,

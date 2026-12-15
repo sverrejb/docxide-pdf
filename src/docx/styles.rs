@@ -65,6 +65,9 @@ pub(super) struct StyleDefaults {
     /// 12 and 14 alone nor without a settings part (Word online probes
     /// 2026-12-03: Calibri "fi ti" draws its liga glyphs only then).
     pub(super) ligatures_allowed: bool,
+    /// fontTable fonts whose `w:sig` declares no Latin-1 code page
+    /// (`FontTableEntry::latin_code_page`).
+    pub(super) latinless_fonts: std::sync::Arc<std::collections::HashSet<String>>,
     pub(super) position: Option<f32>,
     pub(super) bold: bool,
     pub(super) italic: bool,
