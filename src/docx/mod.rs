@@ -1123,7 +1123,12 @@ fn parse_zip<R: Read + std::io::Seek>(
         font_table
             .iter()
             .filter(|(_, e)| !e.latin_code_page)
-            .map(|(name, _)| name.clone())
+            .map(|(name, e)| {
+                let stand_in = e.alt_name.clone().unwrap_or_else(|| {
+                    crate::fonts::family_fallback(Some(e.family), e.charset).to_string()
+                });
+                (name.clone(), stand_in)
+            })
             .collect(),
     );
     let mut media = media::MediaParts::default();

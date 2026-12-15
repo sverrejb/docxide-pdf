@@ -1095,6 +1095,33 @@ mod tests {
     }
 
     #[test]
+    fn latin_letters_in_a_latinless_cs_font_chain_to_its_stand_in() {
+        // persian_classroom: Word keeps the digits in B Mitra's altName Arial
+        // when the Latin font is missing, so the chain ends there.
+        let document = format!(
+            r#"<w:document xmlns:w="{WML_NS}"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="B Mitra"/><w:rtl/></w:rPr><w:t>EEG 29 سلام</w:t></w:r></w:p><w:sectPr/></w:body></w:document>"#
+        );
+        let fonts = format!(
+            r#"<w:fonts xmlns:w="{WML_NS}"><w:font w:name="B Mitra"><w:altName w:val="Arial"/><w:charset w:val="B2"/><w:family w:val="auto"/><w:sig w:usb0="00002001" w:usb1="80000000" w:usb2="00000008" w:usb3="00000000" w:csb0="00000040" w:csb1="00000000"/></w:font></w:fonts>"#
+        );
+        let parsed = crate::docx::parse_parts(&[
+            ("word/document.xml", &document),
+            ("word/fontTable.xml", &fonts),
+        ]);
+        let crate::model::Block::Paragraph(para) = &parsed.sections[0].blocks[0] else {
+            panic!("expected a paragraph");
+        };
+        let got: Vec<(&str, &str)> = para
+            .runs
+            .iter()
+            .map(|r| (r.text.as_str(), r.font_name.as_str()))
+            .collect();
+        // The Arabic is shaped into presentation forms; its font is what counts.
+        assert_eq!(got[0], ("EEG 29 ", "Calibri;B Mitra;Arial"));
+        assert_eq!(got[1].1, "B Mitra");
+    }
+
+    #[test]
     fn bidi_paragraph_mark_takes_the_complex_script_size() {
         // mark-probe (Word online 2026-12-15), empty paragraphs.
         let mark = r#"<w:rPr><w:rFonts w:ascii="Courier New" w:cs="Arial"/><w:sz w:val="20"/><w:szCs w:val="32"/></w:rPr>"#;

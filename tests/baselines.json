@@ -12311,8 +12311,8 @@
     "a11y_text": 0.9569
   },
   "scraped/persian_classroom_anxiety_questionnaire": {
-    "jaccard": 0.6788,
-    "ssim": 0.6825
+    "jaccard": 0.7026,
+    "ssim": 0.719
   },
   "scraped/persian_health_training_curriculum": {
     "jaccard": 0.6447,

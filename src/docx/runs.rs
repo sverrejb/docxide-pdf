@@ -282,7 +282,7 @@ struct ParagraphRunDefaults {
     ligatures: bool,
     number_forms: crate::model::NumberForms,
     ligatures_allowed: bool,
-    latinless_fonts: std::sync::Arc<std::collections::HashSet<String>>,
+    latinless_fonts: std::sync::Arc<HashMap<String, String>>,
     position: Option<f32>,
     east_asia_font: Option<String>,
     cs_font: Option<String>,
@@ -466,8 +466,14 @@ impl ParagraphRunDefaults {
         // draws a w:rtl run's Latin letters and digits in it in the Latin font
         // (persian_watershed: "6014226" in Calibri Bold, Courier New once the
         // theme's Latin font is; persian_thesis: "EEG", "29" in Calibri).
-        let latin_font_name =
-            (complex.applies() && self.latinless_fonts.contains(&font_name)).then_some(latin_font);
+        // Only when Word has the Latin font: persian_classroom's digits in
+        // "B Mitra" (altName Arial) runs whose Latin "IRANYekan" is missing
+        // stay Arial. The chain lets `register_font` pick the first installed.
+        let latin_font_name = self
+            .latinless_fonts
+            .get(&font_name)
+            .filter(|_| complex.applies())
+            .map(|stand_in| format!("{latin_font};{font_name};{stand_in}"));
         Run {
             font_size,
             latin_font_name,

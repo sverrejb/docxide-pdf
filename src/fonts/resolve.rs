@@ -151,7 +151,7 @@ fn is_bahnschrift(name: &str) -> bool {
 /// roman is Sakkal Majalla, modern Tahoma, any other family Arial; Hebrew roman
 /// is Times New Roman, auto and swiss Arial. Persian "B Zar"/"B Nazanin"
 /// entries are B2 auto, so their text is Arial, not Calibri.
-fn family_fallback(family: Option<FontFamily>, charset: Option<u8>) -> &'static str {
+pub(crate) fn family_fallback(family: Option<FontFamily>, charset: Option<u8>) -> &'static str {
     match (charset, family) {
         (Some(0xB2), Some(FontFamily::Roman)) => "Sakkal Majalla",
         (Some(0xB2), Some(FontFamily::Modern)) => "Tahoma",

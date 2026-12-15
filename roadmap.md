@@ -1092,12 +1092,7 @@ tabs on its own (`bidi::reorder_tabbed_lines`, #190), without the lookahead
 past the tab or onto the next line that untabbed lines use for trailing
 neutrals; Word's right-to-left lines end 0.3–0.5pt past the right margin
 where ours end on it (rtl-tab-reorder, rtl-tab-stops: every line, tabbed or
-not, so the cases score J 50–64 with every word in place); Latin letters and digits of a w:rtl run whose cs font declares only the
-Arabic code page go to the Latin font (`Run::latin_font_name`) only when
-Word has that font: persian_classroom's digits in B Mitra runs (Latin font
-IRANYekan, missing) stay Arial, B Mitra's altName; we split at parse time,
-where availability is unknown, and draw them in IRANYekan's Calibri (J 70.3
--> 67.9); MV Boli (Thaana rescue, dhivehi_performance_review_form
+not, so the cases score J 50–64 with every word in place); MV Boli (Thaana rescue, dhivehi_performance_review_form
 draws boxes) is not vendored: copy mvboli.ttf from Windows into the assets
 repo; double and art page borders draw too thick
 (persian_health_training_curriculum, persian_classroom_anxiety_questionnaire);

@@ -21,7 +21,7 @@ pub(crate) use encoding::{
     drawn_char_count, encode_as_gids, is_non_drawing_format_char, to_winansi_bytes, winansi_to_char,
 };
 pub(crate) use resolve::{
-    FontContext, FontRefs, hhea_box, is_cjk_family, register_font, rescue_fonts,
+    FontContext, FontRefs, family_fallback, hhea_box, is_cjk_family, register_font, rescue_fonts,
 };
 
 /// Metrics extracted from a font file during embedding. Does not include font resolution

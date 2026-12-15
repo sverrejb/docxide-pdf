@@ -66,8 +66,9 @@ pub(super) struct StyleDefaults {
     /// 2026-12-03: Calibri "fi ti" draws its liga glyphs only then).
     pub(super) ligatures_allowed: bool,
     /// fontTable fonts whose `w:sig` declares no Latin-1 code page
-    /// (`FontTableEntry::latin_code_page`).
-    pub(super) latinless_fonts: std::sync::Arc<std::collections::HashSet<String>>,
+    /// (`FontTableEntry::latin_code_page`), each with the face Word draws
+    /// it in when missing: its altName, else `family_fallback`.
+    pub(super) latinless_fonts: std::sync::Arc<HashMap<String, String>>,
     pub(super) position: Option<f32>,
     pub(super) bold: bool,
     pub(super) italic: bool,
