@@ -3860,8 +3860,35 @@
     "b1beca1094db19d216fe3c077537907d993b4039f64059f5279f2eb4111122a1",
     "344aa614acec1447c46c090d27d08b9c9504cd91b57c5c2d9752d2d7e0b3f028"
   ],
+  "scraped/arabic_english_mixed_bidi": [
+    "e373b8b3ef364c970ba23eec92127b6c18bb04ef2d492261452f79e8fa942a76"
+  ],
+  "scraped/arabic_morocco_consumer_price_index": [
+    "04092b177214ed8a3841c5d0e240351a3631e09cfd79f313c699f7fe59d5c878",
+    "bbe23613c6f9bc8908bf8aa55587fb61976e4e5627e94bbdcc717def9c9efd36",
+    "2fdc1c290543db381889ebca8068e83e906b7fa429d6df269794a417faceb16e"
+  ],
   "scraped/arabic_rice_benefits_article": [
     "ebec347ceadaaf97688fa7f02149e2f4dc613f990e507afd57f74b6f0617c4fb"
+  ],
+  "scraped/arabic_uae_food_security": [
+    "68dc1e2c2ba38d45a0a2397af11af30bf866243334825b562076a4420d32e668",
+    "b362d483ca3ee20add0d17b3dc3cea6c43a2a7573eb5d633c561c72fbd033435",
+    "7d2b2f8e4d674818c4de53bd982899bd24aa41b2120ccb20a1d5bb5ca4506b1a",
+    "126623ee8aab3d170be02b12494e6507c0bbcc66f38e5bd37ca3d3818da88cad",
+    "b321eb1fe14b7060b8d8cdf4000a0e2ae4e16e9353ef96e8aaaedcee67897463",
+    "df34a05a2ae688fc641373551ad2d8d80fcc9dabd4fdb199722325b10f21a81b",
+    "70818e5cf44111b1a3b24675311ae225f4b2f6536c16c7b741f2fdbc6027deee",
+    "d5f3de36bab685a7f1d636579e50fcb77f6903643397f6e49990a9f446e93209",
+    "201dd1ea7a476692551ab4f6729d64d99fecb5112095ef1ca25f4e27e08f358f"
+  ],
+  "scraped/arabic_uae_renewable_energy": [
+    "b9aa4017b3d459a16882629b21d46d5971a7b088962ffd10f9db5af89e8b528d",
+    "f13ccd895abe7a74f3d2a6f1fada869b47da2f15f8bd3dc8edda643aa46ce4fd",
+    "1dd1b69e8984042dac04979e992808a0bcab84b4b0c4776725de1cc5d13eca20",
+    "3e2c0749cd93c619a3728f013d7d02daaaaa149befdf166eafe6a5360ef21461",
+    "58ae907fa9fc666baedd0a335ebde80ddc134ef62b054c935b4517b96296dd99",
+    "8bb2a99e4e98576e4f49270927ab01b7beee8943c2db2de95b2fc6553bfdeffd"
   ],
   "scraped/arizona_physical_education_standards": [
     "920eeef9a00544248cae967db8fb86a73db930d297b0d5571850614705f969d9",
@@ -4496,6 +4523,10 @@
   ],
   "scraped/destination_loyalty_tourism_study": [
     "1d006fa91c495fb3c28bbc0cfbd6b975cdef3a16a4c8c3647111f9e13bfceabd"
+  ],
+  "scraped/dhivehi_performance_review_form": [
+    "bd047289ce6759a3e6fdb7ebc022bfb3697cd2322c05303d47855da294ccee5c",
+    "11d816d0a6ad3a053dbd48e9fcde13f59de246a1052183fc4fc3031986da3901"
   ],
   "scraped/dialysis_treatment_transition_guide": [
     "37b8ae4e1898741d98a2f3fc5b1777388259a5fe441df1b1aad2729a9bad97ee"
@@ -5322,6 +5353,24 @@
     "d07c501e7adb4f5153e44e01fe495c7238397c024a06e763840fb03bafd07607",
     "2794c2bcf951f30e773b49cc9a816bb71f5eddae44d4804fad342a533dd72d3d"
   ],
+  "scraped/persian_classroom_anxiety_questionnaire": [
+    "eda1f631bfb7257dc7d6e050f6e6571939a8ea9743451bd5dde0f38102bd8819",
+    "d3f3a00e0124dfc710ec6fecd97d82e856e8235af03ad9066def9f5152ce1c31",
+    "102b154944af3c4e869b09f7fb3da2e1449b7c875a6aeb8e0b98f55e3051601e"
+  ],
+  "scraped/persian_health_training_curriculum": [
+    "75c203a161c254f4f972631253d2252b3b129e8f9b412dc61f13316e62a55857"
+  ],
+  "scraped/persian_isfahan_livestock_statistics": [
+    "d5b5485767962c8655dd33e14006ecbae045f83aad06e7aa6ffea048a6fb31c3"
+  ],
+  "scraped/persian_thesis_defense_notice": [
+    "966057a70ce176b8652956ce83313c8d383faa24149238ed868e963f54c40432",
+    "491669e9dfc3fc3153b2f4910c17524f8904ff75d415665defb5703f8452a199"
+  ],
+  "scraped/persian_watershed_course_list": [
+    "bebb9b6a92bb91fb346659af8a83292865ac5aa427a850f24dcf9cdb16915da5"
+  ],
   "scraped/physical_education_curriculum_map": [
     "159cb9cb1a2705b9a7109bdc9d7f7179f8574e87bebc539fa92312e775589ca1"
   ],
@@ -5457,6 +5506,10 @@
   "scraped/renewable_dispatch_committee_agenda": [
     "f2b732e1a3bd56914507bab4c8da9384f0c008146c3a4faf58be1c55ffed81b2",
     "702808c2db75dc4beb23638e120198670f7152ec6eeb4ed3ee20b70993b02cf2"
+  ],
+  "scraped/rfonts_script_tester": [
+    "1cd7cbe83735e3030e28c486c5345a7ae0d7409b3e6eaf2f70ea32d55d9da606",
+    "381a88b047cefeed44a3aa68f6409d58eab97355f906f899c52666d4e033a466"
   ],
   "scraped/romanian_candidate_declaration_form_f2": [
     "6aaf3179a2d15efa2d1d9a774bf9b2e816213e2fd461c6d468f74a50c94294ef",

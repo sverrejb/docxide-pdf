@@ -10937,6 +10937,14 @@
     "a11y_struct": 0.993,
     "a11y_text": 1.0
   },
+  "scraped/arabic_english_mixed_bidi": {
+    "jaccard": 0.8233,
+    "ssim": 0.879
+  },
+  "scraped/arabic_morocco_consumer_price_index": {
+    "jaccard": 0.3742,
+    "ssim": 0.7203
+  },
   "scraped/arabic_rice_benefits_article": {
     "jaccard": 0.7812,
     "ssim": 0.8772,
@@ -10946,6 +10954,14 @@
     "ua_deficit": 0,
     "a11y_struct": 1.0,
     "a11y_text": 0.0
+  },
+  "scraped/arabic_uae_food_security": {
+    "jaccard": 0.374,
+    "ssim": 0.5389
+  },
+  "scraped/arabic_uae_renewable_energy": {
+    "jaccard": 0.6609,
+    "ssim": 0.7433
   },
   "scraped/arizona_physical_education_standards": {
     "jaccard": 0.8022,
@@ -11486,6 +11502,10 @@
     "ua_deficit": 0,
     "a11y_struct": 1.0,
     "a11y_text": 1.0
+  },
+  "scraped/dhivehi_performance_review_form": {
+    "jaccard": 0.1729,
+    "ssim": 0.4207
   },
   "scraped/dialysis_treatment_transition_guide": {
     "jaccard": 0.9501,
@@ -12290,6 +12310,26 @@
     "a11y_struct": 0.9783,
     "a11y_text": 0.9569
   },
+  "scraped/persian_classroom_anxiety_questionnaire": {
+    "jaccard": 0.7026,
+    "ssim": 0.719
+  },
+  "scraped/persian_health_training_curriculum": {
+    "jaccard": 0.4177,
+    "ssim": 0.6334
+  },
+  "scraped/persian_isfahan_livestock_statistics": {
+    "jaccard": 0.9197,
+    "ssim": 0.9227
+  },
+  "scraped/persian_thesis_defense_notice": {
+    "jaccard": 0.4621,
+    "ssim": 0.7647
+  },
+  "scraped/persian_watershed_course_list": {
+    "jaccard": 0.1405,
+    "ssim": 0.5256
+  },
   "scraped/physical_education_curriculum_map": {
     "jaccard": 0.9125,
     "ssim": 0.9697,
@@ -12515,6 +12555,10 @@
     "ua_deficit": 0,
     "a11y_struct": 0.9717,
     "a11y_text": 1.0
+  },
+  "scraped/rfonts_script_tester": {
+    "jaccard": 0.6951,
+    "ssim": 0.9072
   },
   "scraped/romanian_candidate_declaration_form_f2": {
     "jaccard": 0.6595,
