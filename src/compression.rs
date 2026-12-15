@@ -50,6 +50,8 @@ fn level(smallest_level: u8) -> u8 {
 
 /// Compress as in `zlib`, stopping if the output prefix already rules out
 /// using this stream. The predicate must stay true for all larger sizes.
+/// Matches `zlib` byte for byte at level 6 (the unit test), not at level 1:
+/// streaming output there changes the fast compressor's blocks.
 pub(crate) fn zlib_until(
     data: &[u8],
     smallest_level: u8,
@@ -62,26 +64,20 @@ pub(crate) fn zlib_until(
 
     let flags = create_comp_flags_from_zip_params(level(smallest_level).into(), 1, 0);
     let mut encoder = CompressorOxide::new(flags);
-    let mut output = Vec::new();
-    let mut discarded = false;
+    // compress_to_vec_zlib's reservation.
+    let mut output = Vec::with_capacity(data.len() / 2);
     let (status, consumed) = compress_to_output(&mut encoder, data, TDEFLFlush::Finish, |block| {
         if discard(output.len() + block.len()) {
-            discarded = true;
             return false;
         }
         output.extend_from_slice(block);
         true
     });
-    if discarded {
+    // The callback refusing a block is the only way an in-memory Finish stops early.
+    if status == TDEFLStatus::PutBufFailed {
         return None;
     }
-    if status != TDEFLStatus::Done || consumed != data.len() {
-        // Never return a partial stream if compression failed for another reason.
-        output = zlib(data, smallest_level);
-        if discard(output.len()) {
-            return None;
-        }
-    }
+    debug_assert!(status == TDEFLStatus::Done && consumed == data.len());
     Some(output)
 }
 
