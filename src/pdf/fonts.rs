@@ -784,5 +784,8 @@ pub(super) fn collect_and_register_fonts(
         font_order.push("Helvetica".to_string());
     }
 
+    for entry in seen_fonts.values_mut() {
+        entry.prepare_ascii();
+    }
     (seen_fonts, font_order)
 }

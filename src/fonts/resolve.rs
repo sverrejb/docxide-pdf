@@ -845,6 +845,7 @@ pub(crate) fn register_font(
             plain_ascender_ratio: Some(r.metrics.plain_ascender_ratio),
             leading_ratio: Some(r.metrics.leading_ratio),
             drop_slack_ratio: Some(r.metrics.drop_slack_ratio),
+            ascii: None,
             char_to_gid: Some(r.metrics.char_to_gid),
             notdef_codes: r.metrics.notdef_codes,
             char_widths_1000: Some(r.metrics.char_widths_1000),
