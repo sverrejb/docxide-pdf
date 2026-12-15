@@ -106,25 +106,6 @@ pub(super) fn read_faces(data: &[u8], face_index: u32) -> Vec<CachedFace> {
         .collect()
 }
 
-/// The CloudFonts folder under each numbered version of Office's font cache
-/// (the number is the cache format, 4 in Office 2016–365, on Mac and Windows),
-/// oldest first so the newest wins. Its siblings (PreviewFont, Catalog) hold
-/// menu previews, not document fonts.
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
-fn office_cloud_font_dirs(cache: &Path) -> Vec<PathBuf> {
-    let mut versions: Vec<u32> = fs::read_dir(cache)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| e.file_name().to_str()?.parse().ok())
-        .collect();
-    versions.sort_unstable();
-    versions
-        .into_iter()
-        .map(|v| cache.join(v.to_string()).join("CloudFonts"))
-        .collect()
-}
-
 fn font_directories(extra: &[PathBuf], system: bool) -> Vec<PathBuf> {
     if !system {
         return extra.iter().rev().cloned().collect();
@@ -135,6 +116,7 @@ fn font_directories(extra: &[PathBuf], system: bool) -> Vec<PathBuf> {
     // here outrank earlier ones. Platform-specific system font directories first.
     #[cfg(target_os = "macos")]
     {
+        let home = std::env::var_os("HOME").map(PathBuf::from);
         // Word for Mac keeps its fonts (Calibri, Cambria, Aptos, …) out of the
         // system folders: bundled in the app and downloaded to Office's cloud
         // cache. Lowest priority, so they only fill families the host lacks:
@@ -142,19 +124,19 @@ fn font_directories(extra: &[PathBuf], system: bool) -> Vec<PathBuf> {
         // Roman 5.01, not DFonts' 7.00 with lineGap 0). Apple's Symbol still
         // loses to Word's SymbolMT, as Mac-Roman-only faces rank below all others.
         dirs.push("/Applications/Microsoft Word.app/Contents/Resources/DFonts".into());
-        if let Ok(home) = std::env::var("HOME") {
-            // UBF8T346G9 is Microsoft's Apple team ID: the Office app group, fixed.
-            dirs.extend(office_cloud_font_dirs(
-                &PathBuf::from(&home).join("Library/Group Containers/UBF8T346G9.Office/FontCache"),
-            ));
+        if let Some(home) = &home {
+            // UBF8T346G9 is Microsoft's Apple team ID (the Office app group).
+            // The scan descends into every cache version's CloudFonts; the
+            // PreviewFont siblings only add menu-preview families (msofp_*).
+            dirs.push(home.join("Library/Group Containers/UBF8T346G9.Office/FontCache"));
         }
         dirs.extend([
             "/Library/Fonts".into(),
             "/System/Library/Fonts".into(),
             "/System/Library/Fonts/Supplemental".into(),
         ]);
-        if let Ok(home) = std::env::var("HOME") {
-            dirs.push(PathBuf::from(&home).join("Library/Fonts"));
+        if let Some(home) = home {
+            dirs.push(home.join("Library/Fonts"));
         }
     }
 
@@ -172,19 +154,18 @@ fn font_directories(extra: &[PathBuf], system: bool) -> Vec<PathBuf> {
         // families) in the user's profile, not in Windows' font folders; lowest,
         // as on macOS. Fonts installed for one user only (Windows 10 1809+) rank
         // above the system ones, like ~/Library/Fonts.
-        let local = std::env::var("LOCALAPPDATA").ok().map(PathBuf::from);
-        if let Some(local) = &local {
-            dirs.extend(office_cloud_font_dirs(
-                &local.join("Microsoft").join("FontCache"),
-            ));
+        let microsoft =
+            std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Microsoft"));
+        if let Some(microsoft) = &microsoft {
+            dirs.push(microsoft.join("FontCache"));
         }
         if let Ok(windir) = std::env::var("WINDIR") {
             dirs.push(PathBuf::from(windir).join("Fonts"));
         } else {
             dirs.push("C:\\Windows\\Fonts".into());
         }
-        if let Some(local) = local {
-            dirs.push(local.join("Microsoft").join("Windows").join("Fonts"));
+        if let Some(microsoft) = microsoft {
+            dirs.push(microsoft.join("Windows").join("Fonts"));
         }
     }
 
@@ -220,21 +201,6 @@ mod tests {
         let dirs = font_directories(&[], true);
         let pos = |suffix: &str| dirs.iter().position(|d| d.ends_with(suffix)).unwrap();
         assert!(pos("DFonts") < pos("/System/Library/Fonts"));
-    }
-
-    #[test]
-    fn office_cloud_fonts_take_every_cache_version_newest_last() {
-        let cache = std::env::temp_dir().join(format!("docxide-fontcache-{}", std::process::id()));
-        for d in ["4", "12", "PreviewFont", "Catalog"] {
-            fs::create_dir_all(cache.join(d)).unwrap();
-        }
-        let dirs = office_cloud_font_dirs(&cache);
-        let _ = fs::remove_dir_all(&cache);
-        assert_eq!(
-            dirs,
-            [cache.join("4/CloudFonts"), cache.join("12/CloudFonts")]
-        );
-        assert!(office_cloud_font_dirs(&cache).is_empty());
     }
 
     #[test]
