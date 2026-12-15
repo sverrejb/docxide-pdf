@@ -1124,7 +1124,7 @@ Each needs a Word online probe first (corpus refs are print exports); rules in
   bush_fires); one-cell ones are done (`TableTags::top_level`), no rule
   found for the rest.
 
-Backlog (details in `current_focus/A11Y.md`):
+Backlog:
 1. Math speech reads matrices and accents as their contents in order.
 2. Link rects and outline destinations ignore the comment-pane zoom and
    vAlign (no fixture has links with either).
@@ -1132,6 +1132,13 @@ Backlog (details in `current_focus/A11Y.md`):
 4. The space fallback lays U+2002/2003/2009/202F out at U+0020's width.
 5. `anchor_seq` counts per parse pass: textboxes from paragraph-level
    `mc:Choice` sort after every run-level anchor.
+6. A row split across pages never draws the textboxes and connectors
+   anchored in its cells (`render_partial_cell_content` has no
+   `render_cell_floating_shapes`); no fixture yet, `a11y_missing` would show it.
+7. A paragraph wholly in another language could carry `/Lang` on its P
+   instead of a Span.
+8. Anchored SmartArt with a wrap other than wrapNone is laid out inline (no
+   fixture).
 
 ## Other features
 
