@@ -27,6 +27,17 @@ pub(super) struct ParagraphOptions {
     pub style_num_ilvl: Option<u8>,
 }
 
+/// The paragraph's `w:bidi`: its own, else its style's, else the document default.
+pub(super) fn paragraph_bidi<R: std::io::Read + std::io::Seek>(
+    ppr: Option<roxmltree::Node>,
+    para_style: Option<&ParagraphStyle>,
+    ctx: &ParseContext<'_, R>,
+) -> bool {
+    ppr.and_then(|ppr| wml_bool(ppr, "bidi"))
+        .or_else(|| para_style.and_then(|s| s.bidi))
+        .unwrap_or(ctx.styles.defaults.bidi)
+}
+
 pub(super) fn build_paragraph<R: std::io::Read + std::io::Seek>(
     node: roxmltree::Node,
     ctx: &mut ParseContext<'_, R>,
@@ -83,10 +94,7 @@ pub(super) fn build_paragraph<R: std::io::Read + std::io::Seek>(
 
     let (auto_space_de, auto_space_dn) = auto_space(ppr, para_style);
 
-    let bidi = ppr
-        .and_then(|ppr| wml_bool(ppr, "bidi"))
-        .or_else(|| para_style.and_then(|s| s.bidi))
-        .unwrap_or(ctx.styles.defaults.bidi);
+    let bidi = paragraph_bidi(ppr, para_style, ctx);
 
     let num_pr = ppr.and_then(|ppr| wml(ppr, "numPr"));
     let style_num = opts.style_num_id.as_deref();
@@ -1084,6 +1092,30 @@ mod tests {
             assert_eq!(para.runs[0].font_name, font);
             assert_eq!(para.runs[0].font_size, size);
         }
+    }
+
+    #[test]
+    fn bidi_paragraph_mark_takes_the_complex_script_size() {
+        // mark-probe (Word online 2026-12-15), empty paragraphs.
+        let mark = r#"<w:rPr><w:rFonts w:ascii="Courier New" w:cs="Arial"/><w:sz w:val="20"/><w:szCs w:val="32"/></w:rPr>"#;
+        let rtl_mark = mark.replace("<w:sz ", "<w:rtl/><w:sz ");
+        let document = format!(
+            r#"<w:document xmlns:w="{WML_NS}"><w:body><w:p><w:pPr><w:bidi/>{mark}</w:pPr></w:p><w:p><w:pPr>{mark}</w:pPr></w:p><w:p><w:pPr>{rtl_mark}</w:pPr></w:p><w:sectPr/></w:body></w:document>"#
+        );
+        let parsed = crate::docx::parse_parts(&[("word/document.xml", &document)]);
+        let mark_of = |i: usize| {
+            let crate::model::Block::Paragraph(p) = &parsed.sections[0].blocks[i] else {
+                panic!("expected a paragraph");
+            };
+            (
+                p.paragraph_mark_font_name.clone(),
+                p.paragraph_mark_font_size,
+            )
+        };
+        // w:bidi: Latin font, szCs. Plain: sz. w:rtl: the cs font and szCs.
+        assert_eq!(mark_of(0), (Some("Courier New".to_string()), Some(16.0)));
+        assert_eq!(mark_of(1), (Some("Courier New".to_string()), Some(10.0)));
+        assert_eq!(mark_of(2), (Some("Arial".to_string()), Some(16.0)));
     }
 
     #[test]

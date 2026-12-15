@@ -15,8 +15,7 @@ use super::field_code::{
 };
 use super::images::{RunDrawingResult, parse_run_drawing};
 use super::styles::{
-    ComplexProps, ParagraphStyle, RunProps, StyleDefaults, ThemeFonts, half_points,
-    parse_font_size, parse_run_props, resolve_font_from_node_opt,
+    ComplexProps, ParagraphStyle, RunProps, StyleDefaults, ThemeFonts, half_points, parse_run_props,
 };
 use super::vml_object::{is_vml_picture, parse_object_floating_image, parse_object_inline_image};
 use super::vml_shape::{parse_connector_from_vml, parse_textbox_from_vml};
@@ -307,8 +306,23 @@ pub(super) fn paragraph_mark_run<R: Read + Seek>(
     let char_style = rpr
         .and_then(|rpr| wml_attr(rpr, "rStyle"))
         .and_then(|id| ctx.styles.character_styles.get(id));
-    ParagraphRunDefaults::from_style(para_style, &ctx.styles.defaults)
-        .resolve_run_format(rpr, char_style, None, ctx.theme)
+    let defaults = ParagraphRunDefaults::from_style(para_style, &ctx.styles.defaults);
+    let mark = defaults.resolve_run_format(rpr, char_style, None, ctx.theme);
+    // A w:rtl mark is complex-script text like any run; the mark of a
+    // right-to-left paragraph without one keeps its Latin font but takes the
+    // complex-script size (mark-probe, Word online 2026-12-15: empty marks of
+    // Calibri/Times New Roman 40pt and Arial sz 20/szCs 40;
+    // arabic_morocco_consumer_price_index: sz 10/szCs 16 is an 18.25pt line).
+    if mark.rtl || !super::paragraph::paragraph_bidi(ppr, para_style, ctx) {
+        return mark;
+    }
+    let mut cs_defaults = ParagraphRunDefaults::from_style(para_style, &ctx.styles.defaults);
+    cs_defaults.complex.rtl = Some(true);
+    let cs = cs_defaults.resolve_run_format(rpr, char_style, None, ctx.theme);
+    Run {
+        font_size: cs.font_size,
+        ..mark
+    }
 }
 
 impl ParagraphRunDefaults {
@@ -673,47 +687,17 @@ fn drop_idle_soft_hyphens(runs: &mut Vec<Run>) {
 
 /// Create synthetic runs for empty paragraphs so the renderer computes the
 /// correct line height from the paragraph mark's formatting.
-fn ensure_nonempty_paragraph(
+fn ensure_nonempty_paragraph<R: Read + Seek>(
     runs: &mut Vec<Run>,
     ppr: Option<roxmltree::Node>,
-    defaults: &ParagraphRunDefaults,
-    theme: &ThemeFonts,
+    para_style: Option<&ParagraphStyle>,
+    ctx: &ParseContext<'_, R>,
     has_page_break_before: bool,
-    character_styles: &HashMap<String, RunProps>,
 ) {
     if !runs.is_empty() || has_page_break_before {
         return;
     }
-    // The mark's own font and size each override the style's on their own
-    // (a Calibri mark with no w:sz in a Times New Roman style).
-    // Like a real run, an unset size or font inherits and so takes a table
-    // style's (empty 10pt Table Grid cell paragraphs).
-    let mark_rpr = ppr.and_then(|ppr| wml(ppr, "rPr"));
-    let mark_style = mark_rpr
-        .and_then(|rpr| wml_attr(rpr, "rStyle"))
-        .and_then(|id| character_styles.get(id));
-    let mark_size = mark_rpr
-        .and_then(parse_font_size)
-        .or_else(|| mark_style.and_then(|s| s.font_size));
-    let mark_font = mark_rpr
-        .and_then(|n| wml(n, "rFonts"))
-        .and_then(|rfonts| resolve_font_from_node_opt(rfonts, theme))
-        .or_else(|| mark_style.and_then(|s| s.font_name.clone()));
-    runs.push(Run {
-        font_size: mark_size.unwrap_or(defaults.font_size),
-        font_size_from_default: mark_size.is_none() && defaults.font_size_is_doc_default,
-        font_name_from_default: mark_font.is_none() && defaults.font_name_is_doc_default,
-        font_name: mark_font.unwrap_or_else(|| defaults.font_name.clone()),
-        // The mark's w:b picks the bold face's metrics: nabl's 39 empty Arial
-        // Narrow Bold marks are 0.14pt taller each than regular ones.
-        bold: mark_rpr
-            .and_then(|r| wml_bool(r, "b"))
-            .unwrap_or(defaults.bold),
-        italic: mark_rpr
-            .and_then(|r| wml_bool(r, "i"))
-            .unwrap_or(defaults.italic),
-        ..Run::default()
-    });
+    runs.push(paragraph_mark_run(ppr, para_style, ctx));
 }
 
 /// The cs font of a document that names none (see `split_run_by_script`).
@@ -2025,14 +2009,7 @@ pub(super) fn parse_runs<R: Read + Seek>(
         || page_break_before_content;
 
     drop_idle_soft_hyphens(&mut runs);
-    ensure_nonempty_paragraph(
-        &mut runs,
-        ppr,
-        &defaults,
-        ctx.theme,
-        has_page_break_before,
-        &ctx.styles.character_styles,
-    );
+    ensure_nonempty_paragraph(&mut runs, ppr, para_style, ctx, has_page_break_before);
 
     // Merge each side of a mid-paragraph page break on its own so the split
     // index stays valid; a break with nothing visible after it stays a plain
