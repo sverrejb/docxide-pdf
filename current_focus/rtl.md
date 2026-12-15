@@ -1,0 +1,123 @@
+# Right-to-left (Arabic, Persian, Hebrew, Dhivehi) — current focus
+
+Handover for right-to-left layout. Written 2026-12-15, after PR #191 (tabs in
+RTL paragraphs) and the RTL corpus round (11 fixtures from
+neurotic_docx_bench, merged as bc85f8d7f7). The `## RTL / BiDi` section of
+`roadmap.md` lists the same open items in one paragraph; this file has the
+evidence and the next steps.
+
+## 1. Fixtures and scores (baselines at bc85f8d7f7)
+
+| Fixture | Script | Pages | J | SSIM | Main gap |
+|---|---|---|---|---|---|
+| scraped/persian_isfahan_livestock_statistics | fa | 1 | 92.5 | 92.7 | right-margin offset (§3.1) |
+| scraped/arabic_english_mixed_bidi | ar | 1 | 82.3 | 87.9 | not triaged |
+| cases/ul-trail-space-bidi | he | 1 | 79.2 | 87.1 | not triaged |
+| scraped/arabic_rice_benefits_article | ar | 1 | 78.1 | 87.7 | plain-run Arabic font (§3.6) |
+| scraped/persian_watershed_course_list | fa | 1 | 70.4 | 85.0 | not triaged after the digit fix |
+| scraped/persian_classroom_anxiety_questionnaire | fa | 3 | 70.3 | 71.9 | page border (§3.5) |
+| scraped/rfonts_script_tester | ar/ja | 2 | 69.5 | 90.7 | not triaged |
+| scraped/arabic_uae_renewable_energy | ar | 6 | 66.1 | 74.3 | reflow (§3.3) |
+| cases/case220 | ar | – | 66.0 | 77.8 | not triaged |
+| scraped/persian_health_training_curriculum | fa | 1 | 64.5 | 75.3 | page border (§3.5) |
+| cases/rtl-tab-stops | he | 1 | 64.4 | 77.4 | right-margin offset only |
+| scraped/persian_thesis_defense_notice | fa | 2 | 61.8 | 76.5 | not triaged |
+| cases/rtl-tab-reorder | ar/he | 1 | 50.3 | 63.5 | right-margin offset only |
+| scraped/arabic_uae_food_security | ar | 9 | 37.4 | 53.9 | reflow (§3.3) |
+| scraped/arabic_morocco_consumer_price_index | ar | 3 | 37.4 | 72.0 | missing Traditional Arabic? (§3.4) |
+| scraped/dhivehi_performance_review_form | dv | 3 | 17.3 | 42.1 | MV Boli not vendored (§3.2) |
+| cases/textbox-wrap-beside | he | – | 96.5 | 98.0 | – |
+
+## 2. Rules in place (all from Word online probes or the fixtures' own PDFs)
+
+- **Tabs:** each stretch between tabs is ordered on its own (UAX #9 L1), and in
+  a `w:bidi` paragraph each stretch is mirrored as a block within the line:
+  stops are measured from the right margin (§17.3.1.37).
+  `bidi::reorder_tabbed_lines`. In a justified line, the text before the last
+  tab moves with the right end of the justified text (`line_render`, gaps
+  before `justify_from`).
+- **Leading spaces** of a right-to-left line stay at its right end
+  (`bidi::line_units` measures from 0).
+- **Missing fonts, Arabic/Hebrew charsets** (`fonts::family_fallback`): B2
+  roman → Sakkal Majalla, modern → Tahoma, other families → Arial; B1 roman →
+  Times New Roman, auto/swiss → Arial. An installed altName still wins.
+- **Latin-less cs fonts:** Persian "B Zar", "B Nazanin", "B Mitra" list only the
+  Arabic code page in `w:sig` (csb0 0x40). Latin letters and digits of a w:rtl
+  run in such a font take the chain "Latin font; cs font; stand-in", so the
+  first one Word has wins (`Run::latin_font_name`, `split_run_by_script`).
+- **Paragraph marks:** a w:rtl mark uses the cs font and szCs; a `w:bidi`
+  paragraph's mark without w:rtl keeps the Latin font but takes szCs
+  (`runs::paragraph_mark_run`). Empty paragraphs take their synthetic run from
+  the same function. Inside table cells the same rule holds.
+- **Thaana** characters a face lacks are rescued from MV Boli
+  (`fonts::symbol_candidates`), once the font is there (§3.2).
+
+## 3. Open, ranked by expected impact
+
+### 3.1 Right-margin offset (every right-to-left line)
+Word's right-to-left lines end 0.3–0.5pt past the right margin; ours end on
+it. rtl-tab-stops and rtl-tab-reorder have every word within 0.6pt of Word
+and still score J 50–64, so this offset alone costs those two cases about 30
+points, and it is on every line of every fixture above. Lines without tabs show
+it too. Measure first: Word's last-glyph xMax against the margin for several
+fonts and sizes (Arial, Times New Roman, Calibri at 10/12/20pt), and whether
+it tracks the glyph's side bearing, the 288 dpi device grid
+(`pdf::glyph_grid`) or the font size. One probe export.
+
+### 3.2 Dhivehi: MV Boli is not vendored
+dhivehi_performance_review_form draws its Thaana as boxes (J 17.3). The rescue
+rule is in. **Needs the user:** copy `mvboli.ttf` from a Windows machine into
+the private assets repo (Word's own fonts are not downloadable).
+
+### 3.3 Dubai documents reflow
+arabic_uae_food_security (9 pages) and arabic_uae_renewable_energy (6 pages)
+lose a few lines per page to different line breaks (the Dubai font is
+vendored). Not triaged: start with `tools/line_diff.py` on the first page that
+drifts, then `word_x_diff.py` on the first differing line.
+
+### 3.4 Moroccan CPI note
+Title position and the empty-paragraph offset are fixed; J is still 37.4.
+Word's PDF embeds Traditional Arabic (the Normal style's cs font), which is not in
+`fonts/`; check `mutool info -F reference.pdf` against ours, and find the font
+(Windows) or note it.
+
+### 3.5 Page borders
+persian_health_training_curriculum and persian_classroom_anxiety_questionnaire
+have double or art page borders that we draw too thick. Not RTL-specific; read
+the documents' `w:pgBorders` first.
+
+### 3.6 Arabic in a plain run
+Probe (run-probe P6/P7, 2026-12-15): a run without w:rtl draws all its text,
+Arabic included, in its ascii font when that font has the glyphs (Courier
+New). We use the cs font. arabic_rice_benefits_article is affected.
+
+### 3.7 Smaller items
+- Tabbed lines: a stretch does not look past its tab, or onto the next line,
+  for trailing neutrals as untabbed lines do.
+- Mirrored brackets: Word maps the mirrored glyph back through a second font
+  subset; we use ActualText.
+- No Arabic joining across runs that differ in formatting.
+- GPOS mark anchors: harakat sit off-centre.
+
+## 4. Coverage gaps
+- No real-world Hebrew or Urdu document; Persian and Arabic come from one
+  corpus. Sources: the #190 reporter's Apache POI `test-data/integration/
+  stress010.docx` and `stress011.docx` (Arabic, lists with tabs), or a
+  targeted Common Crawl search.
+- neurotic_docx_bench has only 13 clean RTL documents; all are in, except
+  `2ece4b6c84` (Persian political/religious text, held back pending the
+  user's decision) and a byte-identical copy of arabic_rice_benefits_article.
+
+## 5. How to work here
+- Probes: build a minimal docx with Python's zipfile (document.xml plus a
+  fontTable.xml when fonts matter), one property per row, a small Arial label
+  paragraph before each row, and read Word's fonts per line from
+  `mutool draw -F stext` and positions from `tools/pdf_lines.py <pdf> <page>`.
+  Word emits a space glyph for every empty paragraph, so empty marks are
+  measurable (memory word-empty-paragraph-marks-measurable).
+- **Export documents that share a missing font name in separate
+  `word_export.py` runs:** Word keeps a missing font's substitute for the whole
+  session (memory word-export-session-font-substitution). The thesis reference
+  was polluted that way once.
+- Word export budget: ask the user before more than a few dozen exports in a
+  day (memory word-export-rate-limit).
