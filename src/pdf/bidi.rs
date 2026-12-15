@@ -416,7 +416,8 @@ pub(super) fn reorder_tabbed_lines(
     fonts: &HashMap<String, FontEntry>,
 ) {
     for line in lines.iter_mut() {
-        if !has_rtl(std::slice::from_ref(line)) {
+        let mirror = bidi && !line.tab_segments.is_empty();
+        if !mirror && !has_rtl(std::slice::from_ref(line)) {
             continue;
         }
         let n = line.chunks.len();
@@ -455,6 +456,17 @@ pub(super) fn reorder_tabbed_lines(
                 // `reorder_line` lays a reordered stretch out from 0.
                 for c in &mut strip.chunks {
                     c.x_offset += x0;
+                }
+            }
+            // A w:bidi paragraph measures its tab stops from the right
+            // (§17.3.1.37): each stretch, laid out from the left, is mirrored
+            // as a block within the line (rtl-tab-stops probe: a 2in left stop
+            // ends the text 2in from the right margin, a right stop starts it
+            // there, and a centred line centres the mirrored block).
+            if mirror && let (Some(a), Some(b)) = (strip.chunks.first(), strip.chunks.last()) {
+                let shift = line.total_width - a.x_offset - (b.x_offset + b.width);
+                for c in &mut strip.chunks {
+                    c.x_offset += shift;
                 }
             }
             chunks.extend(strip.chunks);

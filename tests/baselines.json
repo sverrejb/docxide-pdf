@@ -8392,8 +8392,12 @@
     "a11y_text": 1.0
   },
   "cases/rtl-tab-reorder": {
-    "jaccard": 0.285,
-    "ssim": 0.4151
+    "jaccard": 0.5034,
+    "ssim": 0.6347
+  },
+  "cases/rtl-tab-stops": {
+    "jaccard": 0.6441,
+    "ssim": 0.7741
   },
   "cases/run-default-without-font-is-times": {
     "jaccard": 0.6918,

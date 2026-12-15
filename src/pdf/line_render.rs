@@ -1134,12 +1134,18 @@ pub(super) fn render_paragraph_lines(
         let gaps_before = spaces_before_each(&line.chunks[..left_chunk_count]);
         let jf = line.justify_from.min(left_chunk_count);
         let tab_gaps = gaps_before.get(jf).copied().unwrap_or(0);
-        let gaps_before: Vec<usize> = gaps_before
+        let mut gaps_before: Vec<usize> = gaps_before
             .iter()
             .enumerate()
             .map(|(i, &g)| if i < jf { 0 } else { g - tab_gaps })
             .collect();
         let left_gaps = gaps_before.last().copied().unwrap_or(0);
+        // In a right-to-left paragraph the text before the last tab sits right
+        // of the justified text (`bidi::reorder_tabbed_lines`), so it moves
+        // with the right end of that text (rtl-tab-stops probe).
+        if line.rtl_paragraph {
+            gaps_before[..jf].fill(left_gaps);
+        }
 
         // CJK justification: distribute space between every character, not just chunks.
         // Word treats CJK inter-character gaps the same as word gaps for justify.

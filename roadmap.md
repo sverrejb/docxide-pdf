@@ -997,8 +997,9 @@ through a second font subset where we use ActualText; no joining across
 runs that differ in formatting; lines with tabs order each stretch between
 tabs on its own (`bidi::reorder_tabbed_lines`, #190), without the lookahead
 past the tab or onto the next line that untabbed lines use for trailing
-neutrals; tab stops not mirrored (a w:bidi paragraph's tabs still run left
-to right); Arabic
+neutrals; Word's right-to-left lines end 0.3–0.5pt past the right margin
+where ours end on it (rtl-tab-reorder, rtl-tab-stops: every line, tabbed or
+not, so the cases score J 50–64 with every word in place); Arabic
 letters in a plain run whose font
 has Arabic glyphs should use that font (Word: Courier New), we use the cs
 font. Arabic in a face without Arabic glyphs probably rescues per character

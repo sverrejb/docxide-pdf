@@ -5665,6 +5665,53 @@ mod tests {
     }
 
     #[test]
+    fn bidi_paragraph_measures_tab_stops_from_the_right() {
+        // "ab<tab>cd" in a w:bidi paragraph (rtl-tab-stops probe): Word puts
+        // "ab" at the right end and "cd" ending at the stop, 100pt from the
+        // right. Stub glyphs are 5pt at 10pt, so the line is 110pt wide.
+        let text_run = |text: &str| Run {
+            text: text.to_string(),
+            ..make_run(10.0, VertAlign::Baseline, false)
+        };
+        let tab = Run {
+            is_tab: true,
+            ..make_run(10.0, VertAlign::Baseline, false)
+        };
+        let runs = [text_run("ab"), tab, text_run("cd")];
+        let mut fonts = HashMap::new();
+        fonts.insert("Arial".to_string(), FontEntry::stub());
+        let stops = [TabStop {
+            position: 100.0,
+            alignment: TabAlignment::Left,
+            leader: None,
+        }];
+        let lines = build_tabbed_line(
+            &runs,
+            &fonts,
+            &stops,
+            0.0,
+            400.0,
+            0.0,
+            0.0,
+            &HashMap::new(),
+            &HashMap::new(),
+            36.0,
+            &[],
+            15,
+            CjkLayout {
+                bidi: true,
+                ..plain_layout(false)
+            },
+        );
+        let at: Vec<(&str, f32)> = lines[0]
+            .chunks
+            .iter()
+            .map(|c| (c.text.as_str(), c.x_offset))
+            .collect();
+        assert_eq!(at, [("ab", 100.0), ("cd", 0.0)]);
+    }
+
+    #[test]
     fn tabbed_justified_line_squeezes_spaces_after_the_tab() {
         // Stub glyphs are 5pt at 10pt: after the stop at 10, "aa aa aa aa aa"
         // ends at 80, 3pt past a 77pt measure; four 5pt spaces may give 5pt.

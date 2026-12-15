@@ -2856,7 +2856,10 @@
     "a4c1850862c89e2ac045aa2f53506c723cb42b51b0be12e519a782c91b69a4f3"
   ],
   "cases/rtl-tab-reorder": [
-    "f2af212e1af9ff5bcdae38f9fdbe5cacc9f96de92a46b81734634ba637aa186e"
+    "16427c85fa1770f3bbfe136383511135a1d1f6a8e30683d3bd29ffe2a11bfa9e"
+  ],
+  "cases/rtl-tab-stops": [
+    "89d460455bdaa1c998d89eb66b7c5b4f988ec4d058d7074e5f3284f26988bb1c"
   ],
   "cases/run-default-without-font-is-times": [
     "aeab2987f26e8fcbd14eef035e1858a3c741c8ab1f5d70e2767061628b864c1c"
@@ -3556,7 +3559,7 @@
     "8b645fe664cca66ce77886aa434e2dc1cf5d3cdccefcfa84b3a846d0f617f90d"
   ],
   "cases/ul-trail-space-bidi": [
-    "cd64dfa404e15c7542fa4b99ccdcf2591aeb46a621b8339cb8084a3d90f6c1a1"
+    "6d0c5c8a82dc4d6f5f1c5e440910dc688605b4f988cce781b7433144bd69d30d"
   ],
   "cases/ul-trail-space-off": [
     "5c49fd197de248cdfaf3d68dcc43c12b01f98aad0a481fcacade4dcefa831dc5"
