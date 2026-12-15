@@ -362,9 +362,13 @@ pub struct Document {
     pub additive_paragraph_spacing: bool,
     /// Word's `adjustLineHeightInTable` (see `docx::settings`).
     pub adjust_line_height_in_table: bool,
-    /// `w:compat/w:balanceSingleByteDoubleByteWidth`: a space beside an East
-    /// Asian character is half an em wide (see `docx::settings`).
+    /// `w:compat/w:balanceSingleByteDoubleByteWidth` in a document with a CJK
+    /// default East Asian font: a space beside an East Asian character is half
+    /// an em wide (see `docx::settings`).
     pub balance_sbdb_width: bool,
+    /// docDefaults' East Asian font is a CJK face. Word's East Asian line
+    /// layout (balanced spaces, the 2010 layout's squeeze) needs it.
+    pub cjk_default_font: bool,
     /// Document-level Office Math properties (`m:mathPr`).
     pub math: MathSettings,
 }

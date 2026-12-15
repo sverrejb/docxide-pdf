@@ -183,6 +183,8 @@ pub(super) struct RenderContext<'a> {
     pub(super) compress_punctuation: bool,
     /// `Document::balance_sbdb_width`.
     pub(super) balance_sbdb_width: bool,
+    /// `Document::cjk_default_font`.
+    pub(super) cjk_default_font: bool,
     /// Display numbers of footnote and endnote reference marks, by note id.
     pub(super) footnote_marks: &'a HashMap<u32, String>,
     pub(super) endnote_marks: &'a HashMap<u32, String>,
@@ -291,11 +293,11 @@ impl RenderContext<'_> {
             // "гражданско-правовой" wraps whole; doNotCompress does neither;
             // its left-aligned cells keep "ближайший" on 2.76pt spaces).
             squeeze_spaces: squeezes_spaces(
+                self.compressed_2010_layout(),
                 self.compat_mode,
-                self.compress_punctuation,
                 para.alignment,
             ),
-            hyphen_breaks: breaks_after_hyphens(self.compat_mode, self.compress_punctuation),
+            hyphen_breaks: !self.compressed_2010_layout(),
             dash_nbsp_breaks: self.compat_mode < 15,
             hang_punct: self.east_asian_lang
                 && self.compat_mode >= 15
@@ -321,22 +323,25 @@ impl RenderContext<'_> {
     }
 }
 
-/// Only the 2010 layout with `compressPunctuation` keeps hyphenated words
-/// whole (russian_anticorruption, mode 14); a settings part without a mode
-/// breaks after the hyphen in Latin, Cyrillic and URL words alike (Word
-/// online probe of kartaly_council 2026-12-05: "pravo-", "право-",
-/// "гражданско-" end the line).
-fn breaks_after_hyphens(compat_mode: u32, compress_punctuation: bool) -> bool {
-    !compressed_2010_layout(compat_mode, compress_punctuation)
-}
-
-fn compressed_2010_layout(compat_mode: u32, compress_punctuation: bool) -> bool {
-    compat_mode == 14 && compress_punctuation
+impl RenderContext<'_> {
+    /// The 2010 layout (compat 14) with `compressPunctuation` squeezes spaces
+    /// at any alignment and keeps hyphenated words whole, but only in a document
+    /// whose default East Asian font is a CJK face (Word online probes
+    /// 2026-12-15: Courier New 12pt overflowing by one character fits on 6.5pt
+    /// spaces and "ANTI-FRAUDULENT" wraps whole over Arial Unicode MS or MS
+    /// Mincho defaults, whatever the Latin font, the language, `useFELayout` or
+    /// a table cell; over Times New Roman it wraps the last word and breaks after
+    /// "ANTI-", as without the setting). russian_anticorruption (Arial Unicode
+    /// MS) squeezes, 0e847e911d's Courier heading (Times New Roman) wraps;
+    /// kartaly_council (no mode) breaks "право-".
+    fn compressed_2010_layout(&self) -> bool {
+        self.compat_mode == 14 && self.compress_punctuation && self.cjk_default_font
+    }
 }
 
 fn squeezes_spaces(
+    compressed_2010_layout: bool,
     compat_mode: u32,
-    compress_punctuation: bool,
     alignment: crate::model::Alignment,
 ) -> bool {
     if compat_mode >= 15 {
@@ -344,7 +349,7 @@ fn squeezes_spaces(
     } else {
         // Older layouts don't squeeze: kartaly_council (no mode) wraps a word
         // that overflows by 0.5pt over eight spaces.
-        compressed_2010_layout(compat_mode, compress_punctuation)
+        compressed_2010_layout
     }
 }
 
@@ -353,20 +358,12 @@ mod squeeze_policy_tests {
     use crate::model::Alignment::{Justify, Left};
 
     #[test]
-    fn only_the_2010_layout_with_compression_keeps_hyphenated_words_whole() {
-        assert!(!super::breaks_after_hyphens(14, true));
-        assert!(super::breaks_after_hyphens(14, false));
-        assert!(super::breaks_after_hyphens(15, true));
-        assert!(super::breaks_after_hyphens(0, true));
-    }
-
-    #[test]
-    fn the_2010_layout_squeezes_any_alignment_only_with_compress_punctuation() {
-        assert!(super::squeezes_spaces(15, false, Justify));
-        assert!(!super::squeezes_spaces(15, true, Left));
-        assert!(super::squeezes_spaces(14, true, Left));
-        assert!(!super::squeezes_spaces(14, false, Justify));
-        assert!(!super::squeezes_spaces(0, true, Justify));
+    fn the_2010_layout_squeezes_any_alignment_only_when_compressed() {
+        assert!(super::squeezes_spaces(false, 15, Justify));
+        assert!(!super::squeezes_spaces(true, 15, Left));
+        assert!(super::squeezes_spaces(true, 14, Left));
+        assert!(!super::squeezes_spaces(false, 14, Justify));
+        assert!(!super::squeezes_spaces(false, 0, Justify));
     }
 }
 
@@ -947,6 +944,7 @@ fn render_pass(
         chart_font_name: &doc.theme_minor_font,
         compress_punctuation: doc.compress_punctuation,
         balance_sbdb_width: doc.balance_sbdb_width,
+        cjk_default_font: doc.cjk_default_font,
         footnote_marks: &footnote_display_order,
         endnote_marks: &endnote_display_order,
         body_page_fields: page_fields,

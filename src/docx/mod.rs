@@ -1434,6 +1434,8 @@ fn parse_zip<R: Read + std::io::Seek>(
         .iter()
         .find_map(|id| styles.paragraph_styles.get(*id)?.run.font_name.clone())
         .unwrap_or_else(|| styles.defaults.font_name.clone());
+    let cjk_default_font = (styles.defaults.east_asia_font.as_deref())
+        .is_some_and(|name| is_cjk_face(name, &font_table));
 
     let mut doc = Document {
         sections,
@@ -1487,13 +1489,10 @@ fn parse_zip<R: Read + std::io::Seek>(
         adjust_line_height_in_table: settings.adjust_line_height_in_table,
         // Word balances only where the default East Asian font is one (probes
         // 2026-12-10: SimSun or MS Mincho as docDefaults' eastAsia, yes; Times
-        // New Roman, no, even with SimSun on the run or its paragraph mark).
-        balance_sbdb_width: settings.balance_sbdb_width
-            && styles
-                .defaults
-                .east_asia_font
-                .as_deref()
-                .is_some_and(crate::fonts::is_cjk_family),
+        // New Roman, no, even with SimSun on the run or its paragraph mark;
+        // 2026-12-15: Normal or run eastAsia Arial over a Mincho default, yes).
+        balance_sbdb_width: settings.balance_sbdb_width && cjk_default_font,
+        cjk_default_font,
         math: settings.math,
     };
     // Captions get their numbers before a STYLEREF quotes them.
@@ -1506,6 +1505,17 @@ fn parse_zip<R: Read + std::io::Seek>(
     grid_char_pitch(&mut doc, &grid_deltas);
     whiten_auto_text_on_dark(&mut doc);
     Ok(doc)
+}
+
+/// A CJK face by name or by its fontTable charset.
+fn is_cjk_face(name: &str, font_table: &crate::model::FontTable) -> bool {
+    crate::fonts::is_cjk_family(name)
+        || (font_table.get(name).and_then(|e| e.charset))
+            .is_some_and(|c| matches!(c, 0x80 | 0x81 | 0x82 | 0x86 | 0x88))
+        // ponytail: Word reads the face's own code pages (Arial Unicode MS
+        // counts with no fontTable entry, probe 2026-12-15); we know this
+        // pan-Unicode face by name. Read OS/2 ulCodePageRange if more turn up.
+        || name == "Arial Unicode MS"
 }
 
 #[cfg(test)]
@@ -1544,6 +1554,7 @@ mod tests {
         for (east_asia, balanced) in [
             ("SimSun", true),
             ("ＭＳ 明朝", true),
+            ("Arial Unicode MS", true),
             ("Times New Roman", false),
         ] {
             let styles = format!(
