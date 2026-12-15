@@ -363,8 +363,8 @@ pub struct Document {
     /// Word's `adjustLineHeightInTable` (see `docx::settings`).
     pub adjust_line_height_in_table: bool,
     /// `w:compat/w:balanceSingleByteDoubleByteWidth` in a document with a CJK
-    /// default East Asian font: a space beside an East Asian character is half
-    /// an em wide (see `docx::settings`).
+    /// default East Asian font: a space is half an em wide unless it is a lone
+    /// one between two non-East-Asian characters (see `docx::settings`).
     pub balance_sbdb_width: bool,
     /// docDefaults' East Asian font is a CJK face. Word's East Asian line
     /// layout (balanced spaces, the 2010 layout's squeeze) needs it.

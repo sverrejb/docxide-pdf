@@ -1833,12 +1833,13 @@ pub(super) struct CjkLayout {
     /// punctuation to keep one more character on the line.
     pub(super) compress_punct: bool,
     /// `w:balanceSingleByteDoubleByteWidth` in a document whose default East
-    /// Asian font is a CJK face (`Document::balance_sbdb_width`): every space
-    /// is half an em wide, whatever its font's space glyph and its neighbours
-    /// (Word online probes 2026-11-09: 6.0pt at 12pt and 5.25 at 10.5 with the
-    /// flag, the Latin 3.0 / 2.73 without; Yu Mincho, SimSun and Times New Roman
-    /// alike; japanese_land_development_sign_form. 2026-12-10: Arial spaces
-    /// between two '|' too, 7.0pt at 14pt, ningbo_tech_center's footer box).
+    /// Asian font is a CJK face (`Document::balance_sbdb_width`): a space is half
+    /// an em wide, whatever its font's space glyph, unless it is a lone one
+    /// between two non-East-Asian characters (Word online probes 2026-11-09:
+    /// 6.0pt at 12pt and 5.25 at 10.5 with the flag, the Latin 3.0 / 2.73
+    /// without; Yu Mincho, SimSun and Times New Roman alike;
+    /// japanese_land_development_sign_form. 2026-12-10/15: two Arial spaces
+    /// between '|' 7.0pt each at 14pt, a lone one 4.0).
     pub(super) balance_sbdb: bool,
     /// Whether this paragraph pulls a word up by squeezing (see `CjkLayout`
     /// construction: the 2013+ layout only when justified).
@@ -2794,16 +2795,20 @@ pub(super) fn build_paragraph_lines(
             let mut shown = shown_word(run, source);
             let mut space_w =
                 space_count as f32 * word_space_width(run, entry, eff_fs, source, &mut prev_char);
-            // balanceSingleByteDoubleByteWidth: a space is half an em,
-            // including those carried over from the previous run's end, unless
-            // it sits between two Latin letters or digits: tokyo_startup's
-            // "Global Innovation with STARTUPS" keeps 2.73pt spaces in Yu
-            // Mincho 10.5 (eastAsia hint or not), while ningbo_tech_center's
-            // spaces between two '|' are 7.0pt at 14pt.
-            let latin = |c: char| c.is_alphanumeric() && !crate::docx::is_east_asian_char(c);
-            let between_latin =
-                prev_last_char.is_some_and(latin) && source.chars().next().is_some_and(latin);
-            if cjk.balance_sbdb && !between_latin {
+            // balanceSingleByteDoubleByteWidth: spaces are half an em, those
+            // carried over from the previous run's end included, except a lone
+            // space with a non-East-Asian character on both sides, which keeps
+            // its width whatever those characters are (Word online probes
+            // 2026-12-15, Arial 14pt: "a  b", ",  (" and "|  |" 7.0pt per
+            // space, "a , b", "| |", ", (", "1 2" 3.95-4.0, "a あ" 7.0;
+            // taiwanese_university's paragraph-initial space before "(" 5.0pt
+            // at 10pt; tokyo_startup's 2.73pt spaces in Yu Mincho 10.5).
+            let latin = |c: char| !crate::docx::is_east_asian_char(c);
+            let balanced = cjk.balance_sbdb
+                && (pending_space_count >= 2
+                    || !(prev_last_char.is_some_and(latin)
+                        && shown.chars().next().is_some_and(latin)));
+            if balanced {
                 if space_count > 0 {
                     space_w = space_count as f32 * 0.5 * eff_fs;
                 } else if pending_space_w > 0.0 {
@@ -2870,7 +2875,7 @@ pub(super) fn build_paragraph_lines(
                     && current_chunks.last().is_some_and(|c| c.text.ends_with('-'))
             });
 
-            if pending_space_w > 0.0 && !cjk.balance_sbdb {
+            if pending_space_w > 0.0 && !balanced {
                 pending_space_w += space_kerning(
                     current_chunks.last(),
                     &pending_spaces,
