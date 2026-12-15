@@ -563,6 +563,18 @@ Open queue from the large-corpus and focus-fixture rounds:
 - Bench #188 Danish Arial redlines still below 0.23.0 after the balanced-space
   fix (`62628f334`): `a4ebc0e89c…redline_6a343424b7` 29.6 (0.23.0: 55.6),
   `ef7218d9e8…redline_d7962d3334` 45.8 (56.5). Cause not looked for.
+- East Asian layout gate (`cjk_default_font`, 2026-12-15 probes): only the
+  compat-14 squeeze, whole hyphenated words and balanced spaces were probed
+  against a non-CJK default East Asian font. Unprobed: compat 15's justified
+  space squeeze, compressPunctuation's mark squeeze, and `east_asian_lang`,
+  which still classifies the default font by name alone (no fontTable
+  charset, no Arial Unicode MS).
+- Balanced spaces: a lone space carried over from the previous run's end
+  keeps its width when the next run starts with another space, so the pair is
+  normal + half em where Word draws both at half an em (`build_paragraph_lines`
+  only re-widens the carry-over when the new run brings no spaces). In the
+  same probe Word's PDF holds no space glyph in "あ a" (kana, space, Latin),
+  unlike "a あ" (7.0pt): unmeasured whether it is drawn as a gap or dropped.
 - Header/footer extent (bench #188, 8 documents, the largest cluster): (b) a full-width wrapSquare `wpg`
   in a header paragraph pushes that paragraph and the body down
   (`clean/3936a8fe56`), and an inline `wps` straightConnector1 (cy=0) is
@@ -1189,6 +1201,11 @@ Backlog:
 
 ## Fonts
 
+- A CJK-capable default East Asian font (`docx::is_cjk_face`) is known by
+  name, fontTable charset, or as Arial Unicode MS by name; Word reads the face's
+  own code pages (Arial Unicode MS counts with no fontTable entry). Read OS/2
+  `ulCodePageRange1` bits 17–21 from the font file if another pan-Unicode face
+  turns up.
 - Substitutions to probe online (bench #188): Word draws Myriad Pro as Segoe
   UI, we Calibri (`clean/1fef0faeb8`, `clean/42148810f2`); a complex-script
   run in a missing charset-B2 font ("B Compset") draws in Arial in Word, Calibri
@@ -1425,6 +1442,15 @@ All are meant to keep output identical unless the entry says otherwise.
 
 ## Test harness and tooling
 
+- Fixture discovery takes every directory under `tests/fixtures/<group>/`,
+  dot-directories included: a shell whose cwd sat in `tests/fixtures` left
+  Claude Code's `.claude/.cc-writes` there, and the suite failed with
+  "conversion failed in: .claude/.cc-writes". Skip names starting with `.`.
+- `tools/corpus_score.py`: `raster()` calls `mkdir(parents=True)` without
+  `exist_ok`, so two runs sharing `_refpng` crash with FileExistsError; and
+  there is no way to score a chosen handful of documents across corpus groups
+  (bench #188 work used a throwaway wrapper around `score()`). An
+  `--only <group/prefix>...` flag would cover it.
 - Palette comparison (`tests/suite/palette_comparison.rs`, opt-in): not a
   baseline and not on the comparison site yet. Decide after some use whether
   it earns a baseline column. Greedy transport approximates the earth mover's
