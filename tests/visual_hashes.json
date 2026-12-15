@@ -2855,6 +2855,9 @@
   "cases/row-margin-hide1-top-top75": [
     "a4c1850862c89e2ac045aa2f53506c723cb42b51b0be12e519a782c91b69a4f3"
   ],
+  "cases/rtl-tab-reorder": [
+    "f2af212e1af9ff5bcdae38f9fdbe5cacc9f96de92a46b81734634ba637aa186e"
+  ],
   "cases/run-default-without-font-is-times": [
     "aeab2987f26e8fcbd14eef035e1858a3c741c8ab1f5d70e2767061628b864c1c"
   ],
