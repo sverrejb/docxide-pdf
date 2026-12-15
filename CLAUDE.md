@@ -30,8 +30,8 @@ Python helpers in `tools/` (each has a docstring):
 - `engine_compare.py [--open] [--case NAME|glob]... [--html-only] [--shard i/n]`
   — Word | ours | LibreOffice | MiniPdf | rdocx | office2pdf | jubarte | dxpdf |
   WordCraft | Stirling Office Convert side by side → `comparison/index.html`; `deploy_comparison.sh`
-  publishes it; CI does both on pushes to main that touch src, fixtures or the site generator
-  (`.github/workflows/comparison.yml`). It also writes `comparison/data.json` (engines, metrics,
+  publishes it; CI does both when a GitHub release is published, or on a manual run
+  (`.github/workflows/comparison.yml`, workflow_dispatch). It also writes `comparison/data.json` (engines, metrics,
   versions, cases with image paths): the docxide site (docxide-demo repo, fly) owns the comparison
   page and reads that file and the images from Pages, so changing its shape means changing the site
   too. The site adds click-to-annotate on docxide-pdf pages; each note becomes a PR adding

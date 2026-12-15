@@ -1,4 +1,5 @@
-# Rebuilds the engine comparison site (comparison/) and publishes it to gh-pages on every push to main.
+# Rebuilds the engine comparison site (comparison/) and publishes it to gh-pages when a release is
+# published, or by hand (Actions → Engine comparison → Run workflow).
 #
 # The Word fonts are not in this public repo; they come from the private sverrejb/docxide-pdf-assets repo,
 # checked out with a deploy key:
@@ -33,20 +34,9 @@
 # A font change is in the key: no engine's cache knows which fonts it converted with.
 name: Engine comparison
 on:
-  push:
-    branches: [main]
-    # Docs, roadmap and annotation commits change nothing on the site; skip the ~15 min rebuild.
-    paths:
-      - src/**
-      - tests/fixtures/**
-      - Cargo.toml
-      - Cargo.lock
-      - tools/engine_compare.py
-      - tools/engine_compare.html
-      - tools/ci_report.py
-      - tools/restore_mtime.py
-      - tools/deploy_comparison.sh
-      - .github/workflows/comparison.yml
+  # The site shows released versions, not every push to main.
+  release:
+    types: [published]
   workflow_dispatch:
 permissions:
   contents: write   # force-push gh-pages
