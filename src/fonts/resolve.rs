@@ -145,10 +145,20 @@ fn is_bahnschrift(name: &str) -> bool {
 /// family or no fontTable entry at all, Calibri for every other family. Panose,
 /// pitch and the theme fonts play no part; local and online exports agree
 /// (fixture fonts/missing_font_substitution).
-fn family_fallback(family: Option<FontFamily>) -> &'static str {
-    match family {
-        Some(FontFamily::Roman) | None => "Cambria",
-        Some(_) => "Calibri",
+///
+/// An Arabic (B2) or Hebrew (B1) charset picks its own face, for Latin text in
+/// that font too (rtl-font-fallback probes, Word online 2026-12-15): Arabic
+/// roman is Sakkal Majalla, modern Tahoma, any other family Arial; Hebrew roman
+/// is Times New Roman, auto and swiss Arial. Persian "B Zar"/"B Nazanin"
+/// entries are B2 auto, so their text is Arial, not Calibri.
+fn family_fallback(family: Option<FontFamily>, charset: Option<u8>) -> &'static str {
+    match (charset, family) {
+        (Some(0xB2), Some(FontFamily::Roman)) => "Sakkal Majalla",
+        (Some(0xB2), Some(FontFamily::Modern)) => "Tahoma",
+        (Some(0xB1), Some(FontFamily::Roman)) => "Times New Roman",
+        (Some(0xB2), Some(_)) | (Some(0xB1), Some(FontFamily::Auto | FontFamily::Swiss)) => "Arial",
+        (_, Some(FontFamily::Roman) | None) => "Cambria",
+        _ => "Calibri",
     }
 }
 
@@ -601,10 +611,12 @@ pub(crate) fn unrescuable(chars: &FastSet<char>, font_index: &FontIndex) -> Fast
 /// Arial, Cambria Math and the symbol face with the glyph (‒ from Arial, ⇒ ‐ ∀
 /// from Cambria Math, ‱ ⁎ from Segoe UI Symbol).
 fn symbol_candidates(ch: char) -> impl Iterator<Item = &'static str> {
-    let lead: &[&str] = if ('\u{2600}'..='\u{27BF}').contains(&ch) {
-        &[]
-    } else {
-        &["Arial", "Cambria Math"]
+    let lead: &[&str] = match ch {
+        '\u{2600}'..='\u{27BF}' => &[],
+        // Thaana: Word links Dhivehi to MV Boli (rtl-font-fallback probe: a
+        // missing font drawn in Calibri, which lacks Thaana).
+        '\u{0780}'..='\u{07BF}' => &["MV Boli"],
+        _ => &["Arial", "Cambria Math"],
     };
     lead.iter().chain(SYMBOL_FALLBACK_FONTS).copied()
 }
@@ -800,7 +812,7 @@ pub(crate) fn register_font(
             let fallback = if bahnschrift {
                 "Calibri"
             } else {
-                family_fallback(family)
+                family_fallback(family, table_entry.and_then(|e| e.charset))
             };
             let m = try_candidate(fallback)?;
             log::info!("Font substitution: {primary} → family {family:?} fallback \"{fallback}\"");
@@ -929,6 +941,21 @@ pub(crate) fn register_font(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn missing_font_fallback_follows_arabic_and_hebrew_charsets() {
+        use super::family_fallback as f;
+        use crate::model::FontFamily::*;
+        assert_eq!(f(Some(Auto), Some(0xB2)), "Arial");
+        assert_eq!(f(Some(Swiss), Some(0xB2)), "Arial");
+        assert_eq!(f(Some(Modern), Some(0xB2)), "Tahoma");
+        assert_eq!(f(Some(Roman), Some(0xB2)), "Sakkal Majalla");
+        assert_eq!(f(Some(Auto), Some(0xB1)), "Arial");
+        assert_eq!(f(Some(Roman), Some(0xB1)), "Times New Roman");
+        assert_eq!(f(Some(Auto), Some(0x00)), "Calibri");
+        assert_eq!(f(Some(Roman), Some(0x00)), "Cambria");
+        assert_eq!(f(None, None), "Cambria");
+    }
+
     use super::*;
 
     #[test]
