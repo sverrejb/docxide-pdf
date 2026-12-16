@@ -1570,6 +1570,7 @@ pub(super) fn render_paragraph_lines(
                 if let Some(TextFill::Gradient {
                     ref stops,
                     angle_deg,
+                    ..
                 }) = chunk.text_fill
                 {
                     run.flush(content);
@@ -1599,9 +1600,10 @@ pub(super) fn render_paragraph_lines(
                                 above = above.max(a + c.y_offset);
                                 below = below.max(d - c.y_offset);
                             }
-                            let name = super::GradientSpec::register(
+                            let name = super::GradientSpec::register_text(
                                 gradient_specs,
                                 stops,
+                                None,
                                 angle_deg,
                                 [left, y - below, (right - left).max(1.0), above + below],
                             );
@@ -2463,6 +2465,7 @@ mod tests {
             Some(TextFill::Gradient {
                 stops: vec![([c, 0, 0], 0.0), ([0, 0, c], 1.0)],
                 angle_deg: 90.0,
+                opacity: None,
             })
         };
         let chunks: Vec<WordChunk> = [

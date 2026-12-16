@@ -95,12 +95,7 @@ pub(super) fn parse_text_shadow(rpr: roxmltree::Node, theme: &ThemeFonts) -> Opt
     // Direction in 60000ths of a degree, clockwise from right
     let dir = angle_attr(shadow, (W14_NS, "dir")).unwrap_or(0.0);
 
-    let transparency = ["srgbClr", "schemeClr"]
-        .iter()
-        .find_map(|c| find_w14(shadow, c))
-        .and_then(|c| find_w14(c, "alpha"))
-        .and_then(|a| frac_attr(a, (W14_NS, "val")))
-        .unwrap_or(0.0);
+    let transparency = w14_color_transparency(shadow);
     let pct = |name| frac_attr(shadow, (W14_NS, name)).unwrap_or(1.0);
 
     // Clockwise in a y-down space: down is negative PDF y.
@@ -275,10 +270,12 @@ fn parse_w14_gradient(grad: roxmltree::Node, theme: &ThemeFonts) -> Option<TextF
     let gs_lst = find_w14(grad, "gsLst")?;
 
     let mut stops = Vec::new();
+    let mut opacity = Vec::new();
     for gs in gs_lst.children().filter(|n| n.has_tag_name((W14_NS, "gs"))) {
         let pos = frac_attr(gs, (W14_NS, "pos")).unwrap_or(0.0);
         if let Some(color) = resolve_w14_color(gs, theme) {
             stops.push((color, pos));
+            opacity.push(1.0 - w14_color_transparency(gs));
         }
     }
 
@@ -290,7 +287,21 @@ fn parse_w14_gradient(grad: roxmltree::Node, theme: &ThemeFonts) -> Option<TextF
         .and_then(|lin| angle_attr(lin, (W14_NS, "ang")))
         .unwrap_or(0.0);
 
-    Some(TextFill::Gradient { stops, angle_deg })
+    Some(TextFill::Gradient {
+        stops,
+        angle_deg,
+        opacity: opacity.iter().any(|&a| a < 1.0).then_some(opacity),
+    })
+}
+
+/// The `w14:alpha` (a transparency) of the colour child of `node`; 0 without.
+fn w14_color_transparency(node: roxmltree::Node) -> f32 {
+    ["srgbClr", "schemeClr"]
+        .iter()
+        .find_map(|c| find_w14(node, c))
+        .and_then(|c| find_w14(c, "alpha"))
+        .and_then(|a| frac_attr(a, (W14_NS, "val")))
+        .unwrap_or(0.0)
 }
 
 #[cfg(test)]

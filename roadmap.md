@@ -90,16 +90,12 @@ page; median 98.5 over 401 documents, 22 below 90):**
   - australian_higher_education_guidelines (0.0) p21: Word's faint cream cell
     fill (#FEFEE3) is missing; its table borders are light where ours are black.
     Its reference is a desktop Word 2024 export, not online: re-export first.
-  - dreher_student_achievement_awards (88.0) p1, WordArt (probes
-    tests/output/probes/2026-12-15/wordart):
-    - A `w14:shadow` grows an spAutoFit warp box: the "AAAA" text rect is
-      63.5pt in Word, 41.25 without the shadow. Growth is linear in the
-      shadow's vertical offset (TNR 36pt: |dy| 20/36/40 → +12.25/22.25/24.75;
-      24pt: 20 → +9.25), none for a horizontal one, and (sx−1)×~43 at 36pt
-      (×~29 at 24pt) for scale with any `algn`; same for Arial, lowercase.
-      Not modelled.
-    - Gradient stop alpha (`w14:alpha` on a `w14:gs`) is dropped: Word
-      draws it through a luminosity soft mask, so the title's top is lighter.
+  - dreher_student_achievement_awards (88.9) p1, WordArt (probes
+    tests/output/probes/2026-12-15/wordart and 2026-12-16/wordart):
+    - A shadow's sx/sy also grows an spAutoFit warp box, by about
+      (s−1) × (7/6 size + 1) for Times New Roman, whatever its `algn`
+      (dreher's offset term is larger, so it doesn't show). Not modelled;
+      neither is any growth from blurred shadows (case43's adds none).
     - With lIns/rIns 0 Word's ink stops 2.6pt short of a 126pt box's right
       edge (probe p4); ours fills it.
     - Arch and circle presets (`render_on_path`) still use the frame, not

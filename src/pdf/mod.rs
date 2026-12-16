@@ -370,6 +370,13 @@ mod squeeze_policy_tests {
 pub(super) struct GradientSpec {
     pub(super) pattern_name: String,
     pub(super) stops: Vec<([u8; 3], f32)>,
+    /// A shape fill's two stops ease in linear light; text fills blend
+    /// straight in sRGB (dreher's WordArt: Word's thirds of 548DD4→182B43
+    /// are 406CA3 and 2C4B73).
+    pub(super) eased: bool,
+    /// Per-stop opacity, drawn through the ExtGState `{pattern_name}m`
+    /// (a luminosity soft mask of the same ramp).
+    pub(super) opacity: Option<Vec<f32>>,
     pub(super) angle_deg: f32,
     pub(super) x: f32,
     pub(super) y: f32,
@@ -384,12 +391,37 @@ impl GradientSpec {
         specs: &mut Vec<Self>,
         stops: &[([u8; 3], f32)],
         angle_deg: f32,
+        bbox: [f32; 4],
+    ) -> String {
+        Self::push(specs, stops, true, None, angle_deg, bbox)
+    }
+
+    /// `register` for a `w14:textFill` gradient: straight sRGB, with its
+    /// stops' opacity.
+    pub(super) fn register_text(
+        specs: &mut Vec<Self>,
+        stops: &[([u8; 3], f32)],
+        opacity: Option<&[f32]>,
+        angle_deg: f32,
+        bbox: [f32; 4],
+    ) -> String {
+        Self::push(specs, stops, false, opacity, angle_deg, bbox)
+    }
+
+    fn push(
+        specs: &mut Vec<Self>,
+        stops: &[([u8; 3], f32)],
+        eased: bool,
+        opacity: Option<&[f32]>,
+        angle_deg: f32,
         [x, y, w, h]: [f32; 4],
     ) -> String {
         let pattern_name = format!("Grd{}", specs.len());
         specs.push(Self {
             pattern_name: pattern_name.clone(),
             stops: stops.to_vec(),
+            eased,
+            opacity: opacity.map(<[f32]>::to_vec),
             angle_deg,
             x,
             y,

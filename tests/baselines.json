@@ -11535,8 +11535,8 @@
     "a11y_text": 1.0
   },
   "scraped/dreher_student_achievement_awards": {
-    "jaccard": 0.8799,
-    "ssim": 0.9448,
+    "jaccard": 0.8886,
+    "ssim": 0.9531,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,

@@ -349,6 +349,13 @@ impl Content {
         self
     }
 
+    /// `gs` with a named ExtGState of the page's resources. ponytail: the
+    /// display list does not see it (used for gradient soft masks only).
+    pub(crate) fn set_ext_g_state(&mut self, name: &str) -> &mut Self {
+        self.inner.set_parameters(Name(name.as_bytes()));
+        self
+    }
+
     // Colour
 
     pub(crate) fn set_fill_rgb(&mut self, r: f32, g: f32, b: f32) -> &mut Self {

@@ -84,7 +84,7 @@ pub(super) fn textbox_height(tb: &Textbox, ctx: &RenderContext) -> f32 {
         let area_w = tb.text_area(0.0).0.max(0.0);
         let tmp_w = if tb.no_text_wrap { 10000.0 } else { area_w };
         let h = StoryPart::whole(tb).height(tmp_w, area_w, ctx);
-        h + tb.margin_top + tb.margin_bottom
+        h + tb.margin_top + tb.margin_bottom + wordart::shadow_growth(tb)
     } else {
         tb.height_pt
     }

@@ -1142,6 +1142,9 @@ pub enum TextFill {
     Gradient {
         stops: Vec<([u8; 3], f32)>,
         angle_deg: f32,
+        /// Each stop's opacity (`w14:alpha` is its transparency); None when
+        /// every stop is opaque.
+        opacity: Option<Vec<f32>>,
     },
     NoFill,
 }

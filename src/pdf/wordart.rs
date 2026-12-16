@@ -51,6 +51,34 @@ pub(super) fn find_text_shadow(tb: &Textbox) -> Option<&TextShadow> {
         .find_map(|r| r.text_shadow.as_ref())
 }
 
+/// How much a sharp `w14:shadow` grows a fitted warp box: each line by its
+/// vertical offset × (font size / 72)^0.7 (Word online probes 2026-12-15/16,
+/// tests/output/probes/2026-12-16/wordart: Times New Roman 12–144pt, offsets
+/// 10–40pt up or down, box widths 126–450pt all fit within 0.25pt; a
+/// horizontal offset adds nothing). ponytail: one line per paragraph, as the
+/// warp draws them; blurred shadows and sx/sy (≈ (s−1) × (7/6 size + 1) for
+/// TNR) are left out: case43's blurred one adds nothing.
+pub(super) fn shadow_growth(tb: &Textbox) -> f32 {
+    let warped = tb
+        .text_warp
+        .as_ref()
+        .is_some_and(|w| w.preset != "textNoShape");
+    if !warped || tb.fit_shape {
+        return 0.0;
+    }
+    tb.paragraphs
+        .iter()
+        .filter_map(|p| {
+            let run = p.runs.iter().find(|r| !r.text.is_empty())?;
+            let sh = run
+                .text_shadow
+                .as_ref()
+                .filter(|s| !s.relief && s.blur_pt <= 0.0)?;
+            Some(sh.offset_y.abs() * (run.font_size / 72.0).powf(0.7))
+        })
+        .sum()
+}
+
 pub(super) fn find_text_glow(tb: &Textbox) -> Option<&TextGlow> {
     tb.paragraphs
         .iter()
@@ -636,32 +664,45 @@ fn render_warped(
         content.restore_state();
     }
 
+    // The fill alone takes a gradient's soft mask: Word strokes the outline
+    // at full opacity.
+    content.save_state();
     match &info.fill {
-        Some(TextFill::Gradient { stops, angle_deg }) => {
-            // Word's ramp runs from one rect length before the rect's start
-            // edge to its far edge, so only the gradient's second half shows
-            // (probes 2026-12-15: 90° over 47, 101.25 and 25.5pt tall rects,
-            // 0° over a 419.75pt wide one; other angles unprobed).
-            let (sin_a, cos_a) = angle_deg.to_radians().sin_cos();
-            let (w, h) = (env_w as f32, rect.h);
-            let (x, y) = (env_x as f32, rect.top - h);
-            let name = GradientSpec::register(
+        Some(TextFill::Gradient {
+            stops,
+            angle_deg,
+            opacity,
+        }) => {
+            // Word writes the ramp mirrored over twice the rect, from one rect
+            // length before it, so what shows is the gradient once over the
+            // rect (probes 2026-12-15: 90° and 0°; dreher's function runs
+            // dark → 548DD4 → dark, its mask 1 → 0.5 → 1).
+            let name = GradientSpec::register_text(
                 paint.gradient_specs,
                 stops,
+                opacity.as_deref(),
                 *angle_deg,
-                [
-                    x.min(x - cos_a * w),
-                    y.min(y + sin_a * h),
-                    w * (1.0 + cos_a.abs()),
-                    h * (1.0 + sin_a.abs()),
-                ],
+                [env_x as f32, rect.top - rect.h, env_w as f32, rect.h],
             );
+            if opacity.is_some() {
+                content.set_ext_g_state(&format!("{name}m"));
+            }
             set_fill_pattern(content, &name);
         }
         fill => fill_color_or_black(content, resolve_fill_color(fill, info.text_color)),
     }
     emit(content);
-    fill_and_stroke_glyphs(content, &info.outline, &info.fill, emit);
+    if matches!(info.fill, Some(TextFill::NoFill)) {
+        content.end_path();
+    } else {
+        content.fill_nonzero();
+    }
+    content.restore_state();
+    if let Some(outline) = &info.outline {
+        set_outline_pen(content, outline);
+        emit(content);
+        content.stroke();
+    }
 
     content.restore_state();
     true

@@ -444,7 +444,7 @@ fn artifact(items: Vec<Item>, kind: Option<ArtifactKind>) -> Vec<Item> {
 fn gradient(spec: &GradientSpec) -> LinearGradient {
     let [x0, y0, x1, y1] = spec.axis();
     let unit = |c: [u8; 3]| c.map(|v| f32::from(v) / 255.0);
-    let stops = if spec.stops.len() <= 2 {
+    let stops = if spec.eased && spec.stops.len() <= 2 {
         let (c0, c1) = (spec.stops[0].0, spec.stops[spec.stops.len() - 1].0);
         let n = 17;
         super::assembly::eased_gradient_samples(c0, c1, n)
