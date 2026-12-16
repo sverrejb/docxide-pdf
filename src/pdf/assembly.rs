@@ -178,6 +178,19 @@ pub(super) fn eased_gradient_samples(c0: [u8; 3], c1: [u8; 3], n: usize) -> Vec<
         .collect()
 }
 
+/// An alpha-state key with this bit set also sets the stroking alpha.
+pub(super) const STROKE_TOO: u8 = 0x80;
+
+/// The page ExtGState name of an alpha-state key: `GSa{pct}` fills at
+/// `pct` percent, `GSb{pct}` fills and strokes.
+pub(super) fn alpha_state_name(key: u8) -> String {
+    let pct = key & !STROKE_TOO;
+    if key & STROKE_TOO != 0 {
+        format!("GSb{pct}")
+    } else {
+        format!("GSa{pct}")
+    }
+}
 #[allow(clippy::too_many_arguments)]
 pub(super) fn assemble_pdf_pages(
     pdf: &mut Pdf,
@@ -275,11 +288,15 @@ pub(super) fn assemble_pdf_pages(
         .collect();
     let alpha_gs_refs: HashMap<u8, Ref> = all_alpha_values
         .iter()
-        .map(|&pct| {
+        .map(|&key| {
             let gs_ref = alloc();
-            pdf.ext_graphics(gs_ref)
-                .non_stroking_alpha(pct as f32 / 100.0);
-            (pct, gs_ref)
+            let alpha = f32::from(key & !STROKE_TOO) / 100.0;
+            let mut gs = pdf.ext_graphics(gs_ref);
+            gs.non_stroking_alpha(alpha);
+            if key & STROKE_TOO != 0 {
+                gs.stroking_alpha(alpha);
+            }
+            (key, gs_ref)
         })
         .collect();
 
@@ -675,7 +692,7 @@ pub(super) fn assemble_pdf_pages(
                 .get(i)
                 .into_iter()
                 .flat_map(|s| s.iter().copied().collect::<BTreeSet<u8>>())
-                .map(|pct| (format!("GSa{pct}"), alpha_gs_refs[&pct]))
+                .map(|key| (alpha_state_name(key), alpha_gs_refs[&key]))
                 .collect();
             states.extend(pat_refs.iter().filter_map(|(_, _, mask)| mask.clone()));
             if !states.is_empty() {

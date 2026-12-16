@@ -18,6 +18,17 @@ pub(super) fn set_fill_alpha(
     content.set_fill_alpha(pct);
 }
 
+/// Fill and stroke at `alpha` through the page's `GSb{pct}` ExtGState.
+pub(super) fn set_fill_and_stroke_alpha(
+    content: &mut Content,
+    alpha: f32,
+    alpha_states: &mut std::collections::HashSet<u8>,
+) {
+    let key = (alpha * 100.0).round().clamp(0.0, 100.0) as u8 | super::assembly::STROKE_TOO;
+    alpha_states.insert(key);
+    content.set_ext_g_state(&super::assembly::alpha_state_name(key));
+}
+
 /// Set stroke color from an RGB byte array.
 pub(super) fn stroke_rgb(content: &mut Content, [r, g, b]: [u8; 3]) {
     content.set_stroke_rgb(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0);

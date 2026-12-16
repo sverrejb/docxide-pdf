@@ -10,7 +10,7 @@ use crate::model::{
     AutoFit, HorizontalPosition, TextFill, TextGlow, TextOutline, TextShadow, Textbox,
 };
 
-use super::color::{fill_color_or_black, fill_rgb, set_fill_alpha, stroke_rgb};
+use super::color::{fill_color_or_black, fill_rgb, set_fill_and_stroke_alpha, stroke_rgb};
 use super::{GradientSpec, set_fill_pattern};
 
 /// Apply text outline rendering state to the PDF content stream; the caller
@@ -645,7 +645,7 @@ fn render_warped(
     if let Some(sh) = shadow {
         content.save_state();
         if let Some(states) = paint.alpha_states.filter(|_| sh.alpha < 1.0) {
-            set_fill_alpha(content, sh.alpha, states);
+            set_fill_and_stroke_alpha(content, sh.alpha, states);
         }
         let ax = (env_x + sh.anchor.0 as f64 * env_w) as f32;
         let ay = rect.top - sh.anchor.1 * rect.h;
@@ -661,6 +661,23 @@ fn render_warped(
         fill_rgb(content, sh.color);
         emit(content);
         content.fill_nonzero();
+        // The shadow copies the drawn text, outline included and scaled with
+        // it (probe 2026-12-16 shadow_outline: a 3pt outline widens it by 3pt
+        // at 100%, 6pt at 200%). Stroked only outside the glyphs (even-odd
+        // with a rect round them), so a translucent shadow's edge is not
+        // painted twice.
+        if let Some(outline) = &info.outline {
+            let pad = outline.width_pt;
+            let (x0, y0) = (env_x as f32 - pad, rect.top - rect.h - pad);
+            content.rect(x0, y0, env_w as f32 + 2.0 * pad, rect.h + 2.0 * pad);
+            emit(content);
+            content.clip_even_odd();
+            content.end_path();
+            set_outline_pen(content, outline);
+            stroke_rgb(content, sh.color);
+            emit(content);
+            content.stroke();
+        }
         content.restore_state();
     }
 
