@@ -62,14 +62,41 @@ struct ImageXObjects {
     shared: HashMap<ImageKey, Ref>,
 }
 
-#[derive(Hash, PartialEq, Eq)]
+#[derive(Clone, Hash, PartialEq, Eq)]
 struct ImageKey {
+    format: u8,
     data: Arc<Vec<u8>>,
     target: Option<(u32, u32)>,
     soft_edge: Option<(u32, u32)>,
     lum: Option<(u32, u32)>,
     recolor: Option<([u8; 3], [u8; 3])>,
     alpha: Option<u32>,
+}
+
+// Keep encoded pixels, never PDF object IDs. Every output owns its references.
+struct EncodedPixels {
+    size: (u32, u32),
+    filter: Filter,
+    data: Vec<u8>,
+    mask: Option<Vec<u8>>,
+}
+
+#[derive(Default)]
+pub(super) struct Pictures {
+    entries: HashMap<ImageKey, Arc<EncodedPixels>>,
+    bytes: usize,
+}
+
+impl Pictures {
+    fn remember(&mut self, key: &ImageKey, raster: EncodedPixels) {
+        let cost = key.data.capacity()
+            + raster.data.capacity()
+            + raster.mask.as_ref().map_or(0, Vec::capacity);
+        if self.entries.len() < 128 && self.bytes + cost <= 12 * 1024 * 1024 {
+            self.entries.insert(key.clone(), Arc::new(raster));
+            self.bytes += cost;
+        }
+    }
 }
 
 impl ImageKey {
@@ -79,6 +106,7 @@ impl ImageKey {
         resample_above: Option<f32>,
     ) -> Self {
         Self {
+            format: img.format as u8,
             data: Arc::clone(&img.data),
             target: resample_above.and_then(|threshold| {
                 downscale_target(
@@ -533,6 +561,8 @@ fn crop_matrix([l, t, r, b]: [f32; 4]) -> [f32; 6] {
 /// and re-encoding photos is most of a photo-heavy conversion (case59), and
 /// queued they run on several cores.
 struct JpegJob {
+    key: ImageKey,
+    cached: Option<Arc<EncodedPixels>>,
     img: EmbeddedImage,
     xobj_ref: Ref,
     /// The soft-edge mask's ref and radius per pixel of picture width.
@@ -654,6 +684,7 @@ struct Embedder<'a, A: FnMut() -> Ref> {
     fonts: &'a HashMap<String, FontEntry>,
     resample_above: Option<f32>,
     fast: bool,
+    pictures: Option<&'a mut Pictures>,
     xobjects: ImageXObjects,
     effect_count: usize,
     jpeg_jobs: Vec<JpegJob>,
@@ -664,10 +695,14 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
     fn finish_jpegs(&mut self) {
         let jobs = std::mem::take(&mut self.jpeg_jobs);
         let fast = self.fast;
-        for (job, prepared) in jobs
-            .iter()
-            .zip(parallel_map(&jobs, |job| prepare_jpeg(job, fast)))
-        {
+        for (job, prepared) in jobs.iter().zip(parallel_map(&jobs, |job| {
+            job.cached.is_none().then(|| prepare_jpeg(job, fast))
+        })) {
+            let Some(prepared) = prepared else {
+                let pixels = job.cached.as_ref().expect("cached JPEG");
+                self.write_raster(job.xobj_ref, pixels, job.soft_edge.map(|(r, _)| r));
+                continue;
+            };
             let (w, h) = prepared.size;
             let mask_ref = job.soft_edge.map(|(mask_ref, _)| mask_ref);
             if let (Some(mask_ref), Some(mask)) = (mask_ref, &prepared.mask) {
@@ -684,7 +719,29 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
                 components,
                 mask_ref,
             );
+            if let (Some(cache), Some(data)) = (&mut self.pictures, prepared.reencoded) {
+                cache.remember(
+                    &job.key,
+                    EncodedPixels {
+                        size: (w, h),
+                        filter: Filter::DctDecode,
+                        data,
+                        mask: prepared.mask,
+                    },
+                );
+            }
         }
+    }
+
+    fn write_raster(&mut self, r: Ref, pixels: &EncodedPixels, reserved: Option<Ref>) {
+        let (w, h) = pixels.size;
+        let mask = pixels.mask.as_ref().map(|bytes| {
+            let id = reserved.unwrap_or_else(|| self.next_ref());
+            write_gray_mask_xobject(self.pdf, id, bytes, w, h, reserved.is_some());
+            id
+        });
+        let filter = pixels.filter;
+        write_image_xobject(self.pdf, r, &pixels.data, filter, pixels.size, 3, mask);
     }
 
     fn next_ref(&mut self) -> Ref {
@@ -719,13 +776,12 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
             None => (img.display_width, img.display_height),
         };
         let key = ImageKey::new(img, display, self.resample_above);
-        let target = key.target;
         // ponytail: the reflection re-decodes the uncropped source and the soft-edge mask
         // rings the source's edges; crop those too if a fixture ever combines them.
         let inner_ref = match self.xobjects.shared.get(&key) {
             Some(&r) => r,
             None => {
-                let r = self.embed_image_xobject(img, display.0, target);
+                let r = self.embed_image_xobject(img, display.0, &key);
                 self.xobjects.shared.insert(key, r);
                 r
             }
@@ -758,8 +814,9 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
         &mut self,
         img: &EmbeddedImage,
         display_width: f32,
-        target: Option<(u32, u32)>,
+        key: &ImageKey,
     ) -> Ref {
+        let target = key.target;
         let xobj_ref = self.next_ref();
 
         match img.format {
@@ -777,6 +834,12 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
                     self.fast && target.is_none() && !img.recolored() && img.jpeg_components != 4;
                 let soft_edge = img.soft_edge.as_ref();
                 let job = JpegJob {
+                    key: key.clone(),
+                    cached: self
+                        .pictures
+                        .as_ref()
+                        .and_then(|cache| cache.entries.get(key))
+                        .cloned(),
                     img: img.clone(),
                     xobj_ref,
                     soft_edge: soft_edge.map(|se| (self.next_ref(), se.radius / display_width)),
@@ -786,6 +849,15 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
                 self.jpeg_jobs.push(job);
             }
             ImageFormat::Png | ImageFormat::Bmp => {
+                if let Some(pixels) = self
+                    .pictures
+                    .as_ref()
+                    .and_then(|cache| cache.entries.get(key))
+                    .cloned()
+                {
+                    self.write_raster(xobj_ref, &pixels, None);
+                    return xobj_ref;
+                }
                 let untouched = target.is_none()
                     && !img.recolored()
                     && img.alpha.is_none()
@@ -952,11 +1024,13 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
                     return xobj_ref;
                 }
 
+                let mut mask = None;
                 let smask_ref = if has_alpha {
                     let compressed_alpha = crate::compression::zlib(&alpha_data, 6);
                     let mask_ref = self.next_ref();
                     // Alpha mask: no interpolate (matches Word's output on case12).
                     write_gray_mask_xobject(self.pdf, mask_ref, &compressed_alpha, w, h, false);
+                    mask = Some(compressed_alpha);
                     Some(mask_ref)
                 } else {
                     None
@@ -967,6 +1041,17 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
                 let jpeg = if self.fast { None } else { encode_jpeg(&rgb) };
                 let (filter, data) = encode_rgb(rgb.as_raw(), jpeg);
                 write_image_xobject(self.pdf, xobj_ref, &data, filter, (w, h), 3, smask_ref);
+                if let Some(cache) = &mut self.pictures {
+                    cache.remember(
+                        key,
+                        EncodedPixels {
+                            size: (w, h),
+                            filter,
+                            data,
+                            mask,
+                        },
+                    );
+                }
             }
             ImageFormat::Emf | ImageFormat::Svg => {
                 // Translate EMF records (or SVG elements) into a PDF Form XObject.
@@ -1223,6 +1308,7 @@ pub(super) fn embed_all_images(
     fonts: &HashMap<String, FontEntry>,
     resample: bool,
     fast: bool,
+    pictures: Option<&mut Pictures>,
 ) -> EmbeddedImages {
     let threshold = if fast {
         FAST_DOWNSAMPLE_DPI_THRESHOLD
@@ -1235,6 +1321,7 @@ pub(super) fn embed_all_images(
         fonts,
         resample_above: resample.then_some(threshold),
         fast,
+        pictures,
         xobjects: ImageXObjects::default(),
         effect_count: 0,
         jpeg_jobs: Vec::new(),
@@ -1838,6 +1925,7 @@ mod tests {
                 &std::collections::HashMap::new(),
                 true,
                 false,
+                None,
             );
             assert_eq!(images.table_cell_image_names.len(), 1);
             assert_eq!(images.image_xobjects.len(), 1);
@@ -1895,6 +1983,7 @@ mod tests {
             &std::collections::HashMap::new(),
             true,
             false,
+            None,
         );
         let bytes = pdf.finish();
         let image_xobjects = bytes
@@ -2091,5 +2180,64 @@ mod tests {
                 assert!((g - w).abs() < 1e-5, "{rect:?}: {got:?} != {want:?}");
             }
         }
+    }
+}
+
+#[test]
+fn repeated_embedding_reuses_pixels_but_allocates_fresh_pdf_references() {
+    let xml = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+        xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+        xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
+        <w:body><w:p><w:r><w:drawing><wp:inline><wp:extent cx="914400" cy="914400"/>
+        <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
+        <pic:pic><pic:blipFill><a:blip r:embed="img"/></pic:blipFill><pic:spPr/></pic:pic>
+        </a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p></w:body></w:document>"#;
+    for ext in ["png", "jpg"] {
+        let rels = format!(
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="img" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/i.{ext}"/></Relationships>"#
+        );
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        if ext == "png" {
+            image::RgbaImage::from_pixel(32, 32, image::Rgba([90, 120, 190, 127]))
+                .write_to(&mut bytes, image::ImageFormat::Png)
+                .unwrap();
+        } else {
+            image::RgbImage::from_pixel(32, 32, image::Rgb([90, 120, 190]))
+                .write_to(&mut bytes, image::ImageFormat::Jpeg)
+                .unwrap();
+        }
+        let doc = crate::docx::parse_parts(&[
+            ("word/document.xml", xml.as_bytes().to_vec()),
+            ("word/_rels/document.xml.rels", rels.into_bytes()),
+            (&format!("word/media/i.{ext}"), bytes.into_inner()),
+        ]);
+        let embed = |mut next, cache: Option<&mut Pictures>| {
+            let mut pdf = Pdf::new();
+            embed_all_images(
+                &doc,
+                &mut pdf,
+                &mut || {
+                    next += 1;
+                    Ref::new(next)
+                },
+                &HashMap::new(),
+                true,
+                false,
+                cache,
+            );
+            pdf.finish()
+        };
+        let mut pictures = Pictures::default();
+        assert_eq!(embed(0, Some(&mut pictures)), embed(0, None));
+        assert_eq!(pictures.entries.len(), 1);
+        let pixels = Arc::clone(pictures.entries.values().next().unwrap());
+        assert_eq!(pixels.mask.is_some(), ext == "png");
+        assert_eq!(embed(20, Some(&mut pictures)), embed(20, None));
+        assert!(Arc::ptr_eq(
+            &pixels,
+            pictures.entries.values().next().unwrap()
+        ));
     }
 }

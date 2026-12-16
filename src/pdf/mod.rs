@@ -856,12 +856,28 @@ fn bookmark_page_label(pages: &BookmarkPages, bookmark: &str) -> Option<String> 
 
 pub fn render(doc: &Document, options: &ConvertOptions) -> Result<Vec<u8>, Error> {
     let _splits = layout::SplitCache::begin();
+    // Keep encoded pixels local to this conversion and only for documents
+    // whose fields or section alignment can trigger another layout pass.
+    let mut has_page_fields = false;
+    let mut has_refs = false;
+    for field in body_runs(doc).filter_map(|run| run.field_code.as_ref()) {
+        has_refs |= matches!(field, FieldCode::PageRef(_));
+        if field.is_page_count() {
+            has_page_fields = true;
+            break;
+        }
+    }
+    let mut pictures = (has_page_fields
+        || has_refs
+        || doc.sections.iter().any(|section| {
+            matches!(
+                section.properties.vertical_align,
+                PageVerticalAlign::Center | PageVerticalAlign::Bottom
+            )
+        }))
+    .then(images::Pictures::default);
     let (pdf, page_fields, valign_offsets, moved_refs) =
-        render_pass(doc, None, &[], None, options)?;
-    // Word shows body PAGE, NUMPAGES and SECTIONPAGES fields live, not their cached result,
-    // and their values are known only once the document is paginated.
-    let has_page_fields =
-        body_runs(doc).any(|r| r.field_code.as_ref().is_some_and(FieldCode::is_page_count));
+        render_pass(doc, None, &[], None, options, pictures.as_mut())?;
     if !has_page_fields && !valign_offsets.iter().any(|&off| off > 0.0) && moved_refs.is_none() {
         return Ok(pdf);
     }
@@ -874,11 +890,26 @@ pub fn render(doc: &Document, options: &ConvertOptions) -> Result<Vec<u8>, Error
     // row the estimate counts as 14pt), the second pass prints where it is.
     let page_fields = has_page_fields.then_some(&page_fields);
     let refs = moved_refs.as_ref();
-    let (pdf, _, measured, _) = render_pass(doc, page_fields, &valign_offsets, refs, options)?;
+    let (pdf, _, measured, _) = render_pass(
+        doc,
+        page_fields,
+        &valign_offsets,
+        refs,
+        options,
+        pictures.as_mut(),
+    )?;
     if measured == valign_offsets {
         return Ok(pdf);
     }
-    render_pass(doc, page_fields, &measured, refs, options).map(|(pdf, ..)| pdf)
+    render_pass(
+        doc,
+        page_fields,
+        &measured,
+        refs,
+        options,
+        pictures.as_mut(),
+    )
+    .map(|(pdf, ..)| pdf)
 }
 
 /// One layout of the document. Returns the PDF, the body page-field values,
@@ -890,6 +921,7 @@ fn render_pass(
     valign_offsets: &[f32],
     bookmark_pages: Option<&BookmarkPages>,
     options: &ConvertOptions,
+    pictures: Option<&mut images::Pictures>,
 ) -> Result<(Vec<u8>, BodyPageFields, Vec<f32>, Option<BookmarkPages>), Error> {
     let debug_wrap = options.debug_wrap;
     // Bare wasm has no clock: no timings there.
@@ -925,6 +957,7 @@ fn render_pass(
         &seen_fonts,
         options.resample_pictures,
         options.compression == crate::Compression::Fast,
+        pictures,
     );
 
     #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
@@ -2382,7 +2415,7 @@ mod tests {
                 exact(break_twips)
             );
             let doc = crate::docx::parse_document_xml(&xml);
-            render_pass(&doc, None, &[], None, &ConvertOptions::default())
+            render_pass(&doc, None, &[], None, &ConvertOptions::default(), None)
                 .unwrap()
                 .1
                 .total
