@@ -1,6 +1,6 @@
 //! Row splitting across pages: cell cursors, chunks and where a cell breaks.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::model::{Table, VMerge};
 
@@ -20,7 +20,7 @@ pub(super) fn compute_merge_spans(
     // A wide gridSpan or gridBefore need not allocate empty columns in every
     // row. Only explicit continuations at the same grid column extend a merge.
     let mut starts = Vec::new();
-    let mut continuations = std::collections::HashSet::new();
+    let mut continuations = HashSet::new();
     for (ri, row) in table.rows.iter().enumerate() {
         for (col, _, cell) in row.grid_cells() {
             match cell.v_merge {
@@ -685,6 +685,35 @@ mod tests {
             .collect();
         assert_eq!(chunks, vec![(0, 0, None), (1, 0, Some(4))]);
     }
+
+    #[test]
+    fn merged_heights_follow_grid_columns_and_stop_at_gaps() {
+        let xml = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl>
+        <w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p/></w:tc>
+          <w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p/></w:tc></w:tr>
+        <w:tr><w:trPr><w:gridBefore w:val="2"/></w:trPr>
+          <w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr>
+        <w:tr><w:trPr><w:gridBefore w:val="2"/></w:trPr>
+          <w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr>
+        <w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr>
+        <w:tr><w:trPr><w:gridBefore w:val="2"/></w:trPr>
+          <w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr>
+        </w:tbl></w:body></w:document>"#;
+        let doc = crate::docx::parse_document_xml(xml);
+        let crate::model::Block::Table(table) = &doc.sections[0].blocks[0] else {
+            panic!("expected table")
+        };
+        let rows = [5., 8., 13., 21., 34.].map(|height| RowLayout {
+            height,
+            cells: vec![],
+            split_min: None,
+            keeps_next: false,
+        });
+        assert_eq!(
+            compute_merge_spans(table, &rows),
+            HashMap::from([((0, 2), 21.), ((1, 2), 13.)])
+        );
+    }
 }
 
 #[cfg(test)]
@@ -788,33 +817,4 @@ mod floating_nested_tests {
         };
         assert_eq!(para_block_height(&empty), 12.5);
     }
-}
-
-#[test]
-fn merged_heights_follow_grid_columns_and_stop_at_gaps() {
-    let xml = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl>
-    <w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p/></w:tc>
-      <w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p/></w:tc></w:tr>
-    <w:tr><w:trPr><w:gridBefore w:val="2"/></w:trPr>
-      <w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr>
-    <w:tr><w:trPr><w:gridBefore w:val="2"/></w:trPr>
-      <w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr>
-    <w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr>
-    <w:tr><w:trPr><w:gridBefore w:val="2"/></w:trPr>
-      <w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr>
-    </w:tbl></w:body></w:document>"#;
-    let doc = crate::docx::parse_document_xml(xml);
-    let crate::model::Block::Table(table) = &doc.sections[0].blocks[0] else {
-        panic!("expected table")
-    };
-    let rows = [5., 8., 13., 21., 34.].map(|height| RowLayout {
-        height,
-        cells: vec![],
-        split_min: None,
-        keeps_next: false,
-    });
-    assert_eq!(
-        compute_merge_spans(table, &rows),
-        HashMap::from([((0, 2), 21.), ((1, 2), 13.)])
-    );
 }
