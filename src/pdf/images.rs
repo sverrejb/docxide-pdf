@@ -254,6 +254,17 @@ fn word_prefers_jpeg(jpeg_len: usize, flate_len: usize) -> bool {
     (jpeg_len + 1000) * 100 < flate_len * 32
 }
 
+fn encode_rgb(rgb: &[u8], jpeg: Option<Vec<u8>>) -> (Filter, Vec<u8>) {
+    let Some(jpeg) = jpeg else {
+        return (Filter::FlateDecode, crate::compression::zlib(rgb, 6));
+    };
+    // A longer Flate stream can only increase the saving from using JPEG.
+    match crate::compression::zlib_until(rgb, 6, |len| word_prefers_jpeg(jpeg.len(), len)) {
+        Some(data) => (Filter::FlateDecode, data),
+        None => (Filter::DctDecode, jpeg),
+    }
+}
+
 /// A PNG or BMP stored at 1 bit per pixel. Word keeps the stored depth: such a
 /// source stays 1 bit per sample, while an 8-bit RGB source drawn in black and
 /// white only stays RGB (french_sexual_health's 132×132 icon).
@@ -951,20 +962,10 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
                     None
                 };
 
-                let compressed_rgb = crate::compression::zlib(&rgb_data, 6);
                 let rgb = image::RgbImage::from_raw(w, h, rgb_data)
                     .expect("RGB data size matches dimensions");
-                let jpeg_buf = if self.fast { None } else { encode_jpeg(&rgb) };
-
-                let use_jpeg = jpeg_buf
-                    .as_ref()
-                    .is_some_and(|j| word_prefers_jpeg(j.len(), compressed_rgb.len()));
-
-                let (filter, data) = if use_jpeg {
-                    (Filter::DctDecode, jpeg_buf.unwrap())
-                } else {
-                    (Filter::FlateDecode, compressed_rgb)
-                };
+                let jpeg = if self.fast { None } else { encode_jpeg(&rgb) };
+                let (filter, data) = encode_rgb(rgb.as_raw(), jpeg);
                 write_image_xobject(self.pdf, xobj_ref, &data, filter, (w, h), 3, smask_ref);
             }
             ImageFormat::Emf | ImageFormat::Svg => {
@@ -1705,6 +1706,37 @@ fn push_textbox<'a>(tb: &'a Textbox, out: &mut Vec<&'a Textbox>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn bounded_flate_matches_full_encoding_around_the_jpeg_cutoff() {
+        use super::{Filter, encode_rgb, word_prefers_jpeg};
+
+        let mut seed = 42u32;
+        let noise: Vec<u8> = (0..256 * 1024)
+            .map(|_| {
+                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                (seed >> 24) as u8
+            })
+            .collect();
+        for rgb in [&noise[..63], &noise[..], &[42u8; 65536][..]] {
+            let full = crate::compression::zlib(rgb, 6);
+            let cutoff = (full.len() * 32 / 100).saturating_sub(1000);
+            for len in [64, cutoff.saturating_sub(1), cutoff, cutoff + 1] {
+                let jpeg = vec![1; len];
+                let (filter, bytes) = encode_rgb(rgb, Some(jpeg.clone()));
+                if word_prefers_jpeg(len, full.len()) {
+                    assert!(matches!(filter, Filter::DctDecode));
+                    assert_eq!(bytes, jpeg);
+                } else {
+                    assert!(matches!(filter, Filter::FlateDecode));
+                    assert_eq!(bytes, full);
+                }
+            }
+            let (filter, bytes) = encode_rgb(rgb, None);
+            assert!(matches!(filter, Filter::FlateDecode));
+            assert_eq!(bytes, full);
+        }
+    }
+
     #[test]
     fn word_prefers_jpeg_only_for_large_savings() {
         // Byte counts from the 2026-12-12 re-save probe, with Word's choice.

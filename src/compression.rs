@@ -41,14 +41,54 @@ pub(crate) fn scoped(compression: Compression) -> Scope {
     Scope(CURRENT.with(|current| current.replace(compression)))
 }
 
+fn level(smallest_level: u8) -> u8 {
+    match CURRENT.with(Cell::get) {
+        Compression::Smallest => smallest_level,
+        Compression::Fast => 1,
+    }
+}
+
+/// Compress as in `zlib`, stopping if the output prefix already rules out
+/// using this stream. The predicate must stay true for all larger sizes.
+pub(crate) fn zlib_until(
+    data: &[u8],
+    smallest_level: u8,
+    discard: impl Fn(usize) -> bool,
+) -> Option<Vec<u8>> {
+    use miniz_oxide::deflate::core::{
+        CompressorOxide, TDEFLFlush, TDEFLStatus, compress_to_output,
+        create_comp_flags_from_zip_params,
+    };
+
+    let flags = create_comp_flags_from_zip_params(level(smallest_level).into(), 1, 0);
+    let mut encoder = CompressorOxide::new(flags);
+    let mut output = Vec::new();
+    let mut discarded = false;
+    let (status, consumed) = compress_to_output(&mut encoder, data, TDEFLFlush::Finish, |block| {
+        if discard(output.len() + block.len()) {
+            discarded = true;
+            return false;
+        }
+        output.extend_from_slice(block);
+        true
+    });
+    if discarded {
+        return None;
+    }
+    if status != TDEFLStatus::Done || consumed != data.len() {
+        // Never return a partial stream if compression failed for another reason.
+        output = zlib(data, smallest_level);
+        if discard(output.len()) {
+            return None;
+        }
+    }
+    Some(output)
+}
+
 /// `data` zlib-compressed at `smallest_level` (the level this stream uses for
 /// the smallest file), or at level 1 under [`Compression::Fast`].
 pub(crate) fn zlib(data: &[u8], smallest_level: u8) -> Vec<u8> {
-    let level = match CURRENT.with(Cell::get) {
-        Compression::Smallest => smallest_level,
-        Compression::Fast => 1,
-    };
-    miniz_oxide::deflate::compress_to_vec_zlib(data, level)
+    miniz_oxide::deflate::compress_to_vec_zlib(data, level(smallest_level))
 }
 
 #[cfg(test)]
