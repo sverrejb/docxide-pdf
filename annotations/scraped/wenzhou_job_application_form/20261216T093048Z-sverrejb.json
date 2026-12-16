@@ -1,0 +1,12 @@
+{
+  "case": "scraped/wenzhou_job_application_form",
+  "page": 1,
+  "source": "Generated",
+  "x_pt": 119.1,
+  "y_pt": 772.7,
+  "note": "This box should be closed.",
+  "author": "sverrejb",
+  "created": "2026-12-16T09:30:48Z",
+  "generated": "0.23.2 @bc85f8d7",
+  "fixed": false
+}
