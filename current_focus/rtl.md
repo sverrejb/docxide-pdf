@@ -25,7 +25,7 @@ evidence and the next steps.
 | cases/rtl-tab-reorder | ar/he | 1 | 50.3 | 63.5 | right-margin offset only |
 | scraped/arabic_uae_food_security | ar | 9 | 37.4 | 53.9 | reflow (§3.3) |
 | scraped/arabic_morocco_consumer_price_index | ar | 3 | 37.4 | 72.0 | missing Traditional Arabic? (§3.4) |
-| scraped/dhivehi_performance_review_form | dv | 3 | 17.3 | 42.1 | MV Boli not vendored (§3.2) |
+| scraped/dhivehi_performance_review_form | dv | 3 | 17.3 | 42.1 | MV Boli: font, lookup, drawing (§3.2) |
 | cases/textbox-wrap-beside | he | – | 96.5 | 98.0 | – |
 
 ## 2. Rules in place (all from Word online probes or the fixtures' own PDFs)
@@ -64,10 +64,19 @@ fonts and sizes (Arial, Times New Roman, Calibri at 10/12/20pt), and whether
 it tracks the glyph's side bearing, the 288 dpi device grid
 (`pdf::glyph_grid`) or the font size. One probe export.
 
-### 3.2 Dhivehi: MV Boli is not vendored
-dhivehi_performance_review_form draws its Thaana as boxes (J 17.3). The rescue
-rule is in. **Needs the user:** copy `mvboli.ttf` from a Windows machine into
-the private assets repo (Word's own fonts are not downloadable).
+### 3.2 Dhivehi: Thaana draws as boxes
+dhivehi_performance_review_form (J 17.3; web annotation 2026-12-17). The rescue
+rule is in, but three things block it:
+1. **The font is not in `fonts/`.** Word for Mac downloaded it on 2026-12-15:
+   `~/Library/Group Containers/UBF8T346G9.Office/FontCache/4/CloudFonts/MV Boli/`
+   (6.84, has Thaana), so no Windows machine is needed. **User's call:** copy it
+   into the private assets repo.
+2. **Lookup misses it.** Its fsSelection says regular, but its post italicAngle
+   is -16 and ttf-parser's `is_italic()` counts that, so `discovery.rs` indexes
+   it as italic and a regular request gets nothing. With the angle zeroed in a
+   copy, "MV Boli" resolves.
+3. **Drawing ignores the rescue font.** With that copy, MV Boli is embedded and
+   its widths are used, but the right-to-left runs still show Calibri's .notdef.
 
 ### 3.3 Dubai documents reflow
 arabic_uae_food_security (9 pages) and arabic_uae_renewable_energy (6 pages)
