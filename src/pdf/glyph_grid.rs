@@ -48,72 +48,48 @@ fn device_advance(g: &GridGlyph) -> i64 {
     own.floor() as i64 + i64::from(own.fract() >= up_from) + apart
 }
 
-/// Device advances (px) of glyphs whose exact origins are `ideal` (absolute
-/// px) and exact advances `exact` (px): each glyph keeps its device advance
-/// `base` unless the glyph after next would then land 2 px or more from its
-/// rounded exact place, measured from the chunk start; then it moves 1 px
-/// toward it.
-fn device_steps(ideal: &[f64], exact: &[f64], base: &[i64]) -> Vec<i64> {
-    let n = exact.len();
-    let ideal_end = ideal[n - 1] + exact[n - 1];
-    let mut starts = vec![false; n];
-    starts[0] = true;
-    let mut chunk0 = 0;
-    for j in 1..n {
-        if ideal[j] + exact[j] - ideal[chunk0] > CHUNK_PX {
-            starts[j] = true;
-            chunk0 = j;
-        }
-    }
-    let (mut pos, mut p0, mut i0) = (0i64, 0i64, 0.0f64);
-    let mut steps = Vec::with_capacity(n.saturating_sub(1));
-    for k in 0..n.saturating_sub(1) {
-        if starts[k] {
-            pos = ideal[k].round() as i64;
-            p0 = pos;
-            i0 = ideal[k];
-        }
-        let adv = if starts[k + 1] {
-            ideal[k + 1].round() as i64 - pos
+/// Keep only the next two exact origins. The adjustment for the current
+/// step depends on the next glyph's end, never on a later glyph.
+fn device_steps(x0: f32, glyphs: &[GridGlyph]) -> impl Iterator<Item = i64> + '_ {
+    let mut origin = x0 as f64 * PX_PER_PT;
+    let mut pos = origin.round() as i64;
+    let mut start = pos;
+    let mut next = origin + glyphs.first().map_or(0.0, |g| g.advance as f64 * PX_PER_PT);
+    let mut base = glyphs.first().map_or(0, device_advance);
+    glyphs.iter().skip(1).map(move |glyph| {
+        let end = next + glyph.advance as f64 * PX_PER_PT;
+        let following = device_advance(glyph);
+        let step = if end - origin > CHUNK_PX {
+            origin = next;
+            start = next.round() as i64;
+            start - pos
         } else {
-            let next2 = if k + 2 < n { ideal[k + 2] } else { ideal_end };
-            let placed = (pos - p0) + base[k] + base[k + 1];
-            let wanted = (next2 - i0).round() as i64;
+            let placed = (pos - start) + base + following;
+            let wanted = (end - origin).round() as i64;
             if placed - wanted >= 2 {
-                base[k] - 1
+                base - 1
             } else if wanted - placed >= 2 {
-                base[k] + 1
+                base + 1
             } else {
-                base[k]
+                base
             }
         };
-        steps.push(adv);
-        pos += adv;
-    }
-    steps
+        base = following;
+        next = end;
+        pos += step;
+        step
+    })
 }
 
 /// The drawn x (points) of each glyph of a sequence whose exact origin is `x0`.
 pub(super) fn drawn_positions(x0: f32, glyphs: &[GridGlyph]) -> Vec<f32> {
-    if glyphs.is_empty() {
-        return Vec::new();
-    }
-    let exact: Vec<f64> = glyphs
-        .iter()
-        .map(|g| g.advance as f64 * PX_PER_PT)
-        .collect();
-    let mut ideal = Vec::with_capacity(exact.len());
-    let mut x = x0 as f64 * PX_PER_PT;
-    for w in &exact {
-        ideal.push(x);
-        x += w;
-    }
-    let base: Vec<i64> = glyphs.iter().map(device_advance).collect();
-    let steps = device_steps(&ideal, &exact, &base);
-    let mut device = ideal[0].round() as i64;
+    let mut steps = std::iter::once(0).chain(device_steps(x0, glyphs));
+    let mut device = (x0 as f64 * PX_PER_PT).round() as i64;
     let mut drawn = Vec::with_capacity(glyphs.len());
     let mut pen = 0.0f64;
     for (k, g) in glyphs.iter().enumerate() {
+        let step = steps.next().unwrap_or_default();
+        device += step;
         if k == 0 || g.run_start {
             pen = device as f64 / PX_PER_PT + PHASE_PT;
         } else {
@@ -123,7 +99,7 @@ pub(super) fn drawn_positions(x0: f32, glyphs: &[GridGlyph]) -> Vec<f32> {
             let prev = &glyphs[k - 1];
             let unit = prev.font_size as f64 / 1000.0;
             let w = ((prev.advance - prev.apart) as f64 / unit).round();
-            let d = steps[k - 1] as f64 / PX_PER_PT / unit;
+            let d = step as f64 / PX_PER_PT / unit;
             let gap = w - d;
             let adj = if gap.abs() < 0.5 {
                 0.0
@@ -135,9 +111,6 @@ pub(super) fn drawn_positions(x0: f32, glyphs: &[GridGlyph]) -> Vec<f32> {
             pen += (w - adj) * unit;
         }
         drawn.push(pen as f32);
-        if k + 1 < glyphs.len() {
-            device += steps[k];
-        }
     }
     drawn
 }
@@ -183,14 +156,24 @@ mod tests {
     }
 
     #[test]
+    fn restarts_after_the_exact_chunk_limit() {
+        // The first two advances span exactly 1023.5 pixels. The third
+        // crosses that boundary. Start half a pixel off the device grid.
+        let glyphs = run(&[128.125, 127.75, 0.125, 255.875, 0.5], 12.0);
+        let steps: Vec<_> = device_steps(0.125, &glyphs).collect();
+        assert_eq!(steps, [513, 510, 1, 1023]);
+        assert!(drawn_positions(0.125, &[]).is_empty());
+        assert_eq!(drawn_positions(0.125, &glyphs[..1]), [0.275]);
+    }
+
+    #[test]
     fn steps_stay_within_a_pixel_of_the_exact_positions() {
         // Times New Roman 12pt "e" (443.848 thousandths): 21.3 px each.
         let w = 443.848 * 12.0 / 1000.0;
         let g = run(&[w; 70], 12.0);
         let exact: Vec<f64> = g.iter().map(|g| g.advance as f64 * 4.0).collect();
         let ideal: Vec<f64> = (0..70).map(|k| 288.0 + k as f64 * exact[0]).collect();
-        let base: Vec<i64> = g.iter().map(device_advance).collect();
-        let steps = device_steps(&ideal, &exact, &base);
+        let steps: Vec<_> = device_steps(72.0, &g).collect();
         let mut pos = 288i64;
         for (k, s) in steps.iter().enumerate() {
             assert!((21..=22).contains(s));
