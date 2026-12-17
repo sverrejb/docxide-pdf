@@ -540,20 +540,18 @@ fn show_placed_faces(
     }
 }
 
-/// One buffer per line instead of one allocation per word. A missing
-/// range still distinguishes unplaced text from an empty placement.
+/// One buffer per line instead of one allocation per word. An unplaced
+/// chunk's range is empty: `grid_eligible` refuses empty text.
 #[derive(Default)]
 struct LineGridPositions {
-    ranges: Vec<Option<std::ops::Range<usize>>>,
+    ranges: Vec<std::ops::Range<usize>>,
     positions: Vec<f32>,
 }
 
 impl LineGridPositions {
     fn get(&self, index: usize) -> Option<&[f32]> {
-        self.ranges
-            .get(index)?
-            .as_ref()
-            .map(|r| &self.positions[r.clone()])
+        let range = self.ranges.get(index)?.clone();
+        Some(&self.positions[range]).filter(|xs| !xs.is_empty())
     }
 }
 
@@ -582,19 +580,18 @@ fn device_grid(
         } else {
             0.0
         };
-        let drawn = drawn_positions(x0, seq);
+        let base = out.positions.len();
+        out.positions
+            .extend(drawn_positions(x0, seq).map(|x| x + shift));
         for &(ci, first) in members.iter() {
-            let n = line.chunks[ci].text.chars().count();
-            let start = out.positions.len();
-            out.positions
-                .extend(drawn[first..first + n].iter().map(|x| x + shift));
-            out.ranges[ci] = Some(start..out.positions.len());
+            let start = base + first;
+            out.ranges[ci] = start..start + line.chunks[ci].text.chars().count();
         }
         seq.clear();
         members.clear();
     };
     let mut out = LineGridPositions {
-        ranges: vec![None; line.chunks.len()],
+        ranges: vec![0..0; line.chunks.len()],
         positions: Vec::new(),
     };
     let mut seq: Vec<GridGlyph> = Vec::new();
@@ -1061,6 +1058,8 @@ pub(super) fn render_paragraph_lines(
     let first_content_idx = lines.iter().take_while(|l| l.float_skip).count();
     // The TJ buffers, reused line after line; `flush` empties them.
     let mut run = TjRun::default();
+    // One chunk's placed glyphs, reused the same way.
+    let mut glyphs = Vec::new();
     for (line_num, line) in lines.iter().enumerate() {
         let raw_y = first_baseline_y - line_y_offsets[line_num];
         let y = line_grid.map_or(raw_y, |g| {
@@ -1546,7 +1545,6 @@ pub(super) fn render_paragraph_lines(
 
             // Logical order, so the content stream (and the tags) read the
             // text as written even where bidi stored the chunks visually.
-            let mut glyphs = Vec::new();
             for k in 0..line.chunks.len() {
                 let chunk_idx = line.draw_order.get(k).copied().unwrap_or(k);
                 let chunk = &line.chunks[chunk_idx];
@@ -1846,8 +1844,7 @@ pub(super) fn render_paragraph_lines(
                 let leader_face = leader_char.and_then(fallback_idx).map(|k| fallbacks[k]);
                 // The pen also moves by Tc, the letter spacing.
                 let tc = effective_cs * 1000.0 / chunk.font_size;
-                glyphs.clear();
-                let placed = grid_xs.zip(primary_entry).map(|(xs, &primary)| {
+                let draw = if let Some((xs, &primary)) = grid_xs.zip(primary_entry) {
                     let entry = leader_face.unwrap_or(primary);
                     let glyph = |(i, ch): (usize, char), gx: &f32| {
                         let x =
@@ -1862,6 +1859,7 @@ pub(super) fn render_paragraph_lines(
                             face.char_width_1000(ch) + tc,
                         )
                     };
+                    glyphs.clear();
                     match leader_char {
                         Some(c) => glyphs.extend(xs.iter().map(|gx| glyph((0, c), gx))),
                         None => glyphs.extend(
@@ -1872,9 +1870,6 @@ pub(super) fn render_paragraph_lines(
                                 .map(|(ic, gx)| glyph(ic, gx)),
                         ),
                     }
-                    entry
-                });
-                let draw = if let Some(entry) = placed {
                     GlyphDraw::Placed(entry, &glyphs)
                 } else if let Some(extras) = char_extras {
                     GlyphDraw::Extras(extras)

@@ -48,8 +48,11 @@ fn device_advance(g: &GridGlyph) -> i64 {
     own.floor() as i64 + i64::from(own.fract() >= up_from) + apart
 }
 
-/// Keep only the next two exact origins. The adjustment for the current
-/// step depends on the next glyph's end, never on a later glyph.
+/// Device advances (px) of all glyphs but the last, the first one's exact
+/// origin being `x0` (points): each glyph keeps its device advance unless the
+/// glyph after next would then land 2 px or more from its rounded exact
+/// place, measured from the chunk start; then it moves 1 px toward it. That
+/// place is the next glyph's end, so one glyph of lookahead is enough.
 fn device_steps(x0: f32, glyphs: &[GridGlyph]) -> impl Iterator<Item = i64> + '_ {
     let mut origin = x0 as f64 * PX_PER_PT;
     let mut pos = origin.round() as i64;
@@ -82,13 +85,13 @@ fn device_steps(x0: f32, glyphs: &[GridGlyph]) -> impl Iterator<Item = i64> + '_
 }
 
 /// The drawn x (points) of each glyph of a sequence whose exact origin is `x0`.
-pub(super) fn drawn_positions(x0: f32, glyphs: &[GridGlyph]) -> Vec<f32> {
-    let mut steps = std::iter::once(0).chain(device_steps(x0, glyphs));
+pub(super) fn drawn_positions(x0: f32, glyphs: &[GridGlyph]) -> impl Iterator<Item = f32> + '_ {
+    // The step that leads to each glyph; none leads to the first.
+    let steps = std::iter::once(0).chain(device_steps(x0, glyphs));
     let mut device = (x0 as f64 * PX_PER_PT).round() as i64;
-    let mut drawn = Vec::with_capacity(glyphs.len());
     let mut pen = 0.0f64;
-    for (k, g) in glyphs.iter().enumerate() {
-        let step = steps.next().unwrap_or_default();
+    let steps = glyphs.iter().zip(steps).enumerate();
+    steps.map(move |(k, (g, step))| {
         device += step;
         if k == 0 || g.run_start {
             pen = device as f64 / PX_PER_PT + PHASE_PT;
@@ -110,9 +113,8 @@ pub(super) fn drawn_positions(x0: f32, glyphs: &[GridGlyph]) -> Vec<f32> {
             };
             pen += (w - adj) * unit;
         }
-        drawn.push(pen as f32);
-    }
-    drawn
+        pen as f32
+    })
 }
 
 /// Where Word draws a tab's leader (examples of `tab-leader-fill`): each
@@ -162,8 +164,8 @@ mod tests {
         let glyphs = run(&[128.125, 127.75, 0.125, 255.875, 0.5], 12.0);
         let steps: Vec<_> = device_steps(0.125, &glyphs).collect();
         assert_eq!(steps, [513, 510, 1, 1023]);
-        assert!(drawn_positions(0.125, &[]).is_empty());
-        assert_eq!(drawn_positions(0.125, &glyphs[..1]), [0.275]);
+        assert_eq!(drawn_positions(0.125, &[]).next(), None);
+        assert!(drawn_positions(0.125, &glyphs[..1]).eq([0.275]));
     }
 
     #[test]
@@ -171,14 +173,13 @@ mod tests {
         // Times New Roman 12pt "e" (443.848 thousandths): 21.3 px each.
         let w = 443.848 * 12.0 / 1000.0;
         let g = run(&[w; 70], 12.0);
-        let exact: Vec<f64> = g.iter().map(|g| g.advance as f64 * 4.0).collect();
-        let ideal: Vec<f64> = (0..70).map(|k| 288.0 + k as f64 * exact[0]).collect();
+        let exact = g[0].advance as f64 * 4.0;
         let steps: Vec<_> = device_steps(72.0, &g).collect();
         let mut pos = 288i64;
         for (k, s) in steps.iter().enumerate() {
             assert!((21..=22).contains(s));
             pos += s;
-            assert!((pos as f64 - ideal[k + 1]).abs() < 1.5);
+            assert!((pos as f64 - (288.0 + (k + 1) as f64 * exact)).abs() < 1.5);
         }
     }
 
@@ -215,7 +216,8 @@ mod tests {
         // 21 px = 437.5 units against W = 444: the writer moves 7 back and
         // draws 437, half a unit short of the device advance.
         let w = 443.848 * 12.0 / 1000.0;
-        let drawn = drawn_positions(72.0, &run(&[w; 3], 12.0));
+        let g = run(&[w; 3], 12.0);
+        let drawn: Vec<_> = drawn_positions(72.0, &g).collect();
         assert!((drawn[0] - 72.025).abs() < 1e-4);
         assert!((drawn[1] - (72.025 + 0.437 * 12.0)).abs() < 1e-4);
     }
@@ -225,7 +227,7 @@ mod tests {
         let w = 443.848 * 12.0 / 1000.0;
         let mut g = run(&[w; 40], 12.0);
         g[20].run_start = true;
-        let drawn = drawn_positions(72.0, &g);
+        let drawn: Vec<_> = drawn_positions(72.0, &g).collect();
         let on_grid = (drawn[20] as f64 - PHASE_PT) * 4.0;
         assert!((on_grid - on_grid.round()).abs() < 1e-3);
         assert!(drawn[19] < drawn[20]);
