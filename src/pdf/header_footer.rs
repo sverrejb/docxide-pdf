@@ -2013,7 +2013,7 @@ fn render_hf_textbox(
                         .map_or(tb.width_pt, |w| w + tb.margin_left + tb.margin_right)
                 })
         })
-        .unwrap_or(tb.width_pt);
+        .unwrap_or_else(|| super::textbox_render::textbox_width(tb, ctx));
     let tb_x = resolve_h_position(
         tb.h_relative_from,
         &tb.h_position.on_page(sub.page_num),
@@ -2061,23 +2061,21 @@ fn render_hf_textbox(
         ctx,
     );
 
-    let warped = tb
-        .text_warp
-        .as_ref()
-        .is_some_and(|w| w.preset != "textNoShape");
     // Vertical text lays out in the box turned about its centre, as the
-    // body draws it (`textbox_render::text_frame`).
-    let turn = if warped { 0.0 } else { tb.text_turn_deg() };
-    let (tx, ty_top, tw, th) =
-        super::textbox_render::text_frame(turn, tb_x, tb_y_top, fitted_w, tb_height);
-    let [ml, mr, mt, mb] = tb.insets_turned(turn);
+    // body draws it.
+    let turn = tb.text_turn_deg();
+    let (tx, ty_top, tw, th) = tb.text_frame(tb_x, tb_y_top, fitted_w, tb_height);
+    let [ml, mr, mt, mb] = tb.insets();
     let content_x = tx + ml;
     let content_w = (tw - ml - mr).max(0.0);
     let hf_table = |t| super::table::TextboxTable::layout(t, content_w, ctx, Some(sub));
 
     // WordArt (a header watermark) draws its glyphs as warped
     // outlines, as the body path does.
-    if warped
+    if tb
+        .text_warp
+        .as_ref()
+        .is_some_and(|w| w.preset != "textNoShape")
         && super::wordart::render_wordart(
             tb,
             content,

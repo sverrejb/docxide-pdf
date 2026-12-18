@@ -1054,7 +1054,7 @@ mod vertical_text_tests {
             HorizontalPosition::AlignRight
         ));
         // Insets (left, right, top, bottom) in the turned text's own frame.
-        let insets = |tb: &Textbox| tb.insets_turned(tb.text_turn_deg());
+        let insets = |tb: &Textbox| tb.insets();
         assert_eq!(insets(&boxes[0]), [3.0, 4.0, 2.0, 1.0]);
         assert_eq!(insets(&boxes[1]), [4.0, 3.0, 1.0, 2.0]);
         assert_eq!(insets(&boxes[3]), [1.0, 2.0, 3.0, 4.0]);

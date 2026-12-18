@@ -448,7 +448,13 @@ pub(super) fn parse_wsp_shape<R: Read + std::io::Seek>(
             .flat_map(|p| &p.runs)
             .any(|r| r.text.chars().any(super::is_east_asian_char))
     };
+    // WordArt keeps its own warp: its text never turns.
+    let warped = wa_props
+        .text_warp
+        .as_ref()
+        .is_some_and(|w| w.preset != "textNoShape");
     let text_direction = match body_pr.and_then(|bp| bp.attribute("vert")) {
+        _ if warped => TextDirection::LrTb,
         Some("vert") => TextDirection::TbRl,
         Some("eaVert") if !east_asian() => TextDirection::TbRl,
         Some("vert270") => TextDirection::BtLr,

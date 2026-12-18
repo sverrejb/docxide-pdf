@@ -596,13 +596,8 @@ impl Textbox {
     /// The (width, height) inside the body margins of a box `height` tall,
     /// in the text's own frame.
     pub fn text_area(&self, height: f32) -> (f32, f32) {
-        let turn = self.text_turn_deg();
-        let [l, r, t, b] = self.insets_turned(turn);
-        let (w, h) = if turn == 0.0 {
-            (self.width_pt, height)
-        } else {
-            (height, self.width_pt)
-        };
+        let (_, _, w, h) = self.text_frame(0.0, 0.0, self.width_pt, height);
+        let [l, r, t, b] = self.insets();
         (w - l - r, h - t - b)
     }
 
@@ -616,24 +611,33 @@ impl Textbox {
         }
     }
 
-    /// The body insets (left, right, top, bottom) of text turned `turn_deg`:
+    /// The body insets (left, right, top, bottom) in the text's own frame:
     /// each stays on the box side it names (textbox-vertical-text: a `vert`
     /// box's first line sits rIns from its right edge, `vert270`'s lIns from
     /// its left).
-    pub fn insets_turned(&self, turn_deg: f32) -> [f32; 4] {
+    pub fn insets(&self) -> [f32; 4] {
         let (l, r, t, b) = (
             self.margin_left,
             self.margin_right,
             self.margin_top,
             self.margin_bottom,
         );
-        if turn_deg == 90.0 {
-            [t, b, r, l]
-        } else if turn_deg == 270.0 {
-            [b, t, l, r]
-        } else {
-            [l, r, t, b]
+        match self.text_direction {
+            TextDirection::LrTb => [l, r, t, b],
+            TextDirection::TbRl => [t, b, r, l],
+            TextDirection::BtLr => [b, t, l, r],
         }
+    }
+
+    /// Where the text of the box at `x`, `y_top` (`w` × `h`, y from the page
+    /// bottom) lays out, as (x, top, width, height): the box itself, or the box
+    /// turned a quarter about its centre for vertical text.
+    pub fn text_frame(&self, x: f32, y_top: f32, w: f32, h: f32) -> (f32, f32, f32, f32) {
+        if self.text_direction == TextDirection::LrTb {
+            return (x, y_top, w, h);
+        }
+        let (cx, cy) = (x + w / 2.0, y_top - h / 2.0);
+        (cx - h / 2.0, cy + w / 2.0, h, w)
     }
 }
 

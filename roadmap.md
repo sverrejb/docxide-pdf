@@ -1319,7 +1319,7 @@ Backlog:
   by (block, run) and refiltered per paragraph (key them by block).
 - A fitted (`spAutoFit`) vertical-text box grows across to its text when
   drawn (`textbox_render::textbox_width`); wrap zones (`positioning.rs`)
-  and the cell and header paths still use its stored width.
+  and a cell box's position still use its stored width.
 - VML text boxes' text sits 0.5–0.7pt off Word's in textbox-vertical-text
   (boxes 3, 4, 15; DrawingML ones within 0.35pt): check whether Word adds
   half the outline to VML insets as it does for DrawingML.

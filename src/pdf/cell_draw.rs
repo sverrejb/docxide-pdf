@@ -446,7 +446,7 @@ pub(super) fn render_simple_textbox(
     use super::textbox_render::render_textbox_paragraphs;
     use crate::model::ShapeFill;
 
-    let tb_width = tb.width_pt;
+    let tb_width = super::textbox_render::textbox_width(tb, ctx);
     let tb_height = super::textbox_render::textbox_height(tb, ctx);
 
     // Fill
@@ -491,11 +491,10 @@ pub(super) fn render_simple_textbox(
             page: t.page,
         });
     // Vertical text lays out in the box turned about its centre.
-    let turn = tb.text_turn_deg();
-    let (tx, ty_top, tw, th) =
-        super::textbox_render::text_frame(turn, tb_x, tb_y_top, tb_width, tb_height);
-    let [ml, mr, mt, mb] = tb.insets_turned(turn);
-    let turned = super::textbox_render::rotate_about_center(content, turn, tx, ty_top, tw, th);
+    let (tx, ty_top, tw, th) = tb.text_frame(tb_x, tb_y_top, tb_width, tb_height);
+    let [ml, mr, mt, mb] = tb.insets();
+    let turned =
+        super::textbox_render::rotate_about_center(content, tb.text_turn_deg(), tx, ty_top, tw, th);
     let content_x = tx + ml;
     let content_w = (tw - ml - mr).max(0.0);
     let avail_h = th - mt - mb;
