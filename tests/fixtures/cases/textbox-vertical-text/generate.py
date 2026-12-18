@@ -1,7 +1,7 @@
 """Generate textbox-vertical-text: text boxes whose text runs sideways
 
 DrawingML bodyPr@vert and VML v:textbox layout-flow turn a text box's text 90 or
-270 degrees: lines run along the box's height and wrap at its width. One A4 page,
+270 degrees: lines run along the box's height and wrap at its width. Two A4 pages,
 Arial 10pt, black 0.75pt outlines, insets l=2 t=6 r=10 b=14 pt (asymmetric, to
 show which inset lands where once the text turns):
 
@@ -24,6 +24,8 @@ Page 2:
 15. VML bottom-to-top, wide (160 x 60pt)
 16. vert, tall, in the header (every page)
 17. vert, tall, anchored in a table cell
+18. vert, spAutoFit, 20pt wide, in the header (every page)
+19. vert, spAutoFit, 20pt wide, anchored in the table cell
 
 usage: python3 generate.py
 """
@@ -149,7 +151,9 @@ body.append(para("".join([
     group(14, x=340, y=60),
     vml(15, "layout-flow:vertical;mso-layout-flow-alt:bottom-to-top", x=60, y=260, w=160, h=60),
 ]) + "<w:r><w:t>Page 2</w:t></w:r>"))
-cell = para(dml(17, "vert", x=10, y=10, rel="paragraph", **tall) + "<w:r><w:t>Cell</w:t></w:r>")
+cell = para(dml(17, "vert", x=10, y=10, rel="paragraph", **tall)
+            + dml(19, "vert", x=70, y=10, w=20, h=150, rel="paragraph", autofit="spAutoFit")
+            + "<w:r><w:t>Cell</w:t></w:r>")
 body.append(para("", before=7000))
 body.append('<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/><w:tblBorders>'
             + "".join(f'<w:{s} w:val="single" w:sz="4" w:space="0" w:color="000000"/>'
@@ -159,7 +163,9 @@ body.append('<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/><w:tblBorders>'
             f"</w:tcPr>{cell}</w:tc></w:tr></w:tbl>")
 body.append(para(""))
 header = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr {NS}>'
-          + para(dml(16, "vert", x=20, y=300, w=30, h=200) + "<w:r><w:t>Header</w:t></w:r>") + "</w:hdr>")
+          + para(dml(16, "vert", x=20, y=300, w=30, h=200)
+                 + dml(18, "vert", x=540, y=300, w=20, h=150, autofit="spAutoFit")
+                 + "<w:r><w:t>Header</w:t></w:r>") + "</w:hdr>")
 
 document = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {NS}><w:body>'
             + "".join(body) + SECT + "</w:body></w:document>")
