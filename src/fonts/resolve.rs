@@ -811,6 +811,8 @@ pub(crate) fn register_font(
             let family = table_entry.map(|e| e.family);
             let fallback = if bahnschrift {
                 "Calibri"
+            } else if table_entry.is_some_and(|e| e.thaana) {
+                "MV Boli"
             } else {
                 family_fallback(family, table_entry.and_then(|e| e.charset))
             };
@@ -866,6 +868,7 @@ pub(crate) fn register_font(
             } else {
                 Some(r.metrics.kern_pairs)
             },
+            mark_anchors: r.metrics.mark_anchors,
             ligatures: r.metrics.ligatures,
             figures: r.metrics.figures,
             compositions: r.metrics.compositions,
@@ -1132,6 +1135,7 @@ mod tests {
                         family,
                         charset: None,
                         latin_code_page: true,
+                        thaana: false,
                     };
                     (name.to_string(), e)
                 })

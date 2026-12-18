@@ -335,7 +335,7 @@ pub(super) fn bookmark_names(p: roxmltree::Node) -> Vec<String> {
         .collect()
 }
 
-fn mirrored(alignment: crate::model::Alignment) -> crate::model::Alignment {
+pub(super) fn mirrored(alignment: crate::model::Alignment) -> crate::model::Alignment {
     use crate::model::Alignment::{Left, Right};
     match alignment {
         Left => Right,

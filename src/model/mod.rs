@@ -297,6 +297,10 @@ pub struct FontTableEntry {
     /// draws Latin letters and digits of a complex-script run in this font in
     /// the run's Latin font (`Run::latin_font_name`).
     pub latin_code_page: bool,
+    /// `w:sig` usb2 bit 8 (Unicode range bit 72, Thaana): a missing font that
+    /// declares it draws in MV Boli, Latin text too (Word online probe
+    /// 2026-12-18: the bit alone does it, MV Boli's panose alone does not).
+    pub thaana: bool,
 }
 
 pub type FontTable = HashMap<String, FontTableEntry>;

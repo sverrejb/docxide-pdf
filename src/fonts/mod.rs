@@ -59,6 +59,8 @@ pub(crate) struct FontMetrics {
     /// Each used character's ink above and below the baseline, per 1000 em.
     pub(crate) char_ink_1000: FastMap<char, (f32, f32)>,
     pub(crate) kern_pairs: FastMap<(u16, u16), f32>,
+    /// See `FontEntry::mark_anchors`.
+    pub(crate) mark_anchors: FastMap<(char, char), (f32, f32)>,
     /// See `FontEntry::ligatures`.
     pub(crate) ligatures: Ligatures,
     /// See `FontEntry::compositions`.
@@ -144,6 +146,9 @@ pub(crate) struct FontEntry {
     /// See `FontMetrics::char_ink_1000`.
     pub(crate) char_ink_1000: Option<FastMap<char, (f32, f32)>>,
     pub(crate) kern_pairs: Option<FastMap<(u16, u16), f32>>,
+    /// Where a combining mark sits on a base letter (GPOS mark-to-base): its
+    /// origin's offset from the base's, per 1000 em, keyed (base, mark).
+    pub(crate) mark_anchors: FastMap<(char, char), (f32, f32)>,
     /// The standard ligatures of the ligated runs' text, each drawn as a
     /// stand-in character the font tables above hold like any other
     /// (`FontEntry::ligate`).
@@ -228,6 +233,7 @@ impl FontEntry {
             char_widths_1000: None,
             char_ink_1000: None,
             kern_pairs: None,
+            mark_anchors: FastMap::default(),
             ligatures: Ligatures::default(),
             compositions: Ligatures::default(),
             figures: Vec::new(),

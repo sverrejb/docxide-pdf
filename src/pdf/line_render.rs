@@ -782,10 +782,12 @@ fn glyph_clusters<'a>(
 /// so logical order with leftward moves came out reversed ("صنلا" for "النص").
 /// The boundary space goes first, left of the chunk, where Word puts it. A
 /// letter's combining marks follow it with no move: they hang back over it
-/// from its end, as in left-to-right text.
-fn show_rtl(
+/// from its end, as in left-to-right text. `face_of` is the face that draws a
+/// character: a rescue font where `entry` lacks it.
+fn show_rtl<'a>(
     content: &mut Content,
-    entry: &FontEntry,
+    entry: &'a FontEntry,
+    face_of: &dyn Fn(char) -> &'a FontEntry,
     text: &str,
     font_size: f32,
     char_spacing: f32,
@@ -794,19 +796,52 @@ fn show_rtl(
     let tc = char_spacing * 1000.0 / font_size.max(0.01);
     let clusters = glyph_clusters(entry, text, tc, true);
     let mut right: f32 = clusters.iter().map(|&(_, w)| w).sum();
-    let mut placed: Vec<(&str, f32, f32)> = clusters
+    // Marks the face anchors to their letter go on after the line's glyphs.
+    let mut anchored: Vec<(&FontEntry, &str, (f32, f32))> = Vec::new();
+    let mut placed: Vec<(&FontEntry, &str, f32, f32)> = clusters
         .into_iter()
         .map(|(s, w)| {
             right -= w;
-            (s, right, w)
+            let mut chars = s.char_indices();
+            let Some((_, base)) = chars.next() else {
+                return (entry, s, right, w);
+            };
+            let face = face_of(base);
+            let marks: Option<Vec<_>> = chars
+                .map(|(i, mark)| {
+                    let &(dx, dy) = face.mark_anchors.get(&(base, mark))?;
+                    Some((face, &s[i..i + mark.len_utf8()], (right + dx, dy)))
+                })
+                .collect();
+            match marks {
+                // Every mark anchored: the letter alone, its marks after.
+                Some(marks) if !marks.is_empty() => {
+                    anchored.extend(marks);
+                    (face, &s[..base.len_utf8()], right, w)
+                }
+                _ => (face, s, right, w),
+            }
         })
         .collect();
     placed.reverse();
     if boundary_space {
         let w = entry.char_width_1000(' ') + tc;
-        placed.insert(0, (" ", -w, w));
+        placed.insert(0, (entry, " ", -w, w));
     }
-    show_placed(content, entry, &placed, None, 0.0);
+    show_placed_faces(content, entry, &placed, font_size, None);
+    // Td moves from the chunk's start, not the pen, so each mark goes there
+    // and back.
+    if anchored.is_empty() {
+        return;
+    }
+    for (face, mark, (x, y)) in anchored {
+        let at = (x * font_size / 1000.0, y * font_size / 1000.0);
+        content.set_font(Name(face.pdf_name.as_bytes()), font_size);
+        content.next_line(at.0, at.1);
+        content.show(Str(&face.encode(mark)));
+        content.next_line(-at.0, -at.1);
+    }
+    content.set_font(Name(entry.pdf_name.as_bytes()), font_size);
 }
 
 /// `text`'s glyphs left to right (see `show_rtl`), each at the place its
@@ -1840,6 +1875,11 @@ pub(super) fn render_paragraph_lines(
                         .iter()
                         .position(|f| f.char_to_gid.as_ref().is_some_and(|m| m.contains_key(&c)))
                 };
+                let face_of = |c: char| {
+                    fallback_idx(c)
+                        .map(|k| fallbacks[k])
+                        .or(primary_entry.copied())
+                };
                 let leader_char = leader_xs.and(chunk.leader);
                 let leader_face = leader_char.and_then(fallback_idx).map(|k| fallbacks[k]);
                 // The pen also moves by Tc, the letter spacing.
@@ -1903,7 +1943,16 @@ pub(super) fn render_paragraph_lines(
                                 show_placed_faces(content, e, glyphs, chunk.font_size, None);
                             }
                             GlyphDraw::Rtl(e) => {
-                                show_rtl(content, e, text, chunk.font_size, effective_cs, false);
+                                let face = |c| face_of(c).unwrap_or(e);
+                                show_rtl(
+                                    content,
+                                    e,
+                                    &face,
+                                    text,
+                                    chunk.font_size,
+                                    effective_cs,
+                                    false,
+                                );
                             }
                             GlyphDraw::Kerned(e) => show_kerned(content, e, text, false),
                             GlyphDraw::Extras(_) | GlyphDraw::Fallbacks | GlyphDraw::Plain => {
@@ -2058,10 +2107,11 @@ pub(super) fn render_paragraph_lines(
                             }
                         }
                         GlyphDraw::Rtl(entry) => {
-                            // ponytail: no CJK-fallback glyphs or kerning in right-to-left chunks
+                            // ponytail: no kerning in right-to-left chunks
                             show_rtl(
                                 content,
                                 entry,
+                                &|c| face_of(c).unwrap_or(entry),
                                 &chunk.text,
                                 chunk.font_size,
                                 effective_cs,

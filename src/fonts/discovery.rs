@@ -424,8 +424,17 @@ impl FontIndex {
         // A plain regular request that misses falls through to a generic family
         // fallback rather than borrowing this family's bold/italic face, which would
         // render unexpectedly heavy/slanted.
+        // Unless it is no italic by its style flags, only drawn slanted: MV Boli
+        // is flagged regular with a -16° italic angle, which the index counts
+        // as italic, and Word uses it for upright requests.
         if !bold && !italic {
-            return None;
+            return lookup(false, true)
+                .filter(|(source, face_index)| {
+                    source.probe(*face_index, |face| {
+                        face.style() == ttf_parser::Style::Normal
+                    }) == Some(true)
+                })
+                .map(|(source, face_index)| (source, face_index, false, false));
         }
         // A styled variant was requested but the exact (bold, italic) face is absent.
         // Relax the style axes and accept any same-family face: keeping the family's

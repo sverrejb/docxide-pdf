@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use pdf_writer::types::{CidFontType, FontFlags, SystemInfo, UnicodeCmap};
 use pdf_writer::{Filter, Name, Pdf, Rect, Ref, Str};
 use ttf_parser::Face;
-use ttf_parser::gpos::{PairAdjustment, PositioningSubtable};
+use ttf_parser::gpos::{MarkToBaseAdjustment, PairAdjustment, PositioningSubtable};
 
 use super::encoding::winansi_to_char;
 use super::{CodeGlyph, FontContext, FontMetrics, FontRefs};
@@ -283,6 +283,7 @@ pub(super) fn embed_truetype(
 
     extract_kern_pairs(&face, &char_gids, &to_1000, &mut kern_pairs);
     extract_gpos_pairs(&face, &char_gids, &to_1000, &mut kern_pairs);
+    let mark_anchors = extract_mark_anchors(&face, char_to_gid.keys().copied(), &to_1000);
 
     if !kern_pairs.is_empty() {
         log::info!(
@@ -524,6 +525,7 @@ pub(super) fn embed_truetype(
         char_widths_1000,
         char_ink_1000,
         kern_pairs,
+        mark_anchors,
         gid_remap,
         code_glyphs,
         ps_name: ps_name.clone(),
@@ -894,6 +896,53 @@ fn extract_kern_pairs(
             }
         }
     }
+}
+
+/// Each (base, mark) pair of `chars` the font's GPOS mark-to-base lookups
+/// attach: the mark's origin offset from the base's, per 1000 em (MV Boli's
+/// Thaana vowels, which draw right of their origin and need the anchor to
+/// land on their letter).
+fn extract_mark_anchors(
+    face: &Face,
+    chars: impl Iterator<Item = char>,
+    to_1000: &impl Fn(f32) -> f32,
+) -> FastMap<(char, char), (f32, f32)> {
+    let mut out = FastMap::default();
+    let Some(gpos) = face.tables().gpos else {
+        return out;
+    };
+    let glyphs: Vec<(char, ttf_parser::GlyphId)> = chars
+        .filter_map(|c| Some((c, face.glyph_index(c)?)))
+        .collect();
+    let attach = |t: &MarkToBaseAdjustment, out: &mut FastMap<_, _>| {
+        for &(mark, mg) in &glyphs {
+            let Some((class, ma)) = t.mark_coverage.get(mg).and_then(|i| t.marks.get(i)) else {
+                continue;
+            };
+            for &(base, bg) in &glyphs {
+                let Some(ba) = t
+                    .base_coverage
+                    .get(bg)
+                    .and_then(|i| t.anchors.get(i, class))
+                else {
+                    continue;
+                };
+                let offset = (
+                    to_1000(f32::from(ba.x - ma.x)),
+                    to_1000(f32::from(ba.y - ma.y)),
+                );
+                out.entry((base, mark)).or_insert(offset);
+            }
+        }
+    };
+    for lookup in gpos.lookups {
+        for st in lookup.subtables.into_iter::<PositioningSubtable>() {
+            if let PositioningSubtable::MarkToBase(t) = st {
+                attach(&t, &mut out);
+            }
+        }
+    }
+    out
 }
 
 fn extract_gpos_pairs(

@@ -827,6 +827,19 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
                         ),
                     );
                     let (indent_left, indent_right, indent_hanging, indent_first_line) = indents;
+                    // w:bidi mirrors a cell paragraph as it does a body one
+                    // (`paragraph::build_paragraph`): dhivehi's cell text
+                    // starts at the cell's right edge.
+                    let bidi = super::paragraph::paragraph_bidi(ppr, para_style, ctx);
+                    let (alignment, indent_left, indent_right) = if bidi {
+                        (
+                            super::paragraph::mirrored(alignment),
+                            indent_right,
+                            indent_left,
+                        )
+                    } else {
+                        (alignment, indent_left, indent_right)
+                    };
                     let num_tab_stop = super::paragraph::num_tab_stop(ppr, numbering.tab_stop);
                     let (auto_space_de, auto_space_dn) =
                         super::paragraph::auto_space(ppr, para_style);
@@ -911,6 +924,7 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
                             para_style.and_then(|s| s.frame_attrs.as_ref()),
                         ),
                         bookmarks: super::paragraph::bookmark_names(p),
+                        bidi,
                         ..numbering.into_paragraph()
                     }));
                     super::paragraph::merge_field_code_paragraphs(&mut cell_blocks);
