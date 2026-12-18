@@ -2060,6 +2060,14 @@ fn render_hf_textbox(
         (tb_x, tb_y_top - tb_height, fitted_w, tb_height),
         ctx,
     );
+    super::textbox_render::stroke_textbox_outline(
+        content,
+        tb,
+        tb_x,
+        tb_y_top - tb_height,
+        fitted_w,
+        tb_height,
+    );
 
     // Vertical text lays out in the box turned about its centre, as the
     // body draws it.

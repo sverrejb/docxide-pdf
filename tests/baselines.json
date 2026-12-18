@@ -4933,8 +4933,8 @@
     "a11y_text": 1.0
   },
   "cases/header-anchor-line-and-wrapped-height": {
-    "jaccard": 0.8855,
-    "ssim": 0.9371,
+    "jaccard": 0.9204,
+    "ssim": 0.9746,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -5003,8 +5003,8 @@
     "a11y_text": 1.0
   },
   "cases/header-para-anchor-above-space-before": {
-    "jaccard": 0.7916,
-    "ssim": 0.884,
+    "jaccard": 0.8688,
+    "ssim": 0.9692,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9600,8 +9600,8 @@
     "a11y_text": 1.0
   },
   "cases/text-box-picture-fill": {
-    "jaccard": 0.9931,
-    "ssim": 0.9947,
+    "jaccard": 0.9977,
+    "ssim": 0.9967,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9620,8 +9620,8 @@
     "a11y_text": 1.0
   },
   "cases/text-box-story-pictures": {
-    "jaccard": 0.9276,
-    "ssim": 0.9004,
+    "jaccard": 0.9582,
+    "ssim": 0.9814,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -9860,8 +9860,8 @@
     "a11y_text": 1.0
   },
   "cases/textbox-vertical-text": {
-    "jaccard": 0.8399,
-    "ssim": 0.8951,
+    "jaccard": 0.8671,
+    "ssim": 0.941,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,

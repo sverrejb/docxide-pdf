@@ -1327,8 +1327,8 @@ Backlog:
 - VML text boxes' text sits 0.5–0.7pt off Word's in textbox-vertical-text
   (boxes 3, 4, 15; DrawingML ones within 0.4pt): check whether Word adds
   half the outline to VML insets as it does for DrawingML.
-- Header text boxes draw no outline (textbox-vertical-text box 16, and on
-  main before vertical text) and clip at the box, not inside the insets.
+- Header text boxes clip their text at the box, not inside the insets as body
+  boxes do (textbox-vertical-text box 16: Word cuts the second line).
 - Header text boxes (`header_footer.rs` `render_hf_textbox`) re-implement
   `textbox_render::render_single_textbox` / `render_textbox_paragraphs`,
   which already take `hf_sub`: the header copy ignores picture descent and
