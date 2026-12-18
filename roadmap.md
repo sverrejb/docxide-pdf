@@ -105,9 +105,6 @@ page; median 98.5 over 401 documents, 22 below 90):**
     checkerboard picture, ours draws hard pixels.
   - text-box-table-autofit-pictures (89.4): P5's blue picture overflows the
     text box in Word; ours clips it at the box edge.
-  - spanish_secondary_school_program_form (89.4) p1: the cartoon picture
-    (#F08459) is drawn where Word has it, but the body's first table covers it
-    because the header is too short (the 2026-12-03 scrape-round lead).
   - case139–case150: the same grey-blue rules carry ~80% more ink in ours
     (heavier stroke?); under the score's ink cutoff, seen in the prototype.
     Same pattern on shape and cell outlines: tokyo_welfare_infrastructure
@@ -201,10 +198,6 @@ page; median 98.5 over 401 documents, 22 below 90):**
   the first sit 0.25pt high (Word's row 17.77pt, ours 17.51): a residual of
   the 0.25pt grid in header-table cells. wenzhou's page-2 rules are 0.25pt
   high too.
-- wenzhou_job_application_form p2 (web annotation): the page-top rule lacks its
-  first-column segment in ours (Word draws all four, 78.5-515.5pt). That cell
-  continues a vertical merge from page 1, and `draws_top` in `pdf/table.rs`
-  is false for `VMerge::Continue` even when the row opens the page.
 - russian_electronic_property_auction_notice (86.7): a justified line ends
   2.4pt short of the margin in Word ("…Сооружение -"), ours runs to it and
   wraps "здание-" one line earlier. Not triaged further.
@@ -216,20 +209,12 @@ page; median 98.5 over 401 documents, 22 below 90):**
   a 90° wrapSquare picture and a 90° text box aligned left/right.
 
 **Scrape round 2026-12-03 (10 new scraped fixtures):**
-- spanish_secondary_school_program_form (42.4): its header holds a floating
-  table (tblpYSpec top, margin-relative, 42.5-121.8pt), a wrapSquare logo
-  beside it and a wrapTight picture below; Word sets the header's next
-  paragraphs (SOLICITUD, RETOMEMOS) below the table, centred in the strip
-  right of the picture (baseline 154.8pt, 33pt below the table bottom: not
-  yet explained), and the taller header pushes the body down ~70pt. We give a
-  header floating table no room in the flow (`header_footer.rs`
-  `compute_header_height`) and header text does not wrap around it. Needs
-  probes: header float table + following paragraph, with and without a
-  beside-float. Also on this page (web annotation): `w:color="auto"` on a run
-  becomes black in `parse_text_color`, so `whiten_auto_text_on_dark` skips
-  the 1F3864 header rows Word draws white; the "¨" Wingdings bullets of the
-  header table's list are not drawn; the `w:bdr` boxes around the blank
-  FORMTEXT fields are not drawn (last two not traced).
+- spanish_secondary_school_program_form p1: the two blank FORMTEXT fields
+  under MATERIAL SOLICITADO are runs of 12pt en spaces with `w:bdr` at the
+  line's end. Word boxes them (404.2-442.5pt, 15pt tall) and lays the lines
+  out 20.26pt apart; we drop the trailing spaces' border and size the lines
+  by the 10pt text (17pt apart). Needs the trailing-space and bordered-run
+  line-height rules measured.
 - taiwan_image_exhibition_product_form (76.4), slovak_bidder_declaration_annex
   (80.2), dreher_student_achievement_awards (85.9; uses Segoe UI 5.0.62, we
   have the 5.67 cloud build, vertical metrics equal): not triaged.
@@ -1117,9 +1102,8 @@ tabs on its own (`bidi::reorder_tabbed_lines`, #190), without the lookahead
 past the tab or onto the next line that untabbed lines use for trailing
 neutrals; Word's right-to-left lines end 0.3–0.5pt past the right margin
 where ours end on it (rtl-tab-reorder, rtl-tab-stops: every line, tabbed or
-not, so the cases score J 50–64 with every word in place); Thaana draws as boxes (dhivehi_performance_review_form, web annotation):
-MV Boli is not vendored, is indexed as italic only, and right-to-left text
-ignores the rescue font (`current_focus/rtl.md` §3.2); double and art page borders draw too thick
+not, so the cases score J 50–64 with every word in place); dhivehi_performance_review_form row 5 orders a plain paragraph's right-to-left
+runs differently from Word (`current_focus/rtl.md` §3.2); double and art page borders draw too thick
 (persian_health_training_curriculum, persian_classroom_anxiety_questionnaire);
 the Dubai documents (arabic_uae_*) reflow a few lines per page; Arabic
 letters in a plain run whose font

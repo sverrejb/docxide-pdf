@@ -10942,12 +10942,12 @@
     "ssim": 0.879
   },
   "scraped/arabic_morocco_consumer_price_index": {
-    "jaccard": 0.3742,
-    "ssim": 0.7203
+    "jaccard": 0.3842,
+    "ssim": 0.7529
   },
   "scraped/arabic_rice_benefits_article": {
-    "jaccard": 0.7812,
-    "ssim": 0.8772,
+    "jaccard": 0.7814,
+    "ssim": 0.8773,
     "text_boundary": 0.0769,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -10956,12 +10956,12 @@
     "a11y_text": 0.0
   },
   "scraped/arabic_uae_food_security": {
-    "jaccard": 0.374,
-    "ssim": 0.5389
+    "jaccard": 0.403,
+    "ssim": 0.5667
   },
   "scraped/arabic_uae_renewable_energy": {
-    "jaccard": 0.6609,
-    "ssim": 0.7433
+    "jaccard": 0.6742,
+    "ssim": 0.7455
   },
   "scraped/arizona_physical_education_standards": {
     "jaccard": 0.8022,
@@ -11504,8 +11504,8 @@
     "a11y_text": 1.0
   },
   "scraped/dhivehi_performance_review_form": {
-    "jaccard": 0.1729,
-    "ssim": 0.4207
+    "jaccard": 0.8869,
+    "ssim": 0.9314
   },
   "scraped/dialysis_treatment_transition_guide": {
     "jaccard": 0.9501,
@@ -11750,8 +11750,8 @@
     "a11y_text": 1.0
   },
   "scraped/go_math_grade4_guide": {
-    "jaccard": 0.8924,
-    "ssim": 0.9628,
+    "jaccard": 0.8926,
+    "ssim": 0.9635,
     "text_boundary": 0.9961,
     "convert_ms": 70.6,
     "ua_fail": 3,
@@ -12311,8 +12311,8 @@
     "a11y_text": 0.9569
   },
   "scraped/persian_classroom_anxiety_questionnaire": {
-    "jaccard": 0.7026,
-    "ssim": 0.719
+    "jaccard": 0.7297,
+    "ssim": 0.7539
   },
   "scraped/persian_health_training_curriculum": {
     "jaccard": 0.6447,
@@ -12327,8 +12327,8 @@
     "ssim": 0.7646
   },
   "scraped/persian_watershed_course_list": {
-    "jaccard": 0.7037,
-    "ssim": 0.8504
+    "jaccard": 0.8592,
+    "ssim": 0.9172
   },
   "scraped/physical_education_curriculum_map": {
     "jaccard": 0.9125,
@@ -12937,9 +12937,9 @@
     "a11y_text": 1.0
   },
   "scraped/spanish_secondary_school_program_form": {
-    "jaccard": 0.4233,
-    "ssim": 0.468,
-    "text_boundary": 0.6667,
+    "jaccard": 0.8496,
+    "ssim": 0.8583,
+    "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 0,
@@ -13367,8 +13367,8 @@
     "a11y_text": 0.8339
   },
   "scraped/wenzhou_job_application_form": {
-    "jaccard": 0.8965,
-    "ssim": 0.9663,
+    "jaccard": 0.8975,
+    "ssim": 0.9683,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
