@@ -329,13 +329,18 @@ struct PicEffects {
     reflection: Option<ImageReflection>,
 }
 
-/// A shape's `a:effectLst` glow, reflection and soft edge.
+/// A shape's `a:effectLst` glow, reflection, soft edge and outer shadow.
 pub(super) fn parse_shape_effects(
     sp_pr: Option<roxmltree::Node>,
     theme: &ThemeFonts,
-) -> (Option<ImageGlow>, Option<ImageReflection>, Option<SoftEdge>) {
+) -> (
+    Option<ImageGlow>,
+    Option<ImageReflection>,
+    Option<SoftEdge>,
+    Option<ImageShadow>,
+) {
     let fx = parse_pic_effects(sp_pr, theme);
-    (fx.glow, fx.reflection, fx.soft_edge)
+    (fx.glow, fx.reflection, fx.soft_edge, fx.shadow)
 }
 
 /// Parse all picture effects from `pic:spPr/a:effectLst`.

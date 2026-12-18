@@ -1995,25 +1995,24 @@ fn render_hf_textbox(
     // longest line (Word: ningbo_tech_center's 144pt page-number box ends
     // its "- 1 -" on the right margin), and keeps the width its first page
     // gave it: section 4's plain "7" sits as far in as the "- 1 -" box would.
-    let fitted_w = (tb.no_text_wrap && matches!(tb.auto_fit, crate::model::AutoFit::Shape))
-        .then(|| {
-            *ctx.hf_box_widths
-                .borrow_mut()
-                .entry(std::ptr::from_ref(tb) as usize)
-                .or_insert_with(|| {
-                    tb.paragraphs
-                        .iter()
-                        .map(|tp| {
-                            let laid = hf_box_paragraph(tp, f32::MAX, sub, ctx);
-                            let line_w =
-                                laid.lines.iter().map(|l| l.total_width).fold(0.0, f32::max);
-                            tp.indent_left + line_w + tp.indent_right
-                        })
-                        .reduce(f32::max)
-                        .map_or(tb.width_pt, |w| w + tb.margin_left + tb.margin_right)
-                })
-        })
-        .unwrap_or_else(|| super::textbox_render::textbox_width(tb, ctx));
+    let fitted_w = if tb.no_text_wrap && matches!(tb.auto_fit, crate::model::AutoFit::Shape) {
+        *ctx.hf_box_widths
+            .borrow_mut()
+            .entry(std::ptr::from_ref(tb) as usize)
+            .or_insert_with(|| {
+                tb.paragraphs
+                    .iter()
+                    .map(|tp| {
+                        let laid = hf_box_paragraph(tp, f32::MAX, sub, ctx);
+                        let line_w = laid.lines.iter().map(|l| l.total_width).fold(0.0, f32::max);
+                        tp.indent_left + line_w + tp.indent_right
+                    })
+                    .reduce(f32::max)
+                    .map_or(tb.width_pt, |w| w + tb.margin_left + tb.margin_right)
+            })
+    } else {
+        super::textbox_render::textbox_width(tb, ctx)
+    };
     let tb_x = resolve_h_position(
         tb.h_relative_from,
         &tb.h_position.on_page(sub.page_num),
@@ -2042,6 +2041,12 @@ fn render_hf_textbox(
         tb_height,
     );
 
+    super::textbox_render::draw_shape_shadow(
+        content,
+        tb,
+        (tb_x, tb_y_top - tb_height, fitted_w, tb_height),
+        ctx,
+    );
     if let Some(ref fill) = tb.fill {
         super::render_shape_fill(
             content,

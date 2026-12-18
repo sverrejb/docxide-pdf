@@ -1534,6 +1534,13 @@ enum RasterKey {
         glow: GlowKey,
     },
     SoftShape(LookKey),
+    Shadow {
+        outline: u64,
+        size: [u32; 2],
+        /// grow, blurRad, alpha.
+        look: [u32; 3],
+        color: [u8; 3],
+    },
     Reflection {
         look: LookKey,
         text: u64,
@@ -1602,6 +1609,39 @@ impl ShapeRasters {
                 super::color::generate_glow_mask(&outline, width, height, glow.radius, glow.alpha);
             let color = glow.color;
             (PendingRaster::Masked { color, mask, w, h }, glow.radius)
+        })
+    }
+
+    /// `tb`'s outer shadow under its `width` × `height` box, before the
+    /// shadow's offset: the XObject name and the margin around the box.
+    pub(super) fn shadow(
+        &mut self,
+        tb: &Textbox,
+        (width, height): (f32, f32),
+        shadow: &ImageShadow,
+    ) -> (String, f32) {
+        let outline = super::shape_path::shape_polygons(&tb.shape_type, width, height);
+        let grow = if tb.stroke_color.is_some() {
+            tb.stroke_width / 2.0
+        } else {
+            0.0
+        };
+        let key = RasterKey::Shadow {
+            outline: polygons_hash(&outline),
+            size: [width.to_bits(), height.to_bits()],
+            look: [grow, shadow.blur_radius, shadow.alpha].map(f32::to_bits),
+            color: shadow.color,
+        };
+        self.get_or_make(key, || {
+            let (mask, w, h, pad) = super::color::generate_shape_shadow_mask(
+                &outline,
+                (width, height),
+                grow,
+                shadow.blur_radius,
+                shadow.alpha,
+            );
+            let color = shadow.color;
+            (PendingRaster::Masked { color, mask, w, h }, pad)
         })
     }
 

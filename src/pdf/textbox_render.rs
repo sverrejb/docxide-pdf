@@ -438,6 +438,31 @@ fn blocks_fitting(
 }
 
 /// An effect raster over `frame` (x, bottom, w, h) grown by `pad` on every side.
+/// A shape's `a:outerShdw` under the box `frame` (x, bottom, w, h): Word
+/// exports it as a masked picture of the shape (mechanical_engineering_
+/// programme_spec's boxes: black at 40%, 6pt down-left, no blur). Draw it
+/// before anything else the shape draws.
+/// ponytail: filled shapes only; an unfilled one shadows its outline and text
+/// in Word.
+pub(super) fn draw_shape_shadow(
+    content: &mut Content,
+    tb: &Textbox,
+    frame: (f32, f32, f32, f32),
+    ctx: &RenderContext,
+) {
+    let Some(shadow) = tb
+        .shadow
+        .as_ref()
+        .filter(|_| tb.fill.is_some() || tb.picture_fill.is_some())
+    else {
+        return;
+    };
+    let (x, y, w, h) = frame;
+    let (name, pad) = ctx.shape_rasters.borrow_mut().shadow(tb, (w, h), shadow);
+    let at = (x + shadow.offset_x, y - shadow.offset_y, w, h);
+    draw_padded_raster(content, &name, at, pad);
+}
+
 fn draw_padded_raster(
     content: &mut Content,
     name: &str,
@@ -651,6 +676,8 @@ pub(super) fn render_single_textbox(
         stop_below: needs_clip.then_some(tb_y_top - tb_height),
         ..box_text
     };
+
+    draw_shape_shadow(content, tb, frame, ctx);
 
     // Word paints the reflection first: its mirrored glow lies under the
     // shape's own glow.

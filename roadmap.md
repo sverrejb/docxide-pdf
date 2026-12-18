@@ -1067,11 +1067,16 @@ Open queue from the large-corpus and focus-fixture rounds:
   text box whose paragraph has ind left=−142 firstLine=142) is drawn 7.2pt
   left of Word's, as if one of the two indents were dropped (not yet
   confirmed which).
+- Shape outer shadows (shape-outer-shadow): an unfilled shape's shadow is
+  not drawn (Word shadows its outline and text, box 5); text-less header
+  rectangles take another path and draw none (classroom_weekly_newsletter);
+  sharp shadow edges sit 0.1–0.4pt inside Word's (grown by half the line,
+  Word looks nearer the whole line).
 - Picture effects: 3D (`a:sp3d` unread; `a:scene3d` only sets the camera
   rotation; case58), preset shadows (`a:prstShdw`), floating
   header/footer pictures draw no effects and block ones lack inner shadow
-  and reflection, shadow / inner shadow on shapes and text boxes (glow,
-  reflection and soft edge are done; gradient or picture fills, dashed
+  and reflection, inner shadow on shapes and text boxes (glow, reflection,
+  soft edge and outer shadow are done; gradient or picture fills, dashed
   outlines and, for glow and soft edge, boxes sized at layout still take
   the old banded layers). Soft-edge and reflection masks are built
   on the uncropped source; SmartArt pictures use their own draw path.

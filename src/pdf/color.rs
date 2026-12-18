@@ -552,6 +552,36 @@ pub(super) fn generate_glow_mask(
     (mask, grid.px_w as u32, grid.px_h as u32)
 }
 
+/// The soft mask of a shape's `a:outerShdw`: its `outline` grown by `grow`
+/// (half its line: the shadow takes the drawn shape), at the shadow's
+/// `alpha`, Gaussian-blurred with σ = blurRad / 3 as picture shadows are.
+/// The mask spans the `width` × `height` box grown by the returned margin
+/// on every side, rows top-down.
+pub(super) fn generate_shape_shadow_mask(
+    outline: &[Vec<(f32, f32)>],
+    (width, height): (f32, f32),
+    grow: f32,
+    blur_radius: f32,
+    alpha: f32,
+) -> (Vec<u8>, u32, u32, f32) {
+    let pad = grow + blur_radius;
+    let sigma = blur_radius / 3.0;
+    let grid = Grid::new(
+        -pad,
+        -pad,
+        width + 2.0 * pad,
+        height + 2.0 * pad,
+        effect_scale(sigma),
+    );
+    let peak = alpha.clamp(0.0, 1.0) * 255.0;
+    let mask = grid
+        .blurred(outline, grow, sigma)
+        .iter()
+        .map(|v| (v * peak).round().clamp(0.0, 255.0) as u8)
+        .collect();
+    (mask, grid.px_w as u32, grid.px_h as u32, pad)
+}
+
 /// Where Word's `a:softEdge` mask is half strong, as a fraction of its radius
 /// inside the drawn edge; the mask is the drawn shape eroded by that much and
 /// Gaussian-blurred with σ = radius / 3. Fitted on case57's picture soft
