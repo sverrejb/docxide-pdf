@@ -1268,7 +1268,8 @@ fn render_table_row(
             .get(&(row_idx, grid_col))
             .copied()
             .unwrap_or(0.0);
-        let draws_top = cell.v_merge != VMerge::Continue
+        // A merge that crosses the page break is closed at the new page's top.
+        let draws_top = (cell.v_merge != VMerge::Continue || page_top.is_some())
             && header_gap == 0.0
             && !(follows_row_above
                 && cell.borders.own_top.is_some()
