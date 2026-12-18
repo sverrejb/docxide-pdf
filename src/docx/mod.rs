@@ -243,11 +243,15 @@ pub(super) fn parse_hex_color(val: &str) -> Option<[u8; 3]> {
     Some([(v >> 16) as u8, (v >> 8) as u8, v as u8])
 }
 
-pub(super) fn parse_text_color(val: &str) -> Option<[u8; 3]> {
+/// A `w:color` value: `Some(None)` for `auto`, which overrides an inherited
+/// colour and still lets Word turn the text white on a dark background
+/// (`doc_fields::whiten_auto_text_on_dark`; spanish_secondary's `auto` cell
+/// text under a `000000` Normal style is white on navy).
+pub(super) fn parse_text_color(val: &str) -> Option<Option<[u8; 3]>> {
     if val == "auto" {
-        return Some([0, 0, 0]);
+        return Some(None);
     }
-    parse_hex_color(val)
+    parse_hex_color(val).map(Some)
 }
 
 /// Parse a `w:shd` child element on a `w:rPr` (or similar) node.
@@ -1772,8 +1776,8 @@ mod tests {
 
     #[test]
     fn test_parse_text_color() {
-        assert_eq!(parse_text_color("auto"), Some([0, 0, 0])); // auto → black
-        assert_eq!(parse_text_color("FF0000"), Some([255, 0, 0]));
+        assert_eq!(parse_text_color("auto"), Some(None));
+        assert_eq!(parse_text_color("FF0000"), Some(Some([255, 0, 0])));
         assert_eq!(parse_text_color("invalid"), None);
     }
 

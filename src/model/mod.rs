@@ -991,6 +991,10 @@ pub struct Run {
     pub small_caps: bool,
     pub vanish: bool,
     pub color: Option<[u8; 3]>, // None = DOCX "automatic" (typically black)
+    /// The colour is an explicit `w:color="auto"`: drawn black like `None`,
+    /// it overrides inherited colours, and on a dark background Word turns it
+    /// white too (`docx::doc_fields::whiten_auto_text_on_dark`).
+    pub auto_color: bool,
     pub highlight: Option<[u8; 3]>,
     /// Background shading from `w:rPr/w:shd`. Distinct from `highlight`
     /// (which is `w:highlight` — predefined named colors). Both can coexist.
@@ -1220,6 +1224,7 @@ impl Default for Run {
             small_caps: false,
             vanish: false,
             color: None,
+            auto_color: false,
             highlight: None,
             shading: None,
             border: None,

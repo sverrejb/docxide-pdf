@@ -219,7 +219,7 @@ pub(super) fn parse_section_properties<R: Read + Seek>(
                 .unwrap_or(ctx.styles.defaults.font_size),
             bold: ln_style.and_then(|s| s.bold).unwrap_or(false),
             italic: ln_style.and_then(|s| s.italic).unwrap_or(false),
-            color: ln_style.and_then(|s| s.color),
+            color: ln_style.and_then(|s| s.color).flatten(),
             restart: match n.attribute((WML_NS, "restart")) {
                 Some("newSection") => LineNumberRestart::NewSection,
                 Some("continuous") => LineNumberRestart::Continuous,

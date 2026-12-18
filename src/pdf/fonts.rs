@@ -165,7 +165,9 @@ fn collect_used_chars(
         }
     }
 
-    for para in all_paras {
+    // Headers' too: spanish_secondary's header table lists its options with
+    // Wingdings boxes.
+    for para in all_paras.iter().chain(hf_paras) {
         if !para.list_label.is_empty() {
             // With the space `encode_label` ends the label with.
             for (key, text) in label_pieces(para) {

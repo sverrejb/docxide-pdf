@@ -150,7 +150,7 @@ impl CondFormat {
         self.shading = cond.shading.or(self.shading);
         self.bold = cond.bold.or(self.bold);
         self.italic = cond.italic.or(self.italic);
-        self.color = cond.color.or(self.color);
+        self.color = cond.color.map(|c| c.unwrap_or([0, 0, 0])).or(self.color);
         self.font_size = cond.font_size.or(self.font_size);
         self.font_name = cond.font_name.clone().or(self.font_name.take());
     }

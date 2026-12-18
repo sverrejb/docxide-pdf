@@ -62,7 +62,7 @@ pub(super) fn whiten_auto_text_on_dark(doc: &mut Document) {
     fn para(p: &mut Paragraph, behind: Option<[u8; 3]>) {
         let behind = p.shading.or(behind);
         for run in &mut p.runs {
-            if run.color.is_none() && run.shading.or(behind).is_some_and(dark) {
+            if (run.color.is_none() || run.auto_color) && run.shading.or(behind).is_some_and(dark) {
                 run.color = Some([255, 255, 255]);
             }
         }

@@ -276,7 +276,7 @@ struct ParagraphRunDefaults {
     underline_color: Option<[u8; 3]>,
     strikethrough: bool,
     dstrike: bool,
-    color: Option<[u8; 3]>,
+    color: Option<Option<[u8; 3]>>,
     char_spacing: f32,
     kern_threshold: Option<f32>,
     ligatures: bool,
@@ -554,7 +554,8 @@ impl ParagraphRunDefaults {
                 .vanish
                 .or_else(|| cs(|c| c.vanish))
                 .unwrap_or(self.vanish),
-            color,
+            color: color.map(|c| c.unwrap_or([0, 0, 0])),
+            auto_color: color == Some(None),
             underline_color: own
                 .underline_color
                 .or_else(|| char_style.and_then(|c| c.underline_color))
@@ -591,7 +592,7 @@ impl ParagraphRunDefaults {
                         // Thin hairline: Word's outline antialiases to light gray,
                         // which only happens with a sub-pixel stroke width.
                         width_pt: (font_size * 0.014).max(0.3),
-                        color: color.unwrap_or([0, 0, 0]),
+                        color: color.flatten().unwrap_or([0, 0, 0]),
                         round_join: false,
                     })
                 })

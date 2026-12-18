@@ -80,7 +80,7 @@ pub(super) struct StyleDefaults {
     pub(super) underline: bool,
     pub(super) underline_style: crate::model::UnderlineStyle,
     pub(super) underline_color: Option<[u8; 3]>,
-    pub(super) color: Option<[u8; 3]>,
+    pub(super) color: Option<Option<[u8; 3]>>,
     pub(super) char_spacing: f32,
     pub(super) lang: Option<String>,
     pub(super) lang_east_asia: Option<String>,
@@ -179,7 +179,7 @@ pub(super) struct RunProps {
     pub(super) lang_east_asia: Option<String>,
     pub(super) lang_bidi: Option<String>,
     pub(super) vanish: Option<bool>,
-    pub(super) color: Option<[u8; 3]>,
+    pub(super) color: Option<Option<[u8; 3]>>,
     pub(super) highlight: Option<[u8; 3]>,
     /// Run-level shading from `w:rPr/w:shd`. `None` means "no explicit color
     /// here"; callers inherit from basedOn. Word treats `w:val="nil"` and
@@ -373,7 +373,7 @@ pub(super) struct TableConditionalFormat {
     pub(super) shading: Option<[u8; 3]>,
     pub(super) bold: Option<bool>,
     pub(super) italic: Option<bool>,
-    pub(super) color: Option<[u8; 3]>,
+    pub(super) color: Option<Option<[u8; 3]>>,
     pub(super) font_size: Option<f32>,
     pub(super) font_name: Option<String>,
 }

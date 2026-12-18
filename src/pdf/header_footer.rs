@@ -68,15 +68,47 @@ fn blocking_frame_bands(hf: &HeaderFooter, sp: &SectionProperties) -> Vec<(f32, 
         .collect()
 }
 
-fn blocking_table_bands(
+/// A page- or margin-anchored floating header table: its rows' content, down
+/// from the page top, and the width it takes with its text distances.
+struct HfTableBand {
+    span: (f32, f32),
+    x: (f32, f32),
+}
+
+impl HfTableBand {
+    /// Whether the table and the wrapping pictures (`zones`) beside a line
+    /// spanning `line` (down from the page top) leave the line no room in the
+    /// column. spanish_secondary: a table 8.6pt short of the logo beside it.
+    fn blocks(&self, zones: &[HfFloatZone], line: (f32, f32), sp: &SectionProperties) -> bool {
+        let mut taken = vec![self.x];
+        taken.extend(
+            zones
+                .iter()
+                .filter(|z| sp.page_height - z.top < line.1 && sp.page_height - z.bottom > line.0)
+                .map(|z| (z.left - z.dist_left, z.right + z.dist_right)),
+        );
+        taken.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let column_right = sp.margin_left + sp.text_width();
+        let mut free_from = sp.margin_left;
+        for (left, right) in taken {
+            if left.min(column_right) - free_from >= MIN_WRAP_ROOM {
+                return false;
+            }
+            free_from = free_from.max(right);
+        }
+        column_right - free_from < MIN_WRAP_ROOM
+    }
+}
+
+fn header_table_bands(
     hf: &HeaderFooter,
     sp: &SectionProperties,
     ctx: &RenderContext,
-) -> Vec<(f32, f32)> {
+) -> Vec<HfTableBand> {
     hf.blocks
         .iter()
         .filter_map(|b| match b {
-            Block::Table(t) => blocking_table_band(t, sp, ctx),
+            Block::Table(t) => header_table_band(t, sp, ctx),
             _ => None,
         })
         .collect()
@@ -86,28 +118,36 @@ fn blocking_table_bands(
 /// space before) once blocking floating tables have pushed it: the whole
 /// paragraph, its space before and its first line or picture, moves below
 /// (Word probes: 20pt before lands 20pt under the table, a 59pt logo below a
-/// table that starts 13pt down still moves).
+/// table that starts 13pt down still moves). `zones` are the wrapping pictures
+/// of the paragraphs before it.
 fn below_blocking_tables(
     top: f32,
     gap: f32,
     para: &Paragraph,
     line_h: f32,
-    bands: &[(f32, f32)],
+    tables: &[HfTableBand],
+    zones: &[HfFloatZone],
+    sp: &SectionProperties,
 ) -> f32 {
-    below_blocking_frames(top, gap + line_h.max(runs_max_image_h(&para.runs)), bands)
+    let height = gap + line_h.max(runs_max_image_h(&para.runs));
+    let bands: Vec<_> = tables
+        .iter()
+        .filter(|t| t.blocks(zones, (top, top + height), sp))
+        .map(|t| t.span)
+        .collect();
+    below_blocking_frames(top, height, &bands)
 }
 
-/// A page- or margin-anchored floating table that leaves no room beside it
-/// across the text column: the header lines after it start below its rows'
-/// content. Word probes on a letterhead table over a logo paragraph: the
+/// The header lines a page- or margin-anchored floating table leaves no room
+/// beside (`HfTableBand::blocks`) start below its rows' content. Word probes on a letterhead table over a logo paragraph: the
 /// logo drops by the row's text lines (one line 12.65, three lines 37.95),
 /// moves with tblpY, ignores the cells' space after, and stays at the
 /// header top when the table is narrow or lower than the logo.
-fn blocking_table_band(
+fn header_table_band(
     table: &crate::model::Table,
     sp: &SectionProperties,
     ctx: &RenderContext,
-) -> Option<(f32, f32)> {
+) -> Option<HfTableBand> {
     let pos = table.position.as_ref()?;
     if pos.v_anchor == "text" {
         return None;
@@ -115,13 +155,6 @@ fn blocking_table_band(
     let text_width = sp.text_width();
     let fp = super::FloatingTablePos::resolve(table, pos, sp, sp.margin_left, text_width, 0.0, ctx);
     let width: f32 = table.col_widths.iter().sum();
-    // ponytail: "no room" = covers the column; measure the side gaps if a
-    // partly covering header table turns up.
-    if fp.x - fp.left_from_text > sp.margin_left + 1.0
-        || fp.x + width + fp.right_from_text < sp.margin_left + text_width - 1.0
-    {
-        return None;
-    }
     let trailing_after = table
         .rows
         .last()
@@ -132,11 +165,16 @@ fn blocking_table_band(
             _ => None,
         })
         .fold(0.0f32, f32::max);
-    let (top_band, bottom_band) = super::table_layout::outer_half_bands(table);
-    let height = top_band + table::compute_hf_table_height(table, ctx, text_width) + bottom_band
-        - trailing_after;
+    // Down to the bottom border's top edge, where the content ends
+    // (spanish_secondary: the line after its 1pt-ruled table starts 0.5pt
+    // above the rule's centre).
+    let (top_band, _) = super::table_layout::outer_half_bands(table);
+    let height = top_band + table::compute_hf_table_height(table, ctx, text_width) - trailing_after;
     let top = sp.page_height - fp.y;
-    Some((top, top + height.max(0.0)))
+    Some(HfTableBand {
+        span: (top, top + height.max(0.0)),
+        x: (fp.x - fp.left_from_text, fp.x + width + fp.right_from_text),
+    })
 }
 
 /// A page- or margin-anchored frame's top, down from the page top; None for a
@@ -432,7 +470,7 @@ fn measure_header_height(
     let (bands, table_bands) = if is_header {
         (
             blocking_frame_bands(hf, sp),
-            blocking_table_bands(hf, sp, ctx),
+            header_table_bands(hf, sp, ctx),
         )
     } else {
         Default::default()
@@ -453,12 +491,17 @@ fn measure_header_height(
                     hf_run_metrics(&para.runs, para, ctx.fonts);
                 let effective_ls = para.line_spacing.unwrap_or(ctx.doc_line_spacing);
                 let line_h = resolve_line_h(effective_ls, font_size, tallest_lhr);
+                // Drawings hang from where the paragraph was before a table
+                // pushed its text down (spanish_secondary's cartoon).
+                let unpushed = height + gap;
                 height = below_blocking_tables(
                     sp.header_margin + height,
                     gap,
                     para,
                     line_h,
                     &table_bands,
+                    wrapping(&float_zones, ctx),
+                    sp,
                 ) - sp.header_margin
                     + gap;
                 height = below_blocking_frames(sp.header_margin + height, line_h, &bands)
@@ -518,7 +561,10 @@ fn measure_header_height(
                         para.floating_images
                             .iter()
                             .filter(|fi| fi.wrap_type.wraps_beside())
-                            .map(|fi| hf_float_zone(fi, sp, slot_top, own_before)),
+                            .map(|fi| {
+                                let top = sp.page_height - sp.header_margin - unpushed;
+                                hf_float_zone(fi, sp, top, own_before)
+                            }),
                     );
                     let zones = hf_float_zones(
                         hf,
@@ -986,6 +1032,12 @@ fn shifted_tab_stops(para: &Paragraph, shift: f32) -> Vec<crate::model::TabStop>
         .collect()
 }
 
+/// `zones` as far as header text heeds them: not in compat mode 14 and older
+/// (see `hf_float_zones`).
+fn wrapping<'a>(zones: &'a [HfFloatZone], ctx: &RenderContext) -> &'a [HfFloatZone] {
+    if ctx.compat_mode < 15 { &[] } else { zones }
+}
+
 /// The wrapping floats a header (footer) paragraph's lines flow beside: its
 /// own and those of the paragraphs before it (`earlier`), and those the next
 /// paragraph raises above its own top. `cursor_y` is the top of the
@@ -1254,7 +1306,7 @@ pub(super) fn render_header_footer(
     let (bands, table_bands) = if is_header {
         (
             blocking_frame_bands(hf, sp),
-            blocking_table_bands(hf, sp, ctx),
+            header_table_bands(hf, sp, ctx),
         )
     } else {
         Default::default()
@@ -1313,6 +1365,7 @@ pub(super) fn render_header_footer(
                 let ascender_ratio = tallest_ar.unwrap_or(0.75);
                 let effective_ls = para.line_spacing.unwrap_or(ctx.doc_line_spacing);
                 let line_h = resolve_line_h(effective_ls, font_size, tallest_lhr);
+                let anchor_slot = cursor_y - gap;
                 cursor_y = sp.page_height
                     - below_blocking_tables(
                         sp.page_height - cursor_y,
@@ -1320,6 +1373,8 @@ pub(super) fn render_header_footer(
                         para,
                         line_h,
                         &table_bands,
+                        wrapping(&hdr_fz, ctx),
+                        sp,
                     )
                     - gap;
                 // Mirrors header_height: a line overlapping a frame the
@@ -1330,7 +1385,7 @@ pub(super) fn render_header_footer(
                 let group = BorderGroup::of(&hf.blocks, bi);
                 // Drawings hang from above the paragraph's own space before,
                 // those on the line from the line top.
-                let anchor_top = |on_line: bool| hf_anchor_top(slot_top, own_before, on_line);
+                let anchor_top = |on_line: bool| hf_anchor_top(anchor_slot, own_before, on_line);
                 cursor_y -= group.top + float_text_push(para, text_width);
 
                 // Foreground anchored lines must cover an inline picture's white
@@ -1464,7 +1519,7 @@ pub(super) fn render_header_footer(
                         let fi = &para.floating_images[fi_idx];
                         if let Some(pdf_name) = pc.floating_image_names.get(&(pi, fi_idx)) {
                             let img = &fi.image;
-                            let zone = hf_float_zone(fi, sp, slot_top, own_before);
+                            let zone = hf_float_zone(fi, sp, anchor_slot, own_before);
                             super::shape_path::render_image_with_clip(
                                 content,
                                 pdf_name,

@@ -66,7 +66,9 @@ pub(super) fn build_paragraph<R: std::io::Read + std::io::Seek>(
 
     let para_shading = shading(ppr, para_style);
 
-    let style_color = para_style.and_then(|s| s.run.color);
+    let style_color = para_style
+        .and_then(|s| s.run.color)
+        .map(|c| c.unwrap_or([0, 0, 0]));
 
     let alignment = super::runs::paragraph_alignment(node, ppr, para_style)
         .unwrap_or(ctx.styles.defaults.alignment);
