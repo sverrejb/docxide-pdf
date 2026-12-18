@@ -11729,8 +11729,8 @@
     "a11y_text": 1.0
   },
   "scraped/geneva_waste_facility_permit_request": {
-    "jaccard": 0.7751,
-    "ssim": 0.9145,
+    "jaccard": 0.7839,
+    "ssim": 0.9199,
     "text_boundary": 0.9561,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11995,8 +11995,8 @@
     "a11y_text": 0.8057
   },
   "scraped/japanese_rirekisho_resume_form": {
-    "jaccard": 0.8014,
-    "ssim": 0.8773,
+    "jaccard": 0.8035,
+    "ssim": 0.8777,
     "text_boundary": 0.9167,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12005,8 +12005,8 @@
     "a11y_text": 1.0
   },
   "scraped/japanese_summer_memories_lesson_report": {
-    "jaccard": 0.713,
-    "ssim": 0.8995,
+    "jaccard": 0.7211,
+    "ssim": 0.9009,
     "text_boundary": 0.8,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12581,8 +12581,8 @@
     "a11y_text": 0.9785
   },
   "scraped/run-borders": {
-    "jaccard": 0.7672,
-    "ssim": 0.8401,
+    "jaccard": 0.7946,
+    "ssim": 0.8504,
     "text_boundary": 0.9778,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -12937,8 +12937,8 @@
     "a11y_text": 1.0
   },
   "scraped/spanish_secondary_school_program_form": {
-    "jaccard": 0.8496,
-    "ssim": 0.8583,
+    "jaccard": 0.8622,
+    "ssim": 0.8684,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,

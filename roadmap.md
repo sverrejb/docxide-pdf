@@ -209,12 +209,11 @@ page; median 98.5 over 401 documents, 22 below 90):**
   a 90° wrapSquare picture and a 90° text box aligned left/right.
 
 **Scrape round 2026-12-03 (10 new scraped fixtures):**
-- spanish_secondary_school_program_form p1: the two blank FORMTEXT fields
-  under MATERIAL SOLICITADO are runs of 12pt en spaces with `w:bdr` at the
-  line's end. Word boxes them (404.2-442.5pt, 15pt tall) and lays the lines
-  out 20.26pt apart; we drop the trailing spaces' border and size the lines
-  by the 10pt text (17pt apart). Needs the trailing-space and bordered-run
-  line-height rules measured.
+- En and em spaces between words still advance a plain space (layout's
+  break-space path, `word_space_width`); Word gives them the en and em
+  dash's width, as `FontEntry::space_advances_1000` already does inside a
+  blank form field (en-space probes 2026-12-18: Tahoma "a" + 4 en spaces + "b"
+  puts "b" 8pt further right at 24pt).
 - taiwan_image_exhibition_product_form (76.4), slovak_bidder_declaration_annex
   (80.2), dreher_student_achievement_awards (85.9; uses Segoe UI 5.0.62, we
   have the 5.67 cloud build, vertical metrics equal): not triaged.

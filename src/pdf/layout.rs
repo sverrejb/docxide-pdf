@@ -303,8 +303,9 @@ fn word_pair_rule(a: char, b: char) -> Option<bool> {
     // Word breaks after any breaking space, also before what LB13 glues to it
     // (`.`, `,`, `/`, `)`, `!`): czech_wastewater_discharge_permit wraps
     // "Telefon" + 3 spaces + a dot leader, czech_works_contract before
-    // ",,zákon“", stem_partnerships before "/ events".
-    if is_break_space(a) && !is_break_space(b) {
+    // ",,zákon“", stem_partnerships before "/ events". Not before a zero-width
+    // no-break space, which glues a form field's blank result (`Run::form_field`).
+    if is_break_space(a) && !is_break_space(b) && b != '\u{FEFF}' {
         return Some(true);
     }
     // UAX #14 breaks after a solidus, Word doesn't: croatian_grant keeps
@@ -596,6 +597,8 @@ pub(super) struct WordChunk {
     pub(super) gap_rtl: bool,
     /// An Office Math zone drawn from its box; `text` is its linear form.
     pub(super) math: Option<Arc<crate::math::MathBox>>,
+    /// `Run::form_field`: its spaces size the line.
+    pub(super) form_field: bool,
 }
 
 /// A run's Office Math box and the math font it draws with, once laid out
@@ -700,6 +703,7 @@ impl WordChunk {
             rtl_glyphs: false,
             gap_rtl: false,
             math: None,
+            form_field: false,
         }
     }
 
@@ -768,6 +772,7 @@ impl WordChunk {
             ruby: run.ruby.clone(),
             rtl: run.rtl,
             east_asia_hint: run.east_asia_hint,
+            form_field: run.form_field,
             ..Self::blank(entry.pdf_name.clone(), eff_fs, x_offset, width)
         }
     }
@@ -5023,6 +5028,15 @@ mod tests {
         // Regular chars
         assert!(!is_break_space('a'));
         assert!(!is_break_space('1'));
+    }
+
+    #[test]
+    fn glued_spaces_stay_one_word() {
+        let words: Vec<&str> = split_preserving_spaces("\u{FEFF}\u{2002}\u{2002}\u{FEFF}")
+            .into_iter()
+            .map(|(_, w)| w)
+            .collect();
+        assert_eq!(words, ["\u{FEFF}\u{2002}\u{2002}\u{FEFF}"]);
     }
 
     fn make_run(font_size: f32, valign: VertAlign, small_caps: bool) -> Run {

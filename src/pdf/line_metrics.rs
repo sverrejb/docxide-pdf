@@ -165,7 +165,10 @@ pub(super) fn size_unsized_lines(
             || line.break_font_size.is_some()
             || line.float_skip
             || line.chunks.iter().any(|c| {
-                c.math.is_some() || c.inline_image_name.is_some() || !c.text.trim().is_empty()
+                c.math.is_some()
+                    || c.inline_image_name.is_some()
+                    || c.form_field
+                    || !c.text.trim().is_empty()
             })
         {
             continue;

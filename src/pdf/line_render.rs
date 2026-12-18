@@ -1436,6 +1436,31 @@ pub(super) fn render_paragraph_lines(
         draw_run_backgrounds(content, |c| c.shading);
         draw_run_backgrounds(content, |c| c.highlight);
 
+        // A run border runs along the line's box, half its width inside: the
+        // text's single-spaced box grown by the band of the bordered text
+        // that sized it (form-field probes 2026-12-18: a 0.5pt box around a
+        // 12pt Tahoma field spans its ascent + 0.25 to its descent + 0.25;
+        // around spaces that leave a 10pt line its size, 0.25 inside it).
+        let border_box = line
+            .chunks
+            .iter()
+            .any(|c| c.border.is_some())
+            .then(|| match exact_line {
+                Some(h) => Some((raw_y - 0.2 * h, h)),
+                None => line_text_box(line, &pdf_name_to_entry, &fallback_faces).map(
+                    |(above, below)| {
+                        let band = line
+                            .chunks
+                            .iter()
+                            .filter(|c| c.form_field || !c.text.trim().is_empty())
+                            .filter_map(|c| c.border.as_ref())
+                            .map(|b| b.width_pt + b.space_pt)
+                            .fold(0.0, f32::max);
+                        (raw_y - below - band, above + below + 2.0 * band)
+                    },
+                ),
+            })
+            .flatten();
         let mut border_start_x = 0.0f32;
         let mut border_end_x = 0.0f32;
         let mut border_fs = 0.0f32;
@@ -1444,7 +1469,13 @@ pub(super) fn render_paragraph_lines(
             |content: &mut Content, border: &ParagraphBorder, sx: f32, ex: f32, fs: f32, y: f32| {
                 let pad = border.space_pt;
                 let (left, right) = (sx - pad, ex + pad);
-                let (bottom, top) = (y - fs * 0.2 - pad, y + fs * 0.95 + pad);
+                let (bottom, top) = match border_box {
+                    Some((bottom, height)) => {
+                        let half = border.width_pt / 2.0;
+                        (bottom + half, bottom + height - half)
+                    }
+                    None => (y - fs * 0.2 - pad, y + fs * 0.95 + pad),
+                };
                 // Each side in its style, the box's inside to its left.
                 for (p0, p1, inward) in [
                     ((left, top), (right, top), -1.0),

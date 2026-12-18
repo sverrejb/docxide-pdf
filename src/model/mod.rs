@@ -995,6 +995,9 @@ pub struct Run {
     /// it overrides inherited colours, and on a dark background Word turns it
     /// white too (`docx::doc_fields::whiten_auto_text_on_dark`).
     pub auto_color: bool,
+    /// Text of a FORMTEXT field's result: Word lays its spaces out as
+    /// content, sizing the line and kept (with their border) at its end.
+    pub form_field: bool,
     pub highlight: Option<[u8; 3]>,
     /// Background shading from `w:rPr/w:shd`. Distinct from `highlight`
     /// (which is `w:highlight` — predefined named colors). Both can coexist.
@@ -1225,6 +1228,7 @@ impl Default for Run {
             vanish: false,
             color: None,
             auto_color: false,
+            form_field: false,
             highlight: None,
             shading: None,
             border: None,

@@ -61,6 +61,8 @@ pub(crate) struct FontMetrics {
     pub(crate) kern_pairs: FastMap<(u16, u16), f32>,
     /// See `FontEntry::mark_anchors`.
     pub(crate) mark_anchors: FastMap<(char, char), (f32, f32)>,
+    /// See `FontEntry::space_advances_1000`.
+    pub(crate) space_advances_1000: FastMap<char, f32>,
     /// See `FontEntry::ligatures`.
     pub(crate) ligatures: Ligatures,
     /// See `FontEntry::compositions`.
@@ -149,6 +151,10 @@ pub(crate) struct FontEntry {
     /// Where a combining mark sits on a base letter (GPOS mark-to-base): its
     /// origin's offset from the base's, per 1000 em, keyed (base, mark).
     pub(crate) mark_anchors: FastMap<(char, char), (f32, f32)>,
+    /// En and em spaces Word lays out at the en and em dash's width while
+    /// drawing the space glyph (`embed::embed_truetype`); the PDF's widths
+    /// stay the glyph's own.
+    pub(crate) space_advances_1000: FastMap<char, f32>,
     /// The standard ligatures of the ligated runs' text, each drawn as a
     /// stand-in character the font tables above hold like any other
     /// (`FontEntry::ligate`).
@@ -234,6 +240,7 @@ impl FontEntry {
             char_ink_1000: None,
             kern_pairs: None,
             mark_anchors: FastMap::default(),
+            space_advances_1000: FastMap::default(),
             ligatures: Ligatures::default(),
             compositions: Ligatures::default(),
             figures: Vec::new(),
@@ -329,6 +336,14 @@ impl FontEntry {
     /// Width of a single character in 1000-units. Uses the per-char cache (covers
     /// all Unicode chars seen in the document), falls back to the WinAnsi table.
     pub(crate) fn char_width_1000(&self, ch: char) -> f32 {
+        self.space_advances_1000
+            .get(&ch)
+            .copied()
+            .unwrap_or_else(|| self.glyph_width_1000(ch))
+    }
+
+    /// The width of the glyph `ch` draws, as the PDF's font dictionary holds it.
+    fn glyph_width_1000(&self, ch: char) -> f32 {
         if let Some(w) = self.char_widths_1000.as_ref().and_then(|m| m.get(&ch)) {
             return *w;
         }
@@ -343,7 +358,7 @@ impl FontEntry {
     /// How far the pen moves after `ch` in the PDF: an embedded font's
     /// widths are written as whole numbers, the measured width is not one.
     pub(crate) fn pen_width_1000(&self, ch: char) -> f32 {
-        let width = self.char_width_1000(ch);
+        let width = self.glyph_width_1000(ch);
         if self.char_to_gid.is_some() {
             width.round()
         } else {

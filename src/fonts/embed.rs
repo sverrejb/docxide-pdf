@@ -82,7 +82,25 @@ pub(super) fn embed_truetype(
         }};
     }
     let mut lacking = FastSet::default();
+    let mut space_advances_1000 = FastMap::default();
     for ch in chars {
+        // Word draws an en or em space the font has as its space glyph,
+        // advancing the en or em dash's width (en-space probes 2026-12-18:
+        // Tahoma 0.546 and 0.909 em, Tahoma Bold 0.637, Calibri 0.498 and
+        // 0.905, Arial 0.556 and 1.0, where hmtx says 0.5 and 1.0).
+        let dash = match ch {
+            '\u{2002}' => Some('\u{2013}'),
+            '\u{2003}' => Some('\u{2014}'),
+            _ => None,
+        };
+        if let Some(dash) = dash
+            && face.glyph_index(ch).is_some()
+            && let (Some(space), Some(dash)) = (face.glyph_index(' '), face.glyph_index(dash))
+        {
+            register!(ch, space);
+            space_advances_1000.insert(ch, advance_1000(dash));
+            continue;
+        }
         match resolve_glyph(&face, ch) {
             Some(gid) => register!(ch, gid),
             None => {
@@ -526,6 +544,7 @@ pub(super) fn embed_truetype(
         char_ink_1000,
         kern_pairs,
         mark_anchors,
+        space_advances_1000,
         gid_remap,
         code_glyphs,
         ps_name: ps_name.clone(),

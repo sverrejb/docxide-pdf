@@ -88,7 +88,7 @@ pub(super) fn size_lines_by_own_runs(
         for c in line
             .chunks
             .iter()
-            .filter(|c| c.math.is_none() && !c.text.trim().is_empty())
+            .filter(|c| c.math.is_none() && (c.form_field || !c.text.trim().is_empty()))
         {
             let Some(entry) = by_pdf_name.get(c.pdf_font.as_str()) else {
                 continue;
@@ -205,7 +205,7 @@ pub(super) fn line_text_box(
 ) -> Option<(f32, f32)> {
     line.chunks
         .iter()
-        .filter(|c| c.math.is_none() && !c.text.trim().is_empty())
+        .filter(|c| c.math.is_none() && (c.form_field || !c.text.trim().is_empty()))
         .filter_map(|c| {
             let entry = by_pdf_name.get(c.pdf_font.as_str())?;
             let (above, below) =
@@ -1122,7 +1122,7 @@ pub(super) fn size_grid_lines(
         for c in line
             .chunks
             .iter()
-            .filter(|c| c.math.is_none() && !c.text.trim().is_empty())
+            .filter(|c| c.math.is_none() && (c.form_field || !c.text.trim().is_empty()))
         {
             let Some(e) = by_pdf_name.get(c.pdf_font.as_str()) else {
                 continue;

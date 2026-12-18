@@ -1257,6 +1257,7 @@ fn merge_compatible_runs(runs: Vec<Run>) -> Vec<Run> {
                 && run.checkbox.is_none()
                 && prev.math.is_none()
                 && run.math.is_none()
+                && prev.form_field == run.form_field
                 && prev.font_name == run.font_name
                 && prev.east_asia_font_name == run.east_asia_font_name
                 // The hint only tells the ambiguous characters apart; merging
@@ -1558,6 +1559,16 @@ pub(super) fn parse_runs<R: Read + Seek>(
             let v = run_node.attribute((WML_NS, *a));
             acc << 32 | v.and_then(|v| u32::from_str_radix(v, 16).ok()).unwrap_or(0) as u64
         });
+        // Only a blank result: Word lays out a filled-in one like any text.
+        fmt.form_field = fields_visible(&field_stack)
+            && field_stack
+                .last()
+                .is_some_and(|f| f.seen_sep && f.instr.trim_start().starts_with("FORMTEXT"))
+            && run_node
+                .children()
+                .filter(|n| n.has_tag_name((WML_NS, "t")))
+                .filter_map(wml_text)
+                .all(|t| t.chars().all(char::is_whitespace));
 
         // Simple fields with a supported instruction use the same layout
         // evaluation as their complex counterparts.
@@ -1767,11 +1778,22 @@ pub(super) fn parse_runs<R: Read + Seek>(
                                 flush_pending(&mut pending_text, &mut runs);
                                 runs.push(fmt.tab_run());
                             }
+                            // Zero-width no-break spaces around a form field's blank
+                            // result keep its spaces from trailing a line or starting
+                            // one: Word boxes and sizes them like text (form-field
+                            // probes 2026-12-18).
+                            let glue = fmt.form_field && !part.is_empty();
+                            if glue {
+                                pending_text.push('\u{FEFF}');
+                            }
                             pending_text.extend(part.chars().map(|c| match c {
                                 '\n' => ' ',
                                 '\u{AD}' => '-',
                                 c => c,
                             }));
+                            if glue {
+                                pending_text.push('\u{FEFF}');
+                            }
                         }
                     }
                 }
@@ -2240,6 +2262,36 @@ mod tests {
         };
         let text: String = p.runs.iter().map(|r| r.text.as_str()).collect();
         assert_eq!(text, "Part 1 non-\u{FEFF}disclosure");
+    }
+
+    #[test]
+    fn blank_form_field_result_is_glued_content() {
+        let field = |result: &str| {
+            format!(
+                r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> FORMTEXT </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve">{result}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>"#
+            )
+        };
+        let doc = crate::docx::parse_document_xml(&format!(
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t xml:space="preserve">a </w:t></w:r>{}{}</w:p><w:sectPr/></w:body></w:document>"#,
+            field("\u{2002}\u{2002}"),
+            field("x y"),
+        ));
+        let crate::model::Block::Paragraph(p) = &doc.sections[0].blocks[0] else {
+            panic!("expected a paragraph");
+        };
+        let runs: Vec<(&str, bool)> = p
+            .runs
+            .iter()
+            .map(|r| (r.text.as_str(), r.form_field))
+            .collect();
+        assert_eq!(
+            runs,
+            [
+                ("a ", false),
+                ("\u{FEFF}\u{2002}\u{2002}\u{FEFF}", true),
+                ("x y", false)
+            ]
+        );
     }
 
     #[test]

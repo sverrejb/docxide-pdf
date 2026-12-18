@@ -869,6 +869,7 @@ pub(crate) fn register_font(
                 Some(r.metrics.kern_pairs)
             },
             mark_anchors: r.metrics.mark_anchors,
+            space_advances_1000: r.metrics.space_advances_1000,
             ligatures: r.metrics.ligatures,
             figures: r.metrics.figures,
             compositions: r.metrics.compositions,
