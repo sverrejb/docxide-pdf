@@ -108,13 +108,9 @@ impl FontSource {
     }
 }
 
-pub(crate) struct AsciiMetrics {
-    widths: [f32; 128],
-    glyphs: [Option<u16>; 128],
-}
-
 pub(crate) struct FontEntry {
-    pub(crate) ascii: Option<Box<AsciiMetrics>>,
+    /// `char_width_1000` of each ASCII char, once fallback widths are in.
+    pub(crate) ascii_widths: Option<Box<[f32; 128]>>,
     pub(crate) pdf_name: String,
     pub(crate) font_ref: Ref,
     pub(crate) widths_1000: Vec<f32>,
@@ -240,7 +236,7 @@ impl FontEntry {
             plain_ascender_ratio: None,
             leading_ratio: None,
             drop_slack_ratio: None,
-            ascii: None,
+            ascii_widths: None,
             char_to_gid: None,
             notdef_codes: FastMap::default(),
             char_widths_1000: None,
@@ -341,25 +337,21 @@ impl FontEntry {
     }
 
     /// Snapshot only after the fallback faces have contributed their widths.
-    /// A fallback can supply a width without supplying a primary glyph.
     pub(crate) fn prepare_ascii(&mut self) {
-        if let Some(map) = self.char_to_gid.as_ref() {
-            self.ascii = Some(Box::new(AsciiMetrics {
-                widths: std::array::from_fn(|i| self.lookup_width(i as u8 as char)),
-                glyphs: std::array::from_fn(|i| map.get(&(i as u8 as char)).copied()),
-            }));
+        if self.char_to_gid.is_some() {
+            self.ascii_widths = Some(Box::new(std::array::from_fn(|i| {
+                self.lookup_width(char::from(i as u8))
+            })));
         }
     }
 
     /// Width of a single character in 1000-units. Uses the per-char cache (covers
     /// all Unicode chars seen in the document), falls back to the WinAnsi table.
     pub(crate) fn char_width_1000(&self, ch: char) -> f32 {
-        if ch.is_ascii()
-            && let Some(ascii) = &self.ascii
-        {
-            return ascii.widths[ch as usize];
+        match &self.ascii_widths {
+            Some(widths) if ch.is_ascii() => widths[ch as usize],
+            _ => self.lookup_width(ch),
         }
-        self.lookup_width(ch)
     }
 
     fn lookup_width(&self, ch: char) -> f32 {
@@ -403,20 +395,6 @@ impl FontEntry {
 
     /// `encode`, appending to `out`.
     pub(crate) fn encode_into(&self, text: &str, out: &mut Vec<u8>) {
-        if let Some(ascii) = &self.ascii
-            && text.is_ascii()
-        {
-            for byte in text.bytes() {
-                let gid = ascii.glyphs[byte as usize]
-                    .or_else(|| self.notdef_codes.get(&char::from(byte)).copied())
-                    .unwrap_or_else(|| {
-                        self.drew_notdef.set(true);
-                        0
-                    });
-                out.extend_from_slice(&gid.to_be_bytes());
-            }
-            return;
-        }
         match &self.char_to_gid {
             Some(map) => {
                 encoding::push_gids_noting(text, map, &self.notdef_codes, &self.drew_notdef, out)
@@ -535,11 +513,6 @@ impl FontEntry {
 
     /// Whether `encode` draws `ch` (embedded fonts map only what they hold).
     pub(crate) fn has_char(&self, ch: char) -> bool {
-        if ch.is_ascii()
-            && let Some(ascii) = &self.ascii
-        {
-            return ascii.glyphs[ch as usize].is_some();
-        }
         self.char_to_gid
             .as_ref()
             .is_none_or(|m| m.contains_key(&ch))
@@ -674,34 +647,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ascii_metrics_match_primary_and_fallback_lookups() {
+    fn ascii_widths_match_primary_and_fallback_lookups() {
         let mut entry = FontEntry {
-            notdef_codes: FastMap::from_iter([('X', 77)]),
-            char_to_gid: Some(FastMap::from_iter([('A', 0), ('Z', 42), ('ñ', 900)])),
+            char_to_gid: Some(FastMap::from_iter([('A', 0), ('Z', 42)])),
             char_widths_1000: Some(FastMap::from_iter([('Z', 455.5), ('B', 720.0)])),
             ..FontEntry::stub()
         };
-        let ascii: String = (0..=127u8).map(char::from).collect();
-        let snapshot = |face: &FontEntry| {
-            ascii
-                .chars()
-                .map(|c| (face.char_width_1000(c), face.has_char(c)))
+        let widths = |face: &FontEntry| {
+            (0..=127u8)
+                .map(|b| face.char_width_1000(b.into()))
                 .collect::<Vec<_>>()
         };
-        let before = snapshot(&entry);
-        let bytes = entry.encode(&ascii);
+        let before = widths(&entry);
         entry.prepare_ascii();
-        assert_eq!(snapshot(&entry), before);
-        entry.drew_notdef.set(false);
-        assert_eq!(entry.encode("X"), [0, 77]);
-        assert!(!entry.has_char('X'));
-        assert_eq!(entry.encode("AZ"), [0, 0, 0, 42]);
-        assert!(!entry.drew_notdef.get());
-        assert_eq!(entry.encode("Añ\u{200b}Z"), [0, 0, 3, 132, 0, 42]);
+        assert!(entry.ascii_widths.is_some());
+        assert_eq!(widths(&entry), before);
+        // A fallback's width for a char the primary face lacks.
         assert_eq!(entry.char_width_1000('B'), 720.0);
-        assert!(!entry.has_char('B'));
-        assert_eq!(entry.encode(&ascii), bytes);
-        assert!(entry.drew_notdef.get());
     }
 
     #[test]
