@@ -379,7 +379,7 @@ pub(super) fn vml_shape_textbox<R: Read + std::io::Seek>(
         return None;
     }
     let inset = vml_inset(textbox_node);
-    Some(Textbox {
+    let mut textbox = Textbox {
         paragraphs,
         tables,
         width_pt: width,
@@ -400,7 +400,14 @@ pub(super) fn vml_shape_textbox<R: Read + std::io::Seek>(
         margin_right: inset[2],
         margin_bottom: inset[3],
         ..Textbox::default()
-    })
+    };
+    if textbox_node
+        .attribute("style")
+        .is_some_and(|s| vml_style_prop(s, "mso-layout-flow-alt") == Some("bottom-to-top"))
+    {
+        super::images::orient_text(&mut textbox, true);
+    }
+    Some(textbox)
 }
 
 /// `v:textbox@inset` (left, top, right, bottom); an omitted or empty side
