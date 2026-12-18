@@ -12218,6 +12218,16 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "scraped/mechanical_engineering_programme_spec": {
+    "jaccard": 0.2777,
+    "ssim": 0.3715,
+    "text_boundary": 0.4354,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.9766,
+    "a11y_text": 1.0
+  },
   "scraped/moasbo_legislative_priorities_2024": {
     "jaccard": 0.8562,
     "ssim": 0.9352,

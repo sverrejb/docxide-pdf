@@ -1317,6 +1317,10 @@ Backlog:
   `ImageKey` XObjects; `build_paragraph_lines` taking `&HashMap<usize,
   &str>`; pair `image_names` + `effect_names`; inline image maps are keyed
   by (block, run) and refiltered per paragraph (key them by block).
+- mechanical_engineering_programme_spec (27.8, 32 pages to Word's 30): from
+  p3 the text differs (Word: "This MEng emphasises…", ours "This MEng course
+  emphasises…"; no tracked changes or hidden text in document.xml), and the
+  reflow runs on from there. Its vertical labels (p29–30) match Word.
 - A fitted (`spAutoFit`) vertical-text box grows across to its text when
   drawn (`textbox_render::textbox_width`); wrap zones (`positioning.rs`)
   and a cell box's position still use its stored width.
