@@ -623,47 +623,6 @@ pub(super) fn parse_run_drawing<R: Read + Seek>(
     }
 }
 
-/// Keep the anchor centre fixed while laying out the text along its long axis.
-/// Both VML and DrawingML store the dimensions before rotating the text.
-pub(super) fn orient_text(tb: &mut Textbox, bottom_up: bool) {
-    let (HorizontalPosition::Offset(x), VerticalPosition::Offset(y)) =
-        (tb.h_position, tb.v_position)
-    else {
-        return;
-    };
-    if tb.width_pt <= 0.0
-        || tb.height_pt <= tb.width_pt
-        || tb.rotation_deg != 0.0
-        || tb.width_pct_margin.is_some()
-        || !tb.tables.is_empty()
-        || tb.picture_fill.is_some()
-    {
-        return;
-    }
-    let delta = (tb.height_pt - tb.width_pt) / 2.0;
-    std::mem::swap(&mut tb.width_pt, &mut tb.height_pt);
-    tb.h_position = HorizontalPosition::Offset(x - delta);
-    tb.v_position = VerticalPosition::Offset(y + delta);
-    tb.v_offset_pt = y + delta;
-    tb.rotation_deg = if bottom_up { 270.0 } else { 90.0 };
-    let (l, r, t, b) = (
-        tb.margin_left,
-        tb.margin_right,
-        tb.margin_top,
-        tb.margin_bottom,
-    );
-    (
-        tb.margin_left,
-        tb.margin_right,
-        tb.margin_top,
-        tb.margin_bottom,
-    ) = if bottom_up {
-        (b, t, l, r)
-    } else {
-        (t, b, r, l)
-    };
-}
-
 fn parse_placed_drawing<R: Read + Seek>(
     drawing_node: roxmltree::Node,
     ctx: &mut ParseContext<'_, R>,
@@ -698,19 +657,7 @@ fn parse_placed_drawing<R: Read + Seek>(
                     width_pct_margin: pct_width_of_margin(container),
                     ..wsp
                 };
-                let mut textbox = place_anchored(container, (display_w, display_h), base);
-                let direction = container
-                    .descendants()
-                    .find(|n| n.has_tag_name((WPS_NS, "wsp")))
-                    .and_then(|shape| {
-                        shape
-                            .children()
-                            .find(|n| n.has_tag_name((WPS_NS, "bodyPr")))
-                    })
-                    .and_then(|n| n.attribute("vert"));
-                if let Some(dir @ ("vert270" | "vert")) = direction {
-                    orient_text(&mut textbox, dir == "vert270");
-                }
+                let textbox = place_anchored(container, (display_w, display_h), base);
                 return Some(RunDrawingResult::TextBox(textbox));
             }
             if let Some(conn) = parse_connector_from_wsp(container, ctx.theme) {
@@ -1018,53 +965,102 @@ mod inline_shape_height_tests {
     }
 }
 
-#[test]
-fn vertical_text_keeps_the_anchor_center_and_rotates_the_insets() {
-    let xml = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-        xmlns:v="urn:schemas-microsoft-com:vml"
-        xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
-        xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"
-        xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
-      <w:body><w:p><w:r><w:drawing><wp:anchor>
-        <wp:positionH relativeFrom="page"><wp:posOffset>1270000</wp:posOffset></wp:positionH>
-        <wp:positionV relativeFrom="page"><wp:posOffset>254000</wp:posOffset></wp:positionV>
-        <wp:extent cx="254000" cy="1270000"/>
-        <a:graphic><a:graphicData><wps:wsp><wps:spPr/>
-          <wps:txbx><w:txbxContent><w:p><w:r><w:t>Vertical</w:t></w:r></w:p></w:txbxContent></wps:txbx>
-          <wps:bodyPr vert="vert" lIns="12700" rIns="25400" tIns="38100" bIns="50800"/>
-        </wps:wsp></a:graphicData></a:graphic>
-      </wp:anchor></w:drawing></w:r></w:p>
-      <w:p><w:r><w:pict><v:shape style="position:absolute;margin-left:100pt;margin-top:20pt;width:20pt;height:100pt">
-        <v:textbox style="mso-layout-flow-alt: bottom-to-top" inset="1pt,3pt,2pt,4pt">
-        <w:txbxContent><w:p><w:r><w:t>Legacy</w:t></w:r></w:p></w:txbxContent></v:textbox>
-      </v:shape></w:pict></w:r></w:p></w:body></w:document>"#;
-    for (input, angle, insets) in [
-        (xml, 90., [3., 4., 2., 1.]),
-        (
-            &xml.replace("vert=\"vert\"", "vert=\"vert270\""),
-            270.,
-            [4., 3., 1., 2.],
-        ),
-    ] {
-        let doc = crate::docx::parse_document_xml(input);
-        for (i, expected, margins) in [(0, angle, insets), (1, 270., [4., 3., 1., 2.])] {
-            let crate::model::Block::Paragraph(p) = &doc.sections[0].blocks[i] else {
-                panic!("expected paragraph")
-            };
-            let tb = &p.textboxes[0];
-            assert_eq!(tb.rotation_deg, expected);
-            assert_eq!((tb.width_pt, tb.height_pt), (100., 20.));
-            assert!(matches!(tb.h_position, HorizontalPosition::Offset(60.)));
-            assert!(matches!(tb.v_position, VerticalPosition::Offset(60.)));
+#[cfg(test)]
+mod vertical_text_tests {
+    use crate::model::{Block, HorizontalPosition, TextDirection, Textbox, VerticalPosition};
+
+    fn textboxes(body: &str) -> Vec<Textbox> {
+        let xml = format!(
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+            xmlns:v="urn:schemas-microsoft-com:vml"
+            xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+            xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"
+            xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><w:body>{body}</w:body></w:document>"#
+        );
+        crate::docx::parse_document_xml(&xml).sections[0]
+            .blocks
+            .drain(..)
+            .flat_map(|b| match b {
+                Block::Paragraph(p) => p.textboxes,
+                _ => vec![],
+            })
+            .collect()
+    }
+
+    fn drawing(vert: &str, h_pos: &str) -> String {
+        drawing_text(vert, h_pos, "Vertical")
+    }
+
+    fn drawing_text(vert: &str, h_pos: &str, text: &str) -> String {
+        format!(
+            r#"<w:p><w:r><w:drawing><wp:anchor>
+            <wp:positionH relativeFrom="page">{h_pos}</wp:positionH>
+            <wp:positionV relativeFrom="page"><wp:posOffset>254000</wp:posOffset></wp:positionV>
+            <wp:extent cx="254000" cy="1270000"/>
+            <a:graphic><a:graphicData><wps:wsp><wps:spPr/>
+              <wps:txbx><w:txbxContent><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:txbxContent></wps:txbx>
+              <wps:bodyPr vert="{vert}" lIns="12700" rIns="25400" tIns="38100" bIns="50800"/>
+            </wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>"#
+        )
+    }
+
+    fn vml(flow: &str) -> String {
+        format!(
+            r#"<w:p><w:r><w:pict><v:shape style="position:absolute;margin-left:100pt;margin-top:20pt;width:20pt;height:100pt">
+            <v:textbox style="{flow}" inset="1pt,3pt,2pt,4pt">
+            <w:txbxContent><w:p><w:r><w:t>Legacy</w:t></w:r></w:p></w:txbxContent></v:textbox>
+            </v:shape></w:pict></w:r></w:p>"#
+        )
+    }
+
+    #[test]
+    fn vertical_text_turns_inside_the_unmoved_box() {
+        let offset = "<wp:posOffset>1270000</wp:posOffset>";
+        let boxes = textboxes(
+            &[
+                drawing("vert", offset),
+                drawing("vert270", offset),
+                drawing("eaVert", offset),
+                drawing("horz", offset),
+                drawing("vert", "<wp:align>right</wp:align>"),
+                vml("layout-flow:vertical"),
+                vml("layout-flow: vertical; mso-layout-flow-alt: bottom-to-top"),
+                vml("mso-layout-flow-alt:bottom-to-top"),
+                drawing_text("eaVert", offset, "縦書き"),
+            ]
+            .concat(),
+        );
+        let directions: Vec<_> = boxes.iter().map(|tb| tb.text_direction).collect();
+        use TextDirection::{BtLr, LrTb, TbRl};
+        // eaVert's upright East Asian columns are not built: that box stays flat.
+        assert_eq!(
+            directions,
+            [TbRl, BtLr, TbRl, LrTb, TbRl, TbRl, BtLr, LrTb, LrTb]
+        );
+        for tb in &boxes {
+            // The box keeps its size and place; only its text turns.
             assert_eq!(
-                [
-                    tb.margin_left,
-                    tb.margin_right,
-                    tb.margin_top,
-                    tb.margin_bottom
-                ],
-                margins
+                (tb.width_pt, tb.height_pt, tb.rotation_deg),
+                (20.0, 100.0, 0.0)
             );
+            assert!(matches!(tb.v_position, VerticalPosition::Offset(20.0)));
         }
+        assert!(matches!(
+            boxes[0].h_position,
+            HorizontalPosition::Offset(100.0)
+        ));
+        assert!(matches!(
+            boxes[4].h_position,
+            HorizontalPosition::AlignRight
+        ));
+        // Insets (left, right, top, bottom) in the turned text's own frame.
+        let insets = |tb: &Textbox| tb.insets_turned(tb.text_turn_deg());
+        assert_eq!(insets(&boxes[0]), [3.0, 4.0, 2.0, 1.0]);
+        assert_eq!(insets(&boxes[1]), [4.0, 3.0, 1.0, 2.0]);
+        assert_eq!(insets(&boxes[3]), [1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(insets(&boxes[6]), [4.0, 3.0, 1.0, 2.0]);
+        // The text wraps at the box's width and runs along its height.
+        assert_eq!(boxes[0].text_area(100.0), (93.0, 17.0));
+        assert_eq!(boxes[3].text_area(100.0), (17.0, 93.0));
     }
 }

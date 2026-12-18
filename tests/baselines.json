@@ -9859,6 +9859,10 @@
     "a11y_struct": 0.7731,
     "a11y_text": 1.0
   },
+  "cases/textbox-vertical-text": {
+    "jaccard": 0.8527,
+    "ssim": 0.9075
+  },
   "cases/textbox-wrap-beside": {
     "jaccard": 0.9654,
     "ssim": 0.9797,

@@ -4,7 +4,7 @@ use std::io::Read;
 
 use crate::model::{
     ConnectorShape, ConnectorType, HRelativeFrom, HorizontalPosition, ShapeFill, ShapeGeometry,
-    Textbox, VRelativeFrom, VerticalPosition,
+    TextDirection, Textbox, VRelativeFrom, VerticalPosition,
 };
 
 use super::images::{extent_dimensions, place_anchored};
@@ -379,9 +379,19 @@ pub(super) fn vml_shape_textbox<R: Read + std::io::Seek>(
         return None;
     }
     let inset = vml_inset(textbox_node);
-    let mut textbox = Textbox {
+    let style = textbox_node.attribute("style").unwrap_or("");
+    let text_direction = match (
+        vml_style_prop(style, "layout-flow"),
+        vml_style_prop(style, "mso-layout-flow-alt"),
+    ) {
+        (Some("vertical"), Some("bottom-to-top")) => TextDirection::BtLr,
+        (Some("vertical"), _) => TextDirection::TbRl,
+        _ => TextDirection::LrTb,
+    };
+    Some(Textbox {
         paragraphs,
         tables,
+        text_direction,
         width_pt: width,
         height_pt: height,
         h_position: HorizontalPosition::Offset(margin_left),
@@ -400,14 +410,7 @@ pub(super) fn vml_shape_textbox<R: Read + std::io::Seek>(
         margin_right: inset[2],
         margin_bottom: inset[3],
         ..Textbox::default()
-    };
-    if textbox_node
-        .attribute("style")
-        .is_some_and(|s| vml_style_prop(s, "mso-layout-flow-alt") == Some("bottom-to-top"))
-    {
-        super::images::orient_text(&mut textbox, true);
-    }
-    Some(textbox)
+    })
 }
 
 /// `v:textbox@inset` (left, top, right, bottom); an omitted or empty side

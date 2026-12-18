@@ -80,7 +80,8 @@ fn image_block_height(img: &EmbeddedImage, tp: &Paragraph, ctx: &RenderContext) 
 /// and table-cell textboxes so a cell-anchored autofit box does not keep Word's
 /// 110.6pt default and paint over neighbouring shapes (japanese_land_development p1).
 pub(super) fn textbox_height(tb: &Textbox, ctx: &RenderContext) -> f32 {
-    if matches!(tb.auto_fit, crate::model::AutoFit::Shape) {
+    // Vertical text grows a fitted box's width instead (`textbox_width`).
+    if matches!(tb.auto_fit, crate::model::AutoFit::Shape) && tb.text_turn_deg() == 0.0 {
         let area_w = tb.text_area(0.0).0.max(0.0);
         let tmp_w = if tb.no_text_wrap { 10000.0 } else { area_w };
         let h = StoryPart::whole(tb).height(tmp_w, area_w, ctx);
@@ -88,6 +89,19 @@ pub(super) fn textbox_height(tb: &Textbox, ctx: &RenderContext) -> f32 {
     } else {
         tb.height_pt
     }
+}
+
+/// A box's width: a fitted box of vertical text grows (or shrinks) across to
+/// its text and keeps its height (textbox-vertical-text box 13: 40pt grows to
+/// about 70pt from its left edge).
+pub(super) fn textbox_width(tb: &Textbox, ctx: &RenderContext) -> f32 {
+    let turn = tb.text_turn_deg();
+    if turn == 0.0 || !matches!(tb.auto_fit, crate::model::AutoFit::Shape) {
+        return tb.width_pt;
+    }
+    let [l, r, t, b] = tb.insets_turned(turn);
+    let line_w = (tb.height_pt - l - r).max(0.0);
+    StoryPart::whole(tb).height(line_w, line_w, ctx) + t + b
 }
 
 /// The part of a story a box shows: its paragraphs and the tables among
@@ -554,10 +568,14 @@ pub(super) fn render_single_textbox(
         return;
     }
     let sect = tags.hoist(StructType::Sect, tb.anchor_seq);
+    let tb_w = textbox_width(tb, ctx);
     let tb_x = resolve_h_position(
         tb.h_relative_from,
         &tb.h_position,
-        tb.h_span(),
+        crate::model::Span {
+            size: tb_w,
+            ..tb.h_span()
+        },
         sp,
         col_x,
         col_w,
@@ -574,34 +592,33 @@ pub(super) fn render_single_textbox(
     );
     log::debug!(
         "TEXTBOX x={tb_x:.1} top={tb_y_top:.1} w={:.1} h={tb_height:.1} rot={} paras={}",
-        tb.width_pt,
+        tb_w,
         tb.rotation_deg,
         story.paragraphs.len()
     );
-    let rotated = rotate_about_center(
-        content,
-        tb.rotation_deg,
-        tb_x,
-        tb_y_top,
-        tb.width_pt,
-        tb_height,
-    );
-    let grid_shift = (!rotated).then(|| ctx.valign_offsets.get(page).copied().unwrap_or(0.0));
+    let rotated = rotate_about_center(content, tb.rotation_deg, tb_x, tb_y_top, tb_w, tb_height);
+    let warped = tb
+        .text_warp
+        .as_ref()
+        .is_some_and(|w| w.preset != "textNoShape");
+    // WordArt keeps its own warp; other vertical text lays out in the turned
+    // frame and is drawn turned back onto the box.
+    let turn = if warped { 0.0 } else { tb.text_turn_deg() };
+    let grid_shift =
+        (!rotated && turn == 0.0).then(|| ctx.valign_offsets.get(page).copied().unwrap_or(0.0));
 
-    let frame = (tb_x, tb_y_top - tb_height, tb.width_pt, tb_height);
+    let frame = (tb_x, tb_y_top - tb_height, tb_w, tb_height);
+    let (tx, ty_top, tw, th) = text_frame(turn, tb_x, tb_y_top, tb_w, tb_height);
+    let [ml, mr, mt, mb] = tb.insets_turned(turn);
     // Lay text out within the shape's text rectangle (e.g. an arrow's body,
     // not its head). For plain rectangles this is the full box, so non-shape
     // textboxes are unaffected. Body-margin insets apply within the text rect.
-    let (txt_l, txt_b, txt_w, txt_h) = super::shape_path::shape_text_rect(
-        &tb.shape_type,
-        tb.width_pt,
-        tb_height,
-    )
-    .unwrap_or((0.0, 0.0, tb.width_pt, tb_height));
-    let text_top = tb_y_top - tb_height + txt_b + txt_h;
+    let (txt_l, txt_b, txt_w, txt_h) =
+        super::shape_path::shape_text_rect(&tb.shape_type, tw, th).unwrap_or((0.0, 0.0, tw, th));
+    let text_top = ty_top - th + txt_b + txt_h;
 
-    let content_x = tb_x + txt_l + tb.margin_left;
-    let natural_w = (txt_w - tb.margin_left - tb.margin_right).max(0.0);
+    let content_x = tx + txt_l + ml;
+    let natural_w = (txt_w - ml - mr).max(0.0);
     // no_text_wrap uses a huge width for line-breaking to prevent wrapping,
     // but alignment still uses the natural textbox width
     let content_w = if tb.no_text_wrap { 10000.0 } else { natural_w };
@@ -613,18 +630,14 @@ pub(super) fn render_single_textbox(
             .paragraphs
             .iter()
             .any(|tp| exact_picture_line(tp, ctx));
-    let warped = tb
-        .text_warp
-        .as_ref()
-        .is_some_and(|w| w.preset != "textNoShape");
-    let inner_bottom = tb_y_top - tb_height + txt_b + tb.margin_bottom;
-    let inner_h = (text_top - tb.margin_top - inner_bottom).max(0.0);
+    let inner_bottom = ty_top - th + txt_b + mb;
+    let inner_h = (text_top - mt - inner_bottom).max(0.0);
     let picture_clip =
         (needs_clip && !tb.in_group).then_some((content_x, inner_bottom, natural_w, inner_h));
 
-    let available = txt_h - tb.margin_top - tb.margin_bottom;
+    let available = txt_h - mt - mb;
     let anchor_offset = anchor_offset(tb, &story, content_w, natural_w, available, ctx);
-    let text_start = text_top - tb.margin_top - anchor_offset;
+    let text_start = text_top - mt - anchor_offset;
 
     let box_text = BoxText {
         story: &story,
@@ -654,7 +667,8 @@ pub(super) fn render_single_textbox(
         // The text as drawn, read back: only layout knows where its glyphs
         // go. ponytail: warped text, tables and list labels are left out.
         let mut text = ShapeText::default();
-        if !warped {
+        // ponytail: vertical text's mirror is left out, as warped text's is.
+        if !warped && turn == 0.0 {
             let mut drawn = Content::recorded();
             render_textbox_paragraphs(
                 &ghost_text,
@@ -731,7 +745,7 @@ pub(super) fn render_single_textbox(
                 fill,
                 tb_x,
                 tb_y_top - tb_height,
-                tb.width_pt,
+                tb_w,
                 tb_height,
                 &tb.shape_type,
                 gradient_specs,
@@ -742,19 +756,13 @@ pub(super) fn render_single_textbox(
         }
         render_picture_fill(content, tb, frame, ctx);
 
-        stroke_textbox_outline(
-            content,
-            tb,
-            tb_x,
-            tb_y_top - tb_height,
-            tb.width_pt,
-            tb_height,
-        );
+        stroke_textbox_outline(content, tb, tb_x, tb_y_top - tb_height, tb_w, tb_height);
     }
 
+    let turned = rotate_about_center(content, turn, tx, ty_top, tw, th);
     if needs_clip {
         content.save_state();
-        content.rect(tb_x, tb_y_top - tb_height, tb.width_pt, tb_height);
+        content.rect(tx, ty_top - th, tw, th);
         content.clip_nonzero();
         content.end_path();
     }
@@ -799,7 +807,7 @@ pub(super) fn render_single_textbox(
     // and a standalone box's pictures to the text area, insets on all sides
     // (a group draws them out to the box's left and right edges).
     if needs_clip {
-        content.rect(tb_x, inner_bottom, tb.width_pt, inner_h);
+        content.rect(tx, inner_bottom, tw, inner_h);
         content.clip_nonzero();
         content.end_path();
     }
@@ -842,9 +850,22 @@ pub(super) fn render_single_textbox(
     if needs_clip {
         content.restore_state();
     }
+    if turned {
+        content.restore_state();
+    }
     if rotated {
         content.restore_state();
     }
+}
+
+/// Where a box's text lays out (x, top, width, height): the box itself, or
+/// the box turned `turn` degrees about its centre for vertical text.
+pub(super) fn text_frame(turn: f32, x: f32, y_top: f32, w: f32, h: f32) -> (f32, f32, f32, f32) {
+    if turn == 0.0 {
+        return (x, y_top, w, h);
+    }
+    let (cx, cy) = (x + w / 2.0, y_top - h / 2.0);
+    (cx - h / 2.0, cy + w / 2.0, h, w)
 }
 
 /// Turn the graphics state by a shape's rotation (OOXML: degrees clockwise)

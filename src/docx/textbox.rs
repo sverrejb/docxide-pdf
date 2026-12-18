@@ -4,8 +4,8 @@ use crate::geometry::{FormulaOp, PathFill};
 use crate::model::{
     ArrowEnd, AutoFit, ConnectorShape, ConnectorType, CustomGeometry, CustomGuideDef,
     CustomPathCommand, CustomPathDef, HRelativeFrom, HorizontalPosition, LineEnd, LineEndSize,
-    Paragraph, ShapeFill, ShapeGeometry, Table, TextAnchor, Textbox, TextboxLink, VRelativeFrom,
-    VerticalPosition,
+    Paragraph, ShapeFill, ShapeGeometry, Table, TextAnchor, TextDirection, Textbox, TextboxLink,
+    VRelativeFrom, VerticalPosition,
 };
 
 use super::color::{apply_color_transforms, parse_solid_fill, resolve_dml_color, solid_fill_alpha};
@@ -439,6 +439,22 @@ pub(super) fn parse_wsp_shape<R: Read + std::io::Seek>(
         .map(|tc| parse_txbx_content(tc, ctx))
         .unwrap_or_default();
 
+    // eaVert turns Latin text like vert (textbox-vertical-text box 5) but sets
+    // East Asian characters upright in columns, which is not built: a box
+    // holding any stays horizontal rather than lay them on their side.
+    let east_asian = || {
+        paragraphs
+            .iter()
+            .flat_map(|p| &p.runs)
+            .any(|r| r.text.chars().any(super::is_east_asian_char))
+    };
+    let text_direction = match body_pr.and_then(|bp| bp.attribute("vert")) {
+        Some("vert") => TextDirection::TbRl,
+        Some("eaVert") if !east_asian() => TextDirection::TbRl,
+        Some("vert270") => TextDirection::BtLr,
+        _ => TextDirection::LrTb,
+    };
+
     // A text-less shape with its own picture fill is a picture with the
     // shape's outline (`picture_filled_shape`), not an outline around nothing.
     let own_picture_fill = !group_fill && has_picture_fill;
@@ -473,6 +489,7 @@ pub(super) fn parse_wsp_shape<R: Read + std::io::Seek>(
         stroke_width,
         stroke_dash,
         text_anchor,
+        text_direction,
         margin_top: inset("tIns", v_inset) + outline_inset,
         margin_left: inset("lIns", h_inset) + outline_inset,
         margin_bottom: inset("bIns", v_inset) + outline_inset,

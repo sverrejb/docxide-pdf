@@ -2061,16 +2061,23 @@ fn render_hf_textbox(
         ctx,
     );
 
-    let content_x = tb_x + tb.margin_left;
-    let content_w = (fitted_w - tb.margin_left - tb.margin_right).max(0.0);
+    let warped = tb
+        .text_warp
+        .as_ref()
+        .is_some_and(|w| w.preset != "textNoShape");
+    // Vertical text lays out in the box turned about its centre, as the
+    // body draws it (`textbox_render::text_frame`).
+    let turn = if warped { 0.0 } else { tb.text_turn_deg() };
+    let (tx, ty_top, tw, th) =
+        super::textbox_render::text_frame(turn, tb_x, tb_y_top, fitted_w, tb_height);
+    let [ml, mr, mt, mb] = tb.insets_turned(turn);
+    let content_x = tx + ml;
+    let content_w = (tw - ml - mr).max(0.0);
     let hf_table = |t| super::table::TextboxTable::layout(t, content_w, ctx, Some(sub));
 
     // WordArt (a header watermark) draws its glyphs as warped
     // outlines, as the body path does.
-    if tb
-        .text_warp
-        .as_ref()
-        .is_some_and(|w| w.preset != "textNoShape")
+    if warped
         && super::wordart::render_wordart(
             tb,
             content,
@@ -2101,9 +2108,10 @@ fn render_hf_textbox(
 
     // Match Word and body textboxes: fixed boxes clip overflow.
     let needs_clip = !matches!(tb.auto_fit, crate::model::AutoFit::Shape);
+    let turned = super::textbox_render::rotate_about_center(content, turn, tx, ty_top, tw, th);
     if needs_clip {
         content.save_state();
-        content.rect(tb_x, tb_y_top - tb_height, fitted_w, tb_height);
+        content.rect(tx, ty_top - th, tw, th);
         content.clip_nonzero();
         content.end_path();
     }
@@ -2127,7 +2135,7 @@ fn render_hf_textbox(
             };
             let tables: f32 = tb.tables.iter().map(|(_, t)| hf_table(t).height()).sum();
             let total_h: f32 = tb.paragraphs.iter().map(tp_height).sum::<f32>() + tables;
-            let available = (tb_height - tb.margin_top - tb.margin_bottom).max(0.0);
+            let available = (th - mt - mb).max(0.0);
             let gap = (available - total_h).max(0.0);
             match tb.text_anchor {
                 TextAnchor::Middle => gap / 2.0,
@@ -2136,7 +2144,7 @@ fn render_hf_textbox(
             }
         }
     };
-    let mut tb_cursor = tb_y_top - tb.margin_top - anchor_offset;
+    let mut tb_cursor = ty_top - mt - anchor_offset;
     for (tp_idx, tp) in tb.paragraphs.iter().enumerate() {
         for (_, table) in tb.tables.iter().filter(|(at, _)| *at == tp_idx) {
             hf_table(table).render(
@@ -2191,7 +2199,7 @@ fn render_hf_textbox(
         );
         // On the page's baseline grid, as the body's boxes
         // (victorian_universal_design_policy's footer).
-        let line_grid = (!rotated).then(|| {
+        let line_grid = (!rotated && !turned).then(|| {
             super::layout::LineGrid::new(
                 sp.page_height,
                 tb_metrics.0,
@@ -2239,6 +2247,9 @@ fn render_hf_textbox(
         tb_cursor -= bp.height(tp);
     }
     if needs_clip {
+        content.restore_state();
+    }
+    if turned {
         content.restore_state();
     }
     if rotated {

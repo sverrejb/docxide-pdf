@@ -490,18 +490,24 @@ pub(super) fn render_simple_textbox(
             tags: &mut *t.tags,
             page: t.page,
         });
-    let content_x = tb_x + tb.margin_left;
-    let content_w = (tb_width - tb.margin_left - tb.margin_right).max(0.0);
-    let avail_h = tb_height - tb.margin_top - tb.margin_bottom;
+    // Vertical text lays out in the box turned about its centre.
+    let turn = tb.text_turn_deg();
+    let (tx, ty_top, tw, th) =
+        super::textbox_render::text_frame(turn, tb_x, tb_y_top, tb_width, tb_height);
+    let [ml, mr, mt, mb] = tb.insets_turned(turn);
+    let turned = super::textbox_render::rotate_about_center(content, turn, tx, ty_top, tw, th);
+    let content_x = tx + ml;
+    let content_w = (tw - ml - mr).max(0.0);
+    let avail_h = th - mt - mb;
     let anchor_offset =
         super::textbox_render::anchor_offset(tb, &story, content_w, content_w, avail_h, ctx);
     // Word clips a fixed-size box's text inside its top and bottom insets.
     let clip = super::layout::push_clip(
         content,
         (!matches!(tb.auto_fit, crate::model::AutoFit::Shape)).then_some((
-            tb_x,
-            tb_y_top - tb_height + tb.margin_bottom,
-            tb_width,
+            tx,
+            ty_top - th + mb,
+            tw,
             avail_h.max(0.0),
         )),
     );
@@ -510,7 +516,7 @@ pub(super) fn render_simple_textbox(
         content_x,
         content_w,
         align_w: content_w,
-        start_y: tb_y_top - tb.margin_top - anchor_offset,
+        start_y: ty_top - mt - anchor_offset,
         stop_below: clip.then_some(0.0),
         hf_sub,
         picture_clip: None,
@@ -525,6 +531,9 @@ pub(super) fn render_simple_textbox(
     };
     render_textbox_paragraphs(&text, pass, content, ctx, gradient_specs);
     if clip {
+        content.restore_state();
+    }
+    if turned {
         content.restore_state();
     }
 }

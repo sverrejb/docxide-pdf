@@ -320,6 +320,10 @@ export). Open, diagnosed:
 - A 21pt Yu Mincho title with `w:spacing w:val="7"` starts 6.6pt right of
   Word's and steps 21.35 per glyph (Word 21.73).
 - Section-level vertical text (`textDirection tbRl`) is not supported.
+- East Asian vertical text in a text box (`bodyPr vert="eaVert"`): Word sets
+  East Asian characters upright in columns; a box holding any stays
+  horizontal (`docx/textbox.rs`), Latin-only ones turn like `vert`. VML's
+  `layout-flow:vertical-ideographic` is not read.
 - A VML text box (an mc:Fallback) with `mso-position-horizontal:center` and
   `-relative:text` sits at the column's left; Word centres it in the column.
 - CJK fallback: Chinese text in a font no system has (楷體-繁 / Kaiti TC)
@@ -1313,6 +1317,14 @@ Backlog:
   `ImageKey` XObjects; `build_paragraph_lines` taking `&HashMap<usize,
   &str>`; pair `image_names` + `effect_names`; inline image maps are keyed
   by (block, run) and refiltered per paragraph (key them by block).
+- A fitted (`spAutoFit`) vertical-text box grows across to its text when
+  drawn (`textbox_render::textbox_width`); wrap zones (`positioning.rs`)
+  and the cell and header paths still use its stored width.
+- VML text boxes' text sits 0.5–0.7pt off Word's in textbox-vertical-text
+  (boxes 3, 4, 15; DrawingML ones within 0.35pt): check whether Word adds
+  half the outline to VML insets as it does for DrawingML.
+- Header text boxes draw no outline (textbox-vertical-text box 16, and on
+  main before vertical text) and clip at the box, not inside the insets.
 - Header text boxes (`header_footer.rs` `render_hf_textbox`) re-implement
   `textbox_render::render_single_textbox` / `render_textbox_paragraphs`,
   which already take `hf_sub`: the header copy ignores picture descent and

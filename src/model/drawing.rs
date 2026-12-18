@@ -3,8 +3,8 @@ use std::sync::Arc;
 use crate::geometry::PathFill;
 
 use super::{
-    EffectExtent, HRelativeFrom, HorizontalPosition, Paragraph, Span, Table, VRelativeFrom,
-    VerticalPosition, WrapText, WrapType,
+    EffectExtent, HRelativeFrom, HorizontalPosition, Paragraph, Span, Table, TextDirection,
+    VRelativeFrom, VerticalPosition, WrapText, WrapType,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -527,6 +527,9 @@ pub struct Textbox {
     /// In-plane rotation in degrees, clockwise (OOXML / VML `rotation:`),
     /// applied about the box centre at render time.
     pub rotation_deg: f32,
+    /// Vertical text (`wps:bodyPr@vert`, `v:textbox` `layout-flow`): the
+    /// lines run down (TbRl) or up (BtLr) the box and wrap at its width.
+    pub text_direction: TextDirection,
     /// VML `fitshape`: the warped glyphs stretch to the box width as well as
     /// its height (a DrawingML warp keeps the text's natural width, centred).
     pub fit_shape: bool,
@@ -590,12 +593,47 @@ impl Textbox {
         self.v_offset_pt + self.height_pt + self.dist_bottom
     }
 
-    /// The (width, height) inside the body margins of a box `height` tall.
+    /// The (width, height) inside the body margins of a box `height` tall,
+    /// in the text's own frame.
     pub fn text_area(&self, height: f32) -> (f32, f32) {
-        (
-            self.width_pt - self.margin_left - self.margin_right,
-            height - self.margin_top - self.margin_bottom,
-        )
+        let turn = self.text_turn_deg();
+        let [l, r, t, b] = self.insets_turned(turn);
+        let (w, h) = if turn == 0.0 {
+            (self.width_pt, height)
+        } else {
+            (height, self.width_pt)
+        };
+        (w - l - r, h - t - b)
+    }
+
+    /// How far vertical text turns, clockwise: it lays out in the box turned
+    /// a quarter about its centre (online probe textbox-vertical-text).
+    pub fn text_turn_deg(&self) -> f32 {
+        match self.text_direction {
+            TextDirection::LrTb => 0.0,
+            TextDirection::TbRl => 90.0,
+            TextDirection::BtLr => 270.0,
+        }
+    }
+
+    /// The body insets (left, right, top, bottom) of text turned `turn_deg`:
+    /// each stays on the box side it names (textbox-vertical-text: a `vert`
+    /// box's first line sits rIns from its right edge, `vert270`'s lIns from
+    /// its left).
+    pub fn insets_turned(&self, turn_deg: f32) -> [f32; 4] {
+        let (l, r, t, b) = (
+            self.margin_left,
+            self.margin_right,
+            self.margin_top,
+            self.margin_bottom,
+        );
+        if turn_deg == 90.0 {
+            [t, b, r, l]
+        } else if turn_deg == 270.0 {
+            [b, t, l, r]
+        } else {
+            [l, r, t, b]
+        }
     }
 }
 
