@@ -191,9 +191,12 @@ impl Run {
 
     /// Build a minimal run that only carries font identity (for images, tabs, field codes).
     fn minimal_run(&self) -> Run {
+        // A hidden run's breaks and tabs are hidden with it (bench #188
+        // clean/52545bbf00: hidden notes' w:br lines pushed the body 96pt down).
         Run {
             font_size: self.font_size,
             font_name: self.font_name.clone(),
+            vanish: self.vanish,
             ..Run::default()
         }
     }

@@ -584,11 +584,6 @@ Open queue from the large-corpus and focus-fixture rounds:
   pen starts a new footer line (`6b2515b2e1`, `ptab_alignment`); (d)
   unexplained 25pt body offsets under an over-wide header table
   (`2f76e1dd32`) and below empty keepNext headings (`clean/ce4c9d3b3d`).
-- Hidden paragraphs (bench #188): a paragraph mark hidden only through
-  `w:rStyle` → a character style with `w:vanish` still takes a line
-  (`build_paragraph` reads direct `w:vanish` only; `clean/4910ce2060`, +1
-  page), and fully vanished paragraphs still draw `pBdr`/`shd` and reserve
-  border padding (`clean/52545bbf00`, +1 page).
 - Spaces and squeezes (bench #188): U+2002 EN SPACE is laid out at U+0020's
   width (`clean/e8e3e98133`; same cause as Accessibility backlog item 4); the
   `wpJustification` squeeze cap `SQUEEZE_LINE_SPACES` = 2.5 was measured on

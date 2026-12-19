@@ -47,13 +47,14 @@ pub(super) fn build_paragraph<R: std::io::Read + std::io::Seek>(
     let ppr = wml(node, "pPr");
 
     let ppr_rpr = ppr.and_then(|ppr| wml(ppr, "rPr"));
-    let paragraph_mark_vanish = ppr_rpr
-        .and_then(|rpr| wml_bool(rpr, "vanish"))
-        .unwrap_or(false);
 
     let (para_style_id, para_style) = ctx.styles.paragraph_style_of(ppr);
 
     let mark = super::runs::paragraph_mark_run(ppr, para_style, ctx);
+    // The mark's own formatting, its character style included: a mark hidden
+    // only through its w:rStyle takes no line in Word (bench #188
+    // clean/4910ce2060).
+    let paragraph_mark_vanish = mark.vanish;
     let paragraph_mark_font_size = Some(mark.font_size);
     let paragraph_mark_font_name = Some(mark.font_name.clone());
     let paragraph_mark_position = paragraph_mark_position(ppr_rpr, para_style);
@@ -249,6 +250,14 @@ pub(super) fn build_paragraph<R: std::io::Read + std::io::Seek>(
     );
     let framed = frame_props.is_some();
     let explicit_page_break = parsed.has_explicit_page_break_before && !framed;
+    // A paragraph whose mark and runs are all hidden prints nothing, not even
+    // its border box or shading (bench #188 clean/52545bbf00: hidden boxed
+    // specifier notes, Word's export one page shorter).
+    let (borders, para_shading) = if paragraph_mark_vanish && runs.iter().all(|r| r.vanish) {
+        (Default::default(), None)
+    } else {
+        (borders, para_shading)
+    };
     Paragraph {
         kashida_reserve: ctx.text_width * super::runs::paragraph_kashida(ppr, para_style),
         runs,
