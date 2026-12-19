@@ -765,6 +765,33 @@ pub(super) fn auto_fit_columns(
 
     let cm = &table.cell_margins;
     let min_widths = autofit_min_widths(table, fonts);
+    // A top-level table's room beside its indent.
+    let room = fill_width.map(|w| w - table.table_indent + overhang);
+
+    // A table with neither a saved grid nor cell widths (bare `<w:gridCol/>`,
+    // tcW absent or auto) is sized from its content alone: max-content columns
+    // when they fit, else each column keeps its longest word and shares the
+    // rest by max − min. A percentage table's columns then scale up to it
+    // (`apply_pct_width`; issue #189, Word probes 2026-12-13: "x" beside a
+    // 430pt sentence gets 7.5pt of a 100% table; 180pt of words beside 727pt
+    // gets 103pt), an auto one's stay within the room beside its indent
+    // (issue #201, Word probes 2026-12-18, columns within 1pt).
+    // ponytail: a percentage is squeezed at the text width; apply_pct_width
+    // then scales to the pre-compat-15 basis that adds the edge margins
+    // (within 0.5pt of Word's probes, closer than squeezing at that basis).
+    let content_target = match table.width_pct {
+        Some(pct) => fill_width.map(|w| w * pct.min(1.0)),
+        None => room.filter(|_| table.auto_width),
+    };
+    if table.grid_inferred
+        && table.cells_unsized
+        && !table.fixed_layout
+        && let Some(target) = content_target.filter(|t| *t > 0.0)
+    {
+        let (minw, mut widths) = content_bounds(table, fonts, cm, &min_widths);
+        squeeze_to_width(&mut widths, &minw, target);
+        return widths;
+    }
 
     // Word's AutoFit (tblLayout=autofit, the default) ignores the stored
     // gridCol widths for a `tblW type="auto"` table and re-derives column
@@ -799,7 +826,7 @@ pub(super) fn auto_fit_columns(
     // shrinks to the words (Word probes, issue #140). A dxa tcW keeps the grid.
     // ponytail: content too wide for the page keeps the grid, as a Word-saved
     // grid already holds Word's full-width result (nabl's 9-column amendment
-    // sheet) and our redistribution drifts from it; a made-up grid stays wrong.
+    // sheet) and our redistribution drifts from it.
     if table.auto_width
         && !table.fixed_layout
         && ((grid_uniform && has_nested_table) || table.cells_unsized)
@@ -817,27 +844,6 @@ pub(super) fn auto_fit_columns(
         }
     }
 
-    // A percentage-width table with neither a saved grid nor cell widths
-    // (issue #189: bare `<w:gridCol/>`, tcW absent or auto) is sized from its
-    // content alone: columns at their max-content width share the table in
-    // proportion to it (`apply_pct_width` scales them up), and content too
-    // wide for the table keeps each column's longest word and shares the
-    // rest by max − min (Word probes 2026-12-13: "x" beside a 430pt sentence
-    // gets 7.5pt of a 100% table; 180pt of words beside 727pt gets 103pt).
-    if let Some(pct) = table.width_pct
-        && table.grid_inferred
-        && table.cells_unsized
-        && !table.fixed_layout
-        && let Some(avail) = fill_width.filter(|a| *a > 0.0)
-    {
-        let (minw, mut widths) = content_bounds(table, fonts, cm, &min_widths);
-        // ponytail: squeezed at the text-width percentage; apply_pct_width
-        // then scales to the pre-compat-15 basis that adds the edge margins
-        // (within 0.5pt of Word's probes, closer than squeezing at that basis).
-        squeeze_to_width(&mut widths, &minw, avail * pct.min(1.0));
-        return widths;
-    }
-
     // Uniform cells against an asymmetric grid take the rule too, as do nested
     // tables inside their cell; only a content-derived grid around a nested
     // table keeps its host column (`keep_saved_grid` below). A top-level
@@ -850,9 +856,7 @@ pub(super) fn auto_fit_columns(
         table,
         fonts,
         &min_widths,
-        fill_width
-            .map(|w| w - table.table_indent + overhang)
-            .or(available_width),
+        room.or(available_width),
         fill_width.is_none(),
     ) {
         return widths;
@@ -1082,9 +1086,9 @@ pub(super) fn auto_fit_columns(
     // the room beside its indent, before it squeezes the other columns
     // (case6: Word widens "/api/auth/refresh"'s column and keeps the rest,
     // the table reaching the text width plus both cell margins).
-    let target = match fill_width {
-        Some(fill) if table.auto_width && extra_needed > 0.0 => {
-            total.max((total + extra_needed).min(fill - table.table_indent + overhang))
+    let target = match room {
+        Some(room) if table.auto_width && extra_needed > 0.0 => {
+            total.max((total + extra_needed).min(room))
         }
         _ => total,
     };
@@ -1240,6 +1244,43 @@ mod tests {
             widths[0] < 40.0 && (widths.iter().sum::<f32>() - 468.0).abs() < 0.01,
             "{widths:?}"
         );
+    }
+
+    #[test]
+    fn unsized_auto_table_squeezes_its_content_into_the_page() {
+        let fonts = HashMap::from([("TestFont".into(), FontEntry::stub())]);
+        let fit = |tbl_pr: &str, text: &str, overhang: f32| {
+            let cells = ["x", text].map(|t| format!(
+                r#"<w:tc><w:p><w:r><w:rPr><w:rFonts w:ascii="TestFont" w:hAnsi="TestFont"/></w:rPr><w:t>{t}</w:t></w:r></w:p></w:tc>"#
+            )).concat();
+            let doc = crate::docx::parse_document_xml(&format!(
+                r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr>{tbl_pr}</w:tblPr><w:tblGrid><w:gridCol/><w:gridCol/></w:tblGrid><w:tr>{cells}</w:tr></w:tbl><w:sectPr/></w:body></w:document>"#
+            ));
+            let Block::Table(table) = &doc.sections[0].blocks[0] else {
+                panic!("table");
+            };
+            let widths = auto_fit_columns(table, &fonts, None, Some(200.0), overhang);
+            (widths[0], widths.iter().sum::<f32>())
+        };
+        let long = "several words ".repeat(20);
+        let indent = r#"<w:tblInd w:w="600" w:type="dxa"/>"#;
+        let half = r#"<w:tblW w:w="50%" w:type="pct"/>"#;
+        // Issue #201: the one-letter column stays narrow and the table fills
+        // the room beside its indent, or its percentage of the text width;
+        // content that fits is not stretched.
+        for (tbl_pr, overhang, room) in [
+            ("", 0.0, 200.0),
+            (indent, 0.0, 170.0),
+            ("", 5.4, 205.4),
+            (half, 0.0, 100.0),
+        ] {
+            let (first, total) = fit(tbl_pr, &long, overhang);
+            assert!(
+                first < 20.0 && (total - room).abs() < 0.01,
+                "{first} {total}"
+            );
+        }
+        assert!(fit("", "word", 0.0).1 < 60.0);
     }
 
     #[test]

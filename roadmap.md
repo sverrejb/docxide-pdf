@@ -783,8 +783,10 @@ Open queue from the large-corpus and focus-fixture rounds:
   cell spacing and `tblGrid` before `tblPr`: Word shrinks column 1 to about
   min content plus a share, we keep the tcW (`clean/d7fdee1f87`,
   `clean/7546c69e4c`); `tcW` disagreeing with `tblGrid`: Word follows the
-  grid (`clean/03aa687c07`); `gridCol` without `w:w` and no tblW/tcW: Word
-  autofits to content, we split evenly (`0edc50c464`).
+  grid (`clean/03aa687c07`).
+- A nested auto-width table without a saved grid or cell widths keeps 72pt
+  columns when its text wraps; Word fills the host cell (probe 2026-12-18:
+  421pt column, ours 72pt). Top-level tables are fixed (#201).
 - Cell paragraphs miss body rules (bench #188): no implicit hanging-indent tab
   stop (`resolve_tab_stops` only, no `add_hanging_tab_stop`; `clean/e33a1cf779`
   55 pages vs 48); contextual spacing at a cell's end is limited to the default
