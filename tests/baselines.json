@@ -19,6 +19,10 @@
     "a11y_struct": 0.9533,
     "a11y_text": 1.0
   },
+  "cases/autofit-auto-unsized-columns": {
+    "jaccard": 0.9242,
+    "ssim": 0.9731
+  },
   "cases/autofit-cell-widths": {
     "jaccard": 0.9662,
     "ssim": 0.9935,

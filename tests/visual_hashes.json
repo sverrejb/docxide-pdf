@@ -56,6 +56,9 @@
     "15603ae1b288b047c99630c7f1542f913b2bd443776326dfb9068c5ff636eed2",
     "ea7399e6da157b7c965d18407574996cac99b473f1b84b6a4ff4392736000dae"
   ],
+  "cases/autofit-auto-unsized-columns": [
+    "d0f21dcd7837c73072f5e6d1428b571c5a7a995013ea1ec8b976521e1f99488f"
+  ],
   "cases/autofit-cell-widths": [
     "16b094088ed705cc3d933822bb14a666fd9d9f66c8f47131db62e206f3dce573"
   ],
