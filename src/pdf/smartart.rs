@@ -160,7 +160,7 @@ pub(super) fn render_smartart(
         let lines = wrap_shape_text(shape, &bullets, avail_w, base_fs, seen_fonts, sa_font_entry);
 
         // Compute total text height and vertical anchor position
-        let total_text_h: f32 = lines.iter().map(|l| l.line_h).sum();
+        let total_text_h: f32 = lines.iter().map(|l| l.gap_above + l.line_h).sum();
         let content_h = txt_h - ins_top - ins_bottom;
         let text_top_y = match shape.text_anchor {
             SmartArtTextAnchor::Top => diag_y - txt_y - ins_top,
@@ -195,6 +195,8 @@ struct WrappedLine<'a> {
     total_w: f32,
     align: SmartArtTextAlign,
     line_h: f32,
+    /// Paragraph spacing above a paragraph's first line.
+    gap_above: f32,
 }
 
 /// Greedily wrap a shape's paragraphs into lines `avail_w` wide; `bullets`
@@ -208,6 +210,7 @@ fn wrap_shape_text<'a>(
     sa_font_entry: Option<&'a FontEntry>,
 ) -> Vec<WrappedLine<'a>> {
     let mut all_lines = Vec::new();
+    let mut prev_after = 0.0;
     for (para, bullet) in shape.paragraphs.iter().zip(bullets) {
         let para_fs = para
             .runs
@@ -215,12 +218,28 @@ fn wrap_shape_text<'a>(
             .map(|r| r.font_size)
             .find(|&fs| fs > 0.0)
             .unwrap_or(base_fs);
-        // spcPct is percentage of single spacing; single ≈ 1.2× font size
+        // Percentages are of a single line of the first run's font
+        // (case60's 17pt Aptos bullets: 0.9 + 0.15 after = 21.78pt apart).
+        let single = para_fs
+            * para
+                .runs
+                .first()
+                .and_then(|r| resolve_run_font(r, seen_fonts, sa_font_entry))
+                .and_then(|e| e.line_h_ratio)
+                .unwrap_or(1.2);
         let line_h = if para.line_spacing_pct > 0.0 {
-            para_fs * 1.2 * para.line_spacing_pct
+            single * para.line_spacing_pct
         } else {
-            para_fs * 1.2
+            single
         };
+        // ponytail: spcFirstLastPara="0" assumed (the default): no space
+        // before the first paragraph or after the last.
+        let mut gap_above = if all_lines.is_empty() {
+            0.0
+        } else {
+            prev_after + para.space_before.map_or(0.0, |s| s.resolve(single))
+        };
+        prev_after = para.space_after.map_or(0.0, |s| s.resolve(single));
 
         // Collect word segments: split each run's text by spaces
         let mut words: Vec<Piece<'_>> = Vec::new();
@@ -280,6 +299,7 @@ fn wrap_shape_text<'a>(
                     total_w,
                     align: para.align,
                     line_h,
+                    gap_above: std::mem::take(&mut gap_above),
                 });
                 cur_w = 0.0;
             }
@@ -302,6 +322,7 @@ fn wrap_shape_text<'a>(
                 total_w,
                 align: para.align,
                 line_h,
+                gap_above,
             });
         }
     }
@@ -345,6 +366,7 @@ fn render_shape_text(
                 SmartArtTextAlign::Center => (avail_w - line.total_w) / 2.0,
                 SmartArtTextAlign::Right => avail_w - line.total_w,
             };
+        y_cursor += line.gap_above;
         let line_y = top - first_ascent - y_cursor;
 
         content.save_state();

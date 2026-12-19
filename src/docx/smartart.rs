@@ -9,7 +9,7 @@ use super::media::{find_blip_embed, read_image_from_zip};
 use super::styles::ThemeFonts;
 use super::textbox::parse_shape_geometry;
 use super::{
-    DIAGRAM_NS, DML_NS, DSP_NS, ParseContext, dml, dsp, emu_attr, frac_attr, part_path,
+    DIAGRAM_NS, DML_NS, DSP_NS, ParseContext, dml, dsp, emu_attr, f32_attr, frac_attr, part_path,
     read_zip_text,
 };
 
@@ -208,7 +208,7 @@ fn parse_dsp_shape<R: Read + Seek>(
     })
 }
 
-use crate::model::{SmartArtPara, SmartArtRun, SmartArtTextAlign, SmartArtTextAnchor};
+use crate::model::{SmartArtPara, SmartArtRun, SmartArtTextAlign, SmartArtTextAnchor, TextSpacing};
 
 #[derive(Default)]
 struct DspTextProps {
@@ -331,12 +331,22 @@ fn parse_dsp_text(sp: roxmltree::Node, theme: &ThemeFonts) -> DspTextProps {
             .and_then(|sp| frac_attr(sp, "val"))
             .unwrap_or(0.0);
 
+        let spacing = |name: &str| {
+            let sp = dml(ppr?, name)?;
+            match dml(sp, "spcPct") {
+                Some(pct) => frac_attr(pct, "val").map(TextSpacing::Lines),
+                None => f32_attr(dml(sp, "spcPts")?, "val").map(|v| TextSpacing::Points(v / 100.0)),
+            }
+        };
+
         if !runs.is_empty() {
             paragraphs.push(SmartArtPara {
                 runs,
                 bullet,
                 align,
                 line_spacing_pct,
+                space_before: spacing("spcBef"),
+                space_after: spacing("spcAft"),
             });
         }
     }

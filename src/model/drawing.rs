@@ -297,6 +297,26 @@ pub struct SmartArtPara {
     pub align: SmartArtTextAlign,
     /// Line spacing as a multiplier (e.g. 0.9 for 90%). 0.0 = use default 1.2.
     pub line_spacing_pct: f32,
+    /// `a:spcBef` / `a:spcAft`.
+    pub space_before: Option<TextSpacing>,
+    pub space_after: Option<TextSpacing>,
+}
+
+/// DrawingML paragraph spacing: `spcPct` (a fraction of a single line of
+/// the paragraph's font) or `spcPts` (points).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TextSpacing {
+    Lines(f32),
+    Points(f32),
+}
+
+impl TextSpacing {
+    pub fn resolve(self, single_line: f32) -> f32 {
+        match self {
+            TextSpacing::Lines(f) => f * single_line,
+            TextSpacing::Points(p) => p,
+        }
+    }
 }
 
 pub struct SmartArtShape {
