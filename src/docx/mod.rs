@@ -1481,6 +1481,9 @@ fn parse_zip<R: Read + std::io::Seek>(
                 .any(|n| n.has_tag_name((WML_NS, "cellDel"))),
         font_table,
         even_and_odd_headers: settings.even_and_odd_headers,
+        has_cover_page: root
+            .descendants()
+            .any(|n| wml_attr(n, "docPartGallery") == Some("Cover Pages")),
         mirror_margins: settings.mirror_margins,
         default_tab_stop: settings.default_tab_stop,
         style_id_to_name: styles.style_id_to_name,
