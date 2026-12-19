@@ -1372,9 +1372,10 @@ pub(super) fn render_paragraph_block(
     // A shorter one sits on the baseline of a full line of the mark's
     // font (indigenous_innovation's 2.25pt rule under the title). Taller
     // than a natural line is enough for the leading: a 30pt picture under
-    // 3 × 13.8pt lines is 57.6pt in Word, not 41.4. Charts and an inline
-    // shape alone on its line are pictures too (torture_test: Word's next
-    // line is 2.09pt lower than the chart's bottom).
+    // 3 × 13.8pt lines is 57.6pt in Word, not 41.4. Charts, inline SmartArt
+    // and an inline shape alone on its line are pictures too (torture_test:
+    // Word's next line is 2.09pt lower than the chart's bottom;
+    // vaccines_history_chapter's timeline keeps 0.2 × its 10pt mark's line).
     // Markup view: an inserted picture keeps its run's descent below it like
     // the underlined text it is; a short one then sits on the text baseline
     // instead of the line's foot (Word for Mac probe p22d). An at-least
@@ -1392,7 +1393,7 @@ pub(super) fn render_paragraph_block(
             .image
             .as_ref()
             .is_some_and(|img| crate::model::quarter_turn(img.rotation_deg));
-    let mut content_h = if para.inline_chart.is_some() {
+    let mut content_h = if para.inline_chart.is_some() || !para.smartart.is_empty() {
         picture_line_h(para.content_height)
     } else if let Some(img) = &para.image {
         let image_height = if swap_axes {

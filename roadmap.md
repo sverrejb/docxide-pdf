@@ -253,8 +253,7 @@ lines fall differently on the 150 dpi pixel grid.
 origin/gh-pages:report.json`):** 48 fixtures where another engine beats us
 by ≥3pp J (120 on 2026-11-07), ours vs the best engine:
 - ≥20pp: empty-margin-frame-long-prefix 47.5 (office2pdf 88.9),
-  italian_academic_cv_form 52.9 (LibreOffice 85.6), vaccines_history_chapter
-  46.4 (LO 78.2), slovak_pedagogical_practice 27.2 (LO 57.5), case60 75.0 (office2pdf 97.6),
+  italian_academic_cv_form 52.9 (LibreOffice 85.6), slovak_pedagogical_practice 27.2 (LO 57.5), case60 75.0 (office2pdf 97.6),
   nested-floats-spaced-text-bottom-cell 42.8 (LO 63.2).
 - 10–17pp: case145 58.2, case140 56.2,
   line-anchor-overrides 76.6,
@@ -396,9 +395,6 @@ Leads from the 2026-11-07/08 triage round, still open:
   The `o:hr` paragraph itself: Word's body
   moves 1.75pt for a 10pt hr and 9.75pt more for 20pt (floor at 1.5pt);
   ours is ~1pt taller than Word's with Cambria marks.
-- vaccines_history_chapter: page 1 fits one more line than Word (−14pt
-  after); 2.6pt lost in the anchored-textbox timeline above the body, and the
-  16pt subtitle is 11.5pt low.
 - italian_academic_cv_form: the last row fits by 0.26pt in ours, misses by
   ~0.3pt in Word (0.44pt drift above + row height); no single rule.
 - romanian_candidate_declaration_form_f2: header 3.6pt high.
@@ -456,8 +452,6 @@ between lines. Open:
   and find Word's rule for which names fall to Sylfaen (also "Helvetica
   Neue"). Its page-4 picture sits lower than Word's because our text above
   runs seven lines longer.
-- **air_pollution (86.8)**: the dot leader after "Katastrálne územie: " (a tab
-  after a w:br) is missing; leaders start at x 68.8, Word 66.0.
 - **japanese_hr (70.6)**: sub-rows are 19.0pt where the merged left cell's
   continuation carries an invisible sz=12 border, 18.25 elsewhere (ours
   18.0); Word puts the wrapNone box's empty anchor paragraph below the table

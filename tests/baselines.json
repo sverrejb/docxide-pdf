@@ -21,7 +21,13 @@
   },
   "cases/autofit-auto-unsized-columns": {
     "jaccard": 0.9242,
-    "ssim": 0.9731
+    "ssim": 0.9731,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.6512,
+    "a11y_text": 1.0
   },
   "cases/autofit-cell-widths": {
     "jaccard": 0.9662,
@@ -2156,7 +2162,7 @@
     "a11y_text": 1.0
   },
   "cases/case59": {
-    "jaccard": 0.9316,
+    "jaccard": 0.9395,
     "ssim": 0.9238,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -2177,8 +2183,8 @@
     "a11y_text": 1.0
   },
   "cases/case60": {
-    "jaccard": 0.7757,
-    "ssim": 0.9156,
+    "jaccard": 0.8065,
+    "ssim": 0.9159,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -8397,11 +8403,23 @@
   },
   "cases/rtl-tab-reorder": {
     "jaccard": 0.5034,
-    "ssim": 0.6347
+    "ssim": 0.6347,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
   },
   "cases/rtl-tab-stops": {
     "jaccard": 0.6441,
-    "ssim": 0.7741
+    "ssim": 0.7741,
+    "text_boundary": 0.8667,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 0.2053
   },
   "cases/run-default-without-font-is-times": {
     "jaccard": 0.6918,
@@ -8675,7 +8693,13 @@
   },
   "cases/shape-outer-shadow": {
     "jaccard": 0.9026,
-    "ssim": 0.9116
+    "ssim": 0.9116,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
   },
   "cases/shape-outline-dash": {
     "jaccard": 0.97,
@@ -10957,11 +10981,23 @@
   },
   "scraped/arabic_english_mixed_bidi": {
     "jaccard": 0.8233,
-    "ssim": 0.879
+    "ssim": 0.879,
+    "text_boundary": 0.6667,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 0.2931
   },
   "scraped/arabic_morocco_consumer_price_index": {
     "jaccard": 0.3842,
-    "ssim": 0.7529
+    "ssim": 0.7529,
+    "text_boundary": 0.1702,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.9907,
+    "a11y_text": 0.1717
   },
   "scraped/arabic_rice_benefits_article": {
     "jaccard": 0.7814,
@@ -10975,11 +11011,23 @@
   },
   "scraped/arabic_uae_food_security": {
     "jaccard": 0.403,
-    "ssim": 0.5667
+    "ssim": 0.5667,
+    "text_boundary": 0.1267,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.8435,
+    "a11y_text": 0.0246
   },
   "scraped/arabic_uae_renewable_energy": {
     "jaccard": 0.6742,
-    "ssim": 0.7455
+    "ssim": 0.7455,
+    "text_boundary": 0.2838,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.8139,
+    "a11y_text": 0.0543
   },
   "scraped/arizona_physical_education_standards": {
     "jaccard": 0.8022,
@@ -11523,7 +11571,13 @@
   },
   "scraped/dhivehi_performance_review_form": {
     "jaccard": 0.8869,
-    "ssim": 0.9314
+    "ssim": 0.9314,
+    "text_boundary": 0.3696,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.9547,
+    "a11y_text": 0.0289
   },
   "scraped/dialysis_treatment_transition_guide": {
     "jaccard": 0.9501,
@@ -12083,7 +12137,7 @@
     "a11y_text": 1.0
   },
   "scraped/learning_cultures_dissertation": {
-    "jaccard": 0.6798,
+    "jaccard": 0.6811,
     "ssim": 0.7728,
     "text_boundary": 0.9749,
     "convert_ms": 1027.5,
@@ -12229,7 +12283,7 @@
   "scraped/mechanical_engineering_programme_spec": {
     "jaccard": 0.9296,
     "ssim": 0.9705,
-    "text_boundary": 0.4354,
+    "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 0,
@@ -12340,23 +12394,53 @@
   },
   "scraped/persian_classroom_anxiety_questionnaire": {
     "jaccard": 0.7297,
-    "ssim": 0.7539
+    "ssim": 0.7539,
+    "text_boundary": 0.449,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 0.2875
   },
   "scraped/persian_health_training_curriculum": {
     "jaccard": 0.6447,
-    "ssim": 0.7532
+    "ssim": 0.7532,
+    "text_boundary": 0.1818,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 0.0
   },
   "scraped/persian_isfahan_livestock_statistics": {
     "jaccard": 0.925,
-    "ssim": 0.9268
+    "ssim": 0.9268,
+    "text_boundary": 0.5714,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 0.1213
   },
   "scraped/persian_thesis_defense_notice": {
     "jaccard": 0.6179,
-    "ssim": 0.7646
+    "ssim": 0.7646,
+    "text_boundary": 0.3333,
+    "ua_fail": 3,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 0.0376
   },
   "scraped/persian_watershed_course_list": {
     "jaccard": 0.8592,
-    "ssim": 0.9172
+    "ssim": 0.9172,
+    "text_boundary": 0.25,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.988,
+    "a11y_text": 0.5888
   },
   "scraped/physical_education_curriculum_map": {
     "jaccard": 0.9125,
@@ -12586,7 +12670,13 @@
   },
   "scraped/rfonts_script_tester": {
     "jaccard": 0.6951,
-    "ssim": 0.9072
+    "ssim": 0.9072,
+    "text_boundary": 0.7568,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.7551,
+    "a11y_text": 0.7761
   },
   "scraped/romanian_candidate_declaration_form_f2": {
     "jaccard": 0.6595,
@@ -13313,9 +13403,9 @@
     "a11y_text": 1.0
   },
   "scraped/vaccines_history_chapter": {
-    "jaccard": 0.4751,
-    "ssim": 0.5456,
-    "text_boundary": 0.975,
+    "jaccard": 0.9378,
+    "ssim": 0.977,
+    "text_boundary": 0.9835,
     "convert_ms": 23.3,
     "ua_fail": 2,
     "a11y_missing": 0,
