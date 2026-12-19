@@ -2162,8 +2162,8 @@
     "a11y_text": 1.0
   },
   "cases/case59": {
-    "jaccard": 0.9395,
-    "ssim": 0.9238,
+    "jaccard": 0.9889,
+    "ssim": 0.9926,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -2183,8 +2183,8 @@
     "a11y_text": 1.0
   },
   "cases/case60": {
-    "jaccard": 0.8065,
-    "ssim": 0.9159,
+    "jaccard": 0.9616,
+    "ssim": 0.9582,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12137,8 +12137,8 @@
     "a11y_text": 1.0
   },
   "scraped/learning_cultures_dissertation": {
-    "jaccard": 0.6811,
-    "ssim": 0.7728,
+    "jaccard": 0.6821,
+    "ssim": 0.7738,
     "text_boundary": 0.9749,
     "convert_ms": 1027.5,
     "ua_fail": 3,
@@ -13403,9 +13403,9 @@
     "a11y_text": 1.0
   },
   "scraped/vaccines_history_chapter": {
-    "jaccard": 0.9378,
-    "ssim": 0.977,
-    "text_boundary": 0.9835,
+    "jaccard": 0.9392,
+    "ssim": 0.9778,
+    "text_boundary": 1.0,
     "convert_ms": 23.3,
     "ua_fail": 2,
     "a11y_missing": 0,

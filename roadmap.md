@@ -253,7 +253,7 @@ lines fall differently on the 150 dpi pixel grid.
 origin/gh-pages:report.json`):** 48 fixtures where another engine beats us
 by ≥3pp J (120 on 2026-11-07), ours vs the best engine:
 - ≥20pp: empty-margin-frame-long-prefix 47.5 (office2pdf 88.9),
-  italian_academic_cv_form 52.9 (LibreOffice 85.6), slovak_pedagogical_practice 27.2 (LO 57.5), case60 75.0 (office2pdf 97.6),
+  italian_academic_cv_form 52.9 (LibreOffice 85.6), slovak_pedagogical_practice 27.2 (LO 57.5),
   nested-floats-spaced-text-bottom-cell 42.8 (LO 63.2).
 - 10–17pp: case145 58.2, case140 56.2,
   line-anchor-overrides 76.6,
@@ -398,7 +398,9 @@ Leads from the 2026-11-07/08 triage round, still open:
 - italian_academic_cv_form: the last row fits by 0.26pt in ours, misses by
   ~0.3pt in Word (0.44pt drift above + row height); no single rule.
 - romanian_candidate_declaration_form_f2: header 3.6pt high.
-- case60: bullets inside SmartArt shapes.
+- SmartArt shape text sits 0.4–0.7pt below Word's (case60, after its
+  shapes, paragraph spacing and effect extents matched); the first-baseline
+  model in `render_shape_text` is a guess (ascent / line ratio of the line).
 - case140/case148 nested-table cell rules sit 0.36pt high and start 0.7pt
   right of Word's (rules present, not missing).
 - Not worth chasing: sparse probe fixtures whose text is within 0.5pt and

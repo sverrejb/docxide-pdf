@@ -788,7 +788,20 @@ fn parse_placed_drawing<R: Read + Seek>(
         }
 
         if display_h > 0.0 && has_diagram_ref(container) {
-            let diagram = parse_smartart_drawing(container, ctx, display_h);
+            let mut diagram = parse_smartart_drawing(container, ctx, display_h);
+            // Like an inline picture, an inline diagram's effect extents grow
+            // its line and inset the drawing (case60's l/t of 1/3pt put Word's
+            // shapes 1pt right of and 3pt below the line top).
+            let ee = effect_extent(container);
+            diagram.display_height += ee.top + ee.bottom;
+            for shape in &mut diagram.shapes {
+                shape.x += ee.left;
+                shape.y += ee.top;
+                if let Some((x, y, _, _)) = &mut shape.text_rect {
+                    *x += ee.left;
+                    *y += ee.top;
+                }
+            }
             return Some(RunDrawingResult::SmartArt(diagram));
         }
     }
