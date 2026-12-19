@@ -105,6 +105,16 @@ fn parse_gradient_fill(sp_pr: roxmltree::Node, theme: &ThemeFonts) -> Option<Sha
         return None;
     }
 
+    // ponytail: a circle path still draws as a linear gradient.
+    if let Some(path) = find_dml(grad_fill, "path")
+        .filter(|p| matches!(p.attribute("path"), Some("rect" | "shape")))
+    {
+        let to_rect = find_dml(path, "fillToRect");
+        let inset = |side| to_rect.and_then(|r| frac_attr(r, side)).unwrap_or(0.0);
+        let focus = ["l", "t", "r", "b"].map(|side| inset(side).clamp(0.0, 1.0));
+        return Some(ShapeFill::PathGradient { stops, focus });
+    }
+
     // OOXML a:lin @ang is in 60,000ths of a degree
     let angle_deg = find_dml(grad_fill, "lin")
         .and_then(|lin| angle_attr(lin, "ang"))

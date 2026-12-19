@@ -479,6 +479,67 @@ pub(super) fn render_shape_fill(
             content.fill_nonzero();
             content.restore_state();
         }
+        ShapeFill::PathGradient { stops, focus } => {
+            // Word's colour at a point is the larger of its horizontal and
+            // vertical distance from the focus, each as a share of the way
+            // to the box's edge (mechanical_engineering_programme_spec: t
+            // follows the bottom edge, the right edge and the diagonal from
+            // the focus corner alike, and is flat at mid-height until the
+            // horizontal share passes it). So: horizontal ramps each side of
+            // the focus, then vertical ramps over them in the triangles
+            // above and below it, where the vertical share is the larger.
+            // Each layer meets the next where both are the same colour, so
+            // no seam shows.
+            let [l, t, r, b] = *focus;
+            let (fl, fr) = (x + l * w, x + w - r * w);
+            let (fb, ft) = (y + b * h, y + h - t * h);
+            content.save_state();
+            draw_shape_path(content, x, y, w, h, shape);
+            content.clip_nonzero();
+            content.end_path();
+            let layers = [
+                // (polygon, ramp angle, ramp box from stop 0's edge)
+                (
+                    vec![(x, y), (fr, y), (fr, y + h), (x, y + h)],
+                    180.0,
+                    [x, y, fl - x, h],
+                ),
+                (
+                    vec![(fl, y), (x + w, y), (x + w, y + h), (fl, y + h)],
+                    0.0,
+                    [fr, y, x + w - fr, h],
+                ),
+                (
+                    vec![(x, y + h), (x + w, y + h), (fr, ft), (fl, ft)],
+                    270.0,
+                    [x, ft, w, y + h - ft],
+                ),
+                (
+                    vec![(x, y), (x + w, y), (fr, fb), (fl, fb)],
+                    90.0,
+                    [x, y, w, fb - y],
+                ),
+            ];
+            for (poly, angle, ramp) in layers {
+                if ramp[2] <= 0.0 || ramp[3] <= 0.0 {
+                    continue;
+                }
+                let pat_name = GradientSpec::register(gradient_specs, stops, angle, ramp);
+                content.save_state();
+                set_fill_pattern(content, &pat_name);
+                for (i, &(px, py)) in poly.iter().enumerate() {
+                    if i == 0 {
+                        content.move_to(px, py);
+                    } else {
+                        content.line_to(px, py);
+                    }
+                }
+                content.close_path();
+                content.fill_nonzero();
+                content.restore_state();
+            }
+            content.restore_state();
+        }
     }
 }
 

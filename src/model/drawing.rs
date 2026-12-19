@@ -440,6 +440,13 @@ pub enum ShapeFill {
         stops: Vec<([u8; 3], f32)>,
         angle_deg: f32,
     },
+    /// `a:path path="rect"` or `"shape"`: the first stop on the focus
+    /// rectangle `fillToRect` (left, top, right, bottom insets as fractions
+    /// of the box), the last on the box's edges.
+    PathGradient {
+        stops: Vec<([u8; 3], f32)>,
+        focus: [f32; 4],
+    },
 }
 
 #[derive(Clone, Debug)]
