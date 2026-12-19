@@ -267,8 +267,6 @@ Ordered roughly by expected gain. Corpus counts are clean documents.
 18. Online references place glyphs with rounded advances (Calibri 'o' 6.003pt
     at 11.5pt vs 6.06); an empirical 0.07% shrink gains +0.6 J but is not a
     rule yet (`git show 009cde6cc:current_focus/online-references.md` §4a).
-19. `w:lvlJc` is not parsed: right-aligned "1." markers end at the indent in
-    Word, start there in ours.
 20. Missing-font substitution: Cambria/Calibri holds for ~95% of 103 truly
     missing fonts; PANOSE is not Word's rule; a few names map specially
     (TimesLT → Times New Roman, Myriad Pro → Segoe UI). 14 Word probes are
@@ -282,15 +280,17 @@ Ordered roughly by expected gain. Corpus counts are clean documents.
 25. Mac Word's synthetic bold: stroke 0.02 · size + 0.12pt and a 1/1.02
     vertical squash (6 Mac references).
 
-**Lowest fixtures** (J 2026-11-08 after the worst-fixtures rounds; scraped/
-unless noted; blockers in roadmap.md): sample500kB 13.0 (fonts),
-slovak_pedagogical_practice_agreement
-27.1, uk_commercial_lease_template 30.8 (79 vs 78 pages, baseline grid),
-chinese_costume_design_course 36.2, advocacy_initiative_newsletter_2013
-36.6, cases/case113 38.2, fonts/missing_font_substitution 40.3,
-cases/nested-floats-spaced-text-bottom-cell 40.4,
-japanese_land_development_sign_form 41.2, fonts/multi_font 42.5 (font).
-cases/case37 is skipped (broken input SmartArt). italian_project_proposal's
+**Lowest fixtures** (J from baselines.json 2026-12-19; scraped/ unless noted;
+blockers in roadmap.md): sample500kB 13.1 (fonts),
+cases/deleted-cell-opens-markup-pane@markup 25.8,
+slovak_pedagogical_practice_agreement 27.2 (header rules, Korinna BT),
+arabic_morocco_consumer_price_index 38.4,
+cases/horizontal-rule-among-text-own-line 38.8 (o:hr),
+fonts/missing_font_substitution 39.4, arabic_uae_food_security 40.3,
+cases/nested-floats-spaced-text-bottom-cell 42.8, fonts/multi_font 46.7
+(font), cases/empty-margin-frame-long-prefix 47.5 (band on a split row's
+page). Several low-J fixtures (turkish_ancient_religions_plan 46) match
+visually: sparse dotted rules a pixel apart. cases/case37 is skipped (broken input SmartArt). italian_project_proposal's
 "every line differs" is caps ActualText in extraction, not layout.
 
 **Out of this topic:** tracked changes (redline markup, roadmap item; tracked

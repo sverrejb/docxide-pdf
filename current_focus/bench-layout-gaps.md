@@ -145,11 +145,10 @@ every line breaks the same way.
     wide) in the first-page header. Word wraps it onto its own line (+13.6pt).
     We drop the shape entirely: neither `parse_textbox_from_wsp` nor
     `inline_picture` takes it (`src/docx/images.rs`).
-- **L1c: footer ptab** (medium). In `tracking_without_comments/6b2515b2e1`,
-  a left `w:ptab relativeTo=margin` whose target is behind the pen starts
-  a new line in Word. The footer grows to three lines and upward into the
-  body, so the page-break paragraph moves and Word gets a blank page. We keep
-  one line. See `ptab_alignment` in `build_tabbed_line`.
+- **L1c: footer ptab**: done 2026-12-19 (`138be650b4`, §17.3.3.23: a ptab
+  whose place the pen has passed advances to it on the next line; online
+  probe fixtures `cases/hidden-ptab-frames-compat14/15` page 1). Seven clean
+  documents moved, every moved word closer to Word.
 - **L1d: unexplained** (low).
   - `tracking_without_comments/2f76e1dd32` (and its twin `fc29454fff`):
     our body is 24.7pt high under a header table wider than the page
@@ -223,11 +222,10 @@ building anything. Roadmap: "Tracked changes and comments".
 ### L6. Line breaking: space widths and squeezes
 
 - Regressions `a317a3dc7e` and `3051dc8607` (§2): fixed 2026-12-15.
-- `clean/e8e3e98133`: U+2002 EN SPACE is measured as U+0020 (3pt where
-  Word uses 6pt at 12pt). Replacing it with two spaces aligns page 1. This
-  is roadmap Accessibility backlog item 4 ("space fallback lays
-  U+2002/2003/2009/202F out at U+0020's width"); it is a layout bug, not
-  only a text one.
+- `clean/e8e3e98133` (U+2002 EN SPACE at U+0020's width): done by the
+  2026-12-18 en/em space rule (`fonts/embed.rs`: the en/em dash's advance
+  where the font has the space); page count now matches. Accessibility
+  backlog item 4 (fonts lacking the character) is separate and open.
 - `tracking_without_comments/89f9e4fb28`: under `wpJustification`
   (compat 14), Word squeezes a TNR 12 line by 4.1 spaces' worth. Our cap is
   `SQUEEZE_LINE_SPACES` = 2.5, measured on Courier New; its own comment
@@ -258,16 +256,12 @@ building anything. Roadmap: "Tracked changes and comments".
 
 ### L2. Hidden paragraphs still take space
 
-- `clean/4910ce2060` and its redline `b51a7a465b` (+13.7pt, 3 pages
-  against 2):
-  - An empty paragraph's mark has only `w:rStyle` → a character style with
-    `w:vanish`. Word hides it.
-  - `build_paragraph` (`src/docx/paragraph.rs`) sets
-    `paragraph_mark_vanish` from a direct `w:vanish` only. Adding one fixes
-    page 1.
-- `clean/52545bbf00` (+96pt, 3 pages against 2): SpecLink note paragraphs
-  have every run and the mark vanished. We zero the text height but still
-  draw `pBdr`/`shd` and reserve the border padding. Word removes them.
+Done 2026-12-19 (`442ba35e49`; online probe fixtures
+`cases/hidden-ptab-frames-compat14/15` page 1 match Word): the mark's vanish
+is the resolved mark run's (rStyle included); a hidden run's breaks, tabs
+and field text hide with it (52545bbf00's 96pt came from hidden `w:br`
+lines, not the box); a wholly hidden paragraph draws no border or shading.
+Both documents are 2 pages like Word.
 
 ### L4. Cell paragraphs lack body-paragraph rules
 
@@ -350,10 +344,9 @@ memory (roadmap "Tracked changes").
 1. Decide on §1 (desktop-export geometry option, or not).
 2. The two regressions in §2. Probe each against an online export before
    narrowing the rule.
-3. Cheap, high-confidence fixes: L1a header-table space after, L2 vanish
-   through rStyle and vanished paragraphs' borders, L4a hanging tab stop in
-   cells, L6 U+2002 width, L5 break-only line height and the page-anchored
-   table overrun. Each needs an online probe first; the evidence here is Mac
+3. Cheap, high-confidence fixes: L1a header-table space after, L4a
+   hanging tab stop in cells, L5 break-only line height and the
+   page-anchored table overrun (L1c, L2 and L6's U+2002 done 2026-12-19). Each needs an online probe first; the evidence here is Mac
    only.
 4. Widen the sample: take the next 50 by gap after geometry (the 299 not yet
    analysed hold 2796 of the 5627) and add them to the clusters above.

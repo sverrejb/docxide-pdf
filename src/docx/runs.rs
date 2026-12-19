@@ -2232,6 +2232,19 @@ mod tests {
     }
 
     #[test]
+    fn a_hidden_runs_breaks_tabs_and_fields_hide_with_it() {
+        let fmt = Run {
+            vanish: true,
+            ..Run::default()
+        };
+        assert!(fmt.minimal_run().vanish);
+        assert!(fmt.tab_run().vanish);
+        assert!(fmt.ptab_run(TabAlignment::Left).vanish);
+        assert!(fmt.styled_run().vanish);
+        assert!(!Run::default().minimal_run().vanish);
+    }
+
+    #[test]
     fn inline_boxes_follow_each_other_on_the_baseline() {
         let mut line = DrawingLine::default();
         let mut placed: Vec<Textbox> = Vec::new();

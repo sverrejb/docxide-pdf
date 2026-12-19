@@ -454,6 +454,10 @@ between lines. Open:
   and find Word's rule for which names fall to Sylfaen (also "Helvetica
   Neue"). Its page-4 picture sits lower than Word's because our text above
   runs seven lines longer.
+- **air_pollution (86.8)**: dot leaders after text start 3.1pt left of
+  Word's, one dot more per leader (p1 y 579 "územie: " 315.0 vs 318.1, y 599
+  "čislo: " 219.0 vs 222.1; both end at 516). Word's dots end on the stop
+  in whole dot steps; what fixes their first dot against the text is open.
 - **japanese_hr (70.6)**: sub-rows are 19.0pt where the merged left cell's
   continuation carries an invisible sz=12 border, 18.25 elsewhere (ours
   18.0); Word puts the wrapNone box's empty anchor paragraph below the table
@@ -847,6 +851,15 @@ Open queue from the large-corpus and focus-fixture rounds:
 - Labels hanging outside a cell (probe Word first).
 
 ## Floats, frames and wrapping
+
+- Compat 15 frames at the top margin (fixture
+  hidden-ptab-frames-compat15 pages 2-3, Word online 2026-12-19): an empty
+  wrap="auto" frame or a framed text paragraph without vAnchor/y sits at the
+  margin top and the body's first line wraps around it on both sides ("H1
+  body line" | box | "above an empty frame" at 408.2); ours keeps that line
+  whole. `empty_frame_table_bands` covers only a full-width table there.
+  Compat 14 places such frames at their paragraph (done). yAlign without
+  vAnchor is unprobed in compat 14.
 
 - Floats across a page break (bench #188): a page-anchored floating table
   (`vertAnchor=page`) overrunning the bottom margin by 1.6pt stays on its page

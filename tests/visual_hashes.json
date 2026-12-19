@@ -1822,6 +1822,18 @@
   "cases/hidden-paragraph-mark-style-separator": [
     "e280de319e64217fb1ce4b58e4c7705f57ac1fd3f0d802006ffa239add6ce6f3"
   ],
+  "cases/hidden-ptab-frames-compat14": [
+    "73682db98713862d5507b8ba2da6fc714b05584fa90272f4bf509ecfcc13e9ae",
+    "1a0f170170bee7e6193778b8793cfe8e09d529bea5c845331be15f8d0b65dedf",
+    "e41709c2cc47b1b307469560eb8061c0fc33c1d9e7ac5b755aa33a65d034ca7a",
+    "5c0775094ccf82066cf42a98e5ceba9daed0ea9423d34d7b49fa1cba7854ffbb"
+  ],
+  "cases/hidden-ptab-frames-compat15": [
+    "73682db98713862d5507b8ba2da6fc714b05584fa90272f4bf509ecfcc13e9ae",
+    "fea1078b0a10472a667aaaea1020ad8fc039ada7313371562bd50e911987f6a7",
+    "9982792d1b245ee0d332ea6c998073ce060e38bf11d5fefd45af62964a0053a3",
+    "5c0775094ccf82066cf42a98e5ceba9daed0ea9423d34d7b49fa1cba7854ffbb"
+  ],
   "cases/horizontal-rule-among-text-own-line": [
     "668f662e2f431e6350afebf4354afe3689a60df6c7cfb2b74766c441c3eef6ce"
   ],

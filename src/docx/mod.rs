@@ -561,15 +561,19 @@ pub(super) fn parse_frame_props(
     };
     // The spec ignores a drop cap's vertical position: it sits at the top of
     // the next paragraph.
-    // Before compat 15 a wrapping one without vAnchor sits at its paragraph:
-    // Word puts empty-margin-frame-14-*'s box below the table before it, where
-    // the next line wraps on both its sides; compat 15 keeps it at the margin.
+    // Before compat 15 a wrapping one without vAnchor or w:y sits at its
+    // paragraph: Word puts empty-margin-frame-14-*'s box below the table before
+    // it, where the next line wraps on both its sides, and
+    // hidden-ptab-frames-compat14's framed text on the line after the one above
+    // it; with w:y it is margin-relative there too, and compat 15 keeps the
+    // margin. ponytail: yAlign without vAnchor is unprobed; it keeps the margin.
     let text_below = matches!(attr("wrap"), Some("none") | Some("notBeside"));
+    let unpositioned = attr("y").is_none() && attr("yAlign").is_none();
     let v_anchor = match attr("vAnchor") {
         _ if drop_cap.is_some() => VRelativeFrom::Paragraph,
         Some("page") => VRelativeFrom::Page,
         Some("text") => VRelativeFrom::Paragraph,
-        None if defaults_to_text && !text_below => VRelativeFrom::Paragraph,
+        None if defaults_to_text && !text_below && unpositioned => VRelativeFrom::Paragraph,
         _ => VRelativeFrom::Margin,
     };
     Some(FrameProperties {
@@ -1729,6 +1733,27 @@ mod tests {
         let y = parse(r#"<w:framePr w:vAnchor="page" w:y="3222"/>"#).unwrap();
         assert_eq!(y.v_position, VerticalPosition::Offset(161.1));
         assert!(parse(r#"<w:framePr w:yAlign="inline"/>"#).is_none());
+    }
+
+    #[test]
+    fn compat14_unpositioned_wrapping_frame_without_v_anchor_sits_at_its_paragraph() {
+        let parse = |fp: &str, compat14: bool| {
+            let xml = format!(r#"<w:pPr xmlns:w="{WML_NS}">{fp}</w:pPr>"#);
+            let doc = roxmltree::Document::parse(&xml).unwrap();
+            parse_frame_props(Some(doc.root_element()), None, compat14)
+                .unwrap()
+                .v_relative_from
+        };
+        let empty = r#"<w:framePr w:w="4659" w:wrap="auto" w:hAnchor="text" w:x="1701"/>"#;
+        assert_eq!(parse(empty, true), VRelativeFrom::Paragraph);
+        assert_eq!(parse(empty, false), VRelativeFrom::Margin);
+        for kept in [
+            r#"<w:framePr w:w="4659" w:wrap="notBeside" w:x="1701"/>"#,
+            r#"<w:framePr w:w="4659" w:wrap="auto" w:y="400"/>"#,
+            r#"<w:framePr w:w="2659" w:hAnchor="page" w:x="8971" w:yAlign="bottom"/>"#,
+        ] {
+            assert_eq!(parse(kept, true), VRelativeFrom::Margin, "{kept}");
+        }
     }
 
     // --- Pure math / conversion ---
