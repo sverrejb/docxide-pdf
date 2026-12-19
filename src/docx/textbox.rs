@@ -110,8 +110,12 @@ fn parse_gradient_fill(sp_pr: roxmltree::Node, theme: &ThemeFonts) -> Option<Sha
         .filter(|p| matches!(p.attribute("path"), Some("rect" | "shape")))
     {
         let to_rect = find_dml(path, "fillToRect");
-        let inset = |side| to_rect.and_then(|r| frac_attr(r, side)).unwrap_or(0.0);
-        let focus = ["l", "t", "r", "b"].map(|side| inset(side).clamp(0.0, 1.0));
+        let focus = ["l", "t", "r", "b"].map(|side| {
+            to_rect
+                .and_then(|r| frac_attr(r, side))
+                .unwrap_or(0.0)
+                .clamp(0.0, 1.0)
+        });
         return Some(ShapeFill::PathGradient { stops, focus });
     }
 

@@ -500,22 +500,22 @@ pub(super) fn render_shape_fill(
             let layers = [
                 // (polygon, ramp angle, ramp box from stop 0's edge)
                 (
-                    vec![(x, y), (fr, y), (fr, y + h), (x, y + h)],
+                    [(x, y), (fr, y), (fr, y + h), (x, y + h)],
                     180.0,
                     [x, y, fl - x, h],
                 ),
                 (
-                    vec![(fl, y), (x + w, y), (x + w, y + h), (fl, y + h)],
+                    [(fl, y), (x + w, y), (x + w, y + h), (fl, y + h)],
                     0.0,
                     [fr, y, x + w - fr, h],
                 ),
                 (
-                    vec![(x, y + h), (x + w, y + h), (fr, ft), (fl, ft)],
+                    [(x, y + h), (x + w, y + h), (fr, ft), (fl, ft)],
                     270.0,
                     [x, ft, w, y + h - ft],
                 ),
                 (
-                    vec![(x, y), (x + w, y), (fr, fb), (fl, fb)],
+                    [(x, y), (x + w, y), (fr, fb), (fl, fb)],
                     90.0,
                     [x, y, w, fb - y],
                 ),
@@ -527,14 +527,7 @@ pub(super) fn render_shape_fill(
                 let pat_name = GradientSpec::register(gradient_specs, stops, angle, ramp);
                 content.save_state();
                 set_fill_pattern(content, &pat_name);
-                for (i, &(px, py)) in poly.iter().enumerate() {
-                    if i == 0 {
-                        content.move_to(px, py);
-                    } else {
-                        content.line_to(px, py);
-                    }
-                }
-                content.close_path();
+                charts::polygon(content, &poly);
                 content.fill_nonzero();
                 content.restore_state();
             }

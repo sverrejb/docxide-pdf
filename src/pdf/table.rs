@@ -2163,12 +2163,14 @@ pub(super) fn render_table(
     // following content flows below the table instead of behind it.
     // (Pendulum #172/#173: the data table was landing on page 1 over list
     // item 10, which also pushed the following illustration off-page.)
+    //
     // A page- or margin-anchored table that ends on the page is drawn whole
     // where it is placed, past the bottom margin and over the footer if need
     // be (mechanical_engineering_programme_spec p7: tblpY 82.55pt, 442pt
     // tall, its last row over the footer, 1.3pt below the margin).
-    let placed_whole = override_pos.as_ref().is_some_and(|fp| !fp.v_anchor_text)
-        && row_layouts.iter().map(|r| r.height).sum::<f32>() <= pb.slot_top;
+    let page_anchored = override_pos.as_ref().is_some_and(|fp| !fp.v_anchor_text);
+    let total_h: f32 = row_layouts.iter().map(|r| r.height).sum();
+    let placed_whole = page_anchored && total_h <= pb.slot_top;
     if keep_with_anchor && !row_layouts.is_empty() {
         let eff_top = effective_slot_top(
             sp,
@@ -2178,7 +2180,6 @@ pub(super) fn render_table(
         );
         let at_page_top = (pb.slot_top - eff_top).abs() < 1.0;
         let available = pb.slot_top - *effective_margin_bottom;
-        let total_h: f32 = row_layouts.iter().map(|r| r.height).sum();
         // On the fresh page a hoisted table starts its tblpY above the body
         // top, at the page's top edge at most (Word: sungurlare's 786pt menu,
         // tblpY -530pt, moves whole to the next page and starts at its edge).
@@ -2193,9 +2194,8 @@ pub(super) fn render_table(
         // (p24a, p24g) — not modelled; compat 14 keeps a row or two on the
         // anchor's page (p24c, p24d) — not modelled either.
         let flow_top = saved_slot_top.map_or(pb.slot_top, |(flow, _)| flow);
-        let over_placed_text = override_pos.as_ref().is_some_and(|fp| !fp.v_anchor_text)
-            && flow_top < pb.slot_top - 0.5
-            && (flow_top - eff_top).abs() >= 1.0;
+        let over_placed_text =
+            page_anchored && flow_top < pb.slot_top - 0.5 && (flow_top - eff_top).abs() >= 1.0;
         if over_placed_text && total_h > available {
             let table_top = pb.slot_top;
             pb.begin_next_page(sect_idx, sp, effective_margin_bottom, ctx);
