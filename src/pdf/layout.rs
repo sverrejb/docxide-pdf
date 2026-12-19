@@ -4139,7 +4139,12 @@ pub(super) fn build_tabbed_line(
                     resolve_tab_aligned_start(&stop, wrap_limit, seg_runs, seen_fonts, current_x);
             } else if (seg_start > wrap_limit
                 || (stop.alignment == TabAlignment::Left
-                    && seg_start + first_word_width(seg_runs, seen_fonts) > line_max))
+                    && seg_start + first_word_width(seg_runs, seen_fonts) > line_max)
+                // §17.3.3.23: a positional tab whose place the text has
+                // passed advances to it on the next line (bench #188
+                // 6b2515b2e1's footer: a left margin ptab after "Page 2 of
+                // 2" starts "Downloaded" at the margin below).
+                || (ptab_align.is_some() && text_end > effective_tab_target + 0.01))
                 // A line of nothing but tabs wraps too (chiseldon's 27 default
                 // tabs take two lines in Word); one tab on an empty line stays.
                 && (!all_chunks.is_empty() || current_x > 0.0)
@@ -4160,9 +4165,13 @@ pub(super) fn build_tabbed_line(
                 line_reach = 0.0;
                 current_x = 0.0;
                 is_first_line = false;
-                let (new_stop, _) =
-                    find_next_tab_stop(0.0, tab_stops, indent_left, default_tab_stop);
-                let new_target = new_stop.position - indent_left;
+                let (new_stop, new_target) = if ptab_align.is_some() {
+                    (stop.clone(), effective_tab_target)
+                } else {
+                    let (s, _) = find_next_tab_stop(0.0, tab_stops, indent_left, default_tab_stop);
+                    let t = s.position - indent_left;
+                    (s, t)
+                };
                 seg_start =
                     resolve_tab_aligned_start(&new_stop, new_target, seg_runs, seen_fonts, 0.0);
                 resolved_leader = new_stop.leader;

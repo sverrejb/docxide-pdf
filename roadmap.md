@@ -580,12 +580,9 @@ Open queue from the large-corpus and focus-fixture rounds:
   in a header paragraph pushes that paragraph and the body down
   (`clean/3936a8fe56`), and an inline `wps` straightConnector1 (cy=0) is
   dropped instead of taking its own line (`clean/e0fe3a82eb`,
-  `src/docx/images.rs`); (c) a left `w:ptab relativeTo=margin` behind the
-  pen starts a new footer line (`6b2515b2e1`, `ptab_alignment`); (d)
-  unexplained 25pt body offsets under an over-wide header table
+  `src/docx/images.rs`); (d) unexplained 25pt body offsets under an over-wide header table
   (`2f76e1dd32`) and below empty keepNext headings (`clean/ce4c9d3b3d`).
-- Spaces and squeezes (bench #188): U+2002 EN SPACE is laid out at U+0020's
-  width (`clean/e8e3e98133`; same cause as Accessibility backlog item 4); the
+- Spaces and squeezes (bench #188): the
   `wpJustification` squeeze cap `SQUEEZE_LINE_SPACES` = 2.5 was measured on
   Courier New and is too small for TNR 12 (Word squeezes 4.1,
   `89f9e4fb28`); a Heading1 with spaces and three tabs beside a left
