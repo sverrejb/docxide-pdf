@@ -2163,6 +2163,12 @@ pub(super) fn render_table(
     // following content flows below the table instead of behind it.
     // (Pendulum #172/#173: the data table was landing on page 1 over list
     // item 10, which also pushed the following illustration off-page.)
+    // A page- or margin-anchored table that ends on the page is drawn whole
+    // where it is placed, past the bottom margin and over the footer if need
+    // be (mechanical_engineering_programme_spec p7: tblpY 82.55pt, 442pt
+    // tall, its last row over the footer, 1.3pt below the margin).
+    let placed_whole = override_pos.as_ref().is_some_and(|fp| !fp.v_anchor_text)
+        && row_layouts.iter().map(|r| r.height).sum::<f32>() <= pb.slot_top;
     if keep_with_anchor && !row_layouts.is_empty() {
         let eff_top = effective_slot_top(
             sp,
@@ -2199,6 +2205,7 @@ pub(super) fn render_table(
         } else if !at_page_top
             && total_h > available
             && total_h <= fresh_top - *effective_margin_bottom
+            && !placed_whole
         {
             // Keep the floating table together: when it doesn't fit in the space
             // left here but would fit on a fresh page, move the whole table to the
@@ -2262,7 +2269,11 @@ pub(super) fn render_table(
             (page_bottom_band - super::table_layout::row_half_bands(row).1).max(0.0);
         let eff_bottom = *effective_margin_bottom + row_fn_extra + page_end_extra;
         let at_page_top = (pb.slot_top - eff_top).abs() < 1.0;
-        let available_h = pb.slot_top - eff_bottom;
+        let available_h = if placed_whole {
+            f32::INFINITY
+        } else {
+            pb.slot_top - eff_bottom
+        };
         let page_content_h = eff_top - eff_bottom;
         // A row whose first cell holds a keepNext paragraph stays on the page
         // where the next row starts, and such rows chain: italian_academic's
@@ -2508,7 +2519,7 @@ pub(super) fn render_table(
             }
         }
 
-        if pb.slot_top < *effective_margin_bottom - 1.0 {
+        if !placed_whole && pb.slot_top < *effective_margin_bottom - 1.0 {
             log::warn!(
                 "Table overflow: row={} slot_top={:.2} < eff_margin_bottom={:.2} row_h={:.2} page={}",
                 ri,
