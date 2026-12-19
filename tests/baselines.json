@@ -4373,8 +4373,8 @@
     "a11y_text": 1.0
   },
   "cases/empty-margin-frame-14-one-empty": {
-    "jaccard": 0.7895,
-    "ssim": 0.8856,
+    "jaccard": 0.9043,
+    "ssim": 0.9511,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -4383,8 +4383,8 @@
     "a11y_text": 1.0
   },
   "cases/empty-margin-frame-14-two-empty": {
-    "jaccard": 0.7895,
-    "ssim": 0.8856,
+    "jaccard": 0.9043,
+    "ssim": 0.9511,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -4393,8 +4393,8 @@
     "a11y_text": 1.0
   },
   "cases/empty-margin-frame-14-two-space-only": {
-    "jaccard": 0.7895,
-    "ssim": 0.8856,
+    "jaccard": 0.9043,
+    "ssim": 0.9511,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,

@@ -242,7 +242,11 @@ pub(super) fn build_paragraph<R: std::io::Read + std::io::Seek>(
     // A frame never splits: Word drops a break that ends or splits it, and
     // one opening it moves it to the next column (Word examples: a page break
     // opening a frame in two columns puts it in column 2 of the same page).
-    let frame_props = parse_frame_props(ppr, para_style.and_then(|s| s.frame_attrs.as_ref()));
+    let frame_props = parse_frame_props(
+        ppr,
+        para_style.and_then(|s| s.frame_attrs.as_ref()),
+        ctx.styles.defaults.frames_default_to_text,
+    );
     let framed = frame_props.is_some();
     let explicit_page_break = parsed.has_explicit_page_break_before && !framed;
     Paragraph {

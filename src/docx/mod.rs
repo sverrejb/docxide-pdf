@@ -506,6 +506,7 @@ pub(super) fn frame_attrs(fp: roxmltree::Node) -> FrameAttrs {
 pub(super) fn parse_frame_props(
     ppr: Option<roxmltree::Node>,
     style_attrs: Option<&FrameAttrs>,
+    defaults_to_text: bool,
 ) -> Option<FrameProperties> {
     let direct = ppr.and_then(|p| wml(p, "framePr"));
     if direct.is_none() && style_attrs.is_none() {
@@ -560,10 +561,15 @@ pub(super) fn parse_frame_props(
     };
     // The spec ignores a drop cap's vertical position: it sits at the top of
     // the next paragraph.
+    // Before compat 15 a wrapping one without vAnchor sits at its paragraph:
+    // Word puts empty-margin-frame-14-*'s box below the table before it, where
+    // the next line wraps on both its sides; compat 15 keeps it at the margin.
+    let text_below = matches!(attr("wrap"), Some("none") | Some("notBeside"));
     let v_anchor = match attr("vAnchor") {
         _ if drop_cap.is_some() => VRelativeFrom::Paragraph,
         Some("page") => VRelativeFrom::Page,
         Some("text") => VRelativeFrom::Paragraph,
+        None if defaults_to_text && !text_below => VRelativeFrom::Paragraph,
         _ => VRelativeFrom::Margin,
     };
     Some(FrameProperties {
@@ -580,7 +586,7 @@ pub(super) fn parse_frame_props(
         width: twips("w"),
         height: twips("h"),
         height_exact: attr("hRule") == Some("exact"),
-        text_below: matches!(attr("wrap"), Some("none") | Some("notBeside")),
+        text_below,
         h_space: twips("hSpace"),
         v_space: twips("vSpace"),
         drop_cap,
@@ -1117,6 +1123,7 @@ fn parse_zip<R: Read + std::io::Seek>(
     let mut styles = parse_styles(zip, &theme, settings.styles_from_normal_template);
     styles.defaults.no_html_auto_spacing = settings.no_html_auto_spacing;
     styles.defaults.no_indent_as_num_tab = settings.no_indent_as_num_tab;
+    styles.defaults.frames_default_to_text = settings.compat_mode < 15;
     styles.defaults.ligatures_allowed = settings.compat_mode >= 15 || settings.open_type_features;
     let mut numbering = parse_numbering(zip);
     numbering.css_highlights = theme.css_highlights;
@@ -1712,7 +1719,7 @@ mod tests {
         let parse = |fp: &str| {
             let xml = format!(r#"<w:pPr xmlns:w="{WML_NS}">{fp}</w:pPr>"#);
             let doc = roxmltree::Document::parse(&xml).unwrap();
-            parse_frame_props(Some(doc.root_element()), None)
+            parse_frame_props(Some(doc.root_element()), None, false)
         };
         let bottom =
             parse(r#"<w:framePr w:w="2659" w:hAnchor="page" w:x="8971" w:yAlign="bottom"/>"#)

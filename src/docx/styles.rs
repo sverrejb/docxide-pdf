@@ -47,6 +47,9 @@ pub(super) struct StyleDefaults {
     /// `doNotUseHTMLParagraphAutoSpacing` (settings): auto spacing flags off.
     pub(super) no_html_auto_spacing: bool,
     pub(super) no_indent_as_num_tab: bool,
+    /// Before compatibilityMode 15 a wrapping frame without `w:vAnchor` is
+    /// anchored to its paragraph (`parse_frame_props`).
+    pub(super) frames_default_to_text: bool,
     pub(super) font_size: f32,
     pub(super) font_name: String,
     pub(super) east_asia_font: Option<String>,
