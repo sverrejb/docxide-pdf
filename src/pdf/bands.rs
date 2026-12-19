@@ -299,8 +299,16 @@ pub(super) fn inter_gap(prev_after: f32, before: f32, ctx: &RenderContext) -> f3
 /// breaking, leaving that page blank (Word probes p29a–c: a 25pt exact
 /// break line under 23pt of room makes a blank page, a 15pt one does
 /// not). The space above it may run past the page bottom (erasmus_plus:
-/// a 17pt line with 22pt left under 12pt of space after stays put).
-fn break_line_misses_page(para: &Paragraph, state: &LayoutState, ctx: &RenderContext) -> bool {
+/// a 17pt line with 22pt left under 12pt of space after stays put). The
+/// line only needs the page's bottom margin, not a taller footer's (it draws
+/// nothing): mechanical_engineering_programme_spec p26 keeps a 13.8pt break
+/// line with 17pt above the margin but 3pt above its footer.
+fn break_line_misses_page(
+    para: &Paragraph,
+    state: &LayoutState,
+    sp: &SectionProperties,
+    ctx: &RenderContext,
+) -> bool {
     if !para.page_break_before_explicit {
         return false;
     }
@@ -309,7 +317,7 @@ fn break_line_misses_page(para: &Paragraph, state: &LayoutState, ctx: &RenderCon
         (font_size, lhr) = unsized_line_metrics(para, font_size, ctx.fonts);
     }
     let ls = para.line_spacing.unwrap_or(ctx.doc_line_spacing);
-    state.pb.slot_top - resolve_line_h(ls, font_size, lhr) < state.effective_margin_bottom
+    state.pb.slot_top - resolve_line_h(ls, font_size, lhr) < sp.margin_bottom
 }
 
 pub(super) fn take_page_break_before(
@@ -320,7 +328,7 @@ pub(super) fn take_page_break_before(
     ctx: &RenderContext,
 ) {
     let at_top = state.pb.is_at_page_top(sp);
-    if !at_top && break_line_misses_page(para, state, ctx) {
+    if !at_top && break_line_misses_page(para, state, sp, ctx) {
         state.begin_next_page(sect_idx, sp, ctx);
     }
     if !at_top || para.page_break_before_explicit {
