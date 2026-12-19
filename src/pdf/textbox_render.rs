@@ -12,7 +12,9 @@ use crate::model::{
 
 use super::color::{ShapeText, fill_rgb, set_fill_alpha, stroke_rgb};
 use super::header_footer::resolve_tb_y_top;
-use super::helpers::align_offset;
+use super::helpers::{
+    align_offset, drops_space_after, effective_space_after, effective_space_before,
+};
 use super::layout::{
     LineGrid, LineOpts, LinkAnnotation, LinkTagger, RenderOpts, TextLine, build_lines,
     line_max_image_h, lines_height, picture_line_bottom, render_paragraph_lines,
@@ -179,7 +181,13 @@ impl<'t> StoryPart<'t> {
         let paras: f32 = self
             .paragraphs
             .iter()
-            .map(|tp| tp.space_before + paragraph_body_height(tp, text_w, ctx) + tp.space_after)
+            .enumerate()
+            .map(|(i, tp)| {
+                let prev = i.checked_sub(1).map(|j| &self.paragraphs[j]);
+                effective_space_before(tp, prev)
+                    + paragraph_body_height(tp, text_w, ctx)
+                    + effective_space_after(tp, self.paragraphs.get(i + 1))
+            })
             .sum();
         let tables: f32 = self
             .tables
@@ -1028,7 +1036,17 @@ pub(super) fn render_textbox_paragraphs(
         let inter_gap = if tp_idx == 0 {
             tp.space_before
         } else {
-            prev_space_after.max(tp.space_before)
+            let prev = story
+                .tables
+                .iter()
+                .all(|(at, _)| *at != tp_idx)
+                .then(|| &story.paragraphs[tp_idx - 1]);
+            let after = if prev.is_some_and(|p| drops_space_after(p, Some(tp))) {
+                0.0
+            } else {
+                prev_space_after
+            };
+            after.max(effective_space_before(tp, prev))
         };
         if let Some(bottom) = stop_below
             && cursor_y - inter_gap < bottom
