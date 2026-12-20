@@ -37,7 +37,10 @@ pub(super) fn draw_border(
         super::layout::rule_on_grid(y1, page_top, band),
         super::layout::rule_on_grid(y2, page_top, band),
     );
-    let (x1, x2) = if band == 0.0 {
+    let (x1, x2) = if page_width > page_top {
+        // Keep landscape rules on the table grid in the rotated section.
+        (x1, x2)
+    } else if band == 0.0 {
         let x = super::layout::rule_x_on_grid(x1, origin, page_width, border.width);
         (x, x)
     } else {
