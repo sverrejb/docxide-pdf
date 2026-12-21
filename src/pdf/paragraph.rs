@@ -33,38 +33,6 @@ fn blank_after(runs: &[crate::model::Run], index: usize) -> bool {
     })
 }
 
-/// The floats `keep` selects, with their XObject names re-keyed to their
-/// positions in the subset (`render_floating_images` keys by index).
-fn float_subset(
-    fis: &[crate::model::FloatingImage],
-    pdf_names: &HashMap<(usize, usize), String>,
-    effect_names: &HashMap<(usize, usize), images::EffectXObjs>,
-    block_idx: usize,
-    keep: impl Fn(&crate::model::FloatingImage) -> bool,
-) -> (
-    Vec<crate::model::FloatingImage>,
-    HashMap<(usize, usize), String>,
-    HashMap<(usize, usize), images::EffectXObjs>,
-) {
-    let mut sub = Vec::new();
-    let mut names = HashMap::new();
-    let mut effects = HashMap::new();
-    for (i, fi) in fis.iter().enumerate() {
-        if !keep(fi) {
-            continue;
-        }
-        let j = sub.len();
-        if let Some(n) = pdf_names.get(&(block_idx, i)) {
-            names.insert((block_idx, j), n.clone());
-        }
-        if let Some(e) = effect_names.get(&(block_idx, i)) {
-            effects.insert((block_idx, j), e.clone());
-        }
-        sub.push(fi.clone());
-    }
-    (sub, names, effects)
-}
-
 /// Whether a picture offset below its paragraph's top leaves no usable text
 /// strip on either side of it.
 fn offset_picture_without_strip(
@@ -2262,20 +2230,16 @@ pub(super) fn render_paragraph_block(
             // Floats anchored before the paragraph's last text hang from its
             // top on this page, like an unsplit paragraph's (the split path
             // returns before the ordinary float rendering below).
-            let (leading, leading_names, leading_effects) = float_subset(
-                &para.floating_images,
-                &images.floating_image_pdf_names,
-                &images.effect_floating_names,
-                state.global_block_idx,
-                |fi| !blank_after(&para.runs, fi.anchor_run),
-            );
-            if !leading.is_empty() {
+            let leading =
+                |fi: &crate::model::FloatingImage| !blank_after(&para.runs, fi.anchor_run);
+            if para.floating_images.iter().any(leading) {
                 let page = state.pb.all_contents.len();
                 render_floating_images(
-                    &leading,
+                    &para.floating_images,
+                    leading,
                     state.global_block_idx,
-                    &leading_names,
-                    &leading_effects,
+                    &images.floating_image_pdf_names,
+                    &images.effect_floating_names,
                     sp,
                     col_x,
                     col_w,
@@ -2322,13 +2286,13 @@ pub(super) fn render_paragraph_block(
             // fifth page). Full-width pictures also keep following visible
             // text below them, while intervening empty marks may occupy
             // the space above.
-            let (trailing, trailing_names, trailing_effects) = float_subset(
-                &para.floating_images,
-                &images.floating_image_pdf_names,
-                &images.effect_floating_names,
-                state.global_block_idx,
-                |fi| blank_after(&para.runs, fi.anchor_run),
-            );
+            let is_trailing =
+                |fi: &crate::model::FloatingImage| blank_after(&para.runs, fi.anchor_run);
+            let trailing: Vec<&crate::model::FloatingImage> = para
+                .floating_images
+                .iter()
+                .filter(|fi| is_trailing(fi))
+                .collect();
             let unlined_refs: Vec<u32> = run_refs
                 .iter()
                 .copied()
@@ -2468,10 +2432,11 @@ pub(super) fn render_paragraph_block(
                 if last_fragment {
                     let page = state.pb.all_contents.len();
                     render_floating_images(
-                        &trailing,
+                        &para.floating_images,
+                        is_trailing,
                         state.global_block_idx,
-                        &trailing_names,
-                        &trailing_effects,
+                        &images.floating_image_pdf_names,
+                        &images.effect_floating_names,
                         sp,
                         rest_col_x,
                         rest_col_w,
@@ -2497,7 +2462,7 @@ pub(super) fn render_paragraph_block(
                                 >= state.effective_margin_bottom
                     });
                 if trailing_images_fit {
-                    for fi in &trailing {
+                    for &fi in &trailing {
                         let x = resolve_fi_x(fi, sp, rest_col_x, rest_col_w, text_width);
                         let top = resolve_fi_y_top(
                             fi,
@@ -2913,6 +2878,7 @@ pub(super) fn render_paragraph_block(
     let page = state.pb.all_contents.len();
     render_floating_images(
         &render_images,
+        |_| true,
         state.global_block_idx,
         &images.floating_image_pdf_names,
         &images.effect_floating_names,

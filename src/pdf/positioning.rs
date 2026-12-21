@@ -194,9 +194,11 @@ pub(crate) fn resolve_fi_y_top(fi: &FloatingImage, sp: &SectionProperties, slot_
 /// floating image with a higher relativeHeight paints above a shape with a
 /// lower one (annotation #191 — a cursor icon was hidden behind a bar shape
 /// because images painted into the page content stream, always below deferred
-/// shapes).
+/// shapes). Only the floats `keep` selects are drawn; XObject names stay keyed
+/// by each float's index in the whole paragraph.
 pub(super) fn render_floating_images(
     floating_images: &[FloatingImage],
+    keep: impl Fn(&FloatingImage) -> bool,
     global_block_idx: usize,
     pdf_names: &HashMap<(usize, usize), String>,
     effect_pdf_names: &HashMap<(usize, usize), super::images::EffectXObjs>,
@@ -211,6 +213,9 @@ pub(super) fn render_floating_images(
     page: usize,
 ) {
     for (fi_idx, fi) in floating_images.iter().enumerate() {
+        if !keep(fi) {
+            continue;
+        }
         let mut buf = super::tagging::artifact_content();
         if render_one_floating_image(
             fi,
