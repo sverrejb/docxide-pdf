@@ -617,6 +617,7 @@ pub(super) fn render_single_textbox(
         col_x,
         col_w,
         text_width,
+        ctx.sheet(page),
     );
     let tb_height = textbox_height(tb, ctx);
     let story = story_window(tb, tb_height, ctx);

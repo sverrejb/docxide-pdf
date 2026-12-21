@@ -187,6 +187,7 @@ fn render_cell_content(
 ) {
     let mut cursor_y = cursor_y_start;
     let mut reanchor_shift = 0.0;
+    let sheet = cell_sheet(&tagger, ctx);
     // Word clips cell text at the cell's horizontal edges, even when a
     // negative paragraph indent puts a glyph outside it. Keep this around
     // inline text/labels only: anchored shapes and nested floating tables
@@ -304,6 +305,7 @@ fn render_cell_content(
                             fi,
                             cell_x,
                             float_y,
+                            sheet,
                         );
                     }
                 }
@@ -311,7 +313,7 @@ fn render_cell_content(
                 if let Some(ref img_name) = para.image_name {
                     for fi in para.floating_images.iter().filter(above_shapes) {
                         cell_figure(content, &mut tagger, cell_para, fi.tagging(), |c| {
-                            draw_cell_float(c, fi, cell_x, float_y)
+                            draw_cell_float(c, fi, cell_x, float_y, sheet)
                         });
                     }
                     // distT/distB in layout_extra_height contribute to row
@@ -431,7 +433,7 @@ fn render_cell_content(
                 }
                 for fi in para.floating_images.iter().filter(above_shapes) {
                     cell_figure(content, &mut tagger, None, fi.tagging(), |c| {
-                        draw_cell_float(c, fi, cell_x, float_y)
+                        draw_cell_float(c, fi, cell_x, float_y, sheet)
                     });
                 }
             }
@@ -525,8 +527,16 @@ fn cell_figure<R>(
     drawn
 }
 
+/// `RenderContext::sheet` of the page a cell is drawn on. Only tagged cells
+/// know their page: header and footer tables place inside and outside as on
+/// the first page.
+fn cell_sheet(tagger: &Option<CellTagger<'_>>, ctx: &RenderContext) -> usize {
+    ctx.sheet(tagger.as_ref().map_or(0, |t| t.page))
+}
+
 /// A picture floating in a cell: a behind-text one drawn on its own for the
 /// page's behind-text layer, any other in place.
+#[allow(clippy::too_many_arguments)]
 fn place_cell_float(
     content: &mut Content,
     behind: &mut BehindLayer<'_>,
@@ -535,8 +545,9 @@ fn place_cell_float(
     fi: &CellFloatingImageLayout,
     cell_x: f32,
     para_y: f32,
+    sheet: usize,
 ) {
-    let draw = |c: &mut Content| draw_cell_float(c, fi, cell_x, para_y);
+    let draw = |c: &mut Content| draw_cell_float(c, fi, cell_x, para_y, sheet);
     match behind.as_deref_mut().filter(|_| fi.behind_doc) {
         Some(layer) => {
             let mut shape = super::tagging::artifact_content();
@@ -565,9 +576,13 @@ fn render_cell_floating_shapes(
 ) {
     use super::positioning::render_connector;
 
+    let sheet = cell_sheet(tagger, ctx);
     // Positioned relative to the cell column origin and paragraph top.
     for conn in &para.connectors {
-        let x = conn.h_position.place(cell_x, col_w, conn.width.into());
+        let x = conn
+            .h_position
+            .on_page(sheet)
+            .place(cell_x, col_w, conn.width.into());
         render_connector(
             conn,
             content,
@@ -586,7 +601,7 @@ fn render_cell_floating_shapes(
         // the text for every margin and border width).
         let h_off = match tb.h_position {
             crate::model::HorizontalPosition::Offset(o) => text_inset + o,
-            p => p.place(0.0, col_w, tb.h_span()),
+            p => p.on_page(sheet).place(0.0, col_w, tb.h_span()),
         };
         let tb_x = cell_x + h_off;
         let tb_y_top = para_top - tb.v_offset_pt;

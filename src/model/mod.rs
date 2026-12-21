@@ -425,12 +425,11 @@ impl HorizontalPosition {
         }
     }
 
-    /// The left or right alignment `inside` and `outside` stand for on a page
-    /// showing number `page_num`. Word goes by the number, not the sheet: with
-    /// numbering from 2, ningbo_tech_center's outside footer box starts on the
-    /// left (online probe 2026-12-10), without mirror margins too.
-    pub fn on_page(self, page_num: usize) -> Self {
-        let odd = page_num % 2 == 1;
+    /// The left or right alignment `inside` and `outside` stand for on page
+    /// `sheet`: the document's first page number counted on page by page,
+    /// not the number the page shows (`pdf::page_builder::first_page_number`).
+    pub fn on_page(self, sheet: usize) -> Self {
+        let odd = sheet % 2 == 1;
         match self {
             Self::AlignInside if odd => Self::AlignLeft,
             Self::AlignInside => Self::AlignRight,

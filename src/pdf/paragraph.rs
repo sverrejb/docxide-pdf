@@ -41,13 +41,14 @@ fn offset_picture_without_strip(
     col_x: f32,
     col_w: f32,
     text_width: f32,
+    sheet: usize,
 ) -> bool {
     if fi.v_relative_from != VRelativeFrom::Paragraph
         || !matches!(fi.v_position, VerticalPosition::Offset(y) if y > 0.0)
     {
         return false;
     }
-    let x = resolve_fi_x(fi, sp, col_x, col_w, text_width);
+    let x = resolve_fi_x(fi, sp, col_x, col_w, text_width, sheet);
     (x - fi.dist_left - col_x).max(col_x + col_w - x - fi.image.display_width - fi.dist_right)
         < MIN_EMPTY_STRIP
 }
@@ -59,10 +60,11 @@ fn leading_full_width_picture(
     col_x: f32,
     col_w: f32,
     text_width: f32,
+    sheet: usize,
 ) -> bool {
     fi.anchor_at_start
         && matches!(fi.wrap_type, WrapType::Square | WrapType::Tight)
-        && offset_picture_without_strip(fi, sp, col_x, col_w, text_width)
+        && offset_picture_without_strip(fi, sp, col_x, col_w, text_width, sheet)
 }
 
 /// The regions of a line beside a wrapText=bothSides float, from the strips
@@ -179,7 +181,7 @@ pub(super) fn render_paragraph_block(
         && !para
             .frame_props
             .as_ref()
-            .is_some_and(|fp| frame_beside_text(fp, sp))
+            .is_some_and(|fp| frame_beside_text(fp, sp, state.pb.sheet()))
     {
         state.global_block_idx += 1;
         return true;
@@ -522,20 +524,28 @@ pub(super) fn render_paragraph_block(
     let mut own_textbox_zones: Vec<FloatZone> = if text_empty {
         Vec::new()
     } else {
-        textbox_zones(para, sp, (col_x, col_w), text_width, pre_anchor, ctx)
+        textbox_zones(
+            para,
+            sp,
+            (col_x, col_w),
+            text_width,
+            pre_anchor,
+            ctx,
+            state.pb.sheet(),
+        )
     };
     let own_picture = para
         .floating_images
         .iter()
         .filter(|fi| !text_empty && wraps_here(fi))
-        .find(|fi| wraps_in_column(fi, sp, col_x, col_w, text_width));
+        .find(|fi| wraps_in_column(fi, sp, col_x, col_w, text_width, state.pb.sheet()));
     // The previous paragraph may have re-wrapped around this float and
     // grown; the float stays where that look-ahead anchored it
     // (peeked here, taken below).
     let own_zone = match own_picture {
         Some(fi) => Some(FloatZone::for_float(
             fi,
-            resolve_fi_x(fi, sp, col_x, col_w, text_width),
+            resolve_fi_x(fi, sp, col_x, col_w, text_width, state.pb.sheet()),
             pre_anchor.fi_y_top(fi, sp),
         )),
         None if !own_textbox_zones.is_empty() => Some(own_textbox_zones.remove(0)),
@@ -591,14 +601,14 @@ pub(super) fn render_paragraph_block(
                     fi.v_position,
                     VerticalPosition::Offset(_) | VerticalPosition::AlignTop
                 )
-                && wraps_in_column(fi, sp, col_x, col_w, text_width)
+                && wraps_in_column(fi, sp, col_x, col_w, text_width, state.pb.sheet())
                 // Only a float text can sit beside: Word wraps the
                 // preceding paragraph next to case41 p3's centred
                 // picture (64.8pt free on each side) but leaves
                 // brazilian p9's caption alone above a figure with
                 // 37.5pt beside it. ponytail: 48pt threshold, two
                 // calibration points.
-                && positioning::side_gaps(fi, sp, col_x, col_w, text_width)
+                && positioning::side_gaps(fi, sp, col_x, col_w, text_width, state.pb.sheet())
                     .is_some_and(|(left, right)| left.max(right) >= 48.0)
         };
         // Find the anchor first: the paragraphs between are only measured when
@@ -649,7 +659,7 @@ pub(super) fn render_paragraph_block(
                 },
             );
             let anchor_top = state.pb.slot_top - inter_gap - full_lines.len() as f32 * line_h - gap;
-            let fi_x = resolve_fi_x(fi, sp, col_x, col_w, text_width);
+            let fi_x = resolve_fi_x(fi, sp, col_x, col_w, text_width, state.pb.sheet());
             let fi_y_top = match fi.v_position {
                 VerticalPosition::Offset(o) => anchor_top - o,
                 _ => anchor_top,
@@ -682,10 +692,10 @@ pub(super) fn render_paragraph_block(
         para.floating_images
             .iter()
             .filter(|fi| fi.wrap_type.wraps_beside() && wraps_here(fi))
-            .filter(|fi| !image_blocks_band(fi, sp, col_x, col_w, text_width))
+            .filter(|fi| !image_blocks_band(fi, sp, col_x, col_w, text_width, state.pb.sheet()))
             .skip(usize::from(own_picture.is_some()))
             .map(|fi| {
-                let fi_x = resolve_fi_x(fi, sp, col_x, col_w, text_width);
+                let fi_x = resolve_fi_x(fi, sp, col_x, col_w, text_width, state.pb.sheet());
                 let fi_y_top = pre_anchor.fi_y_top(fi, sp);
                 FloatZone::for_float(fi, fi_x, fi_y_top)
             })
@@ -1044,7 +1054,7 @@ pub(super) fn render_paragraph_block(
                 if fi_y_bottom > slot_top + 2.0 || fi_y_top < slot_top - 40.0 {
                     return None;
                 }
-                let fi_x = resolve_fi_x(fi, sp, col_x, col_w, text_width);
+                let fi_x = resolve_fi_x(fi, sp, col_x, col_w, text_width, state.pb.sheet());
                 Some((fi_x - col_x, fi_x + fi.image.display_width - col_x))
             })
             .collect()
@@ -1498,11 +1508,9 @@ pub(super) fn render_paragraph_block(
     content_h += float_drop;
 
     // A band keeps the lines out by itself (`step_below_bands`).
-    for fi in para
-        .floating_images
-        .iter()
-        .filter(|fi| wraps_here(fi) && !image_blocks_band(fi, sp, col_x, col_w, text_width))
-    {
+    for fi in para.floating_images.iter().filter(|fi| {
+        wraps_here(fi) && !image_blocks_band(fi, sp, col_x, col_w, text_width, state.pb.sheet())
+    }) {
         let reserve = match fi.wrap_type {
             WrapType::TopAndBottom => true,
             // wrapSquare/Tight with a usable side strip: content (even empty
@@ -1511,7 +1519,9 @@ pub(super) fn render_paragraph_block(
             // strips). With no usable strip (sample500kB: image width ==
             // column width) Word stacks everything below the float, which
             // reserving the image height in the anchor reproduces.
-            WrapType::Square | WrapType::Tight => no_strip_beside(fi, sp, col_x, col_w, text_width),
+            WrapType::Square | WrapType::Tight => {
+                no_strip_beside(fi, sp, col_x, col_w, text_width, state.pb.sheet())
+            }
             WrapType::Through => false,
             WrapType::None => false,
         };
@@ -1521,7 +1531,10 @@ pub(super) fn render_paragraph_block(
             }
             _ => fi.dist_top + fi.image.display_height + fi.dist_bottom,
         };
-        if reserve && !text_empty && leading_full_width_picture(fi, sp, col_x, col_w, text_width) {
+        if reserve
+            && !text_empty
+            && leading_full_width_picture(fi, sp, col_x, col_w, text_width, state.pb.sheet())
+        {
             float_overflow_h = float_overflow_h.max(fi_h);
         } else if reserve {
             // Wide images block all text — add to content_h. An empty anchor
@@ -1533,7 +1546,7 @@ pub(super) fn render_paragraph_block(
             let content_top = state.pb.slot_top - inter_gap;
             let zone = FloatZone::for_float(
                 fi,
-                resolve_fi_x(fi, sp, col_x, col_w, text_width),
+                resolve_fi_x(fi, sp, col_x, col_w, text_width, state.pb.sheet()),
                 pre_anchor.fi_y_top(fi, sp),
             );
             // ponytail: only a float that starts at or below the paragraph top,
@@ -1590,8 +1603,10 @@ pub(super) fn render_paragraph_block(
             && !hangs_below_anchor(tb, para, col_w, ctx)
             && match tb.wrap_type {
                 WrapType::TopAndBottom => true,
-                WrapType::Square => textbox_room_beside(tb, para, sp, (col_x, col_w), text_width)
-                    .is_some_and(|room| room < MIN_EMPTY_STRIP),
+                WrapType::Square => {
+                    textbox_room_beside(tb, para, sp, (col_x, col_w), text_width, state.pb.sheet())
+                        .is_some_and(|room| room < MIN_EMPTY_STRIP)
+                }
                 _ => false,
             };
         if reserve {
@@ -1640,7 +1655,7 @@ pub(super) fn render_paragraph_block(
                 }
             }
         } else if tb.v_relative_from == VRelativeFrom::Paragraph
-            && textbox_wraps_beside(tb, para, sp, (col_x, col_w), text_width)
+            && textbox_wraps_beside(tb, para, sp, (col_x, col_w), text_width, state.pb.sheet())
         {
             // Like a picture text wraps beside: only the page break counts
             // it (Word example: an empty anchor 40pt above the bottom margin
@@ -2110,10 +2125,9 @@ pub(super) fn render_paragraph_block(
         let leading_picture_keeps_text = content_h
             <= sp.page_height - sp.margin_top - sp.margin_bottom
             && text_would_split
-            && para
-                .floating_images
-                .iter()
-                .any(|fi| leading_full_width_picture(fi, sp, col_x, col_w, text_width));
+            && para.floating_images.iter().any(|fi| {
+                leading_full_width_picture(fi, sp, col_x, col_w, text_width, state.pb.sheet())
+            });
         if para.keep_lines || leading_picture_keeps_text {
             lines_that_fit = 0;
         }
@@ -2239,6 +2253,7 @@ pub(super) fn render_paragraph_block(
                 |fi: &crate::model::FloatingImage| !blank_after(&para.runs, fi.anchor_run);
             if para.floating_images.iter().any(leading) {
                 let page = state.pb.all_contents.len();
+                let sheet = state.pb.sheet();
                 render_floating_images(
                     &para.floating_images,
                     leading,
@@ -2254,6 +2269,7 @@ pub(super) fn render_paragraph_block(
                     &mut state.pb.deferred_shapes,
                     &mut state.pb.tags,
                     page,
+                    sheet,
                 );
             }
 
@@ -2378,7 +2394,8 @@ pub(super) fn render_paragraph_block(
                 if last_fragment
                     && let Some(fi) = trailing.iter().find(|fi| fi.wrap_type.wraps_beside())
                 {
-                    let fi_x = resolve_fi_x(fi, sp, rest_col_x, rest_col_w, text_width);
+                    let fi_x =
+                        resolve_fi_x(fi, sp, rest_col_x, rest_col_w, text_width, state.pb.sheet());
                     let zone = FloatZone::for_float(fi, fi_x, anchor.fi_y_top(fi, sp));
                     let mut y = state.pb.slot_top;
                     let mut first_in = None;
@@ -2436,6 +2453,7 @@ pub(super) fn render_paragraph_block(
                 let last_fragment = last_fragment && fit >= remaining.len();
                 if last_fragment {
                     let page = state.pb.all_contents.len();
+                    let sheet = state.pb.sheet();
                     render_floating_images(
                         &para.floating_images,
                         is_trailing,
@@ -2451,6 +2469,7 @@ pub(super) fn render_paragraph_block(
                         &mut state.pb.deferred_shapes,
                         &mut state.pb.tags,
                         page,
+                        sheet,
                     );
                 }
                 // Full-width pictures keep following visible text below them,
@@ -2459,7 +2478,12 @@ pub(super) fn render_paragraph_block(
                     && trailing.iter().all(|fi| {
                         fi.wrap_type.wraps_beside()
                             && offset_picture_without_strip(
-                                fi, sp, rest_col_x, rest_col_w, text_width,
+                                fi,
+                                sp,
+                                rest_col_x,
+                                rest_col_w,
+                                text_width,
+                                state.pb.sheet(),
                             )
                             && resolve_fi_y_top(fi, sp, state.pb.slot_top)
                                 - fi.image.display_height
@@ -2468,7 +2492,14 @@ pub(super) fn render_paragraph_block(
                     });
                 if trailing_images_fit {
                     for &fi in &trailing {
-                        let x = resolve_fi_x(fi, sp, rest_col_x, rest_col_w, text_width);
+                        let x = resolve_fi_x(
+                            fi,
+                            sp,
+                            rest_col_x,
+                            rest_col_w,
+                            text_width,
+                            state.pb.sheet(),
+                        );
                         let top = resolve_fi_y_top(
                             fi,
                             sp,
@@ -2863,9 +2894,11 @@ pub(super) fn render_paragraph_block(
             if fi.h_relative_from == crate::model::HRelativeFrom::Margin
                 && fi.wrap_type == WrapType::None
             {
-                let x = fi
-                    .h_position
-                    .place(page_sp.margin_left, page_sp.text_width(), fi.h_span());
+                let x = fi.h_position.on_page(state.pb.sheet()).place(
+                    page_sp.margin_left,
+                    page_sp.text_width(),
+                    fi.h_span(),
+                );
                 fi.h_relative_from = crate::model::HRelativeFrom::Page;
                 fi.h_position = crate::model::HorizontalPosition::Offset(x);
             }
@@ -2882,6 +2915,7 @@ pub(super) fn render_paragraph_block(
     // painting beneath them (annotation #191), and Word's z-order for
     // floating shapes spans paragraphs.
     let page = state.pb.all_contents.len();
+    let sheet = state.pb.sheet();
     render_floating_images(
         &render_images,
         |_| true,
@@ -2897,6 +2931,7 @@ pub(super) fn render_paragraph_block(
         &mut state.pb.deferred_shapes,
         &mut state.pb.tags,
         page,
+        sheet,
     );
     for tb in &para.textboxes {
         render_para_textbox(
@@ -3001,15 +3036,16 @@ pub(super) fn render_paragraph_block(
     // margin) never narrows text — installing its zone would only clobber a
     // still-active in-column zone from an earlier paragraph's float.
     let mut zones = Vec::new();
+    let sheet = state.pb.sheet();
     for fi in para
         .floating_images
         .iter()
-        .filter(|fi| wraps_in_column(fi, sp, col_x, col_w, text_width))
+        .filter(|fi| wraps_in_column(fi, sp, col_x, col_w, text_width, sheet))
     {
-        let fi_x = resolve_fi_x(fi, sp, col_x, col_w, text_width);
+        let fi_x = resolve_fi_x(fi, sp, col_x, col_w, text_width, sheet);
         let fi_y_top = anchor.fi_y_top(fi, sp);
         zones.push(FloatZone::for_float(fi, fi_x, fi_y_top));
-        if !text_empty && leading_full_width_picture(fi, sp, col_x, col_w, text_width) {
+        if !text_empty && leading_full_width_picture(fi, sp, col_x, col_w, text_width, sheet) {
             let bottom = fi_y_top - fi.image.display_height - fi.dist_bottom;
             state.pb.lower_next_text_to(bottom);
         }
@@ -3021,6 +3057,7 @@ pub(super) fn render_paragraph_block(
         text_width,
         anchor,
         ctx,
+        state.pb.sheet(),
     ));
     state.pb.set_float_zones(zones);
 
@@ -3041,7 +3078,15 @@ pub(super) fn render_paragraph_block(
                 anchor.drawing_top(conn.on_line, conn.v_from_line),
                 |(_, top)| top,
             );
-        let (x, y) = positioning::connector_top_left(conn, sp, col_x, col_w, text_width, top);
+        let (x, y) = positioning::connector_top_left(
+            conn,
+            sp,
+            col_x,
+            col_w,
+            text_width,
+            top,
+            state.pb.sheet(),
+        );
         render_connector(conn, &mut shape_content, x, y);
         state.pb.deferred_shapes.push((conn.z_index, shape_content));
     }
@@ -3058,6 +3103,7 @@ pub(super) fn render_paragraph_block(
             col_x,
             col_w,
             text_width,
+            state.pb.sheet(),
         );
         let y = header_footer::resolve_tb_y_top(
             anchor.v_relative_from,

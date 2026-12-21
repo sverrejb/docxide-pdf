@@ -11,6 +11,7 @@ use super::color::{fill_rgb, stroke_rgb};
 use super::tagging::Tags;
 use super::*;
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn resolve_h_position(
     h_relative_from: HRelativeFrom,
     h_position: &HorizontalPosition,
@@ -19,13 +20,14 @@ pub(crate) fn resolve_h_position(
     col_x: f32,
     col_w: f32,
     text_width: f32,
+    sheet: usize,
 ) -> f32 {
     let (origin, area_width) = match h_relative_from {
         HRelativeFrom::Page => (0.0, sp.page_width),
         HRelativeFrom::Column => (col_x, col_w),
         HRelativeFrom::Margin => (sp.margin_left, text_width),
     };
-    h_position.place(origin, area_width, obj)
+    h_position.on_page(sheet).place(origin, area_width, obj)
 }
 
 pub(super) fn resolve_fi_x(
@@ -34,6 +36,7 @@ pub(super) fn resolve_fi_x(
     col_x: f32,
     col_w: f32,
     text_width: f32,
+    sheet: usize,
 ) -> f32 {
     let x = resolve_h_position(
         fi.h_relative_from,
@@ -43,6 +46,7 @@ pub(super) fn resolve_fi_x(
         col_x,
         col_w,
         text_width,
+        sheet,
     );
     // A wrapping picture wider than the page starts at its left edge (probe
     // p20d, 621pt at column -71.5pt on a 612pt page: x 0; an external corpus
@@ -63,10 +67,11 @@ pub(super) fn wraps_in_column(
     col_x: f32,
     col_w: f32,
     text_width: f32,
+    sheet: usize,
 ) -> bool {
     fi.wrap_type.wraps_beside()
-        && side_gaps(fi, sp, col_x, col_w, text_width).is_some()
-        && !image_blocks_band(fi, sp, col_x, col_w, text_width)
+        && side_gaps(fi, sp, col_x, col_w, text_width, sheet).is_some()
+        && !image_blocks_band(fi, sp, col_x, col_w, text_width, sheet)
 }
 
 /// The free room left and right of a float in the column, None when the
@@ -77,8 +82,9 @@ pub(super) fn side_gaps(
     col_x: f32,
     col_w: f32,
     text_width: f32,
+    sheet: usize,
 ) -> Option<(f32, f32)> {
-    let (left, right) = raw_side_gaps(fi, sp, col_x, col_w, text_width);
+    let (left, right) = raw_side_gaps(fi, sp, col_x, col_w, text_width, sheet);
     (left < col_w && right < col_w).then_some((left, right))
 }
 
@@ -88,8 +94,9 @@ fn raw_side_gaps(
     col_x: f32,
     col_w: f32,
     text_width: f32,
+    sheet: usize,
 ) -> (f32, f32) {
-    let fi_x = resolve_fi_x(fi, sp, col_x, col_w, text_width);
+    let fi_x = resolve_fi_x(fi, sp, col_x, col_w, text_width, sheet);
     let left = fi_x - fi.dist_left - col_x;
     let right = col_x + col_w - (fi_x + fi.image.display_width + fi.dist_right);
     (left, right)
@@ -105,8 +112,9 @@ pub(super) fn no_strip_beside(
     col_x: f32,
     col_w: f32,
     text_width: f32,
+    sheet: usize,
 ) -> bool {
-    let (left, right) = raw_side_gaps(fi, sp, col_x, col_w, text_width);
+    let (left, right) = raw_side_gaps(fi, sp, col_x, col_w, text_width, sheet);
     let (l, r) = polygon_edges(fi);
     (left + l).max(right + fi.image.display_width - r) < super::MIN_EMPTY_STRIP
 }
@@ -148,16 +156,17 @@ pub(super) fn image_blocks_band(
     col_x: f32,
     col_w: f32,
     text_width: f32,
+    sheet: usize,
 ) -> bool {
     if fi.v_relative_from == VRelativeFrom::Paragraph
-        || side_gaps(fi, sp, col_x, col_w, text_width).is_none()
+        || side_gaps(fi, sp, col_x, col_w, text_width, sheet).is_none()
     {
         return false;
     }
     match fi.wrap_type {
         WrapType::TopAndBottom => true,
         WrapType::Square | WrapType::Tight | WrapType::Through => {
-            no_strip_beside(fi, sp, col_x, col_w, text_width)
+            no_strip_beside(fi, sp, col_x, col_w, text_width, sheet)
         }
         _ => false,
     }
@@ -211,6 +220,7 @@ pub(super) fn render_floating_images(
     front: &mut Vec<(u32, Content)>,
     tags: &mut Tags,
     page: usize,
+    sheet: usize,
 ) {
     for (fi_idx, fi) in floating_images.iter().enumerate() {
         if !keep(fi) {
@@ -231,6 +241,7 @@ pub(super) fn render_floating_images(
             &mut buf,
             tags,
             page,
+            sheet,
         ) {
             let layer = if fi.behind_doc {
                 &mut *behind
@@ -261,12 +272,13 @@ fn render_one_floating_image(
     // `content` must be inside the default artifact.
     tags: &mut Tags,
     page: usize,
+    sheet: usize,
 ) -> bool {
     let Some(pdf_name) = pdf_names.get(&(global_block_idx, fi_idx)) else {
         return false;
     };
     let img = &fi.image;
-    let fi_x = resolve_fi_x(fi, sp, col_x, col_w, text_width);
+    let fi_x = resolve_fi_x(fi, sp, col_x, col_w, text_width, sheet);
     let fi_y_top = anchor.fi_y_top(fi, sp);
     let fi_y_bottom = fi_y_top - img.display_height;
 
@@ -372,6 +384,7 @@ pub(super) fn connector_top_left(
     col_w: f32,
     text_width: f32,
     slot_top: f32,
+    sheet: usize,
 ) -> (f32, f32) {
     let x = resolve_h_position(
         conn.h_relative_from,
@@ -381,6 +394,7 @@ pub(super) fn connector_top_left(
         col_x,
         col_w,
         text_width,
+        sheet,
     );
     let y = super::header_footer::resolve_tb_y_top(
         conn.v_relative_from,
@@ -684,6 +698,7 @@ pub(super) fn textbox_blocks_band(
     sp: &SectionProperties,
     (col_x, col_w): (f32, f32),
     text_width: f32,
+    sheet: usize,
 ) -> bool {
     if tb.v_relative_from == VRelativeFrom::Paragraph {
         return false;
@@ -691,7 +706,7 @@ pub(super) fn textbox_blocks_band(
     match tb.wrap_type {
         WrapType::TopAndBottom => true,
         WrapType::Square | WrapType::Tight => {
-            textbox_room_beside(tb, para, sp, (col_x, col_w), text_width)
+            textbox_room_beside(tb, para, sp, (col_x, col_w), text_width, sheet)
                 .is_some_and(|room| room < MIN_EMPTY_STRIP)
         }
         _ => false,
@@ -703,9 +718,10 @@ fn textbox_x(
     sp: &SectionProperties,
     (col_x, col_w): (f32, f32),
     text_width: f32,
+    sheet: usize,
 ) -> f32 {
     let (rel, pos) = (tb.h_relative_from, &tb.h_position);
-    resolve_h_position(rel, pos, tb.h_span(), sp, col_x, col_w, text_width)
+    resolve_h_position(rel, pos, tb.h_span(), sp, col_x, col_w, text_width, sheet)
 }
 
 /// The rectangle (left, top, width, height; y from the page bottom) a text
@@ -735,9 +751,10 @@ fn textbox_span(
     sp: &SectionProperties,
     col: (f32, f32),
     text_width: f32,
+    sheet: usize,
 ) -> WrapSpan {
     let anchor = sp.page_height - sp.margin_top;
-    let x = textbox_x(tb, sp, col, text_width);
+    let x = textbox_x(tb, sp, col, text_width, sheet);
     let (rel, pos) = (tb.v_relative_from, &tb.v_position);
     let y = header_footer::resolve_tb_y_top(rel, pos, tb.v_span(tb.height_pt), sp, anchor);
     let (left, top, w, h) = textbox_wrap_rect(tb, x, y, tb.height_pt);
@@ -752,8 +769,9 @@ fn picture_span(
     sp: &SectionProperties,
     (col_x, col_w): (f32, f32),
     text_width: f32,
+    sheet: usize,
 ) -> WrapSpan {
-    let x = resolve_fi_x(fi, sp, col_x, col_w, text_width);
+    let x = resolve_fi_x(fi, sp, col_x, col_w, text_width, sheet);
     let y = resolve_fi_y_top(fi, sp, sp.page_height - sp.margin_top);
     (
         (x - fi.dist_left, x + fi.image.display_width + fi.dist_right),
@@ -774,10 +792,11 @@ pub(super) fn textbox_wraps_beside(
     sp: &SectionProperties,
     col: (f32, f32),
     text_width: f32,
+    sheet: usize,
 ) -> bool {
     !tb.on_line
         && tb.wrap_type.wraps_beside()
-        && textbox_room_beside(tb, para, sp, col, text_width)
+        && textbox_room_beside(tb, para, sp, col, text_width, sheet)
             .is_some_and(|room| room >= MIN_EMPTY_STRIP)
 }
 
@@ -789,9 +808,10 @@ pub(super) fn textbox_room_beside(
     sp: &SectionProperties,
     (col_x, col_w): (f32, f32),
     text_width: f32,
+    sheet: usize,
 ) -> Option<f32> {
     let col = (col_x, col_w);
-    let ((own_left, own_right), (top, bottom)) = textbox_span(tb, sp, col, text_width);
+    let ((own_left, own_right), (top, bottom)) = textbox_span(tb, sp, col, text_width, sheet);
     if own_left >= col_x + col_w || own_right <= col_x {
         return None;
     }
@@ -802,12 +822,12 @@ pub(super) fn textbox_room_beside(
         .textboxes
         .iter()
         .filter(|o| !std::ptr::eq(*o, tb) && !o.on_line && o.wrap_type.wraps_beside())
-        .map(|o| textbox_span(o, sp, col, text_width))
+        .map(|o| textbox_span(o, sp, col, text_width, sheet))
         .chain(
             para.floating_images
                 .iter()
                 .filter(|fi| fi.wrap_type.wraps_beside())
-                .map(|fi| picture_span(fi, sp, col, text_width)),
+                .map(|fi| picture_span(fi, sp, col, text_width, sheet)),
         )
         .filter(|&(_, (t, b))| t > bottom && b < top);
     let mut free = vec![(col_x, col_x + col_w)];
@@ -840,13 +860,14 @@ pub(super) fn textbox_zones(
     text_width: f32,
     anchor: ParaAnchor,
     ctx: &RenderContext,
+    sheet: usize,
 ) -> Vec<FloatZone> {
     para.textboxes
         .iter()
-        .filter(|tb| textbox_wraps_beside(tb, para, sp, col, text_width))
+        .filter(|tb| textbox_wraps_beside(tb, para, sp, col, text_width, sheet))
         .map(|tb| {
             let top = anchor.drawing_top(false, tb.v_from_line);
-            textbox_zone(tb, sp, col, text_width, top, ctx)
+            textbox_zone(tb, sp, col, text_width, top, ctx, sheet)
         })
         .collect()
 }
@@ -860,11 +881,12 @@ fn textbox_zone(
     text_width: f32,
     anchor_top: f32,
     ctx: &RenderContext,
+    sheet: usize,
 ) -> FloatZone {
     let h = textbox_render::textbox_height(tb, ctx);
     let (rel, pos) = (tb.v_relative_from, &tb.v_position);
     let y_top = header_footer::resolve_tb_y_top(rel, pos, tb.v_span(h), sp, anchor_top);
-    FloatZone::for_textbox(tb, textbox_x(tb, sp, col, text_width), y_top, h)
+    FloatZone::for_textbox(tb, textbox_x(tb, sp, col, text_width, sheet), y_top, h)
 }
 
 /// The band (down from the page top) of a textbox that `textbox_blocks_band`.
@@ -875,8 +897,9 @@ pub(super) fn blocking_textbox_band(
     col: (f32, f32),
     text_width: f32,
     ctx: &RenderContext,
+    sheet: usize,
 ) -> Option<Band> {
-    if !textbox_blocks_band(tb, para, sp, col, text_width) {
+    if !textbox_blocks_band(tb, para, sp, col, text_width, sheet) {
         return None;
     }
     let h = textbox_render::textbox_height(tb, ctx);
@@ -1482,6 +1505,8 @@ impl FloatingTablePos {
             col_x,
             col_w,
             sp.text_width(),
+            // tblpXSpec inside/outside are read as left, so the sheet is moot.
+            1,
         );
         // Before compat 15 an offset places the first cell's text, not
         // its border, as tblInd does inline: Word draws case46's R1 at
@@ -1675,7 +1700,7 @@ mod tests {
             .unwrap();
         assert_eq!(conn.v_relative_from, VRelativeFrom::Page);
         let tw = sp.text_width();
-        let (_, y) = connector_top_left(conn, sp, sp.margin_left, tw, tw, 500.0);
+        let (_, y) = connector_top_left(conn, sp, sp.margin_left, tw, tw, 500.0, 1);
         assert!((sp.page_height - y - 60.6).abs() < 0.1);
     }
 
@@ -1694,6 +1719,47 @@ mod tests {
         assert_eq!(
             HorizontalPosition::Offset(5.0).place(10.0, 50.0, span),
             15.0
+        );
+    }
+
+    /// inside-outside-alignment-plain's outside picture and outside frame,
+    /// both margin-relative: right on odd sheets, left on even ones.
+    #[test]
+    fn inside_and_outside_alternate_with_the_sheet() {
+        let bytes =
+            include_bytes!("../../tests/fixtures/cases/inside-outside-alignment-plain/input.docx");
+        let doc = crate::docx::parse_bytes(bytes, crate::RevisionView::Final).unwrap();
+        let sp = &doc.sections[0].properties;
+        let paras = || {
+            doc.sections[0].blocks.iter().filter_map(|b| match b {
+                Block::Paragraph(p) => Some(p),
+                Block::Table(_) => None,
+            })
+        };
+        let picture = &paras().next().unwrap().floating_images[0];
+        let frame = paras().find_map(|p| p.frame_props.as_ref()).unwrap();
+        let tw = sp.text_width();
+        let pic_x = |sheet| resolve_fi_x(picture, sp, sp.margin_left, tw, tw, sheet);
+        assert_eq!((pic_x(1), pic_x(2), pic_x(5)), (468.0, 72.0, 468.0));
+        let frame_x = |sheet| {
+            resolve_h_position(
+                frame.h_relative_from,
+                &frame.h_position,
+                frame.width.into(),
+                sp,
+                sp.margin_left,
+                tw,
+                tw,
+                sheet,
+            )
+        };
+        assert_eq!((frame_x(1), frame_x(2)), (420.0, 72.0));
+        let start =
+            include_bytes!("../../tests/fixtures/cases/inside-outside-alignment-start/input.docx");
+        let start = crate::docx::parse_bytes(start, crate::RevisionView::Final).unwrap();
+        assert_eq!(
+            super::super::page_builder::first_page_number(&start.sections),
+            2
         );
     }
 

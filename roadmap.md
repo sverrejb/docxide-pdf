@@ -879,10 +879,19 @@ Open queue from the large-corpus and focus-fixture rounds:
   `float_overflow_h`); a topAndBottom text drop decided on page 1 is not
   redone after the paragraph moves (`clean/cda773cac7`).
 
-- Inside/outside alignment is resolved per page only for header/footer text
-  boxes (`HorizontalPosition::on_page`, by the displayed page number). Body and
-  cell shapes and frames (`w:framePr xAlign`) still place inside/outside as on
-  an odd page; `resolve_h_position` needs the page number to do it everywhere.
+- Inside/outside alignment follows the document's first page number counted
+  on page by page (`PageBuilder::sheet`) everywhere except: the cached
+  header/footer height (`header_height`) is measured as on sheet 1, cells of
+  header/footer tables (untagged, no page) place as on the first page, and
+  `tblpXSpec` inside/outside are read as left (unprobed).
+- inside-outside-alignment-*: the first line of the paragraph after a
+  float's anchor overlaps the top 3pt of a wrapSquare picture and Word wraps
+  it beside the picture; we run it across. A wrapNone cell picture over its
+  cell's text: Word paints the picture over the text, we draw the text on
+  top. An inline centred table overlapping a wrapSquare float (an earlier
+  export of the probe) centres in the room beside the float in Word; we
+  centre it in the column. A left-aligned (or even-page outside) cell
+  picture starts 0.5pt right of ours (126.5 against 126.0).
 - Footer/header text boxes in fresh documents (probes 2026-12-10, kit
   gen_footer.py in the session scratchpad): Word draws a wrap=none spAutoFit
   box's leading spaces at zero width and shows a bare page number where the

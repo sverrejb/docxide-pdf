@@ -57,7 +57,8 @@ pub(super) struct CellFloatingImageLayout {
     pub(super) pdf_name: String,
     pub(super) display_width: f32,
     pub(super) display_height: f32,
-    pub(super) h_offset: f32,
+    /// On odd and on even sheets: inside and outside alternate.
+    pub(super) h_offset: [f32; 2],
     pub(super) v_offset: f32,
     /// In-plane rotation in degrees (OOXML clockwise). Cell-anchored floats must
     /// carry this just like body floats, else e.g. a 90°-rotated vertical label
@@ -1127,7 +1128,7 @@ pub(super) fn compute_row_layouts(
                                     .filter_map(|fi| {
                                         let pdf_name =
                                             ctx.table_cell_image_names.get(&fi.image.id)?.clone();
-                                        let h_offset = match fi.h_position {
+                                        let h_offset = |sheet| match fi.h_position.on_page(sheet) {
                                             // A margin or column offset counts from the
                                             // cell's text area, inside its left padding
                                             // (online probe: 72pt lands 72pt past the
@@ -1159,6 +1160,7 @@ pub(super) fn compute_row_layouts(
                                                 p.place(0.0, col_w, fi.h_span())
                                             }
                                         };
+                                        let h_offset = [h_offset(1), h_offset(2)];
                                         let v_offset = match fi.v_position {
                                             VerticalPosition::Offset(o) => o,
                                             // ponytail: an aligned group's shapes keep their

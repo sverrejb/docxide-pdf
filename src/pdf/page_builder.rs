@@ -235,6 +235,11 @@ pub(super) struct PageBuilder {
 
     // Accumulated pages
     pub(super) all_contents: Vec<Content>,
+    /// `first_page_number`, which `sheet` counts on from.
+    pub(super) first_number: usize,
+    /// Pages before `all_contents`'s first: a `trial` copy keeps at most
+    /// one page of its parent's.
+    sheets_before: usize,
     /// An exact frame in the flow clips this page's content (`FlowFrame`).
     pub(super) frame_clip: bool,
     /// Per-page y of the cursor at flush time (bottom of the last body block).
@@ -395,6 +400,8 @@ impl PageBuilder {
             deferred_shapes: Vec::new(),
             behind_shapes: Vec::new(),
             all_contents: Vec::new(),
+            first_number: 1,
+            sheets_before: 0,
             frame_clip: false,
             all_content_bottom: Vec::new(),
             all_deferred_shapes: Vec::new(),
@@ -614,6 +621,12 @@ impl PageBuilder {
 
     pub(super) fn page_count(&self) -> usize {
         self.all_contents.len()
+    }
+
+    /// The number inside and outside alternate with on the open page
+    /// (`first_page_number`).
+    pub(super) fn sheet(&self) -> usize {
+        self.first_number + self.sheets_before + self.all_contents.len()
     }
 
     /// The number the open page shows (`page_numbers`), which picks its even
@@ -847,6 +860,7 @@ impl PageBuilder {
                     ctx,
                     left,
                     right,
+                    self.sheet(),
                 )
             })
             .map_or(self.slot_top, |floor| self.slot_top.min(floor))
@@ -1131,6 +1145,9 @@ impl LayoutState {
         if !self.pb.all_contents.is_empty() {
             pb.all_contents.push(Content::new());
         }
+        pb.first_number = self.pb.first_number;
+        pb.sheets_before =
+            self.pb.sheets_before + self.pb.all_contents.len() - pb.all_contents.len();
         LayoutState {
             pb,
             prev_space_after: self.prev_space_after,
@@ -1167,6 +1184,19 @@ pub(super) fn section_page_counts(sections: usize, pages: &[(usize, bool, usize)
         }
     }
     counts
+}
+
+/// The document's first page number: section 1's `pgNumType @start`, else 1.
+/// Inside and outside alternate with it counted on page by page (filler pages
+/// too), whatever later sections restart at. Online probes 2026-12-21: a
+/// restart at 10 on the fifth page keeps that page's outside objects on the
+/// right (inside-outside-alignment-plain); numbering from 2 puts them on the
+/// left of pages 1 and 5, though page 5 shows 11 (inside-outside-alignment-start).
+pub(super) fn first_page_number(sections: &[crate::model::Section]) -> usize {
+    sections
+        .first()
+        .and_then(|s| s.properties.page_num_start)
+        .map_or(1, |n| n as usize)
 }
 
 /// The number the last of `page_section_indices` shows (`page_numbers`), 1

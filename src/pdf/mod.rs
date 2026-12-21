@@ -100,8 +100,8 @@ use line_metrics::{
 use list_label::{label_font_key, render_list_label};
 use page_builder::{
     AnchorKind, BodyPageFields, LayoutState, PageBuilder, ParaAnchor, PendingAnchor,
-    last_page_number, numpages, page_number_formats, page_numbers, section_break_spacing,
-    section_page_counts,
+    first_page_number, last_page_number, numpages, page_number_formats, page_numbers,
+    section_break_spacing, section_page_counts,
 };
 use paragraph::render_paragraph_block;
 use positioning::{
@@ -235,6 +235,12 @@ pub(super) struct RenderContext<'a> {
 }
 
 impl RenderContext<'_> {
+    /// The number inside and outside alternate with on page `page_idx` (from
+    /// 0), as `PageBuilder::sheet`.
+    fn sheet(&self, page_idx: usize) -> usize {
+        first_page_number(self.sections) + page_idx
+    }
+
     /// The text a note reference mark run shows: its note's number. The run's
     /// own text is empty (`docx::runs` `footnoteReference`), unless it is a
     /// custom mark.
@@ -1185,6 +1191,7 @@ fn render_pass(
         page_break_taken: false,
         frame_overflow: false,
     };
+    state.pb.first_number = first_page_number(&doc.sections);
     state.pb.tags.lang = document_lang(doc);
     state.pb.frame_bands = hf_page_bands(
         cur_sp,
@@ -1221,9 +1228,12 @@ fn render_pass(
                     state.pb.flush_note_page(sect_idx - 1);
 
                     // Insert blank page for odd/even page alignment
+                    // Mirrored margins ask for it too: a nextPage section
+                    // restarting at 10 after sheet 4 gets a blank sheet 5
+                    // (inside-outside-alignment-mirror; plain keeps 6 sheets).
                     let restart_parity = sp
                         .page_num_start
-                        .filter(|_| doc.even_and_odd_headers)
+                        .filter(|_| doc.even_and_odd_headers || doc.mirror_margins)
                         .map(|start| start % 2);
                     let need_odd =
                         sp.break_type == SectionBreakType::OddPage || restart_parity == Some(1);
@@ -1338,7 +1348,9 @@ fn render_pass(
         let last_band_block = (col_count == 1)
             .then(|| {
                 section.blocks.iter().rposition(|b| match b {
-                    Block::Paragraph(p) => has_bands(p, sp, col_geometry[0], text_width),
+                    Block::Paragraph(p) => {
+                        has_bands(p, sp, col_geometry[0], text_width, state.pb.sheet())
+                    }
                     Block::Table(t) => floating_table_band(t, sp, col_geometry[0], &ctx).is_some(),
                 })
             })
@@ -1351,6 +1363,7 @@ fn render_pass(
                 &ctx,
                 sp.page_height - state.pb.slot_top,
                 state.pb.slot_top - sp.margin_bottom,
+                state.pb.sheet(),
             )
         } else {
             Vec::new()
@@ -2323,6 +2336,7 @@ fn render_pass(
                 .unwrap_or(&empty_hf_maps);
             let pc = HfPageContext {
                 page_num,
+                sheet: ctx.sheet(page_idx),
                 total_pages: numpages,
                 section_pages,
                 para_image_names: pi_map,

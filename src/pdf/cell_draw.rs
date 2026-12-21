@@ -404,8 +404,9 @@ pub(super) fn draw_cell_float(
     fi: &CellFloatingImageLayout,
     cell_x: f32,
     para_y: f32,
+    sheet: usize,
 ) {
-    let fi_x = cell_x + fi.h_offset;
+    let fi_x = cell_x + fi.h_offset[1 - sheet % 2];
     let fi_y_bottom = para_y - fi.v_offset - fi.display_height;
     content.save_state();
     super::positioning::push_center_rotation(

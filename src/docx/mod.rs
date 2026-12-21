@@ -542,7 +542,9 @@ pub(super) fn parse_frame_props(
     let h_position = if let Some(xa) = attr("xAlign") {
         match xa {
             "center" => HorizontalPosition::AlignCenter,
-            "right" | "outside" => HorizontalPosition::AlignRight,
+            "right" => HorizontalPosition::AlignRight,
+            "inside" => HorizontalPosition::AlignInside,
+            "outside" => HorizontalPosition::AlignOutside,
             _ => HorizontalPosition::AlignLeft,
         }
     } else {

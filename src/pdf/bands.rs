@@ -50,7 +50,11 @@ pub(super) fn flow_frame(fp: &FrameProperties) -> bool {
 
 /// A frame wholly beside the text area, which no text can wrap around
 /// (3ec631ca50's address block in the right margin).
-pub(super) fn frame_beside_text(fp: &FrameProperties, sp: &SectionProperties) -> bool {
+pub(super) fn frame_beside_text(
+    fp: &FrameProperties,
+    sp: &SectionProperties,
+    sheet: usize,
+) -> bool {
     let (text_x, text_w) = (sp.margin_left, sp.text_width());
     let x = resolve_h_position(
         fp.h_relative_from,
@@ -60,6 +64,7 @@ pub(super) fn frame_beside_text(fp: &FrameProperties, sp: &SectionProperties) ->
         text_x,
         text_w,
         text_w,
+        sheet,
     );
     fp.width > 0.0 && (x >= text_x + text_w || x + fp.width <= text_x)
 }
@@ -200,13 +205,14 @@ pub(super) fn has_bands(
     sp: &SectionProperties,
     col: (f32, f32),
     text_width: f32,
+    sheet: usize,
 ) -> bool {
     p.textboxes
         .iter()
-        .any(|tb| textbox_blocks_band(tb, p, sp, col, text_width))
+        .any(|tb| textbox_blocks_band(tb, p, sp, col, text_width, sheet))
         || p.floating_images
             .iter()
-            .any(|fi| image_blocks_band(fi, sp, col.0, col.1, text_width))
+            .any(|fi| image_blocks_band(fi, sp, col.0, col.1, text_width, sheet))
 }
 
 /// How far below the cursor a paragraph's first line reaches: the gap above
@@ -352,18 +358,19 @@ fn paragraph_bands(
     col: (f32, f32),
     text_width: f32,
     ctx: &RenderContext,
+    sheet: usize,
 ) -> Vec<Band> {
     let textboxes = p
         .textboxes
         .iter()
-        .filter_map(|tb| blocking_textbox_band(tb, p, sp, col, text_width, ctx));
+        .filter_map(|tb| blocking_textbox_band(tb, p, sp, col, text_width, ctx, sheet));
     let pictures = p
         .floating_images
         .iter()
-        .filter(|fi| image_blocks_band(fi, sp, col.0, col.1, text_width))
+        .filter(|fi| image_blocks_band(fi, sp, col.0, col.1, text_width, sheet))
         .map(|fi| {
             let (top, bottom) = image_band(fi, sp);
-            let x = resolve_fi_x(fi, sp, col.0, col.1, text_width);
+            let x = resolve_fi_x(fi, sp, col.0, col.1, text_width, sheet);
             let (l, r) = polygon_edges(fi);
             Band {
                 by_lines: matches!(fi.wrap_type, WrapType::Tight | WrapType::Through),
@@ -453,7 +460,7 @@ pub(super) fn step_below_bands(
         step_below_existing_bands(state, block, sp, col, retry_first, &[], ctx);
         return;
     };
-    let own = paragraph_bands(p, sp, col, text_width, ctx);
+    let own = paragraph_bands(p, sp, col, text_width, ctx, state.pb.sheet());
     add_bands(&mut state.pb.frame_bands, own.clone());
     let retried = retry_first.is_some();
     let pending = state.pb.float_anchor_for(block_idx);
@@ -571,7 +578,7 @@ pub(super) fn prescan_page_bands(
         // a full-width box 15.8pt below the margin anchored in the sixth
         // paragraph leaves the five lines above on their page and opens the
         // next one with the box and its anchor).
-        let own = paragraph_bands(p, sp, col, text_width, ctx);
+        let own = paragraph_bands(p, sp, col, text_width, ctx, state.pb.sheet());
         if i > 0 && !own.is_empty() {
             let mut with = bands.clone();
             add_bands(&mut with, own.clone());
@@ -983,6 +990,7 @@ impl<'a> OpenFrame<'a> {
                 col_x,
                 col_w,
                 sp.text_width(),
+                state.pb.sheet(),
             ),
         };
         let top = sp.page_height - top_y(state.pb.slot_top - cap_gap);
@@ -1293,6 +1301,7 @@ pub(super) fn empty_frame_table_bands(
     ctx: &RenderContext,
     body_top: f32,
     available_h: f32,
+    sheet: usize,
 ) -> Vec<(f32, f32)> {
     if ctx.compat_mode < 15 {
         return Vec::new();
@@ -1369,6 +1378,7 @@ pub(super) fn empty_frame_table_bands(
             sp.margin_left,
             sp.text_width(),
             sp.text_width(),
+            sheet,
         );
         if bottom <= body_top
             || x + fp.width + fp.h_space <= sp.margin_left

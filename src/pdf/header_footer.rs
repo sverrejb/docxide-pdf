@@ -448,7 +448,10 @@ fn header_height(
     if let Some(&h) = ctx.hf_heights.borrow().get(&key) {
         return h;
     }
-    let h = measure_header_height(hf, ctx, sp, is_header, with_floats);
+    // ponytail: cached per section geometry, so measured as on an odd sheet;
+    // an inside/outside float that header text wraps beside could change the
+    // height of even ones.
+    let h = measure_header_height(hf, ctx, sp, is_header, with_floats, 1);
     ctx.hf_heights.borrow_mut().insert(key, h);
     h
 }
@@ -459,6 +462,7 @@ fn measure_header_height(
     sp: &SectionProperties,
     is_header: bool,
     with_floats: bool,
+    sheet: usize,
 ) -> f32 {
     let text_width = sp.text_width();
     let mut height = 0.0f32;
@@ -563,7 +567,7 @@ fn measure_header_height(
                             .filter(|fi| fi.wrap_type.wraps_beside())
                             .map(|fi| {
                                 let top = sp.page_height - sp.header_margin - unpushed;
-                                hf_float_zone(fi, sp, top, own_before)
+                                hf_float_zone(fi, sp, top, own_before, sheet)
                             }),
                     );
                     let zones = hf_float_zones(
@@ -576,6 +580,7 @@ fn measure_header_height(
                         line_h,
                         sp,
                         ctx,
+                        sheet,
                     );
                     // ponytail: Word fills both sides of a float with room
                     // on each (ut_koer's centred logo between two
@@ -807,6 +812,7 @@ pub(super) fn header_float_floor(
     ctx: &RenderContext,
     left: f32,
     right: f32,
+    sheet: usize,
 ) -> Option<f32> {
     let hf = layout_hf(sp, is_first, page_num, true, ctx)?;
     let text_width = sp.text_width();
@@ -828,6 +834,7 @@ pub(super) fn header_float_floor(
                 sp.margin_left,
                 text_width,
                 text_width,
+                sheet,
             );
             let overlaps =
                 fi_x - fi.dist_left < right && fi_x + fi.image.display_width + fi.dist_right > left;
@@ -1060,6 +1067,7 @@ fn hf_float_zones(
     line_h: f32,
     sp: &SectionProperties,
     ctx: &RenderContext,
+    sheet: usize,
 ) -> Vec<HfFloatZone> {
     // Word probes on ut_koer's letterhead logo: in compat mode 14
     // and older, header and footer text runs straight through a
@@ -1103,7 +1111,7 @@ fn hf_float_zones(
             zones.extend(
                 raised
                     .into_iter()
-                    .map(|fi| hf_float_zone(fi, sp, next_top, next_own_before)),
+                    .map(|fi| hf_float_zone(fi, sp, next_top, next_own_before, sheet)),
             );
         }
     }
@@ -1121,6 +1129,7 @@ fn hf_float_zone(
     sp: &SectionProperties,
     slot_top: f32,
     own_before: f32,
+    sheet: usize,
 ) -> HfFloatZone {
     let text_width = sp.text_width();
     let fi_x = resolve_h_position(
@@ -1131,6 +1140,7 @@ fn hf_float_zone(
         sp.margin_left,
         text_width,
         text_width,
+        sheet,
     );
     let top = hf_anchor_top(slot_top, own_before, fi.on_line);
     HfFloatZone::for_float(fi, fi_x, super::resolve_fi_y_top(fi, sp, top))
@@ -1194,6 +1204,8 @@ fn hf_line_geometry(
 /// and image name mappings resolved by the caller.
 pub(super) struct HfPageContext<'a> {
     pub(super) page_num: usize,
+    /// The page's place in the document, from 1 (`PageBuilder::sheet`).
+    pub(super) sheet: usize,
     pub(super) total_pages: usize,
     pub(super) section_pages: usize,
     pub(super) para_image_names: &'a HashMap<usize, String>,
@@ -1292,6 +1304,7 @@ pub(super) fn render_header_footer(
     // The page's header/footer links; the text stays an artifact.
     links: &mut Vec<LinkAnnotation>,
 ) {
+    let sheet = pc.sheet;
     let sub = HfSubstitution {
         page_num: pc.page_num,
         total_pages: pc.total_pages,
@@ -1356,6 +1369,7 @@ pub(super) fn render_header_footer(
                     gradient_specs,
                     change_bars,
                     links,
+                    sheet,
                 );
                 // Frame paragraphs are out-of-flow: do not advance cursor_y
                 pi += 1;
@@ -1419,6 +1433,7 @@ pub(super) fn render_header_footer(
                             text_width,
                             text_width,
                             anchor_top(false),
+                            sheet,
                         );
                         super::positioning::render_connector(connector, content, x, y);
                     }
@@ -1530,7 +1545,7 @@ pub(super) fn render_header_footer(
                         let fi = &para.floating_images[fi_idx];
                         if let Some(pdf_name) = pc.floating_image_names.get(&(pi, fi_idx)) {
                             let img = &fi.image;
-                            let zone = hf_float_zone(fi, sp, anchor_slot, own_before);
+                            let zone = hf_float_zone(fi, sp, anchor_slot, own_before, sheet);
                             super::shape_path::render_image_with_clip(
                                 content,
                                 pdf_name,
@@ -1568,6 +1583,7 @@ pub(super) fn render_header_footer(
                             gradient_specs,
                             change_bars,
                             links,
+                            sheet,
                         );
                     }
                 }
@@ -1716,6 +1732,7 @@ pub(super) fn render_header_footer(
                     line_h,
                     sp,
                     ctx,
+                    sheet,
                 );
                 let hdr_line_geom =
                     hf_line_geometry(&zones, para, sp, (cursor_y, baseline_y), line_h).map(
@@ -1904,6 +1921,7 @@ fn render_hf_frame_paragraph(
     gradient_specs: &mut Vec<super::GradientSpec>,
     change_bars: &mut super::layout::ChangeBars,
     links: &mut Vec<LinkAnnotation>,
+    sheet: usize,
 ) {
     let text_width = sp.text_width();
     let fp = para.frame_props.as_ref().unwrap();
@@ -1943,7 +1961,10 @@ fn render_hf_frame_paragraph(
             HRelativeFrom::Page => (0.0, sp.page_width),
             HRelativeFrom::Margin | HRelativeFrom::Column => (sp.margin_left, text_width),
         };
-        fp.h_position.place(origin, area_width, fp.width.into()) + para.indent_left
+        fp.h_position
+            .on_page(sheet)
+            .place(origin, area_width, fp.width.into())
+            + para.indent_left
     } else {
         resolve_h_position(
             fp.h_relative_from,
@@ -1953,6 +1974,7 @@ fn render_hf_frame_paragraph(
             sp.margin_left,
             text_width,
             text_width,
+            sheet,
         )
     };
     // vAnchor + w:y pin the frame top to the page/margin, independent
@@ -2004,6 +2026,7 @@ fn render_hf_textbox(
     gradient_specs: &mut Vec<super::GradientSpec>,
     change_bars: &mut super::layout::ChangeBars,
     links: &mut Vec<LinkAnnotation>,
+    sheet: usize,
 ) {
     let text_width = sp.text_width();
     let tb_height = super::textbox_render::textbox_height(tb, ctx);
@@ -2031,7 +2054,7 @@ fn render_hf_textbox(
     };
     let tb_x = resolve_h_position(
         tb.h_relative_from,
-        &tb.h_position.on_page(sub.page_num),
+        &tb.h_position,
         crate::model::Span {
             size: fitted_w,
             ..tb.h_span()
@@ -2040,6 +2063,7 @@ fn render_hf_textbox(
         sp.margin_left,
         text_width,
         text_width,
+        sheet,
     );
     let tb_y_top = resolve_tb_y_top(
         tb.v_relative_from,
