@@ -1,5 +1,5 @@
 {
-  "next_id": 275,
+  "next_id": 276,
   "annotations": [
     {
       "id": 208,
@@ -978,6 +978,17 @@
       "y_pt": 518.4584,
       "note": "We slice off the last text line here. The \"Und: ...\" line is not visible, apart from the very top of some letters",
       "fixed": false,
+      "cleared": false
+    },
+    {
+      "id": 275,
+      "case": "scraped/mechanical_engineering_programme_spec",
+      "page": 0,
+      "source": "Generated",
+      "x_pt": 468.5452,
+      "y_pt": 735.8884,
+      "note": "This blue is much lighter/brighter than the reference.",
+      "fixed": true,
       "cleared": false
     }
   ]

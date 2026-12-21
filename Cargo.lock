@@ -297,6 +297,8 @@ dependencies = [
  "ttf-parser",
  "unicode-linebreak",
  "zip",
+ "zune-core 0.5.1",
+ "zune-jpeg 0.5.12",
 ]
 
 [[package]]

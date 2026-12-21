@@ -257,6 +257,89 @@ fn apply_blip_colors(img: &EmbeddedImage, rgb: &mut [u8]) {
     }
 }
 
+/// Word's CMYK → RGB for JPEG pictures: RGB at ink levels 0, 32, …, 224, 255
+/// of each channel, C-major (`((c·9 + m)·9 + y)·9 + k`). Word ignores the
+/// picture's ICC profile (SWOP, Generic CMYK and none export identically) and
+/// uses this fixed, SWOP-like conversion. Measured from 16 px flat patches in
+/// an online export (2026-12-21); interpolation stays within 3/255 of Word on
+/// 36 off-grid patches.
+const WORD_CMYK_GRID: &[u8; 9 * 9 * 9 * 9 * 3] = include_bytes!("word_cmyk_grid.bin");
+
+fn word_cmyk_to_rgb(ink: [u8; 4]) -> [u8; 3] {
+    // Grid cell and weight of the upper corner per channel; the last cell is
+    // 224..255, 31 levels wide.
+    let cell = ink.map(|v| {
+        let i = (v as usize / 32).min(7);
+        let lo = i as f32 * 32.0;
+        let hi = if i == 7 { 255.0 } else { lo + 32.0 };
+        (i, (v as f32 - lo) / (hi - lo))
+    });
+    let mut rgb = [0.0f32; 3];
+    for corner in 0..16usize {
+        let mut weight = 1.0;
+        let mut index = 0;
+        for (ch, &(i, t)) in cell.iter().enumerate() {
+            let up = corner >> (3 - ch) & 1;
+            weight *= if up == 1 { t } else { 1.0 - t };
+            index = index * 9 + i + up;
+        }
+        if weight > 0.0 {
+            for (out, &v) in rgb
+                .iter_mut()
+                .zip(&WORD_CMYK_GRID[index * 3..index * 3 + 3])
+            {
+                *out += weight * v as f32;
+            }
+        }
+    }
+    rgb.map(|v| v.round() as u8)
+}
+
+/// A four-component JPEG through Word's CMYK conversion. The samples are
+/// stored inverted (Adobe's convention, which zune-jpeg also assumes). YCCK
+/// (Adobe transform 2) codes 255 − stored C, M, Y as YCbCr, so its RGB is the
+/// ink itself; K stays inverted.
+fn decode_cmyk_jpeg(data: &[u8]) -> Option<image::RgbImage> {
+    use zune_core::colorspace::ColorSpace;
+    let options = zune_core::options::DecoderOptions::default()
+        .set_strict_mode(false)
+        .set_max_width(usize::MAX)
+        .set_max_height(usize::MAX);
+    let mut decoder = zune_jpeg::JpegDecoder::new_with_options(
+        zune_core::bytestream::ZCursor::new(data),
+        options,
+    );
+    decoder.decode_headers().ok()?;
+    let space = decoder.input_colorspace()?;
+    if !matches!(space, ColorSpace::CMYK | ColorSpace::YCCK) {
+        return None;
+    }
+    // Same space in and out: zune copies the raw planes.
+    decoder.set_options(decoder.options().jpeg_set_out_colorspace(space));
+    let (w, h) = decoder.dimensions()?;
+    let raw = decoder.decode().ok()?;
+    let rgb = raw
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|px| {
+            let [c, m, y] = if space == ColorSpace::YCCK {
+                let (l, cb, cr) = (px[0] as f32, px[1] as f32 - 128.0, px[2] as f32 - 128.0);
+                [
+                    l + 1.402 * cr,
+                    l - 0.344_136 * cb - 0.714_136 * cr,
+                    l + 1.772 * cb,
+                ]
+                .map(|v| v.round().clamp(0.0, 255.0) as u8)
+            } else {
+                [255 - px[0], 255 - px[1], 255 - px[2]]
+            };
+            word_cmyk_to_rgb([c, m, y, 255 - px[3]])
+        })
+        .collect();
+    image::RgbImage::from_raw(w as u32, h as u32, rgb)
+}
+
 /// Encode an RGB image as JPEG, returning the bytes. Returns `None` on failure.
 /// Word's JPEGs are libjpeg q75 with 4:2:0 box-averaged chroma (probes
 /// 2026-12-12); the image crate can only write 4:4:4, about 1.3× the bytes.
@@ -619,7 +702,10 @@ fn reencode_jpeg(
     target: Option<(u32, u32)>,
     fast: bool,
 ) -> Option<(Vec<u8>, (u32, u32))> {
-    let decoded = image::load_from_memory_with_format(&img.data, image::ImageFormat::Jpeg).ok()?;
+    let decoded = match img.jpeg_components {
+        4 => image::DynamicImage::ImageRgb8(decode_cmyk_jpeg(&img.data)?),
+        _ => image::load_from_memory_with_format(&img.data, image::ImageFormat::Jpeg).ok()?,
+    };
     let resized = match target {
         Some(size) => resize(&decoded, size, fast),
         None => decoded,
@@ -1844,6 +1930,45 @@ mod tests {
             let (filter, bytes) = encode_rgb(rgb, None);
             assert!(matches!(filter, Filter::FlateDecode));
             assert_eq!(bytes, full);
+        }
+    }
+
+    #[test]
+    fn word_cmyk_matches_off_grid_probe_patches() {
+        // Ink → Word's RGB from the 2026-12-21 patch export, none on the grid.
+        for (ink, word) in [
+            ([217, 61, 0, 0], [32, 139, 193]),
+            ([26, 0, 0, 0], [233, 244, 250]),
+            ([51, 102, 153, 26], [184, 139, 100]),
+            ([153, 76, 26, 102], [87, 104, 122]),
+            ([217, 61, 0, 76], [38, 107, 148]),
+        ] {
+            let ours = super::word_cmyk_to_rgb(ink);
+            let off = (0..3).map(|i| ours[i].abs_diff(word[i])).max().unwrap();
+            assert!(off <= 3, "{ink:?}: {ours:?} vs Word {word:?}");
+        }
+        assert_eq!(super::word_cmyk_to_rgb([0; 4]), [255, 255, 255]);
+    }
+
+    #[test]
+    fn cmyk_and_ycck_jpegs_decode_to_word_colours() {
+        // The scraped Kingston logo is YCCK; both layouts store inverted samples.
+        let ink: Vec<u8> = [217u8, 61, 0, 0].repeat(16 * 16);
+        for color in [
+            jpeg_encoder::ColorType::Cmyk,
+            jpeg_encoder::ColorType::CmykAsYcck,
+        ] {
+            let mut jpeg = Vec::new();
+            jpeg_encoder::Encoder::new(&mut jpeg, 100)
+                .encode(&ink, 16, 16, color)
+                .unwrap();
+            let rgb = super::decode_cmyk_jpeg(&jpeg).expect("decodes");
+            let px = rgb.get_pixel(8, 8).0;
+            let off = (0..3)
+                .map(|i| px[i].abs_diff([32, 139, 193][i]))
+                .max()
+                .unwrap();
+            assert!(off <= 4, "{color:?}: {px:?}");
         }
     }
 

@@ -12305,8 +12305,8 @@
     "a11y_text": 1.0
   },
   "scraped/mechanical_engineering_programme_spec": {
-    "jaccard": 0.9296,
-    "ssim": 0.9705,
+    "jaccard": 0.9297,
+    "ssim": 0.9708,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,

@@ -1059,6 +1059,12 @@ Open queue from the large-corpus and focus-fixture rounds:
   are dropped; a WMF stored as `image1.bin` is not drawn; `c:title` with no
   `c:tx` and `autoTitleDeleted=0` should draw "Chart Title".
 
+- CMYK JPEGs go through Word's measured grid (`word_cmyk_grid.bin`,
+  `tools/cmyk_grid_probe.py`) only on the re-encode path. A picture
+  reflection still embeds the stored CMYK bytes as DeviceCMYK, and `a:tile`
+  (`docx/media.rs` `tile_picture`) still decodes with the image crate's
+  naive conversion. Neither appears in a fixture yet.
+
 - Compound outlines: `a:ln cmpd="dbl"` (VML `linestyle="thinThin"`) is
   drawn as one solid line. tokyo_housing_market_questionnaire's top text box
   has a 3pt (`w="38100"`) double outline that Word draws as two thin lines
