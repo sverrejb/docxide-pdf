@@ -11,6 +11,7 @@ use crate::model::{
 use super::color::{apply_color_transforms, parse_solid_fill, resolve_dml_color, solid_fill_alpha};
 use super::images::{extent_dimensions, parse_anchor_position};
 use super::styles::{ThemeFillStyle, ThemeFonts};
+use super::theme::GradientShape;
 use super::{
     DML_NS, ParseContext, WML_NS, WPG_NS, WPS_NS, angle_attr, dml as find_dml,
     dml_children as find_dml_all, emu_attr_opt, frac_attr, wps as find_wps,
@@ -105,26 +106,7 @@ fn parse_gradient_fill(sp_pr: roxmltree::Node, theme: &ThemeFonts) -> Option<Sha
         return None;
     }
 
-    // ponytail: a circle path still draws as a linear gradient.
-    if let Some(path) = find_dml(grad_fill, "path")
-        .filter(|p| matches!(p.attribute("path"), Some("rect" | "shape")))
-    {
-        let to_rect = find_dml(path, "fillToRect");
-        let focus = ["l", "t", "r", "b"].map(|side| {
-            to_rect
-                .and_then(|r| frac_attr(r, side))
-                .unwrap_or(0.0)
-                .clamp(0.0, 1.0)
-        });
-        return Some(ShapeFill::PathGradient { stops, focus });
-    }
-
-    // OOXML a:lin @ang is in 60,000ths of a degree
-    let angle_deg = find_dml(grad_fill, "lin")
-        .and_then(|lin| angle_attr(lin, "ang"))
-        .unwrap_or(0.0);
-
-    Some(ShapeFill::LinearGradient { stops, angle_deg })
+    Some(GradientShape::of(grad_fill).fill(stops))
 }
 
 fn parse_style_fill(wsp: roxmltree::Node, theme: &ThemeFonts) -> Option<ShapeFill> {
@@ -140,9 +122,14 @@ fn parse_style_fill(wsp: roxmltree::Node, theme: &ThemeFonts) -> Option<ShapeFil
 
     let base_color = resolve_dml_color(fill_ref, theme)?;
 
-    let fill_style_idx = (idx as usize).saturating_sub(1);
-    match theme.fill_styles.get(fill_style_idx) {
-        Some(ThemeFillStyle::Gradient { stops, angle_deg }) if !stops.is_empty() => {
+    // 1001 and up index the background fill style list (Word draws
+    // path-gradient-circle's idx 1002 and 1003 with its circle gradients).
+    let style = match idx {
+        1001.. => theme.bg_fill_styles.get(idx as usize - 1001),
+        _ => theme.fill_styles.get(idx as usize - 1),
+    };
+    match style {
+        Some(ThemeFillStyle::Gradient { stops, shape }) if !stops.is_empty() => {
             let resolved_stops: Vec<([u8; 3], f32)> = stops
                 .iter()
                 .map(|stop| {
@@ -150,10 +137,7 @@ fn parse_style_fill(wsp: roxmltree::Node, theme: &ThemeFonts) -> Option<ShapeFil
                     (color, stop.position)
                 })
                 .collect();
-            Some(ShapeFill::LinearGradient {
-                stops: resolved_stops,
-                angle_deg: *angle_deg,
-            })
+            Some(shape.fill(resolved_stops))
         }
         _ => Some(ShapeFill::Solid(base_color)),
     }

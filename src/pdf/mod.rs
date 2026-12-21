@@ -378,6 +378,9 @@ pub(super) struct GradientSpec {
     /// (a luminosity soft mask of the same ramp).
     pub(super) opacity: Option<Vec<f32>>,
     pub(super) angle_deg: f32,
+    /// A radial shading from the box's centre to its corners instead of an
+    /// axial one at `angle_deg`.
+    pub(super) radial: bool,
     pub(super) x: f32,
     pub(super) y: f32,
     pub(super) w: f32,
@@ -394,6 +397,19 @@ impl GradientSpec {
         bbox: [f32; 4],
     ) -> String {
         Self::push(specs, stops, true, None, angle_deg, bbox)
+    }
+
+    /// `register` for a circle path gradient over the box.
+    pub(super) fn register_circle(
+        specs: &mut Vec<Self>,
+        stops: &[([u8; 3], f32)],
+        bbox: [f32; 4],
+    ) -> String {
+        let name = Self::push(specs, stops, true, None, 0.0, bbox);
+        if let Some(spec) = specs.last_mut() {
+            spec.radial = true;
+        }
+        name
     }
 
     /// `register` for a `w14:textFill` gradient: straight sRGB, with its
@@ -423,6 +439,7 @@ impl GradientSpec {
             eased,
             opacity: opacity.map(<[f32]>::to_vec),
             angle_deg,
+            radial: false,
             x,
             y,
             w,
@@ -433,6 +450,17 @@ impl GradientSpec {
 
     /// The axis of the axial shading, `[x0, y0, x1, y1]` in page space: through the box's
     /// centre at `angle_deg`, long enough for the box's corners.
+    /// The circle of the radial shading, `[cx, cy, r]`: Word's export centres
+    /// it on the box and reaches the corners (path-gradient-circle: radius
+    /// 107.33 on 192 x 96 and 96 x 192 boxes, 84.85 on 120 x 120).
+    pub(super) fn circle(&self) -> [f32; 3] {
+        [
+            self.x + self.w / 2.0,
+            self.y + self.h / 2.0,
+            self.w.hypot(self.h) / 2.0,
+        ]
+    }
+
     pub(super) fn axis(&self) -> [f32; 4] {
         let ang_rad = self.angle_deg.to_radians();
         let (sin_a, cos_a) = ang_rad.sin_cos();
@@ -470,14 +498,11 @@ pub(super) fn render_shape_fill(
         }
         ShapeFill::LinearGradient { stops, angle_deg } => {
             let pat_name = GradientSpec::register(gradient_specs, stops, *angle_deg, [x, y, w, h]);
-            content.save_state();
-            draw_shape_path(content, x, y, w, h, shape);
-            content.clip_nonzero();
-            content.end_path();
-            set_fill_pattern(content, &pat_name);
-            draw_shape_path(content, x, y, w, h, shape);
-            content.fill_nonzero();
-            content.restore_state();
+            fill_shape_with_pattern(content, &pat_name, [x, y, w, h], shape);
+        }
+        ShapeFill::CircleGradient { stops } => {
+            let pat_name = GradientSpec::register_circle(gradient_specs, stops, [x, y, w, h]);
+            fill_shape_with_pattern(content, &pat_name, [x, y, w, h], shape);
         }
         ShapeFill::PathGradient { stops, focus } => {
             // Word's colour at a point is the larger of its horizontal and
@@ -534,6 +559,22 @@ pub(super) fn render_shape_fill(
             content.restore_state();
         }
     }
+}
+
+fn fill_shape_with_pattern(
+    content: &mut Content,
+    pat_name: &str,
+    [x, y, w, h]: [f32; 4],
+    shape: &ShapeGeometry,
+) {
+    content.save_state();
+    draw_shape_path(content, x, y, w, h, shape);
+    content.clip_nonzero();
+    content.end_path();
+    set_fill_pattern(content, pat_name);
+    draw_shape_path(content, x, y, w, h, shape);
+    content.fill_nonzero();
+    content.restore_state();
 }
 
 /// Fill with a shading pattern `GradientSpec::register` gave the name of.

@@ -10,7 +10,7 @@ use std::sync::Arc;
 use crate::display::{
     ArtifactKind, Document as DisplayDocument, FillRule, Font, FontSource, Glyph, GlyphId,
     GradientStop, Info, Item, LinearGradient, Link, LinkTarget, Mark, Matrix, OutlineEntry, Page,
-    Paint, Path, Segment, Structure, TextRun, TextStroke, Unsupported,
+    Paint, Path, RadialGradient, Segment, Structure, TextRun, TextStroke, Unsupported,
 };
 use crate::fonts::FontEntry;
 use crate::model::Document;
@@ -52,7 +52,7 @@ pub(super) struct Builder<'a> {
     /// Where each text object of the stream being resolved left the pen.
     text_ends: HashMap<u32, Matrix>,
     /// The gradients of the page being built, by pattern name.
-    gradients: HashMap<String, LinearGradient>,
+    gradients: HashMap<String, Shading>,
     /// The marked sequences open in the stream being resolved: whether each
     /// was described (and so needs its end).
     marks: Vec<bool>,
@@ -183,7 +183,12 @@ impl<'a> Builder<'a> {
                     fill_rule,
                     paint: RecPaint::Pattern(name),
                 } => match self.gradients.get(&name) {
-                    Some(gradient) => out.push(Item::FillGradient {
+                    Some(Shading::Linear(gradient)) => out.push(Item::FillGradient {
+                        path,
+                        fill_rule,
+                        gradient: gradient.clone(),
+                    }),
+                    Some(Shading::Radial(gradient)) => out.push(Item::FillRadialGradient {
                         path,
                         fill_rule,
                         gradient: gradient.clone(),
@@ -437,12 +442,17 @@ fn artifact(items: Vec<Item>, kind: Option<ArtifactKind>) -> Vec<Item> {
     wrapped
 }
 
+/// A gradient pattern of a page.
+enum Shading {
+    Linear(LinearGradient),
+    Radial(RadialGradient),
+}
+
 /// A shape's gradient as the PDF export writes its pattern: an axial shading along
-/// `GradientSpec::axis`, extended both ways, sRGB stops blended straight; a
-/// two-stop gradient's eased curve (`assembly::eased_gradient_samples`) as 17
-/// sampled stops.
-fn gradient(spec: &GradientSpec) -> LinearGradient {
-    let [x0, y0, x1, y1] = spec.axis();
+/// `GradientSpec::axis` or a radial one over `GradientSpec::circle`, extended both
+/// ways, sRGB stops blended straight; a two-stop gradient's eased curve
+/// (`assembly::eased_gradient_samples`) as 17 sampled stops.
+fn gradient(spec: &GradientSpec) -> Shading {
     let unit = |c: [u8; 3]| c.map(|v| f32::from(v) / 255.0);
     let stops = if spec.eased && spec.stops.len() <= 2 {
         let (c0, c1) = (spec.stops[0].0, spec.stops[spec.stops.len() - 1].0);
@@ -464,13 +474,24 @@ fn gradient(spec: &GradientSpec) -> LinearGradient {
             })
             .collect()
     };
-    LinearGradient {
+    if spec.radial {
+        let [cx, cy, radius] = spec.circle();
+        return Shading::Radial(RadialGradient {
+            center: [cx, cy],
+            radius,
+            stops,
+            extend: true,
+            linear_light: false,
+        });
+    }
+    let [x0, y0, x1, y1] = spec.axis();
+    Shading::Linear(LinearGradient {
         start: [x0, y0],
         end: [x1, y1],
         stops,
         extend: [true, true],
         linear_light: false,
-    }
+    })
 }
 
 /// The glyphs `bytes` show in `entry`: two-byte codes of an embedded font

@@ -111,20 +111,26 @@ fn xmp_packet(doc: &Document, lang: &str, claims_ua: bool) -> String {
     )
 }
 
-/// An axial shading pattern along `coords`, extended both ways, in RGB or grey.
-fn axial_pattern(pdf: &mut Pdf, id: Ref, function: Ref, coords: [f32; 4], grey: bool) {
+/// `spec`'s shading pattern, extended both ways, in RGB or grey: axial
+/// along `GradientSpec::axis`, or radial over `GradientSpec::circle`.
+fn shading_pattern(pdf: &mut Pdf, id: Ref, function: Ref, spec: &GradientSpec, grey: bool) {
+    use pdf_writer::types::FunctionShadingType;
     let mut pattern = pdf.shading_pattern(id);
     let mut shading = pattern.function_shading();
-    shading.shading_type(pdf_writer::types::FunctionShadingType::Axial);
+    if spec.radial {
+        let [cx, cy, r] = spec.circle();
+        shading.shading_type(FunctionShadingType::Radial);
+        shading.coords([cx, cy, 0.0, cx, cy, r]);
+    } else {
+        shading.shading_type(FunctionShadingType::Axial);
+        shading.coords(spec.axis());
+    }
     if grey {
         shading.color_space().device_gray();
     } else {
         shading.color_space().device_rgb();
     }
-    shading
-        .function(function)
-        .coords(coords)
-        .extend([true, true]);
+    shading.function(function).extend([true, true]);
 }
 
 /// A stitching function of straight segments between `values` (one per
@@ -327,10 +333,8 @@ pub(super) fn assemble_pdf_pages(
                             stitched_function(pdf, alloc, &colours, &spec.stops)
                         };
 
-                        let [x0, y0, x1, y1] = spec.axis();
-
                         let pat_ref = alloc();
-                        axial_pattern(pdf, pat_ref, func_ref, [x0, y0, x1, y1], false);
+                        shading_pattern(pdf, pat_ref, func_ref, spec, false);
 
                         // Stop opacity: Word draws the fill through a luminosity
                         // soft mask painting the same ramp in grey (dreher's WordArt).
@@ -338,7 +342,7 @@ pub(super) fn assemble_pdf_pages(
                             let greys: Vec<Vec<f32>> = opacity.iter().map(|&a| vec![a]).collect();
                             let grey_fn = stitched_function(pdf, alloc, &greys, &spec.stops);
                             let grey_pat = alloc();
-                            axial_pattern(pdf, grey_pat, grey_fn, [x0, y0, x1, y1], true);
+                            shading_pattern(pdf, grey_pat, grey_fn, spec, true);
                             let mut stream = pdf_writer::Content::new();
                             stream
                                 .set_fill_color_space(pdf_writer::types::ColorSpaceOperand::Pattern)

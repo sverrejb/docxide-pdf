@@ -5,6 +5,7 @@ use std::io::{Read, Seek};
 
 use super::color::{ColorTransforms, parse_color_transforms};
 use super::{DML_NS, WML_NS, angle_attr, dml, emu_attr, frac_attr, parse_hex_color, read_zip_text};
+use crate::model::ShapeFill;
 
 fn dml_typeface<'a>(node: roxmltree::Node<'a, 'a>, element: &str) -> Option<&'a str> {
     dml(node, element)
@@ -57,8 +58,53 @@ pub(super) enum ThemeFillStyle {
     Solid,
     Gradient {
         stops: Vec<ThemeGradientStop>,
-        angle_deg: f32,
+        shape: GradientShape,
     },
+}
+
+/// How an `a:gradFill` spreads its stops over a shape.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum GradientShape {
+    /// `a:lin` (or neither `a:lin` nor `a:path`), at this angle.
+    Linear { angle_deg: f32 },
+    /// `a:path path="rect"` or `"shape"`, round the `fillToRect` insets.
+    Path { focus: [f32; 4] },
+    /// `a:path path="circle"`.
+    Circle,
+}
+
+impl GradientShape {
+    pub(super) fn of(grad_fill: roxmltree::Node) -> Self {
+        if let Some(path) = dml(grad_fill, "path") {
+            match path.attribute("path") {
+                Some("circle") => return GradientShape::Circle,
+                Some("rect" | "shape") => {
+                    let to_rect = dml(path, "fillToRect");
+                    let focus = ["l", "t", "r", "b"].map(|side| {
+                        to_rect
+                            .and_then(|r| frac_attr(r, side))
+                            .unwrap_or(0.0)
+                            .clamp(0.0, 1.0)
+                    });
+                    return GradientShape::Path { focus };
+                }
+                _ => {}
+            }
+        }
+        // OOXML a:lin @ang is in 60,000ths of a degree
+        let angle_deg = dml(grad_fill, "lin")
+            .and_then(|lin| angle_attr(lin, "ang"))
+            .unwrap_or(0.0);
+        GradientShape::Linear { angle_deg }
+    }
+
+    pub(super) fn fill(self, stops: Vec<([u8; 3], f32)>) -> ShapeFill {
+        match self {
+            GradientShape::Linear { angle_deg } => ShapeFill::LinearGradient { stops, angle_deg },
+            GradientShape::Path { focus } => ShapeFill::PathGradient { stops, focus },
+            GradientShape::Circle => ShapeFill::CircleGradient { stops },
+        }
+    }
 }
 
 #[derive(Default)]
@@ -72,6 +118,8 @@ pub(super) struct ThemeFonts {
     pub(super) minor_cs: String,
     pub(super) colors: HashMap<String, [u8; 3]>,
     pub(super) fill_styles: Vec<ThemeFillStyle>,
+    /// `a:bgFillStyleLst`, which a shape's `fillRef idx` 1001 and up picks.
+    pub(super) bg_fill_styles: Vec<ThemeFillStyle>,
     /// `a:lnStyleLst` widths in points, which a shape's `lnRef idx` (1-3) picks.
     pub(super) line_widths: Vec<f32>,
     /// Highlights take the CSS shades of the dark and grey colours (Word 2010+
@@ -127,6 +175,7 @@ pub(super) fn parse_theme<R: Read + Seek>(
     .map(|(k, v)| (k.to_string(), v))
     .collect();
     let mut fill_styles = Vec::new();
+    let mut bg_fill_styles = Vec::new();
     let mut line_widths = Vec::new();
 
     let script = east_asia_lang.and_then(lang_to_script).unwrap_or("Jpan");
@@ -184,26 +233,8 @@ pub(super) fn parse_theme<R: Read + Seek>(
                         }
                     }
                 }
-                "fillStyleLst" => {
-                    for child in node
-                        .children()
-                        .filter(|n| n.tag_name().namespace() == Some(DML_NS))
-                    {
-                        match child.tag_name().name() {
-                            "solidFill" => fill_styles.push(ThemeFillStyle::Solid),
-                            "gradFill" => {
-                                if let Some(gs_lst) = dml(child, "gsLst") {
-                                    let stops = parse_theme_gradient_stops(gs_lst);
-                                    let angle_deg = dml(child, "lin")
-                                        .and_then(|lin| angle_attr(lin, "ang"))
-                                        .unwrap_or(0.0);
-                                    fill_styles.push(ThemeFillStyle::Gradient { stops, angle_deg });
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-                }
+                "fillStyleLst" => fill_styles.extend(parse_fill_style_list(node)),
+                "bgFillStyleLst" => bg_fill_styles.extend(parse_fill_style_list(node)),
                 "lnStyleLst" => {
                     line_widths = node
                         .children()
@@ -225,9 +256,24 @@ pub(super) fn parse_theme<R: Read + Seek>(
         minor_cs,
         colors,
         fill_styles,
+        bg_fill_styles,
         line_widths,
         css_highlights: false,
     }
+}
+
+fn parse_fill_style_list(list: roxmltree::Node) -> Vec<ThemeFillStyle> {
+    list.children()
+        .filter(|n| n.tag_name().namespace() == Some(DML_NS))
+        .filter_map(|child| match child.tag_name().name() {
+            "solidFill" => Some(ThemeFillStyle::Solid),
+            "gradFill" => dml(child, "gsLst").map(|gs_lst| ThemeFillStyle::Gradient {
+                stops: parse_theme_gradient_stops(gs_lst),
+                shape: GradientShape::of(child),
+            }),
+            _ => None,
+        })
+        .collect()
 }
 
 fn parse_theme_gradient_stops(gs_lst: roxmltree::Node) -> Vec<ThemeGradientStop> {
@@ -332,6 +378,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn gradient_shape_reads_path_and_lin() {
+        let shape = |inner: &str| {
+            let xml = format!(r#"<a:gradFill xmlns:a="{DML_NS}">{inner}</a:gradFill>"#);
+            let doc = roxmltree::Document::parse(&xml).unwrap();
+            GradientShape::of(doc.root_element())
+        };
+        assert_eq!(
+            shape(
+                r#"<a:path path="circle"><a:fillToRect l="50000" t="-80000" r="50000" b="180000"/></a:path>"#
+            ),
+            GradientShape::Circle
+        );
+        assert_eq!(
+            shape(r#"<a:path path="rect"><a:fillToRect l="100000" t="-50000"/></a:path>"#),
+            GradientShape::Path {
+                focus: [1.0, 0.0, 0.0, 0.0]
+            }
+        );
+        assert_eq!(
+            shape(r#"<a:lin ang="5400000" scaled="0"/>"#),
+            GradientShape::Linear { angle_deg: 90.0 }
+        );
+    }
+
+    #[test]
     fn east_asian_and_bidi_theme_slots_resolve() {
         let theme = ThemeFonts {
             major: "Calibri Light".into(),
@@ -342,6 +413,7 @@ mod tests {
             minor_cs: "Arial".into(),
             colors: HashMap::new(),
             fill_styles: Vec::new(),
+            bg_fill_styles: Vec::new(),
             line_widths: Vec::new(),
             css_highlights: false,
         };

@@ -142,6 +142,15 @@ pub enum Item {
         /// The gradient the path is filled with.
         gradient: LinearGradient,
     },
+    /// The path filled with a radial gradient.
+    FillRadialGradient {
+        /// The outline to fill.
+        path: Path,
+        /// Which points are inside the path.
+        fill_rule: FillRule,
+        /// The gradient the path is filled with.
+        gradient: RadialGradient,
+    },
     /// Glyphs of one font on one baseline.
     Text(TextRun),
     /// A picture of [`Document::images`], drawn into the unit square
@@ -358,6 +367,23 @@ pub struct LinearGradient {
     pub stops: Vec<GradientStop>,
     /// Whether the first and last colours go on before `start` and past `end`.
     pub extend: [bool; 2],
+    /// Interpolated in linear light, as Word draws gradients, rather than between sRGB values.
+    pub linear_light: bool,
+}
+
+/// A radial gradient between two concentric circles, the inner of radius 0. Its circle is in
+/// the page's default user space, as a PDF pattern's is.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq)]
+pub struct RadialGradient {
+    /// The centre (offset 0), in the page's default user space.
+    pub center: [f32; 2],
+    /// The radius at offset 1.
+    pub radius: f32,
+    /// Offsets from 0 (`center`) to 1 (`radius` away), ascending.
+    pub stops: Vec<GradientStop>,
+    /// Whether the last colour goes on past `radius`.
+    pub extend: bool,
     /// Interpolated in linear light, as Word draws gradients, rather than between sRGB values.
     pub linear_light: bool,
 }

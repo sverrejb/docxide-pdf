@@ -49,6 +49,36 @@ fn page_text(items: &[docxide_pdf::display::Item]) -> String {
         .collect()
 }
 
+/// The display list's radial gradient fills, in groups too.
+fn radial_gradients(
+    items: &[docxide_pdf::display::Item],
+) -> Vec<docxide_pdf::display::RadialGradient> {
+    use docxide_pdf::display::Item;
+    items
+        .iter()
+        .flat_map(|item| match item {
+            Item::FillRadialGradient { gradient, .. } => vec![gradient.clone()],
+            Item::Group(items) => radial_gradients(items),
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
+#[test]
+fn circle_path_gradients_reach_the_display_list_as_radial() {
+    let document = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><w:body><w:p><w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>254000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>254000</wp:posOffset></wp:positionV><wp:extent cx="1270000" cy="635000"/><wp:wrapNone/><wp:docPr id="1" name="Shape 1"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="635000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="000000"/></a:gs><a:gs pos="100000"><a:srgbClr val="FFFFFF"/></a:gs></a:gsLst><a:path path="circle"><a:fillToRect l="0" t="0" r="100000" b="100000"/></a:path></a:gradFill><a:ln><a:noFill/></a:ln></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p><w:sectPr><w:pgSz w:w="4000" w:h="4000"/><w:pgMar w:top="400" w:bottom="400" w:left="400" w:right="400"/></w:sectPr></w:body></w:document>"#;
+    let input = docx(&[("word/document.xml", document.as_bytes())]);
+    let display = run(&input, &host().display_list(true)).display.unwrap();
+    let gradients = radial_gradients(&display.pages[0].items);
+    assert_eq!(gradients.len(), 1);
+    // Centred on the 100 x 50pt box at (20, 20) from the top of a 200pt page,
+    // out to its corners, whatever fillToRect says.
+    let gradient = &gradients[0];
+    assert!((gradient.center[0] - 70.0).abs() < 0.01, "{gradient:?}");
+    assert!((gradient.center[1] - 155.0).abs() < 0.01, "{gradient:?}");
+    assert!((gradient.radius - 100f32.hypot(50.0) / 2.0).abs() < 0.01);
+}
+
 /// One paragraph in `font`, with `rpr` added to its run properties.
 fn document(font: &str, rpr: &str) -> Vec<u8> {
     let xml = format!(

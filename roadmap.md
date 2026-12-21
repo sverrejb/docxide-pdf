@@ -1348,8 +1348,6 @@ Backlog:
   `ImageKey` XObjects; `build_paragraph_lines` taking `&HashMap<usize,
   &str>`; pair `image_names` + `effect_names`; inline image maps are keyed
   by (block, run) and refiltered per paragraph (key them by block).
-- Path gradients: `a:path path="circle"` still draws as a linear gradient
-  (theme fill style 3 of the Office 2007 theme, vaccines_history_chapter).
 - A fitted (`spAutoFit`) vertical-text box grows across to its text when
   drawn (`textbox_render::textbox_width`); wrap zones (`positioning.rs`)
   and a cell box's position still use its stored width.

@@ -467,6 +467,13 @@ pub enum ShapeFill {
         stops: Vec<([u8; 3], f32)>,
         focus: [f32; 4],
     },
+    /// `a:path path="circle"`: the first stop at the box's centre, the last
+    /// on the circle through its corners. Word's export ignores `fillToRect`
+    /// here (path-gradient-circle: corner, off-box and inset foci all draw
+    /// the same centred radial shading).
+    CircleGradient {
+        stops: Vec<([u8; 3], f32)>,
+    },
 }
 
 #[derive(Clone, Debug)]
