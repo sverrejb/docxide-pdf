@@ -3930,6 +3930,44 @@ fn squeeze_auto_gaps(
     Some(cut)
 }
 
+/// What `build_tabbed_line` tracks about the line it is building; every new
+/// line starts from `new_line`, so no field can be left behind at one site.
+struct LineState {
+    current_x: f32,
+    is_first_line: bool,
+    // Set when tabs wrap onto a new line that has nothing drawn yet.
+    tab_wrapped_line: bool,
+    // How far this line's words may run past its end: to a right, centre or
+    // decimal stop in the right indent (western_australia's "34(1), 48(3)"),
+    // or anywhere after an explicit stop past the margin before compat 15.
+    line_reach: f32,
+    // The alignment of the stop the line's last tab went to.
+    prev_alignment: Option<TabAlignment>,
+    tab_line_metrics: Option<(f32, Option<f32>)>,
+    tab_stop_pos: Option<f32>,
+}
+
+impl LineState {
+    fn first() -> Self {
+        Self {
+            current_x: 0.0,
+            is_first_line: true,
+            tab_wrapped_line: false,
+            line_reach: 0.0,
+            prev_alignment: None,
+            tab_line_metrics: None,
+            tab_stop_pos: None,
+        }
+    }
+
+    fn new_line(&mut self) {
+        *self = Self {
+            is_first_line: false,
+            ..Self::first()
+        };
+    }
+}
+
 pub(super) fn build_tabbed_line(
     runs: &[Run],
     seen_fonts: &HashMap<String, FontEntry>,
@@ -3983,21 +4021,10 @@ pub(super) fn build_tabbed_line(
     // `TextLine::tab_segments` of the line being built.
     let mut tab_segments: Vec<usize> = Vec::new();
     let mut all_chunks: Vec<WordChunk> = Vec::new();
-    let mut current_x: f32 = 0.0;
     let mut pending_space_w: f32 = 0.0;
     let mut pending_spaces: Vec<PendingSpaceRun> = Vec::new();
     let mut key_buf = String::new();
-    let mut is_first_line = true;
-    // Set when tabs wrap onto a new line that has nothing drawn yet.
-    let mut tab_wrapped_line = false;
-    // How far this line's words may run past its end: to a right, centre or
-    // decimal stop in the right indent (western_australia's "34(1), 48(3)"),
-    // or anywhere after an explicit stop past the margin before compat 15.
-    let mut line_reach = 0.0f32;
-    // The alignment of the stop the line's last tab went to.
-    let mut prev_alignment: Option<TabAlignment> = None;
-
-    let mut tab_line_metrics: Option<(f32, Option<f32>)> = None;
+    let mut state = LineState::first();
     // The width of the hyphen a soft hyphen showed at the end of the word
     // placed last (`shown_word`).
     let mut soft_tail: Option<f32> = None;
@@ -4014,15 +4041,15 @@ pub(super) fn build_tabbed_line(
         }
     };
     for (seg_idx, (seg_runs, seg_indices, tab_run_before)) in segments.iter().enumerate() {
-        let line_max = line_max_at(is_first_line);
-        let line_indent = if is_first_line {
+        let line_max = line_max_at(state.is_first_line);
+        let line_indent = if state.is_first_line {
             indent_left - first_line_hanging
         } else {
             indent_left
         };
 
         // Track the tab stop position so we can ensure current_x advances past it
-        let mut tab_stop_pos: Option<f32> = None;
+        state.tab_stop_pos = None;
 
         if seg_idx > 0 {
             // A tab is pure positioning here, but extraction must still see
@@ -4031,7 +4058,7 @@ pub(super) fn build_tabbed_line(
             prev_last_char = None;
             // A soft hyphen before the tab shows only if the tab wraps.
             let mut soft = soft_tail.take();
-            current_x -= soft.unwrap_or(0.0);
+            state.current_x -= soft.unwrap_or(0.0);
             // Trailing-space handling before a tab depends on whether an
             // explicit tab stop applies:
             // - An explicit stop AFTER current_x consumes the trailing spaces
@@ -4040,11 +4067,11 @@ pub(super) fn build_tabbed_line(
             // - Otherwise we fall through to default tab stops; trailing spaces
             //   advance the cursor so the tab can snap past them. This matters
             //   for list paragraphs with long dot-leader trailing-space runs.
-            let abs_x_no_spaces = current_x + line_indent;
+            let abs_x_no_spaces = state.current_x + line_indent;
             let has_explicit_after = tab_stops.iter().any(|s| s.position > abs_x_no_spaces + 0.5);
-            let text_end = current_x;
+            let text_end = state.current_x;
             if !has_explicit_after {
-                current_x += pending_space_w;
+                state.current_x += pending_space_w;
             }
             // A positional tab (w:ptab) resolves against the margin box with its own
             // alignment, bypassing the paragraph's tab stops. Left→box left, Center→box
@@ -4068,7 +4095,7 @@ pub(super) fn build_tabbed_line(
                 )
             } else {
                 let (mut s, mut explicit) =
-                    find_next_tab_stop(current_x, tab_stops, line_indent, default_tab_stop);
+                    find_next_tab_stop(state.current_x, tab_stops, line_indent, default_tab_stop);
                 // Word advances a left tab past any floating image whose body
                 // occludes the stop, snapping to the first stop clear of the
                 // image's right edge. `tab_exclusions` are (left, right) spans
@@ -4097,7 +4124,7 @@ pub(super) fn build_tabbed_line(
                 effective_tab_target,
                 seg_runs,
                 seen_fonts,
-                current_x,
+                state.current_x,
             );
             let mut resolved_leader = stop.leader;
 
@@ -4125,18 +4152,25 @@ pub(super) fn build_tabbed_line(
             // A positional tab is no stop: back at the left it starts a line.
             let after_aligned = compat_mode == 14
                 && ptab_align.is_none()
-                && prev_alignment.is_some_and(|a| a != TabAlignment::Left)
+                && state
+                    .prev_alignment
+                    .is_some_and(|a| a != TabAlignment::Left)
                 && text_end + 0.5 >= wrap_limit;
             if compat_mode < 15
-                && (line_reach == f32::INFINITY
+                && (state.line_reach == f32::INFINITY
                     || (explicit && stop_past)
                     || (after_aligned && seg_start > wrap_limit))
             {
-                line_reach = f32::INFINITY;
+                state.line_reach = f32::INFINITY;
             } else if explicit && stop_past && stop.alignment != TabAlignment::Left {
                 effective_tab_target = wrap_limit;
-                seg_start =
-                    resolve_tab_aligned_start(&stop, wrap_limit, seg_runs, seen_fonts, current_x);
+                seg_start = resolve_tab_aligned_start(
+                    &stop,
+                    wrap_limit,
+                    seg_runs,
+                    seen_fonts,
+                    state.current_x,
+                );
             } else if (seg_start > wrap_limit
                 || (stop.alignment == TabAlignment::Left
                     && seg_start + first_word_width(seg_runs, seen_fonts) > line_max)
@@ -4147,7 +4181,7 @@ pub(super) fn build_tabbed_line(
                 || (ptab_align.is_some() && text_end > effective_tab_target + 0.01))
                 // A line of nothing but tabs wraps too (chiseldon's 27 default
                 // tabs take two lines in Word); one tab on an empty line stays.
-                && (!all_chunks.is_empty() || current_x > 0.0)
+                && (!all_chunks.is_empty() || state.current_x > 0.0)
             {
                 // The overflowing tab moves with its following word.
                 wrap_tabbed_line(
@@ -4155,16 +4189,14 @@ pub(super) fn build_tabbed_line(
                     &mut all_chunks,
                     &mut justify_from,
                     &mut tab_segments,
-                    tab_line_metrics.take(),
+                    state.tab_line_metrics.take(),
                 );
                 if let Some(line) = result_lines.last_mut() {
                     underline_line_end(line, cjk, &pending_spaces, text_end, pending_space_w);
                 }
                 soft = None;
-                tab_wrapped_line = true;
-                line_reach = 0.0;
-                current_x = 0.0;
-                is_first_line = false;
+                state.new_line();
+                state.tab_wrapped_line = true;
                 let (new_stop, new_target) = if ptab_align.is_some() {
                     (stop.clone(), effective_tab_target)
                 } else {
@@ -4176,14 +4208,14 @@ pub(super) fn build_tabbed_line(
                     resolve_tab_aligned_start(&new_stop, new_target, seg_runs, seen_fonts, 0.0);
                 resolved_leader = new_stop.leader;
                 effective_tab_target = new_target;
-                prev_alignment = Some(new_stop.alignment);
+                state.prev_alignment = Some(new_stop.alignment);
             } else {
-                prev_alignment = Some(stop.alignment);
+                state.prev_alignment = Some(stop.alignment);
             }
             drop_soft_hyphen(&mut all_chunks, soft);
             pending_space_w = 0.0;
             if stop.alignment != TabAlignment::Left {
-                line_reach = line_reach.max(effective_tab_target);
+                state.line_reach = state.line_reach.max(effective_tab_target);
             }
             if let Some(tab_run) = tab_run_before {
                 let entry = seen_fonts
@@ -4191,10 +4223,10 @@ pub(super) fn build_tabbed_line(
                     .expect("font registered");
                 let fs = effective_font_size(tab_run, entry);
                 let lhr = entry.line_h_ratio;
-                if tab_line_metrics.is_none_or(|(old_fs, old_lhr)| {
+                if state.tab_line_metrics.is_none_or(|(old_fs, old_lhr)| {
                     fs * lhr.unwrap_or(1.2) > old_fs * old_lhr.unwrap_or(1.2)
                 }) {
-                    tab_line_metrics = Some((fs, lhr));
+                    state.tab_line_metrics = Some((fs, lhr));
                 }
             }
 
@@ -4210,7 +4242,7 @@ pub(super) fn build_tabbed_line(
             // chunk so the underline decoration pass picks it up.
             if let Some(tab_run) = tab_run_before
                 && tab_run.underline
-                && seg_start > current_x + 0.01
+                && seg_start > state.current_x + 0.01
             {
                 // A tab alone on its line, only tabs and spaces up to
                 // its break or mark, underlines at its own size, not
@@ -4244,8 +4276,8 @@ pub(super) fn build_tabbed_line(
                     tab_run.underline_color.or(tab_run.color),
                     tab_run.underline_style,
                     tab_run.border.clone(),
-                    current_x,
-                    seg_start - current_x,
+                    state.current_x,
+                    seg_start - state.current_x,
                 ));
             }
 
@@ -4271,7 +4303,7 @@ pub(super) fn build_tabbed_line(
                     let entry = seen_fonts.get(key).expect("font registered");
                     let eff_fs = effective_font_size(run, entry);
                     let char_w = entry.char_width_1000(leader_char) * eff_fs / 1000.0;
-                    let leader_gap = seg_start - current_x;
+                    let leader_gap = seg_start - state.current_x;
                     if char_w > 0.0 && leader_gap > 0.0 {
                         // Drawing places the glyphs on the page (see
                         // `WordChunk::leader`); the text is a stand-in.
@@ -4280,22 +4312,22 @@ pub(super) fn build_tabbed_line(
                             leader_char,
                             super::glyph_grid::leader_positions(
                                 char_w,
-                                (current_x * 4.0).round() as i64,
+                                (state.current_x * 4.0).round() as i64,
                                 (seg_start * 4.0).round() as i64,
                             )
                             .len()
                             .max(1),
                             eff_fs,
                             run.color,
-                            current_x,
+                            state.current_x,
                             leader_gap,
                         ));
                     }
                 }
             }
 
-            current_x = seg_start;
-            tab_stop_pos = Some(effective_tab_target);
+            state.current_x = seg_start;
+            state.tab_stop_pos = Some(effective_tab_target);
             justify_from = all_chunks.len();
             tab_segments.push(justify_from);
         }
@@ -4309,19 +4341,19 @@ pub(super) fn build_tabbed_line(
                 let mut line = TextLine {
                     justify_from: std::mem::take(&mut justify_from),
                     tab_segments: std::mem::take(&mut tab_segments),
-                    total_width: line.total_width.max(current_x),
+                    total_width: line.total_width.max(state.current_x),
                     ..line
                 };
-                underline_line_end(&mut line, cjk, &pending_spaces, current_x, pending_space_w);
+                underline_line_end(
+                    &mut line,
+                    cjk,
+                    &pending_spaces,
+                    state.current_x,
+                    pending_space_w,
+                );
                 result_lines.push(line);
-                tab_wrapped_line = false;
-                tab_line_metrics = None;
-                line_reach = 0.0;
-                prev_alignment = None;
-                current_x = 0.0;
-                is_first_line = false;
+                state.new_line();
                 pending_space_w = 0.0;
-                tab_stop_pos = None;
                 continue;
             }
 
@@ -4330,7 +4362,7 @@ pub(super) fn build_tabbed_line(
                 glued_from = None;
                 if let Some(w) = soft_tail.take() {
                     drop_soft_hyphen(&mut all_chunks, Some(w));
-                    current_x -= w;
+                    state.current_x -= w;
                 }
             }
             // Handle inline images (same pattern as build_paragraph_lines)
@@ -4341,43 +4373,39 @@ pub(super) fn build_tabbed_line(
                     // examples: a 420pt picture wraps after plain text with or
                     // without an earlier tab in a 468pt column).
                     let img_w = img.layout_size().0;
-                    if current_x > 0.0
-                        && current_x + img_w > line_max_at(is_first_line).max(line_reach)
+                    if state.current_x > 0.0
+                        && state.current_x + img_w
+                            > line_max_at(state.is_first_line).max(state.line_reach)
                     {
                         wrap_tabbed_line(
                             &mut result_lines,
                             &mut all_chunks,
                             &mut justify_from,
                             &mut tab_segments,
-                            tab_line_metrics.take(),
+                            state.tab_line_metrics.take(),
                         );
-                        tab_wrapped_line = false;
-                        line_reach = 0.0;
-                        prev_alignment = None;
-                        current_x = 0.0;
-                        is_first_line = false;
-                        tab_stop_pos = None;
+                        state.new_line();
                     }
                     all_chunks.push(WordChunk::image(
                         pdf_name,
                         run,
-                        current_x,
+                        state.current_x,
                         img,
                         effect_inline_names.get(&seg_indices[local_idx]).cloned(),
                         seen_fonts
                             .get(font_key_buf(run, &mut key_buf))
                             .map_or_else(String::new, |e| e.pdf_name.clone()),
                     ));
-                    current_x += img_w;
+                    state.current_x += img_w;
                 }
                 continue;
             }
 
             if let Some((entry, mb)) = math_box(run, seen_fonts) {
-                current_x += pending_space_w;
+                state.current_x += pending_space_w;
                 pending_space_w = 0.0;
-                all_chunks.push(WordChunk::math(entry, run, mb, current_x));
-                current_x += mb.width;
+                all_chunks.push(WordChunk::math(entry, run, mb, state.current_x));
+                state.current_x += mb.width;
                 continue;
             }
 
@@ -4454,11 +4482,11 @@ pub(super) fn build_tabbed_line(
                             pending_spaces.last().map(|s| s.run),
                             entry,
                             eff_fs,
-                            current_x,
+                            state.current_x,
                             pending_space_w,
                         ));
                     }
-                    current_x += pending_space_w;
+                    state.current_x += pending_space_w;
                     pending_space_w = 0.0;
                 }
                 // A word right after a soft hyphen on this line takes its
@@ -4474,9 +4502,9 @@ pub(super) fn build_tabbed_line(
                     && !prev_last_char
                         .zip(shown.chars().next())
                         .is_some_and(|(a, b)| breaks_between(a, b));
-                let cur_line_max = line_max_at(is_first_line);
-                let word_x = current_x - soft.unwrap_or(0.0);
-                let limit = cur_line_max.max(line_reach);
+                let cur_line_max = line_max_at(state.is_first_line);
+                let word_x = state.current_x - soft.unwrap_or(0.0);
+                let limit = cur_line_max.max(state.line_reach);
                 let may_wrap = !all_chunks.is_empty() && !is_continuation;
                 if word_x + ww > limit && may_wrap && source.ends_with(SOFT_HYPHEN) {
                     (source, shown, ww) = soft_continuation(
@@ -4496,10 +4524,10 @@ pub(super) fn build_tabbed_line(
                 // spaces after the last tab, as untabbed lines do
                 // (`SPACE_SQUEEZE`); ukrainian_municipal's "1.<tab>Надати …"
                 // line ends in "опалення" with its spaces at 93%.
-                if overflows && cjk.squeeze_spaces && cur_line_max >= line_reach {
+                if overflows && cjk.squeeze_spaces && cur_line_max >= state.line_reach {
                     let after_tab = all_chunks.get(justify_from..).unwrap_or(&[]);
                     let lead_space = after_tab.last().map_or(0.0, |last| {
-                        (current_x - last.x_offset - last.width).max(0.0)
+                        (state.current_x - last.x_offset - last.width).max(0.0)
                     });
                     let spaces = line_space_width(after_tab) + lead_space;
                     if squeeze_keeps(word_x + ww - cur_line_max, ww, lead_space, spaces)
@@ -4526,30 +4554,25 @@ pub(super) fn build_tabbed_line(
                         &mut all_chunks,
                         &mut justify_from,
                         &mut tab_segments,
-                        tab_line_metrics.take(),
+                        state.tab_line_metrics.take(),
                     );
-                    tab_wrapped_line = false;
-                    line_reach = 0.0;
-                    prev_alignment = None;
-                    current_x = 0.0;
-                    is_first_line = false;
                     // The stop that opened this segment belongs to the line
                     // just finished: the next tab resolves from the wrapped
                     // word's own end (Word keeps "Hub<tab>30<tab>$45" on the
                     // continuation line of a tab-separated inventory list).
-                    tab_stop_pos = None;
+                    state.new_line();
                     if let Some(moved) = glued_start {
                         let shift = moved[0].x_offset;
                         all_chunks.extend(moved.into_iter().map(|mut c| {
                             c.x_offset -= shift;
                             c
                         }));
-                        current_x = word_x - shift;
+                        state.current_x = word_x - shift;
                         glued_from = Some(0);
                     }
                 } else {
                     drop_soft_hyphen(&mut all_chunks, soft);
-                    current_x = word_x;
+                    state.current_x = word_x;
                 }
                 if !is_continuation {
                     glued_from = Some(all_chunks.len());
@@ -4559,12 +4582,12 @@ pub(super) fn build_tabbed_line(
                     &wr,
                     word,
                     original,
-                    current_x,
+                    state.current_x,
                     ww,
                     false,
                     cjk.compress_punct,
                 );
-                current_x += ww;
+                state.current_x += ww;
                 prev_last_char = word.chars().last();
                 soft_tail = provisional_hyphen(source, word, width);
             }
@@ -4590,8 +4613,8 @@ pub(super) fn build_tabbed_line(
 
         // For decimal/right/center tabs, text may end before the tab stop position.
         // Advance current_x past the tab stop so the next tab finds the correct stop.
-        if let Some(ts_pos) = tab_stop_pos {
-            current_x = current_x.max(ts_pos);
+        if let Some(ts_pos) = state.tab_stop_pos {
+            state.current_x = state.current_x.max(ts_pos);
         }
     }
 
@@ -4607,18 +4630,24 @@ pub(super) fn build_tabbed_line(
         let mut line = TextLine {
             justify_from: std::mem::take(&mut justify_from),
             tab_segments: std::mem::take(&mut tab_segments),
-            total_width: line.total_width.max(current_x),
+            total_width: line.total_width.max(state.current_x),
             ..line
         };
-        underline_line_end(&mut line, cjk, &pending_spaces, current_x, pending_space_w);
+        underline_line_end(
+            &mut line,
+            cjk,
+            &pending_spaces,
+            state.current_x,
+            pending_space_w,
+        );
         result_lines.push(line);
-    } else if result_lines.is_empty() || tab_wrapped_line {
+    } else if result_lines.is_empty() || state.tab_wrapped_line {
         // A wrapped tab's blank line is sized by the tabs on it, not by a
         // larger run elsewhere in the paragraph (Word examples: the tab line
         // after a 20pt picture run steps 11.8pt, as after a 10.5pt one).
         let mut line = TextLine::default();
-        if tab_wrapped_line {
-            line.hold_tabs(tab_line_metrics);
+        if state.tab_wrapped_line {
+            line.hold_tabs(state.tab_line_metrics);
         }
         result_lines.push(line);
     }
@@ -4630,8 +4659,8 @@ pub(super) fn build_tabbed_line(
 
     push_trailing_break_line(&mut result_lines, runs);
     if ends_in_spaces && let Some(line) = result_lines.last_mut().filter(|l| l.chunks.is_empty()) {
-        let width = std::mem::replace(&mut line.total_width, current_x);
-        underline_line_end(line, cjk, &pending_spaces, current_x, pending_space_w);
+        let width = std::mem::replace(&mut line.total_width, state.current_x);
+        underline_line_end(line, cjk, &pending_spaces, state.current_x, pending_space_w);
         if line.end_spaces.is_empty() {
             line.total_width = width;
         }
