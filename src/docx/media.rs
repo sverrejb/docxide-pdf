@@ -13,10 +13,15 @@ fn gif_or_tiff_to_png(data: &[u8]) -> Option<Vec<u8>> {
         f @ (image::ImageFormat::Gif | image::ImageFormat::Tiff) => f,
         _ => return None,
     };
-    encode_png(image::load_from_memory_with_format(data, fmt).ok()?)
+    let png = encode_png(image::load_from_memory_with_format(data, fmt).ok()?)?;
+    Some(match tiff_resolution(data) {
+        Some(ppi) => with_phys(png, ppi),
+        None => png,
+    })
 }
 
-/// `a:tile`: the picture repeated at `sx`/`sy` of its size (96 dpi) from the
+/// `a:tile`: the picture repeated at `sx`/`sy` of its size at its own
+/// resolution (`pixels_per_inch`) from the
 /// frame's top-left corner, offset by `tx`/`ty`, as a PNG of the frame. None
 /// (the picture stretched instead) past 4096 pixels a side.
 /// ponytail: `flip` and `algn` other than the top-left are ignored; Word
@@ -33,7 +38,11 @@ pub(super) fn tile_picture(
         None => image::load_from_memory(data).ok()?.into_rgba8(),
     };
     // Pixels per point at the tile's size, so each tile keeps its pixels.
-    let px = |axis| 96.0 / 72.0 / frac_attr(tile, axis).unwrap_or(1.0);
+    let (ppi_x, ppi_y) = pixels_per_inch(data);
+    let px = |axis| {
+        let ppi = if axis == "sx" { ppi_x } else { ppi_y };
+        ppi / 72.0 / frac_attr(tile, axis).unwrap_or(1.0)
+    };
     let (w, h) = (frame_w * px("sx"), frame_h * px("sy"));
     if !(1.0..=MAX_SIDE).contains(&w) || !(1.0..=MAX_SIDE).contains(&h) {
         return None;
@@ -180,6 +189,125 @@ fn profile_cmyk_to_rgb(icc: &[u8], ink: &[u8]) -> Option<Vec<u8>> {
     let mut rgb = vec![0; ink.len() / 4 * 3];
     transform.transform(ink, &mut rgb).ok()?;
     Some(rgb)
+}
+
+/// The resolution a picture records, which sizes a tile; 96 ppi when it
+/// records none. Tile probes through Word's online export (2026-12-21): JFIF
+/// (inch or cm), EXIF, PNG `pHYs`, BMP and TIFF resolutions are all honoured,
+/// EXIF over JFIF; aspect-only JFIF or `pHYs` and GIF tile at 96.
+fn pixels_per_inch(data: &[u8]) -> (f32, f32) {
+    recorded_resolution(data)
+        .filter(|&(x, y)| x > 0.0 && y > 0.0)
+        .unwrap_or((96.0, 96.0))
+}
+
+fn recorded_resolution(data: &[u8]) -> Option<(f32, f32)> {
+    let be = |b: &[u8]| b.iter().fold(0u32, |v, &x| v << 8 | x as u32) as f32;
+    let le = |b: &[u8]| b.iter().rev().fold(0u32, |v, &x| v << 8 | x as u32) as f32;
+    if data.starts_with(&[0xFF, 0xD8]) {
+        let mut jfif = None;
+        let mut at = 2;
+        while let Some(&[0xFF, marker, hi, lo]) = data.get(at..at + 4) {
+            let len = (hi as usize) << 8 | lo as usize;
+            let segment = data.get(at + 4..at + 2 + len)?;
+            match marker {
+                0xDA => break,
+                0xE1 if segment.starts_with(b"Exif\0\0") => {
+                    if let Some(r) = tiff_resolution(&segment[6..]) {
+                        return Some(r);
+                    }
+                }
+                0xE0 if segment.starts_with(b"JFIF\0") && segment.len() >= 12 => {
+                    let scale = match segment[7] {
+                        1 => 1.0,
+                        2 => 2.54,
+                        _ => 0.0,
+                    };
+                    jfif = Some((be(&segment[8..10]) * scale, be(&segment[10..12]) * scale));
+                }
+                _ => {}
+            }
+            at += 2 + len;
+        }
+        jfif
+    } else if data.starts_with(b"\x89PNG") {
+        let mut at = 8;
+        while let Some(head) = data.get(at..at + 8) {
+            match &head[4..] {
+                b"pHYs" => {
+                    return data
+                        .get(at + 8..at + 17)
+                        .filter(|d| d[8] == 1)
+                        .map(|d| (be(&d[..4]) * 0.0254, be(&d[4..8]) * 0.0254));
+                }
+                b"IDAT" => return None,
+                _ => at += 12 + be(&head[..4]) as usize,
+            }
+        }
+        None
+    } else if data.starts_with(b"BM") {
+        // BITMAPINFOHEADER pixels per metre.
+        let d = data.get(38..46)?;
+        Some((le(&d[..4]) * 0.0254, le(&d[4..]) * 0.0254))
+    } else {
+        tiff_resolution(data)
+    }
+}
+
+/// XResolution, YResolution and ResolutionUnit of a TIFF header's first IFD
+/// (a TIFF file, or the TIFF inside a JPEG's EXIF segment).
+fn tiff_resolution(t: &[u8]) -> Option<(f32, f32)> {
+    let little = match t.get(..4)? {
+        b"II*\0" => true,
+        b"MM\0*" => false,
+        _ => return None,
+    };
+    let num = |at: usize, n: usize| {
+        let b = t.get(at..at + n)?;
+        let fold = |v: u32, &x: &u8| v << 8 | x as u32;
+        Some(if little {
+            b.iter().rev().fold(0, fold)
+        } else {
+            b.iter().fold(0, fold)
+        })
+    };
+    let rational = |entry: usize| {
+        let at = num(entry + 8, 4)? as usize;
+        Some(num(at, 4)? as f32 / num(at + 4, 4)?.max(1) as f32)
+    };
+    let ifd = num(4, 4)? as usize;
+    let (mut x, mut y, mut unit) = (None, None, 2);
+    for i in 0..num(ifd, 2)? as usize {
+        let entry = ifd + 2 + i * 12;
+        match num(entry, 2)? {
+            282 => x = rational(entry),
+            283 => y = rational(entry),
+            296 => unit = num(entry + 8, 2)?,
+            _ => {}
+        }
+    }
+    let scale = match unit {
+        2 => 1.0,
+        3 => 2.54,
+        _ => return None,
+    };
+    Some((x? * scale, y? * scale))
+}
+
+/// `png` with a `pHYs` chunk after IHDR, so a converted TIFF keeps the
+/// resolution that sizes its tiles.
+fn with_phys(mut png: Vec<u8>, (x, y): (f32, f32)) -> Vec<u8> {
+    let mut chunk = b"pHYs".to_vec();
+    for ppi in [x, y] {
+        chunk.extend(((ppi / 0.0254).round() as u32).to_be_bytes());
+    }
+    chunk.push(1);
+    let mut bytes = 9u32.to_be_bytes().to_vec();
+    bytes.extend(&chunk);
+    bytes.extend(crc32fast::hash(&chunk).to_be_bytes());
+    // The 8-byte signature, then the 25-byte IHDR chunk.
+    png.splice(33..33, bytes);
+    png
 }
 
 fn encode_png(img: image::DynamicImage) -> Option<Vec<u8>> {
@@ -421,5 +549,77 @@ mod tests {
             .get_pixel(8, 8)
             .0;
         assert!(max_off(px, LOGO_BLUE) <= 4, "{px:?}");
+    }
+
+    #[test]
+    fn tiles_follow_the_pictures_own_resolution() {
+        let mut jpeg = Vec::new();
+        jpeg_encoder::Encoder::new(&mut jpeg, 90)
+            .encode(&[0u8; 30 * 30 * 3], 30, 30, jpeg_encoder::ColorType::Rgb)
+            .unwrap();
+        // JFIF units 1 (dpi), 150 × 150.
+        jpeg[13..18].copy_from_slice(&[1, 0, 150, 0, 150]);
+        assert_eq!(super::pixels_per_inch(&jpeg), (150.0, 150.0));
+        let doc = r#"<a:tile xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" sx="50000" sy="50000"/>"#;
+        let xml = roxmltree::Document::parse(doc).unwrap();
+        // 72 pt at 150 ppi and 50%: 300 canvas pixels, 10 tiles of 30 px.
+        let (_, w, h) = super::tile_picture(&jpeg, xml.root_element(), 72.0, 72.0).unwrap();
+        assert_eq!((w, h), (300, 300));
+        assert_eq!(super::pixels_per_inch(b"\x89PNG\r\n\x1a\n"), (96.0, 96.0));
+    }
+
+    #[test]
+    fn tiff_and_exif_resolution_in_either_byte_order() {
+        // One IFD: XResolution, YResolution (rationals at 50 and 58), unit cm.
+        let tiff = |little: bool| {
+            let n16 = |v: u16| {
+                if little {
+                    v.to_le_bytes()
+                } else {
+                    v.to_be_bytes()
+                }
+                .to_vec()
+            };
+            let n32 = |v: u32| {
+                if little {
+                    v.to_le_bytes()
+                } else {
+                    v.to_be_bytes()
+                }
+                .to_vec()
+            };
+            let mut t = if little {
+                b"II*\0".to_vec()
+            } else {
+                b"MM\0*".to_vec()
+            };
+            t.extend(n32(8));
+            t.extend(n16(3));
+            for (tag, kind, value) in [(282u16, 5u16, 50u32), (283, 5, 58)] {
+                t.extend([n16(tag), n16(kind), n32(1), n32(value)].concat());
+            }
+            t.extend([n16(296), n16(3), n32(1), n16(3), n16(0)].concat());
+            t.extend(n32(0));
+            for _ in 0..2 {
+                t.extend([n32(118), n32(2)].concat());
+            }
+            t
+        };
+        for little in [true, false] {
+            assert_eq!(
+                super::tiff_resolution(&tiff(little)),
+                Some((149.86, 149.86))
+            );
+        }
+        // The same IFD as EXIF in a JPEG that also says JFIF 72 dpi: EXIF wins.
+        let mut exif = b"Exif\0\0".to_vec();
+        exif.extend(tiff(false));
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE0, 0, 16];
+        jpeg.extend(b"JFIF\0\x01\x01\x01\0\x48\0\x48\0\0");
+        jpeg.extend([0xFF, 0xE1]);
+        jpeg.extend(((exif.len() + 2) as u16).to_be_bytes());
+        jpeg.extend(exif);
+        jpeg.extend([0xFF, 0xDA, 0, 2]);
+        assert_eq!(super::pixels_per_inch(&jpeg), (149.86, 149.86));
     }
 }

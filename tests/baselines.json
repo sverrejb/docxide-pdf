@@ -3559,8 +3559,8 @@
     "a11y_text": 1.0
   },
   "cases/cmyk-jpeg-reflection-tile-noprofile": {
-    "jaccard": 0.6674,
-    "ssim": 0.8043,
+    "jaccard": 0.7712,
+    "ssim": 0.9799,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -3569,8 +3569,8 @@
     "a11y_text": 1.0
   },
   "cases/cmyk-jpeg-reflection-tile-swop": {
-    "jaccard": 0.6676,
-    "ssim": 0.8055,
+    "jaccard": 0.7713,
+    "ssim": 0.9816,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -10022,6 +10022,16 @@
     "a11y_missing": 0,
     "ua_deficit": 0,
     "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "cases/tile-picture-resolution": {
+    "jaccard": 0.9971,
+    "ssim": 0.963,
+    "text_boundary": 1.0,
+    "ua_fail": 3,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.6765,
     "a11y_text": 1.0
   },
   "cases/toc-placeholder": {

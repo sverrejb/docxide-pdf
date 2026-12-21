@@ -1059,10 +1059,6 @@ Open queue from the large-corpus and focus-fixture rounds:
   are dropped; a WMF stored as `image1.bin` is not drawn; `c:title` with no
   `c:tx` and `autoTitleDeleted=0` should draw "Chart Title".
 
-- Tiled picture fills (`docx/media.rs` `tile_picture`) size each tile as
-  if the picture were 96 ppi; Word uses the picture's own resolution (the
-  150 dpi logo in cases/cmyk-jpeg-reflection-tile-* tiles at 591/150 in ×
-  sx, ours at 591/96 in × sx, so our tile is 1.56× too large).
 - An inline picture's reflection: Word shows only a strip about 12pt tall
   below the picture in cases/cmyk-jpeg-reflection-tile-* (the empty
   paragraphs after it are not covered); we draw the full mirrored picture.

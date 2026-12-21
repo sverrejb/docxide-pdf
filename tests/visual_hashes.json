@@ -1244,10 +1244,10 @@
     "ea684e516a84c2d6ede12b3b6592b1792c3ab71c75a125de190212923f997625"
   ],
   "cases/cmyk-jpeg-reflection-tile-noprofile": [
-    "54fbc314d1b1042a2073529e328eee70ca125a1aa13958e2d1ea434c467007f7"
+    "12f6471c92d13e384169836f58fad3832160c024f843766976d3d1df4ddab5c0"
   ],
   "cases/cmyk-jpeg-reflection-tile-swop": [
-    "59d4e1ecffd66753734def14234cdc6187d1573d70cbc0dc5130eb59efcc7499"
+    "e0cb1ab5ecbc9bc815efe192aa2ce87cb98860b17282abe07237dba80477a19a"
   ],
   "cases/cmyk-jpeg-tile-generic-profile": [
     "f7b9d9d7da52cd3c499b76a840055602253e3aca3dc01235babe95d99baa1c10"
@@ -3515,6 +3515,10 @@
     "2881eeeaf2677879f5a7e3d3c00610ce266a1e02b3589d2a5f24b80ea9428044",
     "1b865b3602769d238bbba77fa3f48edc6250c306a2b1b5cc77eb510a3febaec1",
     "27b994d3a9afeb07a6057b9c0b24727c69e5b519a4f42b442a2319cbb916e1bc"
+  ],
+  "cases/tile-picture-resolution": [
+    "92a3ef34c3d357599d1cbc0c6772969116a22962264b6965de51de7733f347f3",
+    "bfdc334fcf5c794d329aefb2d766c3097c284c05a4ee0ce39f106128fa66fd43"
   ],
   "cases/toc-placeholder": [
     "2964fc438463a147842a017db257957a485c657bfbb7b1dde20ca39d1d44ca64"

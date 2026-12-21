@@ -50,6 +50,8 @@ zune-jpeg = "0.5.5"
 zune-core = { version = "0.5", default-features = false }
 # Already in the tree through `image`; reads the CMYK profiles of effects and fills.
 moxcms = "0.7"
+# Already in the tree through `png`; checksums the pHYs chunk a converted TIFF keeps.
+crc32fast = "1"
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }

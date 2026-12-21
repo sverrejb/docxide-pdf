@@ -279,6 +279,7 @@ name = "docxide-pdf"
 version = "0.23.3"
 dependencies = [
  "clap",
+ "crc32fast",
  "env_logger",
  "fast_image_resize",
  "image",
