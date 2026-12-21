@@ -3558,6 +3558,35 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "cases/cmyk-jpeg-reflection-tile-noprofile": {
+    "jaccard": 0.6674,
+    "ssim": 0.8043,
+    "text_boundary": 1.0,
+    "ua_fail": 3,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.875,
+    "a11y_text": 1.0
+  },
+  "cases/cmyk-jpeg-reflection-tile-swop": {
+    "jaccard": 0.6676,
+    "ssim": 0.8055,
+    "text_boundary": 1.0,
+    "ua_fail": 3,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.875,
+    "a11y_text": 1.0
+  },
+  "cases/cmyk-jpeg-tile-generic-profile": {
+    "jaccard": 0.9988,
+    "ssim": 0.9999,
+    "ua_fail": 3,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.8,
+    "a11y_text": 1.0
+  },
   "cases/connector-paragraph-anchor-0": {
     "jaccard": 0.994,
     "ssim": 0.9989,

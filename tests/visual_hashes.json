@@ -1243,6 +1243,15 @@
     "9469d62224032c3b0e63691071799b71b01148680162174e57a2f11fdcb3077d",
     "ea684e516a84c2d6ede12b3b6592b1792c3ab71c75a125de190212923f997625"
   ],
+  "cases/cmyk-jpeg-reflection-tile-noprofile": [
+    "54fbc314d1b1042a2073529e328eee70ca125a1aa13958e2d1ea434c467007f7"
+  ],
+  "cases/cmyk-jpeg-reflection-tile-swop": [
+    "59d4e1ecffd66753734def14234cdc6187d1573d70cbc0dc5130eb59efcc7499"
+  ],
+  "cases/cmyk-jpeg-tile-generic-profile": [
+    "f7b9d9d7da52cd3c499b76a840055602253e3aca3dc01235babe95d99baa1c10"
+  ],
   "cases/connector-paragraph-anchor-0": [
     "8ec865c3fa40b911d762b9318ea5c94d5eb9d983eaf6247a57c467c351cda6b7"
   ],
