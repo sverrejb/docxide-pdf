@@ -566,15 +566,9 @@ fn draw_chart_series(
                 }
             }
         }
-        ChartType::Pie
-        | ChartType::Doughnut { .. }
-        | ChartType::Radar
-        | ChartType::Waterfall { .. }
-        | ChartType::Funnel
-        | ChartType::Treemap
-        | ChartType::Sunburst
-        | ChartType::BoxWhisker { .. }
-        | ChartType::Pareto => unreachable!(),
+        ChartType::Pie | ChartType::Doughnut { .. } | ChartType::Radar | ChartType::Ex { .. } => {
+            unreachable!()
+        }
     }
     labels
 }
@@ -753,7 +747,7 @@ pub(super) fn render_chart(
         content.restore_state();
     }
 
-    if c.ex_text.is_some() {
+    if matches!(c.chart_type, ChartType::Ex { .. }) {
         charts_ex::render(chart, content, x, y, label_font_key, label_font);
         return;
     }

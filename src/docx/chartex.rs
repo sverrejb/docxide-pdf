@@ -3,7 +3,7 @@
 //! chart model. Histograms become column charts of their bins.
 
 use crate::model::{
-    BarGrouping, CHARTEX_GRID, Chart, ChartAxis, ChartExText, ChartLegend, ChartSeries, ChartText,
+    CHARTEX_GRID, Chart, ChartAxis, ChartExKind, ChartExText, ChartLegend, ChartSeries, ChartText,
     ChartType, LegendPosition,
 };
 
@@ -204,7 +204,7 @@ pub(super) fn parse_chartex_space(
 
     let leaves = data.levels.first().cloned().unwrap_or_default();
     let mut box_index: Option<Vec<f32>> = None;
-    let (chart_type, labels, values) = match layout {
+    let (kind, labels, values) = match layout {
         "waterfall" => {
             let totals = layout_pr
                 .and_then(|p| cx(p, "subtotals"))
@@ -214,11 +214,15 @@ pub(super) fn parse_chartex_space(
                         .collect()
                 })
                 .unwrap_or_default();
-            (ChartType::Waterfall { totals }, leaves, data.values.clone())
+            (
+                ChartExKind::Waterfall { totals },
+                leaves,
+                data.values.clone(),
+            )
         }
-        "funnel" => (ChartType::Funnel, leaves, data.values.clone()),
-        "treemap" => (ChartType::Treemap, leaves, data.values.clone()),
-        "sunburst" => (ChartType::Sunburst, leaves, data.values.clone()),
+        "funnel" => (ChartExKind::Funnel, leaves, data.values.clone()),
+        "treemap" => (ChartExKind::Treemap, leaves, data.values.clone()),
+        "sunburst" => (ChartExKind::Sunburst, leaves, data.values.clone()),
         "boxWhisker" => {
             // One box per distinct category; each point keeps its box's index
             // in `x_values`.
@@ -237,16 +241,13 @@ pub(super) fn parse_chartex_space(
                 .and_then(|s| s.attribute("quartileMethod"))
                 != Some("inclusive");
             (
-                ChartType::BoxWhisker { exclusive },
+                ChartExKind::BoxWhisker { exclusive },
                 boxes,
                 data.values.clone(),
             )
         }
         "clusteredColumn" => {
-            let column = ChartType::Bar {
-                horizontal: false,
-                grouping: BarGrouping::Clustered,
-            };
+            let column = ChartExKind::Histogram;
             match layout_pr.and_then(|p| cx(p, "binning")) {
                 Some(binning) => {
                     let (labels, counts) = histogram(&data.values, binning);
@@ -258,7 +259,7 @@ pub(super) fn parse_chartex_space(
                         leaves.into_iter().zip(data.values.clone()).collect();
                     pts.sort_by(|a, b| b.1.total_cmp(&a.1));
                     let (labels, values) = pts.into_iter().unzip();
-                    (ChartType::Pareto, labels, values)
+                    (ChartExKind::Pareto, labels, values)
                 }
                 None => (column, leaves, data.values.clone()),
             }
@@ -270,7 +271,10 @@ pub(super) fn parse_chartex_space(
         position: super::charts::legend_position(l.attribute("pos"), LegendPosition::Bottom),
     });
     Some(Chart {
-        chart_type,
+        chart_type: ChartType::Ex {
+            kind,
+            text: style_text(style, theme),
+        },
         series: vec![ChartSeries {
             label,
             values,
@@ -297,7 +301,6 @@ pub(super) fn parse_chartex_space(
         frame: Some(CHARTEX_GRID),
         view_3d: None,
         parent_labels: data.levels.get(1).cloned().unwrap_or_default(),
-        ex_text: Some(style_text(style, theme)),
     })
 }
 

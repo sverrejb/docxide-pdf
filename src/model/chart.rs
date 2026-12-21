@@ -53,8 +53,18 @@ pub enum ChartType {
         hole_size_pct: f32,
     },
     Radar,
-    /// Office 2016 charts. A waterfall's `totals` are the points drawn
-    /// from zero as running totals.
+    /// An Office 2016 chart, with its text, which Word takes from the
+    /// chartStyle part.
+    Ex {
+        kind: ChartExKind,
+        text: ChartExText,
+    },
+}
+
+#[derive(Clone)]
+pub enum ChartExKind {
+    /// A waterfall's `totals` are the points drawn from zero as running
+    /// totals.
     Waterfall {
         totals: Vec<usize>,
     },
@@ -68,6 +78,19 @@ pub enum ChartType {
     },
     /// Bars sorted largest first under the line of their cumulative share.
     Pareto,
+    /// `clusteredColumn`: a histogram's bins, or plain columns when it has
+    /// no binning.
+    Histogram,
+}
+
+impl ChartExKind {
+    /// Legend names Word supplies itself rather than reading from the data.
+    pub fn fixed_legend(&self) -> &'static [&'static str] {
+        match self {
+            ChartExKind::Waterfall { .. } => &WATERFALL_LEGEND,
+            _ => &[],
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -113,8 +136,6 @@ pub struct Chart {
     pub view_3d: Option<View3D>,
     /// A treemap's or sunburst's outer category of each point.
     pub parent_labels: Vec<String>,
-    /// An Office 2016 chart's text, which Word takes from the chartStyle part.
-    pub ex_text: Option<ChartExText>,
 }
 
 /// Size and colour of one kind of chart text.

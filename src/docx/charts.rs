@@ -298,7 +298,6 @@ fn parse_chart_space(
             .any(|t| type_node.has_tag_name((CHART_NS, *t)))
             .then(|| parse_view_3d(chart_node, plot_area, type_node)),
         parent_labels: Vec::new(),
-        ex_text: None,
     })
 }
 

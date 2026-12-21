@@ -13,8 +13,8 @@ use pdf_writer::types::{LineCapStyle, LineJoinStyle};
 
 use crate::fonts::FontEntry;
 use crate::model::{
-    CHARTEX_GRID as GRID, Chart, ChartExText, ChartText, ChartType, InlineChart, LegendPosition,
-    WATERFALL_LEGEND,
+    CHARTEX_GRID as GRID, Chart, ChartExKind, ChartExText, ChartText, ChartType, InlineChart,
+    LegendPosition,
 };
 
 use super::chart_legend::{SwatchStyle, render_swatch};
@@ -150,9 +150,10 @@ pub(super) fn render(
     font: Option<&FontEntry>,
 ) {
     let c = &chart.chart;
-    let (Some(text), Some(series)) = (c.ex_text, c.series.first()) else {
+    let (ChartType::Ex { kind, text }, Some(series)) = (&c.chart_type, c.series.first()) else {
         return;
     };
+    let text = *text;
     let (w, h) = (chart.display_width, chart.display_height);
     let asc = font.and_then(|f| f.plain_ascender_ratio).unwrap_or(0.9);
     let line = font.and_then(|f| f.plain_line_h_ratio).unwrap_or(1.15);
@@ -183,13 +184,14 @@ pub(super) fn render(
         plot.top = baseline - pen.desc * text.title.size - TITLE_GAP;
     }
 
-    let legend: Vec<(&str, [u8; 3])> = match c.chart_type {
-        ChartType::Waterfall { .. } => WATERFALL_LEGEND
+    let legend: Vec<(&str, [u8; 3])> = match kind {
+        ChartExKind::Waterfall { .. } => kind
+            .fixed_legend()
             .iter()
             .enumerate()
             .map(|(i, n)| (*n, accents[i % accents.len()]))
             .collect(),
-        ChartType::Treemap | ChartType::Sunburst => groups
+        ChartExKind::Treemap | ChartExKind::Sunburst => groups
             .iter()
             .enumerate()
             .map(|(i, (n, _))| (*n, accents[i % accents.len()]))
@@ -217,15 +219,16 @@ pub(super) fn render(
 
     let ctx = Ctx {
         c,
+        kind,
         pen: &pen,
         text: &text,
         accents,
         labels,
     };
-    match c.chart_type {
-        ChartType::Funnel => draw_funnel(content, &ctx, plot),
-        ChartType::Treemap => draw_treemap(content, &ctx, plot, &groups),
-        ChartType::Sunburst => draw_sunburst(content, &ctx, plot, &groups),
+    match kind {
+        ChartExKind::Funnel => draw_funnel(content, &ctx, plot),
+        ChartExKind::Treemap => draw_treemap(content, &ctx, plot, &groups),
+        ChartExKind::Sunburst => draw_sunburst(content, &ctx, plot, &groups),
         _ => draw_axis_chart(content, &ctx, plot),
     }
 
@@ -276,6 +279,7 @@ pub(super) fn render(
 /// What every chart type's drawing reads.
 struct Ctx<'a> {
     c: &'a Chart,
+    kind: &'a ChartExKind,
     pen: &'a Pen<'a>,
     text: &'a ChartExText,
     accents: &'a [[u8; 3]],
@@ -409,6 +413,7 @@ fn box_stats(mut pts: Vec<f32>, exclusive: bool) -> Option<BoxStats> {
 fn draw_axis_chart(content: &mut Content, ctx: &Ctx, bx: Rect) {
     let Ctx {
         c,
+        kind,
         pen,
         text,
         labels,
@@ -416,16 +421,16 @@ fn draw_axis_chart(content: &mut Content, ctx: &Ctx, bx: Rect) {
     } = *ctx;
     let series = &c.series[0];
     let values = &series.values;
-    let waterfall = matches!(c.chart_type, ChartType::Waterfall { .. });
-    let bars = match &c.chart_type {
-        ChartType::Waterfall { totals } => waterfall_steps(values, totals),
+    let waterfall = matches!(kind, ChartExKind::Waterfall { .. });
+    let bars = match kind {
+        ChartExKind::Waterfall { totals } => waterfall_steps(values, totals),
         _ => values
             .iter()
             .map(|&v| (v.min(0.0), v.max(0.0), Step::Increase))
             .collect(),
     };
-    let boxes: Vec<BoxStats> = match c.chart_type {
-        ChartType::BoxWhisker { exclusive } => {
+    let boxes: Vec<BoxStats> = match *kind {
+        ChartExKind::BoxWhisker { exclusive } => {
             let mut pts = vec![Vec::new(); labels.len()];
             let index = series.x_values.as_deref().unwrap_or(&[]);
             for (&v, &b) in values.iter().zip(index) {
@@ -466,7 +471,7 @@ fn draw_axis_chart(content: &mut Content, ctx: &Ctx, bx: Rect) {
         .map(|l| pen.width(l, text.axis))
         .fold(0.0, f32::max);
 
-    let pareto = matches!(c.chart_type, ChartType::Pareto);
+    let pareto = matches!(kind, ChartExKind::Pareto);
     // A pareto's two label columns each keep 6.6pt inside the box, and its
     // share labels start 6.75pt right of the plot (9pt probe).
     // ponytail: Word's pareto plot also starts 1.2pt lower than the other
