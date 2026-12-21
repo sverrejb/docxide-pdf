@@ -1357,17 +1357,10 @@ Backlog:
 Each is a larger change; every entry says what it buys and what it risks.
 All are meant to keep output identical unless the entry says otherwise.
 
-- **Change bars out of thread-local state** (`pdf/line_render.rs` `CHANGE_BARS` /
-  `BAR_EXTENSION`). Today `mod.rs` sets and clears the extension around each
-  paragraph (3 set sites, 2 clears), bars are flushed by `take_change_bars`
-  per page in `flush_page`, at render start, after footnotes and after
-  headers/footers, and `table.rs` brackets each row with `change_bars_len` /
-  `collapse_change_bars_from` (3 copies). Forgetting a pair fails silently
-  (bars on the wrong page or none). Change: a `ChangeBars { bars, extension }`
-  on `PageBuilder`, or `&mut` into `render_paragraph_lines` (10 callers). The
-  ponytail note's own trigger ("until headers want bars") has fired:
-  75e8b967b added them. Medium size, markup view only, low risk; do it
-  before the next markup feature.
+- Change bars (markup view): endnote bars are collected by the header/footer
+  pass and drawn on the first page's header stream, not the endnotes' page;
+  text-box ghost passes (outline, shadow, temporary recording) still record
+  bars into the real `PageBuilder::change_bars`. No fixture shows either.
 - **Split paragraphs share the paragraph ending** (`pdf/mod.rs`, the split
   path returns early around line 6358). It copies page-break-after handling
   and leading/trailing float rendering, and does not run the shared ending's
@@ -1404,29 +1397,12 @@ All are meant to keep output identical unless the entry says otherwise.
   Change: `VRelativeFrom::region(sp) -> (top, bottom)` used by every
   non-paragraph anchor. Small to medium; `(H+h)/2` vs `H-(H-h)/2` can differ
   in the last f32 bit, so check the visual hashes.
-- **`render_floating_images` by `(index, &fi)`** (`pdf/paragraph.rs` `float_subset`).
-  The split path clones its floats and re-keys two name maps only because
-  the renderer keys XObject names by position. Change: take index/float
-  pairs or a predicate. Small to medium, output identical.
-- **Per-line layout state with one reset** (`pdf/layout.rs` line builders).
-  Each new-line site resets ~6 fields by hand (`current_x`, `line_reach`,
-  `is_first_line`, `tab_line_metrics`, …) and the tab-wrap site a different
-  set; `tab_stop_pos = None` now sits at three sites. Change: a `LineState`
-  struct with `new_line()`. Medium, output identical; prevents the next
-  forgotten field.
 - **Typed cell width** (`docx/tables.rs` `tcW`, `model/table.rs`). `width`
   holds pct values misread as twips ("25%" → 0.005) next to `width_pct`,
   which the layout uses; `apply_pct_width`'s proportional scaling relies on
   the misread values. Change: parse `tcW` into `Dxa | Pct | Auto`. Large and
   output-moving (cells written as `NN%` start reading right); worth it when
   pct-width tables next misbehave.
-- **chartEx as one chart-type variant** (`model/chart.rs`, `pdf/charts.rs`,
-  `pdf/fonts.rs`). chartEx is detected by `ex_text.is_some()`, the six chartEx
-  variants are `unreachable!()` in the 2-D renderer, and histograms are typed
-  as `Bar` (`docx/chartex.rs`; they never reach the bar renderer). Change:
-  `ChartType::Ex { kind, text }` dispatched like Pie and Radar; `fonts.rs`
-  then reads the title font and waterfall legend names from the model
-  instead of re-deriving them. Medium, output identical.
 - **chartEx legend through `render_chart_legend`** (`pdf/charts_ex.rs`
   ~185–275 is a second legend engine: own key/gap constants, row centring,
   right column; it imports only `render_swatch`). Change: let
@@ -1469,15 +1445,6 @@ All are meant to keep output identical unless the entry says otherwise.
 
 ## Test harness and tooling
 
-- Fixture discovery takes every directory under `tests/fixtures/<group>/`,
-  dot-directories included: a shell whose cwd sat in `tests/fixtures` left
-  Claude Code's `.claude/.cc-writes` there, and the suite failed with
-  "conversion failed in: .claude/.cc-writes". Skip names starting with `.`.
-- `tools/corpus_score.py`: `raster()` calls `mkdir(parents=True)` without
-  `exist_ok`, so two runs sharing `_refpng` crash with FileExistsError; and
-  there is no way to score a chosen handful of documents across corpus groups
-  (bench #188 work used a throwaway wrapper around `score()`). An
-  `--only <group/prefix>...` flag would cover it.
 - Palette comparison (`tests/suite/palette_comparison.rs`, opt-in): not a
   baseline and not on the comparison site yet. Decide after some use whether
   it earns a baseline column. Greedy transport approximates the earth mover's
