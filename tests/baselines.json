@@ -3788,6 +3788,10 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "cases/cover-page-numpages": {
+    "jaccard": 0.8794,
+    "ssim": 0.9261
+  },
   "cases/deleted-cell-opens-markup-pane": {
     "jaccard": 0.9117,
     "ssim": 0.9542,

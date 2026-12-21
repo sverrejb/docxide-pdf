@@ -1319,6 +1319,11 @@
   "cases/continuous-context-frame1-same1-ctx1": [
     "2b18dfbd95566177b2ceef42f49661166d8f9f6ee6335c54aa97b6b68c3d05c9"
   ],
+  "cases/cover-page-numpages": [
+    "01f305b22bf4a6ecf1dae376621efc2c5fce7532517467272982d5b04fff929a",
+    "19438a03974cdee3d330b263a0d378bf6f99805bfa1c0ae23f503256e00c46ea",
+    "d44e5004d7510e4b5f58fea630fb3cf29eea3339d51d00f526a6294d461603a7"
+  ],
   "cases/deleted-cell-opens-markup-pane": [
     "2d505b43536a1ca28f2905316a22de20d809c9069d7142f3f7f4a4bb0726bc8d"
   ],
