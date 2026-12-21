@@ -310,6 +310,7 @@ pub(super) fn render_page_footnotes(
     margin_bottom: f32,
     text_width: f32,
     gradient_specs: &mut Vec<super::GradientSpec>,
+    change_bars: &mut super::layout::ChangeBars,
     notes: NoteTagger<'_>,
 ) -> Vec<(u32, f32)> {
     if fn_ids.is_empty() {
@@ -342,6 +343,7 @@ pub(super) fn render_page_footnotes(
         margin_left,
         text_width,
         gradient_specs,
+        change_bars,
         notes,
     )
 }
@@ -436,6 +438,7 @@ pub(super) fn render_flowed_footnotes(
     cols: &[(f32, f32)],
     margin_bottom: f32,
     gradient_specs: &mut Vec<super::GradientSpec>,
+    change_bars: &mut super::layout::ChangeBars,
     notes: NoteTagger<'_>,
 ) -> Vec<(u32, f32)> {
     let width = cols.first().map_or(0.0, |c| c.1);
@@ -462,6 +465,7 @@ pub(super) fn render_flowed_footnotes(
             col.0,
             col.1,
             gradient_specs,
+            change_bars,
             NoteTagger {
                 tags: &mut *notes.tags,
                 page: notes.page,
@@ -505,6 +509,7 @@ pub(super) fn render_endnotes_inline(
     margin_left: f32,
     text_width: f32,
     gradient_specs: &mut Vec<super::GradientSpec>,
+    change_bars: &mut super::layout::ChangeBars,
     notes: NoteTagger<'_>,
 ) -> Vec<(u32, f32)> {
     if en_ids.is_empty() {
@@ -534,6 +539,7 @@ pub(super) fn render_endnotes_inline(
         margin_left,
         text_width,
         gradient_specs,
+        change_bars,
         notes,
     )
 }
@@ -549,6 +555,7 @@ fn render_notes_downward(
     margin_left: f32,
     text_width: f32,
     gradient_specs: &mut Vec<super::GradientSpec>,
+    change_bars: &mut super::layout::ChangeBars,
     notes: NoteTagger<'_>,
 ) -> Vec<(u32, f32)> {
     // Top of each note drawn, for the link from its reference mark.
@@ -622,6 +629,7 @@ fn render_notes_downward(
                 np.hanging,
                 ctx.fonts,
                 gradient_specs,
+                change_bars,
                 RenderOpts {
                     first_line_index: from,
                     link_tags: Some(LinkTagger::new(notes.tags, notes.page, p)),

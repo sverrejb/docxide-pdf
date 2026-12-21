@@ -437,6 +437,7 @@ pub(super) fn render_simple_textbox(
     tb_y_top: f32,
     ctx: &RenderContext,
     gradient_specs: &mut Vec<super::GradientSpec>,
+    change_bars: &mut super::layout::ChangeBars,
     links: &mut Vec<LinkAnnotation>,
     // Tags the box's part of its story in a Sect of the cell.
     tagger: Option<&mut CellTagger<'_>>,
@@ -528,7 +529,7 @@ pub(super) fn render_simple_textbox(
         links,
         tag,
     };
-    render_textbox_paragraphs(&text, pass, content, ctx, gradient_specs);
+    render_textbox_paragraphs(&text, pass, content, ctx, gradient_specs, change_bars);
     if clip {
         content.restore_state();
     }

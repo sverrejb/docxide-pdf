@@ -976,8 +976,6 @@ fn render_pass(
     // Bare wasm has no clock: no timings there.
     #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     let t0 = std::time::Instant::now();
-    // Bars collected by a previous pass (headers, footers) must not leak in.
-    layout::take_change_bars();
     // The XObjects a previous pass recorded have other object numbers.
     canvas::with_session(|session| {
         session.xobjects.clear();
@@ -2083,6 +2081,7 @@ fn render_pass(
                 flow_cols,
                 bottom,
                 &mut state.pb.all_gradient_specs[page_idx],
+                &mut state.pb.change_bars,
                 tagging::NoteTagger {
                     tags: &mut state.pb.tags,
                     page: page_idx,
@@ -2114,6 +2113,7 @@ fn render_pass(
                 bottom,
                 col.1,
                 &mut state.pb.all_gradient_specs[page_idx],
+                &mut state.pb.change_bars,
                 tagging::NoteTagger {
                     tags: &mut state.pb.tags,
                     page: page_idx,
@@ -2129,7 +2129,7 @@ fn render_pass(
         }
         // Footnotes render after the body's bars were drawn; theirs would
         // otherwise all fall to the first page's header pass.
-        let note_bars = layout::take_change_bars();
+        let note_bars = state.pb.change_bars.take();
         draw_change_bars(
             content,
             &note_bars,
@@ -2148,6 +2148,7 @@ fn render_pass(
                 content_sp.margin_left,
                 text_width,
                 &mut state.pb.all_gradient_specs[page_idx],
+                &mut state.pb.change_bars,
                 tagging::NoteTagger {
                     tags: &mut state.pb.tags,
                     page: page_idx,
@@ -2299,6 +2300,7 @@ fn render_pass(
                 is_header,
                 &pc,
                 &mut state.pb.all_gradient_specs[page_idx],
+                &mut state.pb.change_bars,
                 &mut state.pb.all_links[page_idx],
             );
             has_hf = true;
@@ -2307,7 +2309,7 @@ fn render_pass(
         // The header's and footer's own revised lines bar at the same x
         // (Word for Mac probe p09: bars beside the header's and footer's
         // inserted text at 54pt, like the body's).
-        let hf_bars = layout::take_change_bars();
+        let hf_bars = state.pb.change_bars.take();
         if !hf_bars.is_empty() {
             draw_change_bars(&mut hf, &hf_bars, sp, doc.mirror_margins, page_idx);
             has_hf = true;

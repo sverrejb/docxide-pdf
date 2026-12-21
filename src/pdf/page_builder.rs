@@ -288,6 +288,9 @@ pub(super) struct PageBuilder {
     /// Separator lines on the current page: (x positions, top y, bottom y).
     col_seps: Vec<(Vec<f32>, f32, f32)>,
     pub(super) all_col_seps: Vec<Vec<(Vec<f32>, f32, f32)>>,
+    /// Markup view: one sink for every revised line drawn in this pass
+    /// (body, cells, text boxes, notes, headers and footers).
+    pub(super) change_bars: layout::ChangeBars,
     /// Per page, (bottom, top) of each revised line (markup view).
     pub(super) all_change_bars: Vec<Vec<(f32, f32)>>,
     /// Summed heights of the current region's finished columns on this page.
@@ -419,6 +422,7 @@ impl PageBuilder {
             region_sep_xs: Vec::new(),
             col_seps: Vec::new(),
             all_col_seps: Vec::new(),
+            change_bars: Default::default(),
             all_change_bars: Vec::new(),
             col_heights: 0.0,
             top_suppressed: 0.0,
@@ -568,7 +572,7 @@ impl PageBuilder {
         ));
         self.push_col_seps(self.slot_top);
         self.all_col_seps.push(std::mem::take(&mut self.col_seps));
-        self.all_change_bars.push(layout::take_change_bars());
+        self.all_change_bars.push(self.change_bars.take());
         self.top_suppressed = 0.0;
         self.all_styleref.push(self.styleref_running.clone());
         self.all_first_styleref

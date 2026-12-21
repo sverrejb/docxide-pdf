@@ -1280,6 +1280,7 @@ pub(super) fn render_header_footer(
     is_header: bool,
     pc: &HfPageContext,
     gradient_specs: &mut Vec<super::GradientSpec>,
+    change_bars: &mut super::layout::ChangeBars,
     // The page's header/footer links; the text stays an artifact.
     links: &mut Vec<LinkAnnotation>,
 ) {
@@ -1329,6 +1330,7 @@ pub(super) fn render_header_footer(
                     sub.styleref_values,
                     sub.page_num_format,
                     gradient_specs,
+                    change_bars,
                     links,
                     is_header,
                 );
@@ -1344,6 +1346,7 @@ pub(super) fn render_header_footer(
                     &sub,
                     cursor_y,
                     gradient_specs,
+                    change_bars,
                     links,
                 );
                 // Frame paragraphs are out-of-flow: do not advance cursor_y
@@ -1555,6 +1558,7 @@ pub(super) fn render_header_footer(
                             anchor_top(tb.on_line),
                             &sub,
                             gradient_specs,
+                            change_bars,
                             links,
                         );
                     }
@@ -1838,6 +1842,7 @@ pub(super) fn render_header_footer(
                     text_hanging,
                     ctx.fonts,
                     gradient_specs,
+                    change_bars,
                     RenderOpts {
                         line_geometry: hdr_line_geom.as_deref(),
                         line_grid: Some(super::layout::LineGrid::new(
@@ -1889,6 +1894,7 @@ fn render_hf_frame_paragraph(
     sub: &HfSubstitution,
     cursor_y: f32,
     gradient_specs: &mut Vec<super::GradientSpec>,
+    change_bars: &mut super::layout::ChangeBars,
     links: &mut Vec<LinkAnnotation>,
 ) {
     let text_width = sp.text_width();
@@ -1973,6 +1979,7 @@ fn render_hf_frame_paragraph(
         0.0,
         ctx.fonts,
         gradient_specs,
+        change_bars,
         RenderOpts::default(),
     );
 }
@@ -1987,6 +1994,7 @@ fn render_hf_textbox(
     anchor_top: f32,
     sub: &HfSubstitution,
     gradient_specs: &mut Vec<super::GradientSpec>,
+    change_bars: &mut super::layout::ChangeBars,
     links: &mut Vec<LinkAnnotation>,
 ) {
     let text_width = sp.text_width();
@@ -2164,6 +2172,7 @@ fn render_hf_textbox(
                 content,
                 ctx,
                 gradient_specs,
+                change_bars,
                 links,
                 None,
                 Some(sub),
@@ -2250,6 +2259,7 @@ fn render_hf_textbox(
             0.0,
             ctx.fonts,
             gradient_specs,
+            change_bars,
             RenderOpts {
                 line_grid,
                 ..Default::default()

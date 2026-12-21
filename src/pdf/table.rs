@@ -177,6 +177,7 @@ fn render_cell_content(
     cm: &CellMargins,
     ctx: &RenderContext,
     gradient_specs: &mut Vec<super::GradientSpec>,
+    change_bars: &mut super::layout::ChangeBars,
     links: &mut Vec<LinkAnnotation>,
     mut tagger: Option<CellTagger<'_>>,
     hf_sub: Option<&HfSubstitution>,
@@ -379,6 +380,7 @@ fn render_cell_content(
                     para.text_hanging,
                     ctx.fonts,
                     gradient_specs,
+                    change_bars,
                     RenderOpts {
                         first_line_index: l0,
                         line_geometry: beside_float_geometry(para, text_x, text_w).as_deref(),
@@ -420,6 +422,7 @@ fn render_cell_content(
                         para_top + valign_off,
                         ctx,
                         gradient_specs,
+                        change_bars,
                         links,
                         &mut tagger,
                         hf_sub,
@@ -474,6 +477,7 @@ fn render_cell_content(
                         &mut cursor_y,
                         ctx,
                         gradient_specs,
+                        change_bars,
                         links,
                         &mut tagger,
                         (col_widths, rows),
@@ -553,6 +557,7 @@ fn render_cell_floating_shapes(
     para_top: f32,
     ctx: &RenderContext,
     gradient_specs: &mut Vec<super::GradientSpec>,
+    change_bars: &mut super::layout::ChangeBars,
     links: &mut Vec<LinkAnnotation>,
     tagger: &mut Option<CellTagger<'_>>,
     hf_sub: Option<&HfSubstitution>,
@@ -590,6 +595,7 @@ fn render_cell_floating_shapes(
             tb_y_top,
             ctx,
             gradient_specs,
+            change_bars,
             links,
             tagger.as_mut(),
             hf_sub,
@@ -661,6 +667,7 @@ fn render_cell_box(
     col_w: f32,
     ctx: &RenderContext,
     gradient_specs: &mut Vec<super::GradientSpec>,
+    change_bars: &mut super::layout::ChangeBars,
     links: &mut Vec<LinkAnnotation>,
     tagger: Option<CellTagger<'_>>,
     hf_sub: Option<&HfSubstitution>,
@@ -681,6 +688,7 @@ fn render_cell_box(
             col_w,
             ctx,
             gradient_specs,
+            change_bars,
             tagger,
             hf_sub,
         );
@@ -703,6 +711,7 @@ fn render_cell_box(
             ecm,
             ctx,
             gradient_specs,
+            change_bars,
             links,
             tagger,
             hf_sub,
@@ -745,6 +754,7 @@ fn render_bottom_to_top_cell(
     col_w: f32,
     ctx: &RenderContext,
     gradient_specs: &mut Vec<super::GradientSpec>,
+    change_bars: &mut super::layout::ChangeBars,
     tagger: Option<CellTagger<'_>>,
     hf_sub: Option<&HfSubstitution>,
 ) {
@@ -777,6 +787,7 @@ fn render_bottom_to_top_cell(
         &ecm,
         ctx,
         gradient_specs,
+        change_bars,
         &mut no_links,
         tagger,
         hf_sub,
@@ -798,6 +809,7 @@ fn render_table_rows(
     cursor_y: &mut f32,
     ctx: &RenderContext,
     gradient_specs: &mut Vec<super::GradientSpec>,
+    change_bars: &mut super::layout::ChangeBars,
     links: &mut Vec<LinkAnnotation>,
     // (tags, this table's structure, page) for a nested table in a tagged
     // cell; header/footer tables stay artifacts.
@@ -830,7 +842,7 @@ fn render_table_rows(
         let row_h = layout.height;
         let row_top = *cursor_y;
         let row_bottom = row_top - row_h;
-        let bars_before = super::layout::change_bars_len();
+        let bars_before = change_bars.mark();
 
         for (ci, ((grid_col, span, cell), cell_layout)) in
             row.grid_cells().zip(layout.cells.iter()).enumerate()
@@ -869,6 +881,7 @@ fn render_table_rows(
                 col_w,
                 ctx,
                 gradient_specs,
+                change_bars,
                 links,
                 tagger,
                 hf_sub,
@@ -913,7 +926,7 @@ fn render_table_rows(
             prev_right = Some((bx + col_w, cell.borders.right));
         }
 
-        super::layout::collapse_change_bars_from(bars_before, row_bottom, row_top);
+        change_bars.collapse_from(bars_before, row_bottom, row_top);
 
         *cursor_y = row_bottom;
     }
@@ -971,6 +984,7 @@ fn render_nested_table(
     cursor_y: &mut f32,
     ctx: &RenderContext,
     gradient_specs: &mut Vec<super::GradientSpec>,
+    change_bars: &mut super::layout::ChangeBars,
     links: &mut Vec<LinkAnnotation>,
     // The parent cell's tagger: the nested table is tagged inside that cell.
     tagger: &mut Option<CellTagger<'_>>,
@@ -1031,6 +1045,7 @@ fn render_nested_table(
                 cursor_y,
                 ctx,
                 gradient_specs,
+                change_bars,
                 links,
                 reborrow(&mut tag),
                 range.clone(),
@@ -1048,6 +1063,7 @@ fn render_nested_table(
                     cursor_y,
                     ctx,
                     gradient_specs,
+                    change_bars,
                     links,
                     reborrow(&mut tag),
                     starts,
@@ -1158,7 +1174,7 @@ fn render_table_row(
     let row_top = pb.slot_top;
     let row_bottom = row_top - row_h;
     let bottom_half_band = super::table_layout::row_half_bands(row).1;
-    let bars_before = super::layout::change_bars_len();
+    let bars_before = pb.change_bars.mark();
 
     for (ci, ((grid_col, span, cell), cell_layout)) in
         row.grid_cells().zip(layout.cells.iter()).enumerate()
@@ -1235,6 +1251,7 @@ fn render_table_row(
                 col_w,
                 ctx,
                 &mut pb.gradient_specs,
+                &mut pb.change_bars,
                 links,
                 tagger,
                 None,
@@ -1311,7 +1328,8 @@ fn render_table_row(
     pb.table_row_bottoms = Some((page, bottoms));
     pb.table_row_above = Some((page, row_idx, row_bottom));
 
-    super::layout::collapse_change_bars_from(bars_before, row_bottom, row_top);
+    pb.change_bars
+        .collapse_from(bars_before, row_bottom, row_top);
 
     pb.slot_top = row_bottom;
 }
@@ -1455,6 +1473,7 @@ fn render_partial_row(
     cursor_y: &mut f32,
     ctx: &RenderContext,
     gradient_specs: &mut Vec<super::GradientSpec>,
+    change_bars: &mut super::layout::ChangeBars,
     links: &mut Vec<LinkAnnotation>,
     // (tags, this table's structure, page), as in render_table_rows.
     mut tag: Option<(&mut Tags, &mut TableTags, usize)>,
@@ -1479,7 +1498,7 @@ fn render_partial_row(
     let row_top = *cursor_y;
     let row_h = partial_row_height(layout, starts, ends, row_top - floor);
     let row_bottom = row_top - row_h;
-    let bars_before = super::layout::change_bars_len();
+    let bars_before = change_bars.mark();
     let continued = starts.iter().any(|s| *s != CELL_START);
 
     for (ci, ((grid_col, span, cell), cell_layout)) in
@@ -1542,6 +1561,7 @@ fn render_partial_row(
                 &cell_layout.cm,
                 ctx,
                 gradient_specs,
+                change_bars,
                 links,
                 tagger,
                 None,
@@ -1615,7 +1635,7 @@ fn render_partial_row(
         prev_right = Some((bx + col_w, borders.right));
     }
 
-    super::layout::collapse_change_bars_from(bars_before, row_bottom, row_top);
+    change_bars.collapse_from(bars_before, row_bottom, row_top);
 
     *cursor_y = row_bottom;
     bottoms
@@ -2124,6 +2144,7 @@ pub(super) fn render_table(
                 &mut pb.slot_top,
                 ctx,
                 &mut pb.gradient_specs,
+                &mut pb.change_bars,
                 &mut pb.links,
                 pb.table_tags.as_mut().map(|t| (&mut pb.tags, t, page)),
                 &starts,
@@ -2669,6 +2690,7 @@ pub(super) fn render_header_footer_table(
     styleref_values: &HashMap<String, String>,
     page_num_format: Option<&str>,
     gradient_specs: &mut Vec<super::GradientSpec>,
+    change_bars: &mut super::layout::ChangeBars,
     links: &mut Vec<LinkAnnotation>,
     is_header: bool,
 ) {
@@ -2728,6 +2750,7 @@ pub(super) fn render_header_footer_table(
         y,
         ctx,
         gradient_specs,
+        change_bars,
         links,
         None,
         0..usize::MAX,
@@ -2809,6 +2832,7 @@ impl<'t> TextboxTable<'t> {
         content: &mut Content,
         ctx: &RenderContext,
         gradient_specs: &mut Vec<super::GradientSpec>,
+        change_bars: &mut super::layout::ChangeBars,
         links: &mut Vec<LinkAnnotation>,
         tag: Option<super::textbox_render::StoryTag>,
         hf_sub: Option<&HfSubstitution>,
@@ -2832,6 +2856,7 @@ impl<'t> TextboxTable<'t> {
                 cursor_y,
                 ctx,
                 gradient_specs,
+                change_bars,
                 links,
                 tag,
                 0..usize::MAX,

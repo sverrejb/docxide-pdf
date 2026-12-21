@@ -581,6 +581,7 @@ pub(super) fn render_single_textbox(
     slot_top: f32,
     content: &mut Content,
     gradient_specs: &mut Vec<GradientSpec>,
+    change_bars: &mut super::layout::ChangeBars,
     ctx: &RenderContext,
     page_links: &mut Vec<LinkAnnotation>,
     // Tags its text, otherwise an artifact, in a Sect hoisted after the anchor
@@ -706,6 +707,7 @@ pub(super) fn render_single_textbox(
                 &mut drawn,
                 ctx,
                 &mut Vec::new(),
+                change_bars,
             );
             text.layers = super::display_list::filled_outlines(
                 ctx.fonts,
@@ -852,7 +854,7 @@ pub(super) fn render_single_textbox(
         content.set_line_join(pdf_writer::types::LineJoinStyle::RoundJoin);
         content.set_text_rendering_mode(pdf_writer::types::TextRenderingMode::Stroke);
         let pass = TextPass::ghost((0.0, 0.0), None, &mut discard_links);
-        render_textbox_paragraphs(&ghost_text, pass, content, ctx, gradient_specs);
+        render_textbox_paragraphs(&ghost_text, pass, content, ctx, gradient_specs, change_bars);
         content.restore_state();
     }
 
@@ -864,7 +866,7 @@ pub(super) fn render_single_textbox(
         }
         let offset = (shadow.offset_x, shadow.offset_y);
         let pass = TextPass::ghost(offset, Some(shadow.color), &mut discard_links);
-        render_textbox_paragraphs(&ghost_text, pass, content, ctx, gradient_specs);
+        render_textbox_paragraphs(&ghost_text, pass, content, ctx, gradient_specs, change_bars);
         content.restore_state();
     }
 
@@ -875,7 +877,7 @@ pub(super) fn render_single_textbox(
         links: page_links,
         tag: Some(StoryTag { tags, page, sect }),
     };
-    render_textbox_paragraphs(&box_text, pass, content, ctx, gradient_specs);
+    render_textbox_paragraphs(&box_text, pass, content, ctx, gradient_specs, change_bars);
 
     if needs_clip {
         content.restore_state();
@@ -982,6 +984,7 @@ pub(super) fn render_textbox_paragraphs(
     content: &mut Content,
     ctx: &RenderContext,
     gradient_specs: &mut Vec<GradientSpec>,
+    change_bars: &mut super::layout::ChangeBars,
 ) {
     let BoxText {
         story,
@@ -1021,6 +1024,7 @@ pub(super) fn render_textbox_paragraphs(
                     content,
                     ctx,
                     gradient_specs,
+                    change_bars,
                     links,
                     tag,
                     hf_sub,
@@ -1199,6 +1203,7 @@ pub(super) fn render_textbox_paragraphs(
             text_hanging,
             ctx.fonts,
             gradient_specs,
+            change_bars,
             RenderOpts {
                 link_tags: tag
                     .as_mut()

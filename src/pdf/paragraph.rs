@@ -136,6 +136,7 @@ fn render_para_textbox(
         anchor.drawing_top(tb.on_line, tb.v_from_line),
         &mut shape_content,
         &mut pb.gradient_specs,
+        &mut pb.change_bars,
         ctx,
         &mut pb.links,
         &mut pb.tags,
@@ -1290,6 +1291,7 @@ pub(super) fn render_paragraph_block(
             text_hanging,
             ctx.fonts,
             &mut pb.gradient_specs,
+            &mut pb.change_bars,
             RenderOpts {
                 first_line_index: first_idx,
                 line_geometry: geom,
@@ -2119,7 +2121,7 @@ pub(super) fn render_paragraph_block(
             let first_part = &lines[..lines_that_fit];
             state.pb.slot_top -= inter_gap;
             let bookmark_top = state.pb.slot_top;
-            layout::set_change_bar_extension(
+            state.pb.change_bars.set_extension(
                 own_space_before(inter_gap, state.prev_space_after),
                 effective_space_after,
             );
@@ -2643,7 +2645,7 @@ pub(super) fn render_paragraph_block(
                 0.0
             };
             state.prev_space_after = effective_space_after;
-            layout::set_change_bar_extension(0.0, 0.0);
+            state.pb.change_bars.set_extension(0.0, 0.0);
 
             for id in para.runs.iter().filter_map(|r| r.endnote_id) {
                 state.pb.track_endnote(id);
@@ -3255,14 +3257,14 @@ pub(super) fn render_paragraph_block(
         && para.mark_revised
         && !para.paragraph_mark_vanish
     {
-        layout::set_change_bar_extension(
+        state.pb.change_bars.set_extension(
             own_space_before(applied_inter_gap, state.prev_space_after),
             effective_space_after,
         );
         // Markup view: an empty paragraph with a revised mark gets its bar
         // (Word's bar runs unbroken over a decree's empty inserted paragraphs).
         let top = state.pb.slot_top - bdr_top_pad;
-        layout::record_change_bar(top - content_h, top);
+        state.pb.change_bars.record(top - content_h, top);
     } else if !lines.is_empty() || (!para.list_label.is_empty() && !para.paragraph_mark_vanish) {
         // An empty numbered paragraph still shows its label: uk_commercial's
         // "SCHEDULE 1" headings are empty paragraphs whose style numbers them.
@@ -3277,7 +3279,7 @@ pub(super) fn render_paragraph_block(
             first_baseline_offset
         };
         let baseline_y = state.pb.slot_top - bdr_top_pad - baseline_offset - text_drop;
-        layout::set_change_bar_extension(
+        state.pb.change_bars.set_extension(
             own_space_before(applied_inter_gap, state.prev_space_after),
             effective_space_after,
         );
@@ -3443,7 +3445,7 @@ pub(super) fn render_paragraph_block(
     }
     if !(text_empty && para.paragraph_mark_vanish) {
         state.prev_space_after = effective_space_after;
-        layout::set_change_bar_extension(0.0, 0.0);
+        state.pb.change_bars.set_extension(0.0, 0.0);
     }
 
     // Track footnotes referenced on this page

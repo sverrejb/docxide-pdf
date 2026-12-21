@@ -962,53 +962,50 @@ fn begin_synthetic_bold(content: &mut Content, chunk: &WordChunk) {
     content.set_text_rendering_mode(TextRenderingMode::FillStroke);
 }
 
-// ponytail: change bars are collected here and drawn by the page pass in
-// `render_pass` (margin side, mirror-aware); an out-parameter through the ten
-// `render_paragraph_lines` callers can wait until headers, footers and text
-// boxes want bars too.
-thread_local! {
-    static CHANGE_BARS: std::cell::RefCell<Vec<(f32, f32)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
+/// Markup view: the change bars of revised lines, drawn by the page pass in
+/// `render_pass` (margin side, mirror-aware).
+#[derive(Default)]
+pub(super) struct ChangeBars {
+    bars: Vec<(f32, f32)>,
     /// (above, below): what the paragraph's first revised line adds above
     /// its box and its last below (Word for Mac probe p16: the paragraph's
     /// own share of the gap above it, max(0, before - previous after), and
     /// its space after).
-    static BAR_EXTENSION: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) };
+    extension: (f32, f32),
 }
 
-/// Set before a paragraph's lines render, cleared after.
-pub(super) fn set_change_bar_extension(above: f32, below: f32) {
-    BAR_EXTENSION.with(|e| e.set((above, below)));
-}
+impl ChangeBars {
+    /// Set before a paragraph's lines render, cleared after.
+    pub(super) fn set_extension(&mut self, above: f32, below: f32) {
+        self.extension = (above, below);
+    }
 
-/// A revised line box that drew no chunk (an empty paragraph with a revised
-/// mark: Word's bar runs unbroken over a decree's empty inserted paragraphs).
-pub(super) fn record_change_bar(bottom: f32, top: f32) {
-    let (above, below) = BAR_EXTENSION.with(|e| e.get());
-    CHANGE_BARS.with(|b| b.borrow_mut().push((bottom - below, top + above)));
-}
+    /// A revised line box that drew no chunk (an empty paragraph with a revised
+    /// mark: Word's bar runs unbroken over a decree's empty inserted paragraphs).
+    pub(super) fn record(&mut self, bottom: f32, top: f32) {
+        let (above, below) = self.extension;
+        self.bars.push((bottom - below, top + above));
+    }
 
-pub(super) fn change_bars_len() -> usize {
-    CHANGE_BARS.with(|b| b.borrow().len())
-}
+    pub(super) fn mark(&self) -> usize {
+        self.bars.len()
+    }
 
-/// Word bars a revised table row over the row's whole box, borders included
-/// (probe p06: one bar 638.88-680.16 over three revised rows where the cells'
-/// line boxes left 0.48pt gaps at the borders): the bars recorded since
-/// `from` become one.
-pub(super) fn collapse_change_bars_from(from: usize, bottom: f32, top: f32) {
-    CHANGE_BARS.with(|b| {
-        let mut b = b.borrow_mut();
-        if b.len() > from {
-            b.truncate(from);
-            b.push((bottom, top));
+    /// Word bars a revised table row over the row's whole box, borders included
+    /// (probe p06: one bar 638.88-680.16 over three revised rows where the cells'
+    /// line boxes left 0.48pt gaps at the borders): the bars recorded since
+    /// `from` become one.
+    pub(super) fn collapse_from(&mut self, from: usize, bottom: f32, top: f32) {
+        if self.bars.len() > from {
+            self.bars.truncate(from);
+            self.bars.push((bottom, top));
         }
-    });
-}
+    }
 
-/// (bottom, top) of every revised line drawn since the last call.
-pub(super) fn take_change_bars() -> Vec<(f32, f32)> {
-    CHANGE_BARS.with(|b| std::mem::take(&mut *b.borrow_mut()))
+    /// (bottom, top) of every revised line drawn since the last call.
+    pub(super) fn take(&mut self) -> Vec<(f32, f32)> {
+        std::mem::take(&mut self.bars)
+    }
 }
 
 /// The optional parts of `render_paragraph_lines`; most callers set one or two.
@@ -1050,6 +1047,7 @@ pub(super) fn render_paragraph_lines(
     first_line_hanging: f32,
     seen_fonts: &HashMap<String, FontEntry>,
     gradient_specs: &mut Vec<super::GradientSpec>,
+    change_bars: &mut ChangeBars,
     opts: RenderOpts<'_>,
 ) {
     // Wavy underlines keep their phase from the column's left edge.
@@ -1110,7 +1108,7 @@ pub(super) fn render_paragraph_lines(
         // ascent above the baseline and the rest of the advance below (Word
         // for Mac probes 2026-11-05, single, 1.15, double and exact spacing).
         if line.chunks.iter().any(|c| c.revised) {
-            let (above, below) = BAR_EXTENSION.with(|e| e.get());
+            let (above, below) = change_bars.extension;
             // A picture standing above the ascent raises the line box (p10:
             // the bar starts at the deleted picture's top).
             let visual_top = y + line
@@ -1125,7 +1123,7 @@ pub(super) fn render_paragraph_lines(
                 } else {
                     0.0
                 };
-            CHANGE_BARS.with(|b| b.borrow_mut().push((visual_top - advance, top)));
+            change_bars.bars.push((visual_top - advance, top));
         }
 
         let (base_margin, base_width) = line_geometry
