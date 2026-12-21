@@ -1146,7 +1146,7 @@ impl LayoutState {
 }
 
 /// Each page's number and number format (None = decimal), each section's
-/// page count, and the page count.
+/// page count, and what NUMPAGES shows (`numpages`).
 pub(crate) struct BodyPageFields {
     pub(super) pages: Vec<(usize, Option<String>)>,
     pub(super) section_pages: Vec<usize>,
@@ -1175,6 +1175,16 @@ pub(super) fn last_page_number<'a>(
         .last()
         .copied()
         .unwrap_or(1)
+}
+
+/// What NUMPAGES shows for a document of `pages` pages. Word leaves the cover
+/// page out when the body has a "Cover Pages" content control and the first
+/// section's numbering starts at 0: one page, however long the control is and
+/// wherever it sits (Word probes 2026-12-19, issue #203).
+pub(super) fn numpages(doc: &Document, pages: usize) -> usize {
+    let cover_is_page_0 =
+        doc.has_cover_page && doc.sections[0].properties.page_num_start == Some(0);
+    pages - usize::from(cover_is_page_0)
 }
 
 /// Logical page number of each page: a section with `w:pgNumType @start` restarts,
@@ -1255,6 +1265,21 @@ pub(super) fn section_break_spacing(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numpages_leaves_out_a_cover_page_numbered_0() {
+        let shown = |gallery: &str, starts: [u32; 2]| {
+            let [first, last] =
+                starts.map(|s| format!(r#"<w:sectPr><w:pgNumType w:start="{s}"/></w:sectPr>"#));
+            let doc = crate::docx::parse_document_xml(&format!(
+                r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr>{first}</w:pPr></w:p><w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="{gallery}"/></w:docPartObj></w:sdtPr><w:sdtContent><w:p/></w:sdtContent></w:sdt>{last}</w:body></w:document>"#
+            ));
+            numpages(&doc, 5)
+        };
+        assert_eq!(shown("Cover Pages", [0, 1]), 4);
+        assert_eq!(shown("Cover Pages", [1, 0]), 5);
+        assert_eq!(shown("Table of Contents", [0, 1]), 5);
+    }
 
     #[test]
     fn continuous_first_page_is_pending_only_before_the_first_block_flows() {

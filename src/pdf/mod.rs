@@ -100,7 +100,7 @@ use line_metrics::{
 use list_label::{label_font_key, render_list_label};
 use page_builder::{
     AnchorKind, BodyPageFields, LayoutState, PageBuilder, ParaAnchor, PendingAnchor,
-    last_page_number, page_number_formats, page_numbers, section_break_spacing,
+    last_page_number, numpages, page_number_formats, page_numbers, section_break_spacing,
     section_page_counts,
 };
 use paragraph::render_paragraph_block;
@@ -2168,6 +2168,7 @@ fn render_pass(
 
     // Phase 2d: render headers/footers into separate content streams (behind body)
     let total_pages = state.pb.all_contents.len();
+    let numpages = numpages(doc, total_pages);
 
     // Pre-index header/footer image maps by (section_index, hf_type)
     // Fields: (para_images, inline_images, floating_images, effect_para)
@@ -2280,7 +2281,7 @@ fn render_pass(
                 .unwrap_or(&empty_hf_maps);
             let pc = HfPageContext {
                 page_num,
-                total_pages,
+                total_pages: numpages,
                 section_pages,
                 para_image_names: pi_map,
                 inline_image_names: ii_map,
@@ -2420,7 +2421,7 @@ fn render_pass(
             .map(|(n, fmt)| (n, fmt.map(str::to_string)))
             .collect(),
         section_pages: section_page_counts,
-        total: total_pages,
+        total: numpages,
     };
     Ok((
         objstm::pack(pdf.finish()),

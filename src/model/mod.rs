@@ -330,6 +330,9 @@ pub struct Document {
     pub revision_pane: bool,
     pub font_table: FontTable,
     pub even_and_odd_headers: bool,
+    /// The body has a "Cover Pages" content control (`w:docPartGallery`), which
+    /// NUMPAGES may leave out.
+    pub has_cover_page: bool,
     /// `w:mirrorMargins`: like evenAndOddHeaders, makes odd/even section breaks
     /// insert filler pages even when the section restarts its numbering.
     pub mirror_margins: bool,
