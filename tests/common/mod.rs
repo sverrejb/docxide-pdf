@@ -109,6 +109,11 @@ pub fn discover_fixtures() -> io::Result<Vec<PathBuf>> {
             continue;
         }
         let gname = group.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        // Tools leave dot-directories behind (Claude Code's .claude/ from a shell whose cwd
+        // sat here); they are never fixtures.
+        if gname.starts_with('.') {
+            continue;
+        }
         if let Some(ref gf) = group_filter
             && gname != gf.as_str()
         {
@@ -120,6 +125,9 @@ pub fn discover_fixtures() -> io::Result<Vec<PathBuf>> {
                 continue;
             }
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if name.starts_with('.') {
+                continue;
+            }
             if let Some(ref filter) = case_filter {
                 if name == filter.as_str() {
                     fixtures.push(path);
