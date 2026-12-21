@@ -490,6 +490,59 @@ pub enum AutoFit {
     Shape,
 }
 
+/// A compound outline (`a:ln@cmpd`, VML `v:stroke@linestyle`): parallel
+/// lines sharing the outline width.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum CompoundLine {
+    #[default]
+    Single,
+    Double,
+    ThickThin,
+    ThinThick,
+    Triple,
+}
+
+impl CompoundLine {
+    pub fn from_dml(cmpd: &str) -> Self {
+        match cmpd {
+            "dbl" => Self::Double,
+            "thickThin" => Self::ThickThin,
+            "thinThick" => Self::ThinThick,
+            "tri" => Self::Triple,
+            _ => Self::Single,
+        }
+    }
+
+    pub fn from_vml(linestyle: &str) -> Self {
+        match linestyle {
+            "thinThin" => Self::Double,
+            "thickThin" => Self::ThickThin,
+            "thinThick" => Self::ThinThick,
+            "thickBetweenThin" => Self::Triple,
+            _ => Self::Single,
+        }
+    }
+
+    /// Each line as (centre offset outward from the geometry, thickness), in
+    /// outline widths. Measured from Word's export (shape-outline-compound,
+    /// 3pt and 8pt, DrawingML and VML alike): dbl splits the width in
+    /// thirds; thickThin is 0.6 outer line, 0.2 gap, 0.2 inner line
+    /// (thinThick mirrored); tri is 1:1:2:1:1 sixths.
+    pub fn lines(self) -> &'static [(f32, f32)] {
+        match self {
+            Self::Single => &[(0.0, 1.0)],
+            Self::Double => &[(1.0 / 3.0, 1.0 / 3.0), (-1.0 / 3.0, 1.0 / 3.0)],
+            Self::ThickThin => &[(0.2, 0.6), (-0.4, 0.2)],
+            Self::ThinThick => &[(0.4, 0.2), (-0.2, 0.6)],
+            Self::Triple => &[
+                (5.0 / 12.0, 1.0 / 6.0),
+                (0.0, 1.0 / 3.0),
+                (-5.0 / 12.0, 1.0 / 6.0),
+            ],
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Textbox {
     pub paragraphs: Vec<Paragraph>,
@@ -524,6 +577,7 @@ pub struct Textbox {
     pub stroke_width: f32,
     /// `a:prstDash` as dash/gap lengths in line widths; empty for a solid line.
     pub stroke_dash: &'static [f32],
+    pub stroke_compound: CompoundLine,
     pub text_anchor: TextAnchor,
     pub margin_left: f32,
     pub margin_right: f32,

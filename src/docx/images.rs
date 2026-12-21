@@ -1024,7 +1024,7 @@ mod vertical_text_tests {
 
     fn vml(flow: &str) -> String {
         format!(
-            r#"<w:p><w:r><w:pict><v:shape style="position:absolute;margin-left:100pt;margin-top:20pt;width:20pt;height:100pt">
+            r#"<w:p><w:r><w:pict><v:shape stroked="f" style="position:absolute;margin-left:100pt;margin-top:20pt;width:20pt;height:100pt">
             <v:textbox style="{flow}" inset="1pt,3pt,2pt,4pt">
             <w:txbxContent><w:p><w:r><w:t>Legacy</w:t></w:r></w:p></w:txbxContent></v:textbox>
             </v:shape></w:pict></w:r></w:p>"#

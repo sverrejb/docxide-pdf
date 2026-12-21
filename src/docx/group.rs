@@ -620,6 +620,7 @@ fn vml_path_shape(node: roxmltree::Node) -> Option<Textbox> {
         fill,
         stroke_color: stroked.then_some(stroke_color),
         stroke_width: if stroked { stroke_width } else { 0.0 },
+        stroke_compound: super::vml_shape::vml_compound(node),
         ..Textbox::default()
     })
 }

@@ -384,6 +384,9 @@ pub(super) fn parse_wsp_shape<R: Read + std::io::Seek>(
     let outline_inset = ((outline_width as f64 * 12700.0).round() as i64 / 2) as f32 / 12700.0;
 
     let stroke_dash: &[f32] = ln_node.map_or(&[], parse_prst_dash);
+    let stroke_compound = ln_node
+        .and_then(|ln| ln.attribute("cmpd"))
+        .map_or_else(Default::default, crate::model::CompoundLine::from_dml);
 
     let shape_type = sp_pr.map(parse_shape_geometry).unwrap_or_default();
 
@@ -493,6 +496,7 @@ pub(super) fn parse_wsp_shape<R: Read + std::io::Seek>(
         stroke_color,
         stroke_width,
         stroke_dash,
+        stroke_compound,
         text_anchor,
         text_direction,
         margin_top: inset("tIns", v_inset) + outline_inset,

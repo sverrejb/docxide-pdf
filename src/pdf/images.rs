@@ -1755,7 +1755,11 @@ fn shape_look(tb: &Textbox, (width, height): (f32, f32)) -> Option<ShapeLook> {
         Some(crate::model::ShapeFill::Solid(color)) => Some(*color),
         Some(_) => return None,
     };
-    if tb.picture_fill.is_some() || !tb.stroke_dash.is_empty() {
+    if tb.picture_fill.is_some()
+        || !tb.stroke_dash.is_empty()
+        // A compound outline's parallel lines are drawn only as vectors.
+        || tb.stroke_compound != crate::model::CompoundLine::Single
+    {
         return None;
     }
     let line = tb

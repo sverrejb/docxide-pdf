@@ -1082,13 +1082,14 @@ Open queue from the large-corpus and focus-fixture rounds:
   paragraphs after it are not covered); we draw the full mirrored picture.
   Find what clips it (line box, effectExtent b=0, following paragraphs).
 
-- Compound outlines: `a:ln cmpd="dbl"` (VML `linestyle="thinThin"`) is
-  drawn as one solid line. tokyo_housing_market_questionnaire's top text box
-  has a 3pt (`w="38100"`) double outline that Word draws as two thin lines
-  with a gap (box band J 0.63; p1 0.70 → 0.75 without the box). The other
-  compound types (`thickThin`, `thinThick`, `tri`) need the same probe for
-  their line/gap ratios. Same case: the "Ｅ－ｍａｉｌ" label is 10.94pt from x
-  264.9 in ours, 10.75pt from 262.1 in Word.
+- tokyo_housing_market_questionnaire: the "Ｅ-ｍａｉｌ" label (firstLineChars=1764
+  firstLine=3820, runs `w:w=99` + `w:fitText w:val="1199"`, 11pt, lines grid)
+  starts at x 264.9 in ours (17.64 × 11pt) and 262.1 in Word (191.2pt in,
+  about the saved twips, 10.84pt a char); its ink spans 60.0pt in ours, 59.0pt
+  in Word. Probe whether `w:w` or fitText changes the firstLineChars unit.
+- Compound outlines (`a:ln cmpd`) on pictures (`pic:spPr`) and connectors
+  are still drawn as one line; text boxes and shapes follow Word
+  (shape-outline-compound).
 - belgian_youth_program_certificate: the KSA logo (an inline picture in a
   text box whose paragraph has ind left=−142 firstLine=142) is drawn 7.2pt
   left of Word's, as if one of the two indents were dropped (not yet

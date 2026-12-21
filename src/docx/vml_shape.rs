@@ -207,6 +207,7 @@ fn parse_vml_geometry_shape(shape: roxmltree::Node) -> Option<Textbox> {
         },
         stroke_color: stroked.then_some(stroke_color),
         stroke_width,
+        stroke_compound: vml_compound(shape),
         fill,
         behind_doc,
         z_index,
@@ -261,6 +262,15 @@ pub(super) fn parse_connector_from_vml(pict: roxmltree::Node) -> Option<Connecto
     line.width = b.width;
     line.height = b.height;
     Some(line)
+}
+
+/// A VML shape's `v:stroke@linestyle`.
+pub(super) fn vml_compound(shape: roxmltree::Node) -> crate::model::CompoundLine {
+    shape
+        .children()
+        .find(|n| n.has_tag_name((VML_NS, "stroke")))
+        .and_then(|s| s.attribute("linestyle"))
+        .map_or_else(Default::default, crate::model::CompoundLine::from_vml)
 }
 
 /// A VML shape's outline colour and width, black 0.75pt unless written out.
@@ -378,7 +388,12 @@ pub(super) fn vml_shape_textbox<R: Read + std::io::Seek>(
     if paragraphs.is_empty() {
         return None;
     }
-    let inset = vml_inset(textbox_node);
+    // As a DrawingML box's, the text sits half the outline width further in
+    // (shape-outline-compound: 1.5pt for a 3pt and 4pt for an 8pt outline).
+    // VML's default 0.75pt outline counts too: pendulum_mechanics' pictures in
+    // boxes without a strokeweight sit 0.4pt right of the bare inset.
+    let outline_inset = ((stroke_width as f64 * 12700.0).round() as i64 / 2) as f32 / 12700.0;
+    let inset = vml_inset(textbox_node).map(|i| i + outline_inset);
     let style = textbox_node.attribute("style").unwrap_or("");
     let text_direction = match (
         vml_style_prop(style, "layout-flow"),
@@ -401,6 +416,7 @@ pub(super) fn vml_shape_textbox<R: Read + std::io::Seek>(
         v_relative_from: v_relative,
         stroke_color,
         stroke_width,
+        stroke_compound: vml_compound(shape),
         behind_doc,
         z_index,
         fill: parse_vml_textbox_fill(shape),
@@ -673,6 +689,45 @@ mod tests {
                 _ => panic!("expected a solid fill"),
             };
             assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn stroke_linestyle_names_compound_lines() {
+        use crate::model::CompoundLine;
+        for (style, want) in [
+            ("thinThin", CompoundLine::Double),
+            ("thickThin", CompoundLine::ThickThin),
+            ("thinThick", CompoundLine::ThinThick),
+            ("thickBetweenThin", CompoundLine::Triple),
+            ("single", CompoundLine::Single),
+        ] {
+            let xml = format!(
+                r#"<v:rect xmlns:v="{VML_NS}" strokeweight="3pt"><v:stroke linestyle="{style}"/></v:rect>"#
+            );
+            let doc = roxmltree::Document::parse(&xml).unwrap();
+            assert_eq!(vml_compound(doc.root_element()), want, "{style}");
+        }
+    }
+
+    #[test]
+    fn compound_lines_fill_the_outline_width() {
+        use crate::model::CompoundLine;
+        for c in [
+            CompoundLine::Single,
+            CompoundLine::Double,
+            CompoundLine::ThickThin,
+            CompoundLine::ThinThick,
+            CompoundLine::Triple,
+        ] {
+            let lines = c.lines();
+            let outer = lines[0].0 + lines[0].1 / 2.0;
+            let last = lines[lines.len() - 1];
+            let inner = last.0 - last.1 / 2.0;
+            assert!(
+                (outer - 0.5).abs() < 1e-6 && (inner + 0.5).abs() < 1e-6,
+                "{c:?}"
+            );
         }
     }
 }

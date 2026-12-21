@@ -541,17 +541,25 @@ pub(super) fn stroke_textbox_outline(
         return;
     };
     content.save_state();
-    content.set_line_width(tb.stroke_width);
     if !tb.stroke_dash.is_empty() {
         content.set_dash_pattern(tb.stroke_dash.iter().map(|d| d * tb.stroke_width), 0.0);
     }
     stroke_rgb(content, stroke);
-    if tb.shape_type.preset.as_deref() == Some("rect") && tb.shape_type.custom.is_none() {
-        content.rect(x, y, width, height);
-    } else {
-        super::shape_path::draw_shape_stroke_path(content, x, y, width, height, &tb.shape_type);
+    let is_rect = tb.shape_type.preset.as_deref() == Some("rect") && tb.shape_type.custom.is_none();
+    // Each line of a compound outline strokes the geometry grown by its
+    // offset: exact for a rectangle (Word's own rings), and for curves close
+    // to the offset outline Word flattens.
+    for &(offset, thickness) in tb.stroke_compound.lines() {
+        let o = offset * tb.stroke_width;
+        let (x, y, width, height) = (x - o, y - o, width + 2.0 * o, height + 2.0 * o);
+        content.set_line_width(thickness * tb.stroke_width);
+        if is_rect {
+            content.rect(x, y, width, height);
+        } else {
+            super::shape_path::draw_shape_stroke_path(content, x, y, width, height, &tb.shape_type);
+        }
+        content.stroke();
     }
-    content.stroke();
     content.restore_state();
 }
 
