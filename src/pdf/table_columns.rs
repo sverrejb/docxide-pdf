@@ -767,6 +767,8 @@ pub(super) fn auto_fit_columns(
     let min_widths = autofit_min_widths(table, fonts);
     // A top-level table's room beside its indent.
     let room = fill_width.map(|w| w - table.table_indent + overhang);
+    // A nested table's room in its cell, measured the same way.
+    let cell_room = available_width.map(|w| w - table.table_indent + overhang);
 
     // A table with neither a saved grid nor cell widths (bare `<w:gridCol/>`,
     // tcW absent or auto) is sized from its content alone: max-content columns
@@ -775,13 +777,15 @@ pub(super) fn auto_fit_columns(
     // (`apply_pct_width`; issue #189, Word probes 2026-12-13: "x" beside a
     // 430pt sentence gets 7.5pt of a 100% table; 180pt of words beside 727pt
     // gets 103pt), an auto one's stay within the room beside its indent
-    // (issue #201, Word probes 2026-12-18, columns within 1pt).
+    // (issue #201, Word probes 2026-12-18, columns within 1pt), in its host
+    // cell for a nested one (probes 2026-12-21: a wrapping nested table
+    // fills the cell, its outer border edges inside it).
     // ponytail: a percentage is squeezed at the text width; apply_pct_width
     // then scales to the pre-compat-15 basis that adds the edge margins
     // (within 0.5pt of Word's probes, closer than squeezing at that basis).
     let content_target = match table.width_pct {
         Some(pct) => fill_width.map(|w| w * pct.min(1.0)),
-        None => room.filter(|_| table.auto_width),
+        None => room.or(cell_room).filter(|_| table.auto_width),
     };
     if table.grid_inferred
         && table.cells_unsized
@@ -1249,7 +1253,7 @@ mod tests {
     #[test]
     fn unsized_auto_table_squeezes_its_content_into_the_page() {
         let fonts = HashMap::from([("TestFont".into(), FontEntry::stub())]);
-        let fit = |tbl_pr: &str, text: &str, overhang: f32| {
+        let fit = |tbl_pr: &str, text: &str, overhang: f32, nested: bool| {
             let cells = ["x", text].map(|t| format!(
                 r#"<w:tc><w:p><w:r><w:rPr><w:rFonts w:ascii="TestFont" w:hAnsi="TestFont"/></w:rPr><w:t>{t}</w:t></w:r></w:p></w:tc>"#
             )).concat();
@@ -1259,7 +1263,11 @@ mod tests {
             let Block::Table(table) = &doc.sections[0].blocks[0] else {
                 panic!("table");
             };
-            let widths = auto_fit_columns(table, &fonts, None, Some(200.0), overhang);
+            let widths = if nested {
+                auto_fit_columns(table, &fonts, Some(200.0), None, overhang)
+            } else {
+                auto_fit_columns(table, &fonts, None, Some(200.0), overhang)
+            };
             (widths[0], widths.iter().sum::<f32>())
         };
         let long = "several words ".repeat(20);
@@ -1268,19 +1276,26 @@ mod tests {
         // Issue #201: the one-letter column stays narrow and the table fills
         // the room beside its indent, or its percentage of the text width;
         // content that fits is not stretched.
-        for (tbl_pr, overhang, room) in [
-            ("", 0.0, 200.0),
-            (indent, 0.0, 170.0),
-            ("", 5.4, 205.4),
-            (half, 0.0, 100.0),
+        // A nested one fills its host cell the same way (Word probes
+        // 2026-12-21, autofit-nested-unsized-columns), less half its outer
+        // borders (a negative overhang).
+        for (tbl_pr, overhang, room, nested) in [
+            ("", 0.0, 200.0, false),
+            (indent, 0.0, 170.0, false),
+            ("", 5.4, 205.4, false),
+            (half, 0.0, 100.0, false),
+            ("", 0.0, 200.0, true),
+            (indent, 0.0, 170.0, true),
+            ("", -0.5, 199.5, true),
         ] {
-            let (first, total) = fit(tbl_pr, &long, overhang);
+            let (first, total) = fit(tbl_pr, &long, overhang, nested);
             assert!(
                 first < 20.0 && (total - room).abs() < 0.01,
                 "{first} {total}"
             );
         }
-        assert!(fit("", "word", 0.0).1 < 60.0);
+        assert!(fit("", "word", 0.0, false).1 < 60.0);
+        assert!(fit("", "word", 0.0, true).1 < 60.0);
     }
 
     #[test]

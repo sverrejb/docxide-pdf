@@ -243,6 +243,18 @@ impl Table {
             .flat_map(|c| c.all_paragraphs())
     }
 
+    /// How far a nested AutoFit table may reach past its host cell's text
+    /// area: its outer border bands stay inside it in every compat mode
+    /// (Word probes 2026-12-21, autofit-nested-unsized-columns and its
+    /// compat-14 sibling: 0.5pt and 3pt borders, styled or not).
+    pub fn nested_autofit_overhang(&self) -> f32 {
+        let left = self.first_cell().map_or(0.0, |c| c.borders.left.band());
+        let right = self
+            .last_cell_of_first_row()
+            .map_or(0.0, |c| c.borders.right.band());
+        -(left + right) / 2.0
+    }
+
     /// How far an AutoFit table may reach past the text area before Word
     /// squeezes it: before compat 15 by its outdent on the left and its last
     /// cell's right margin on the right (parish_housing's 9854 tw tables on a
@@ -252,11 +264,7 @@ impl Table {
     /// (cote_dazur: 0.5pt borders, 9062 tw of table on a 9072 tw page).
     pub fn autofit_overhang(&self, compat_mode: u32) -> f32 {
         if compat_mode >= 15 {
-            let left = self.first_cell().map_or(0.0, |c| c.borders.left.band());
-            let right = self
-                .last_cell_of_first_row()
-                .map_or(0.0, |c| c.borders.right.band());
-            return -(left + right) / 2.0;
+            return self.nested_autofit_overhang();
         }
         let outdent = if self.has_table_style || self.table_indent_explicit {
             self.first_cell_left_margin()

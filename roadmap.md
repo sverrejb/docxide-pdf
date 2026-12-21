@@ -776,9 +776,15 @@ Open queue from the large-corpus and focus-fixture rounds:
   min content plus a share, we keep the tcW (`clean/d7fdee1f87`,
   `clean/7546c69e4c`); `tcW` disagreeing with `tblGrid`: Word follows the
   grid (`clean/03aa687c07`).
-- A nested auto-width table without a saved grid or cell widths keeps 72pt
-  columns when its text wraps; Word fills the host cell (probe 2026-12-18:
-  421pt column, ours 72pt). Top-level tables are fixed (#201).
+- A nested table sits half its left outer border right of ours and draws its
+  outer borders inside its edges, in compat 14 and 15
+  (autofit-nested-unsized-columns and its -compat14 sibling, every variant
+  incl. the content-fitted C: 0.5pt borders +0.25pt, a 3pt one +1.5pt;
+  column widths already match).
+- Compat 14: a top-level table whose style sets only cell margins (no
+  tblInd) is not outdented by its left margin in Word; we hang it 5.5pt into
+  the margin (autofit-nested-unsized-columns-compat14 case S). Probe a style
+  with `tblInd w:w="0"` (Table Grid) before changing `has_table_style`.
 - Cell paragraphs miss body rules (bench #188): no implicit hanging-indent tab
   stop (`resolve_tab_stops` only, no `add_hanging_tab_stop`; `clean/e33a1cf779`
   55 pages vs 48); contextual spacing at a cell's end is limited to the default

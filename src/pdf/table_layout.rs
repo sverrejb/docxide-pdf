@@ -265,7 +265,13 @@ fn registration_table_extent(table: &Table, cell_text_w: f32, ctx: &RenderContex
     if x < 0.0 {
         return None;
     }
-    let mut widths = auto_fit_columns(table, ctx.fonts, Some(cell_text_w), None, 0.0);
+    let mut widths = auto_fit_columns(
+        table,
+        ctx.fonts,
+        Some(cell_text_w),
+        None,
+        table.nested_autofit_overhang(),
+    );
     apply_nested_pct_width(table, &mut widths, cell_text_w);
     let strip = cell_text_w - x - table.float_reach(&widths, ctx.compat_mode) - pos.left_from_text;
     if strip < MIN_NESTED_FLOAT_STRIP {
@@ -1339,7 +1345,13 @@ pub(super) fn compute_row_layouts(
                                 }
                                 // The widths the nested table is drawn at, so a split's
                                 // line cursors index the lines it draws.
-                                let mut nested_cw = auto_fit_columns(nested_table, ctx.fonts, Some(cell_text_w), None, 0.0);
+                                let mut nested_cw = auto_fit_columns(
+                                    nested_table,
+                                    ctx.fonts,
+                                    Some(cell_text_w),
+                                    None,
+                                    nested_table.nested_autofit_overhang(),
+                                );
                                 apply_nested_pct_width(nested_table, &mut nested_cw, cell_text_w);
                                 let nested_layouts =
                                     compute_row_layouts(nested_table, &nested_cw, ctx, hf_sub);
