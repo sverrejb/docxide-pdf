@@ -286,6 +286,7 @@ dependencies = [
  "log",
  "memmap2",
  "miniz_oxide",
+ "moxcms",
  "pdf-writer",
  "png",
  "rayon",

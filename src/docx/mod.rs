@@ -14,6 +14,7 @@ mod images;
 mod math;
 mod math_speech;
 mod media;
+pub(crate) use media::{CmykUse, decode_cmyk_jpeg};
 pub(crate) mod numbering;
 mod paragraph;
 mod runs;

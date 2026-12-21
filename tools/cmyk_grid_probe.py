@@ -1,4 +1,4 @@
-"""Regenerate src/pdf/word_cmyk_grid.bin, Word's CMYK -> RGB for JPEG pictures.
+"""Regenerate src/docx/word_cmyk_grid.bin, Word's CMYK -> RGB for JPEG pictures.
 
     python3 tools/cmyk_grid_probe.py build DIR      # DIR/grid0..2.docx
     python3 tools/word_export.py --preset online --out DIR/out DIR/grid*.docx
@@ -8,8 +8,8 @@ Each document holds one CMYK JPEG of 16 px flat patches (ink levels 0, 32, ...,
 224, 255 per channel; three K levels per document) at 150 ppi, under the
 export's 192 ppi resampling, so Word's re-encoded picture keeps one pixel per
 source pixel. The patch centres are read back from the PDF's image XObject.
-Word ignores the JPEG's ICC profile, so none is embedded. Needs Pillow,
-python-docx and mutool.
+Word ignores the JPEG's ICC profile for the picture itself, so none is
+embedded. Needs Pillow, python-docx and mutool.
 """
 
 import glob
