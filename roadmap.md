@@ -1077,10 +1077,11 @@ Open queue from the large-corpus and focus-fixture rounds:
   are dropped; a WMF stored as `image1.bin` is not drawn; `c:title` with no
   `c:tx` and `autoTitleDeleted=0` should draw "Chart Title".
 
-- An inline picture's reflection: Word shows only a strip about 12pt tall
-  below the picture in cases/cmyk-jpeg-reflection-tile-* (the empty
-  paragraphs after it are not covered); we draw the full mirrored picture.
-  Find what clips it (line box, effectExtent b=0, following paragraphs).
+- Inline picture effects are clipped to their paragraph's box (space before
+  to own space after, full page width) only in whole body paragraphs. Split
+  paragraphs, table cells, headers/footers and text boxes draw shadows and
+  glows unclipped and pictures within text lines there draw no reflection;
+  Word presumably clips to the paragraph box there too (unprobed).
 
 - tokyo_housing_market_questionnaire: the "Ｅ-ｍａｉｌ" label (firstLineChars=1764
   firstLine=3820, runs `w:w=99` + `w:fitText w:val="1199"`, 11pt, lines grid)

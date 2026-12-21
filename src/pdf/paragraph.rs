@@ -1275,7 +1275,8 @@ pub(super) fn render_paragraph_block(
                 geom: Option<&[(f32, f32)]>,
                 total: usize,
                 tag: usize,
-                grid: Option<layout::LineGrid>| {
+                grid: Option<layout::LineGrid>,
+                band: Option<(f32, f32, f32, f32)>| {
         render_paragraph_lines(
             &mut pb.content,
             lines,
@@ -1309,6 +1310,7 @@ pub(super) fn render_paragraph_block(
                 // ponytail: body and cell paragraphs; text boxes and headers keep the text box
                 exact_line: matches!(effective_ls, LineSpacing::Exact(_)).then_some(line_h),
                 picture_clip: None,
+                effects_band: band,
                 line_grid: grid,
             },
         );
@@ -2226,6 +2228,7 @@ pub(super) fn render_paragraph_block(
                 lines.len(),
                 tag,
                 grid,
+                None,
             );
             state.pb.end_tag();
 
@@ -2612,6 +2615,7 @@ pub(super) fn render_paragraph_block(
                         lines.len(),
                         tag,
                         grid,
+                        None,
                     );
                     let top = seg_baseline + baseline_offset2;
                     bookmarks::mark(
@@ -3081,6 +3085,11 @@ pub(super) fn render_paragraph_block(
             .push((anchor.z_index, shape_content));
     }
 
+    let effects_band = line_render::effects_band(
+        sp.page_width,
+        state.pb.slot_top + own_space_before(applied_inter_gap, state.prev_space_after),
+        state.pb.slot_top - bdr_top_pad - content_h - bdr_bottom_pad - effective_space_after,
+    );
     if let Some(ref ic) = para.inline_chart {
         let chart_x = col_x + align_offset(para.alignment, (col_w - ic.display_width).max(0.0));
         state.pb.figure_without_content(para, doc, None);
@@ -3165,6 +3174,7 @@ pub(super) fn render_paragraph_block(
                 + (box_w - trim - img.display_width) / 2.0
                 + if swap_axes { 0.0 } else { img.effect_left };
             let y_bottom = box_bottom + (box_h - img.display_height) / 2.0;
+            let banded = line_render::push_clip(&mut state.pb.content, Some(effects_band));
             if turned {
                 state.pb.content.save_state();
                 // Legacy inline layout clips a turned picture to its original
@@ -3222,6 +3232,9 @@ pub(super) fn render_paragraph_block(
                 img_fx,
             );
             if turned {
+                state.pb.content.restore_state();
+            }
+            if banded {
                 state.pb.content.restore_state();
             }
             // Markup view: the inserted picture's revision underline, the run's
@@ -3304,6 +3317,7 @@ pub(super) fn render_paragraph_block(
                 lines.len(),
                 tags.1,
                 grid,
+                Some(effects_band),
             );
         }
         state.pb.end_tag();

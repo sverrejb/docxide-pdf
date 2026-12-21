@@ -1019,6 +1019,9 @@ pub(super) struct RenderOpts<'a> {
     pub link_tags: Option<LinkTagger<'a>>,
     /// (x, y, w, h) the inline pictures are clipped to.
     pub picture_clip: Option<(f32, f32, f32, f32)>,
+    /// (x, y, w, h) of the paragraph box: Word clips an inline picture's
+    /// effects (a reflection below it, a shadow) to it, see `effects_band`.
+    pub effects_band: Option<(f32, f32, f32, f32)>,
     pub line_grid: Option<LineGrid>,
     /// The height of an exact-spaced paragraph's lines: highlight and run
     /// shading fill that box, its baseline 0.8 of it down.
@@ -1059,6 +1062,7 @@ pub(super) fn render_paragraph_lines(
         mut line_numbering,
         mut link_tags,
         picture_clip,
+        effects_band,
         line_grid,
         exact_line,
     } = opts;
@@ -2406,6 +2410,7 @@ pub(super) fn render_paragraph_lines(
                         );
                     }
                 }
+                let banded = push_clip(content, effects_band);
                 let clipped = push_clip(content, picture_clip);
                 let turned = chunk.inline_image_rotation_deg.abs() > 0.01;
                 if turned {
@@ -2451,10 +2456,25 @@ pub(super) fn render_paragraph_lines(
                         chunk.inline_image_clip.as_ref(),
                     );
                 }
+                // Without a paragraph box to stop it (cells, headers, text boxes,
+                // split paragraphs) a reflection would spill over what follows.
+                super::color::draw_image_afterglow(
+                    content,
+                    chunk.inline_image_inner_shadow.as_ref(),
+                    chunk
+                        .inline_image_reflection
+                        .as_ref()
+                        .filter(|_| effects_band.is_some()),
+                    (x, img_bottom, w, h),
+                    chunk.inline_image_effect_xobjs.as_ref(),
+                );
                 if turned {
                     content.restore_state();
                 }
                 if clipped {
+                    content.restore_state();
+                }
+                if banded {
                     content.restore_state();
                 }
                 if let Some(lt) = link_tags.as_mut() {
@@ -2553,6 +2573,16 @@ pub(super) fn push_clip(content: &mut Content, rect: Option<(f32, f32, f32, f32)
     content.clip_nonzero();
     content.end_path();
     true
+}
+
+/// The paragraph box as a full-width clip (x, y, w, h): Word draws an inline
+/// picture with its effects inside the box of its paragraph, from the top of
+/// its space before to the foot of its own space after (the next paragraph's
+/// space before is outside), so a reflection below a picture alone on its
+/// line shows only as far as that spacing reaches. Online probes 2026-12-21,
+/// compat 14 and 15 alike.
+pub(super) fn effects_band(page_width: f32, top: f32, bottom: f32) -> (f32, f32, f32, f32) {
+    (0.0, bottom, page_width, (top - bottom).max(0.0))
 }
 
 #[cfg(test)]
