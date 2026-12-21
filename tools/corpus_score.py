@@ -2,10 +2,12 @@
 """Score a docxide CLI build on an external corpus of Word documents with the
 suite's own page metrics (Jaccard / SSIM / text boundary):
 
-    python3 tools/corpus_score.py <corpus_dir> <docxide-cli> <label> [--jobs N]
+    python3 tools/corpus_score.py <corpus_dir> <docxide-cli> <label> [--jobs N] [--only PREFIX...]
 
 <corpus_dir> holds docx/<name>.docx and pdf/<name>.pdf pairs (Word's export
-of each document). Results go to tests/output/corpus/<label>.json keyed by
+of each document), or groups of them as <group>/docx and <group>/pdf.
+--only keeps the documents whose <group>/<name> (or <name>, for a single group)
+starts with one of the prefixes. Results go to tests/output/corpus/<label>.json keyed by
 <name>; generated PDFs to tests/output/corpus/<label>/. Reference pages are
 rasterised once into tests/output/corpus/_refpng/. Build the scorer first:
 `cd tools && cargo build --release --bin page-metrics`.
@@ -32,7 +34,8 @@ OUT = ROOT / 'tests/output/corpus'
 
 def raster(pdf: Path, dest: Path) -> None:
     if not dest.exists():
-        dest.mkdir(parents=True)
+        # Parallel runs share _refpng: another one may have created dest since the check.
+        dest.mkdir(parents=True, exist_ok=True)
         subprocess.run(['mutool', 'draw', '-F', 'png', '-r', '150', '-o', str(dest / 'page_%03d.png'), str(pdf)],
                        capture_output=True)
 
@@ -70,10 +73,14 @@ def main() -> None:
     p.add_argument('cli')
     p.add_argument('label')
     p.add_argument('--jobs', type=int, default=8)
+    p.add_argument('--only', nargs='+', metavar='PREFIX')
     args = p.parse_args()
     if not PAGE_METRICS.exists():
         raise SystemExit(f'missing {PAGE_METRICS}: cd tools && cargo build --release --bin page-metrics')
-    pairs = [(d, args.corpus_dir / 'pdf' / f'{d.stem}.pdf') for d in sorted((args.corpus_dir / 'docx').glob('*.docx'))]
+    corpus = args.corpus_dir
+    groups = [corpus] if (corpus / 'docx').is_dir() else sorted(g for g in corpus.iterdir() if (g / 'docx').is_dir())
+    pairs = [(d, g / 'pdf' / f'{d.stem}.pdf') for g in groups for d in sorted((g / 'docx').glob('*.docx'))
+             if not args.only or str((g / d.stem).relative_to(corpus)).startswith(tuple(args.only))]
     pairs = [(d, r) for d, r in pairs if r.exists()]
     out = OUT / args.label
     with ThreadPoolExecutor(args.jobs) as ex:
