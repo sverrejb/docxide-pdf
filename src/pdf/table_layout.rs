@@ -1155,6 +1155,10 @@ pub(super) fn compute_row_layouts(
                                         };
                                         let v_offset = match fi.v_position {
                                             VerticalPosition::Offset(o) => o,
+                                            // ponytail: an aligned group's shapes keep their
+                                            // offsets from the cell paragraph, as its text boxes
+                                            // do (`v_offset_pt`); the group itself is not aligned.
+                                            VerticalPosition::InGroup { y, .. } => y,
                                             _ => 0.0,
                                         };
                                         Some(CellFloatingImageLayout {

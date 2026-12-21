@@ -1729,6 +1729,51 @@ mod tests {
         assert!((top - tb.height_pt - 0.95).abs() < 0.01);
     }
 
+    /// group-align-vertical: each aligned group's top edge where Word's
+    /// export draws it (PDF y), by relativeFrom, alignment and group height.
+    #[test]
+    fn aligned_group_shapes_count_down_from_the_aligned_group_top() {
+        use crate::model::GroupVAlign::{Bottom, Center, Top};
+        let bytes = include_bytes!("../../tests/fixtures/cases/group-align-vertical/input.docx");
+        let doc = crate::docx::parse_bytes(bytes, crate::RevisionView::Final).unwrap();
+        let sp = &doc.sections[0].properties;
+        let word_top = |rel: VRelativeFrom, align, h: f32| match (rel, align, h as i32) {
+            (VRelativeFrom::Page, Top, 64) => 792.0,
+            (VRelativeFrom::Page, Center, 64) => 428.0,
+            (VRelativeFrom::Page, Bottom, 64) => 64.0,
+            (VRelativeFrom::Margin, Top, 64) => 720.0,
+            (VRelativeFrom::Margin, Center, 64) => 428.0,
+            (VRelativeFrom::Margin, Bottom, 64) => 136.0,
+            (VRelativeFrom::Margin, Center, 90) => 441.0,
+            (VRelativeFrom::TopMargin, Center, 64) => 788.0,
+            (VRelativeFrom::BottomMargin, Center, 64) => 68.0,
+            other => panic!("no Word measurement for {other:?}"),
+        };
+        let mut checked = 0;
+        for p in doc.sections[0].blocks.iter().filter_map(|b| match b {
+            Block::Paragraph(p) => Some(p),
+            _ => None,
+        }) {
+            for tb in &p.textboxes {
+                let VerticalPosition::InGroup { align, group_h, y } = tb.v_position else {
+                    continue;
+                };
+                let top = super::super::header_footer::resolve_tb_y_top(
+                    tb.v_relative_from,
+                    &tb.v_position,
+                    tb.v_span(tb.height_pt),
+                    sp,
+                    0.0,
+                );
+                let expected = word_top(tb.v_relative_from, align, group_h) - y;
+                assert!((top - expected).abs() < 0.01, "{top} != {expected}");
+                checked += 1;
+            }
+        }
+        // 12 aligned groups, each with a text box and two shapes.
+        assert_eq!(checked, 36);
+    }
+
     #[test]
     fn contour_clearance_keeps_the_natural_line_phase() {
         let rect = RectangularClearance {

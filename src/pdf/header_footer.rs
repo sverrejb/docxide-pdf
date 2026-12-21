@@ -984,6 +984,14 @@ pub(super) fn resolve_tb_y_top(
         VerticalPosition::AlignCenter => {
             region_top - ((region_top - region_bottom) - obj.outer()) / 2.0 - obj.before
         }
+        VerticalPosition::InGroup { align, group_h, y } => {
+            let group = match align {
+                crate::model::GroupVAlign::Top => VerticalPosition::AlignTop,
+                crate::model::GroupVAlign::Center => VerticalPosition::AlignCenter,
+                crate::model::GroupVAlign::Bottom => VerticalPosition::AlignBottom,
+            };
+            resolve_tb_y_top(v_relative_from, &group, (*group_h).into(), sp, slot_top) - y
+        }
     }
 }
 

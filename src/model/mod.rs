@@ -532,6 +532,20 @@ pub enum VerticalPosition {
     AlignTop,
     AlignCenter,
     AlignBottom,
+    /// A shape in an aligned group: the group, `group_h` tall, placed by
+    /// `align`, and the shape `y` down from the group's top edge.
+    InGroup {
+        align: GroupVAlign,
+        group_h: f32,
+        y: f32,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum GroupVAlign {
+    Top,
+    Center,
+    Bottom,
 }
 
 impl Default for VerticalPosition {

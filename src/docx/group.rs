@@ -9,8 +9,9 @@
 use std::io::{Read, Seek};
 
 use crate::model::{
-    ConnectorShape, ConnectorType, EmbeddedImage, FloatingImage, GroupAlign, HRelativeFrom,
-    HorizontalPosition, Textbox, VRelativeFrom, VerticalPosition, WrapText, WrapType,
+    ConnectorShape, ConnectorType, EmbeddedImage, FloatingImage, GroupAlign, GroupVAlign,
+    HRelativeFrom, HorizontalPosition, Textbox, VRelativeFrom, VerticalPosition, WrapText,
+    WrapType,
 };
 
 use super::images::{
@@ -135,6 +136,8 @@ struct BaseAnchor {
     /// from the group's left edge wherever the alignment puts it.
     h_align: Option<(GroupAlign, f32)>,
     y: f32,
+    /// An aligned group's vertical alignment and height, as `h_align`.
+    v_align: Option<(GroupVAlign, f32)>,
     h_rel: HRelativeFrom,
     v_rel: VRelativeFrom,
     behind_doc: bool,
@@ -151,6 +154,13 @@ impl BaseAnchor {
         match self.h_align {
             Some((align, group_w)) => HorizontalPosition::InGroup { align, group_w, x },
             None => HorizontalPosition::Offset(self.x + x),
+        }
+    }
+
+    fn v_position(&self, y: f32) -> VerticalPosition {
+        match self.v_align {
+            Some((align, group_h)) => VerticalPosition::InGroup { align, group_h, y },
+            None => VerticalPosition::Offset(self.y + y),
         }
     }
 }
@@ -181,6 +191,12 @@ pub(super) fn parse_canvas_or_group<R: Read + Seek>(
             x: h_pos.offset_or_zero(),
             h_align: h_align.map(|a| (a, display_w)),
             y: v_pos.offset_or_zero(),
+            v_align: match v_pos {
+                VerticalPosition::AlignTop => Some((GroupVAlign::Top, display_h)),
+                VerticalPosition::AlignCenter => Some((GroupVAlign::Center, display_h)),
+                VerticalPosition::AlignBottom => Some((GroupVAlign::Bottom, display_h)),
+                _ => None,
+            },
             h_rel,
             v_rel,
             behind_doc,
@@ -382,7 +398,7 @@ fn group_textbox(shape: Textbox, (x, y, w, h): (f32, f32, f32, f32), base: &Base
         h_position: base.h_position(x),
         h_relative_from: base.h_rel,
         v_offset_pt: base.y + y,
-        v_position: VerticalPosition::Offset(base.y + y),
+        v_position: base.v_position(y),
         v_relative_from: base.v_rel,
         behind_doc: base.behind_doc,
         z_index: base.z_index,
@@ -398,7 +414,7 @@ fn group_image(image: EmbeddedImage, x: f32, y: f32, base: &BaseAnchor) -> Float
         image,
         h_position: base.h_position(x),
         h_relative_from: base.h_rel,
-        v_position: VerticalPosition::Offset(base.y + y),
+        v_position: base.v_position(y),
         v_relative_from: base.v_rel,
         wrap_type: WrapType::None,
         wrap_text: WrapText::BothSides,
@@ -421,7 +437,7 @@ fn group_image(image: EmbeddedImage, x: f32, y: f32, base: &BaseAnchor) -> Float
 fn place_connector(conn: &mut ConnectorShape, x: f32, y: f32, base: &BaseAnchor) {
     conn.h_position = base.h_position(x);
     conn.h_relative_from = base.h_rel;
-    conn.v_position = VerticalPosition::Offset(base.y + y);
+    conn.v_position = base.v_position(y);
     conn.v_relative_from = base.v_rel;
     conn.behind_doc = base.behind_doc;
     conn.z_index = base.z_index;

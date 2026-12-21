@@ -572,7 +572,11 @@ fn render_cell_floating_shapes(
             conn,
             content,
             x,
-            para_top - conn.v_position.offset_or_zero(),
+            para_top
+                - match conn.v_position {
+                    crate::model::VerticalPosition::InGroup { y, .. } => y,
+                    v => v.offset_or_zero(),
+                },
         );
     }
 

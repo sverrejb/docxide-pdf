@@ -924,8 +924,20 @@ Open queue from the large-corpus and focus-fixture rounds:
 - Paragraph-relative topAndBottom pictures below their anchor's text still
   reserve in the anchor (textboxes and groups are bands; no
   `hangs_below_anchor` check for pictures).
-- Group `positionV` alignment (top/center/bottom) is lost like the
-  horizontal one was: children get `offset_or_zero`.
+- Compat 14 (and older?) puts a page-relative `positionH` align left/right
+  object 10pt in from the page edge; compat 15 puts it flush, as we do for
+  both (group-align-vertical page 4: groups and single text boxes with
+  distL/distR 0, 9 and 18pt all at x 10 / right edge 602 on a 612pt page;
+  the same document switched to compat 15 exports them at 0 / 612).
+  Vertical page alignment has no inset (page 1: top 0, bottom 792).
+  Unprobed: pictures, centre/inside/outside, compat 12. `resolve_h_position`
+  needs the compat mode to apply it.
+- A page/margin-anchored square-wrapped float narrows a line that straddles
+  its top edge in Word; ours starts with the first line whose top is below
+  it (`in_zone = line_top <= z.top_y` in `paragraph.rs` for non-paragraph
+  zones). group-align-vertical page 2: float top 351pt from the page top,
+  Word wraps the line with baseline 355.1 (line top ≈ 344), we wrap from
+  the next one. One data point; the rule is shared by every such float.
 - Text-anchored body frames without an explicit offset (`lifted_frame` lifts
   only offset frames), and wrap-around frames reaching into the text
   (croatian_grant's two), still flow inline.
