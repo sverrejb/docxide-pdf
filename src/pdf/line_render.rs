@@ -2365,8 +2365,9 @@ pub(super) fn render_paragraph_lines(
                 let box_bottom = raw_y + chunk.y_offset + effect_bottom;
                 let box_h = chunk.inline_image_height - effect_top - effect_bottom;
 
-                // The chunk box is the rotated frame's bounding box; draw the picture at
-                // its natural size centred in it, turned about that centre like Word.
+                // The chunk box holds the frame turned to the nearest quarter; draw the
+                // picture at its natural size centred on that frame, inside the effect
+                // extent, and turned about its own centre like Word.
                 let (w, h) = chunk.inline_image_size;
                 let x = box_x
                     + (chunk.width - w - chunk.inline_image_trim) / 2.0
@@ -2421,10 +2422,10 @@ pub(super) fn render_paragraph_lines(
                     content.save_state();
                     super::positioning::push_center_rotation(
                         content,
-                        box_x,
-                        box_bottom,
-                        chunk.width,
-                        box_h,
+                        x,
+                        img_bottom,
+                        w,
+                        h,
                         chunk.inline_image_rotation_deg,
                     );
                 }
@@ -2694,6 +2695,89 @@ mod tests {
         let ops = String::from_utf8(content.finish().to_vec()).unwrap();
         assert!(ops.contains("80 0 0 50 0 648.5 cm"), "{ops}");
         assert!(ops.contains("80 0 0 50 0 593 cm"), "{ops}");
+    }
+
+    /// Where a run picture's centre is drawn, below and right of its line's
+    /// top left corner, and the line's height. `effect` is (l, t, r, b).
+    fn turned_picture(size: (f32, f32), deg: f32, effect: [f32; 4]) -> (f32, f32, f32) {
+        let [l, t, r, b] = effect;
+        let image = crate::model::EmbeddedImage {
+            display_width: size.0,
+            display_height: size.1,
+            trimmed_width: l + r,
+            effect_left: l,
+            layout_extra_top: t,
+            layout_extra_height: t + b,
+            rotation_deg: deg,
+            ..picture(0.0)
+        };
+        let run = crate::model::Run::default();
+        let lines = [TextLine {
+            chunks: vec![WordChunk::image(
+                "Im1",
+                &run,
+                0.0,
+                &image,
+                None,
+                String::new(),
+            )],
+            ..TextLine::default()
+        }];
+        let metrics = (10.0, 0.0);
+        let mut content = Content::new();
+        render_paragraph_lines(
+            &mut content,
+            &lines,
+            &Alignment::Left,
+            0.0,
+            0.0,
+            400.0,
+            -10.0,
+            12.65,
+            metrics,
+            1,
+            &mut Vec::new(),
+            0.0,
+            &HashMap::new(),
+            &mut Vec::new(),
+            &mut ChangeBars::default(),
+            RenderOpts::default(),
+        );
+        let ops = String::from_utf8(content.finish().to_vec()).unwrap();
+        let mut matrices = ops.lines().filter_map(|l| l.strip_suffix(" cm")).map(|l| {
+            let n: Vec<f32> = l.split(' ').map(|v| v.parse().unwrap()).collect();
+            n
+        });
+        let (turn, place) = (matrices.next().unwrap(), matrices.next().unwrap());
+        let (x, y) = (place[4] + place[0] / 2.0, place[5] + place[3] / 2.0);
+        (
+            turn[0] * x + turn[2] * y + turn[4],
+            -(turn[1] * x + turn[3] * y + turn[5]),
+            super::super::layout::lines_height(&lines, 12.65, metrics),
+        )
+    }
+
+    /// Word's export of a corpus document with two turned inline pictures at
+    /// the 72pt margins: centres at (243.72, 253.20) and, 1.07pt of line
+    /// spacing below the 244.5pt end of the line above, (274.50, 390.31); the
+    /// row under the first starts at 436.06.
+    #[test]
+    fn a_turned_pictures_effect_extent_counts_once() {
+        let close = |a: (f32, f32, f32), b: (f32, f32, f32)| {
+            assert!(
+                (a.0 - b.0).abs() < 0.1 && (a.1 - b.1).abs() < 0.1 && (a.2 - b.2).abs() < 0.1,
+                "{a:?} {b:?}"
+            );
+        };
+        // Past 45° the frame lies across: 146.45 wide and 352.5 high.
+        close(
+            turned_picture((352.5, 146.45), 48.906, [98.525, 4.975, 98.525, 5.525]),
+            (171.72, 181.20, 363.0),
+        );
+        close(
+            turned_picture((363.0, 193.5), 163.361, [21.0, 48.0, 19.5, 48.0]),
+            (202.50, 144.75, 289.5),
+        );
     }
 
     /// Calibri's post table; Word online probe values (`thick_underline`).

@@ -84,17 +84,20 @@ impl EmbeddedImage {
         self.display_width + self.trimmed_width
     }
 
-    /// Size of the box an inline picture occupies in the line: the bounding box of
-    /// the rotated frame. Word gives the 56×108pt signature turned -90° on
-    /// italian_evaluation_minutes p7 a 56pt line, not 108pt.
+    /// Size of the box an inline picture occupies in the line, its effectExtent
+    /// at the sides included and at top and bottom not (`layout_extra_height`).
+    /// Word swaps the frame's sides from the nearest quarter turn on and adds
+    /// the extent as it stands: it already holds what an oblique turn reaches
+    /// past the frame, so the turned bounding box would count that twice (a
+    /// 352.5×146.5pt picture at 48.9° with t=5 b=5.5 makes a 363pt line, a
+    /// 363×193.5pt one at 163.4° starts 48pt down, its t). Without an extent
+    /// the turned corners overhang the box (standalone-picture-compat15-angle45).
     pub fn layout_size(&self) -> (f32, f32) {
-        let (sin, cos) = self.rotation_deg.to_radians().sin_cos();
-        let (s, c) = (sin.abs(), cos.abs());
-        let w = self.box_width();
-        (
-            w * c + self.display_height * s,
-            w * s + self.display_height * c,
-        )
+        if super::quarter_turn(self.rotation_deg) {
+            (self.display_height + self.trimmed_width, self.display_width)
+        } else {
+            (self.box_width(), self.display_height)
+        }
     }
 }
 

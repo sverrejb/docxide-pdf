@@ -3205,11 +3205,10 @@ pub(super) fn render_paragraph_block(
             // spacing (Word probe: 2.25-12pt pictures under Arial 12 at single
             // and 1.5 lines).
             let turned = img.rotation_deg.abs() > 0.01;
-            let trim = if swap_axes { 0.0 } else { img.trimmed_width };
             let (box_w, box_h) = if swap_axes {
-                (img.display_height, img.display_width)
+                img.layout_size()
             } else {
-                (img.display_width + trim, img.display_height)
+                (img.box_width(), img.display_height)
             };
             let image_height = box_h + img.layout_extra_height;
             let bottom_depth = if grid_snapped && image_height + inserted_descent > line_h {
@@ -3238,9 +3237,7 @@ pub(super) fn render_paragraph_block(
             let start = para.indent_left + first;
             let room = col_w - start - para.indent_right - box_w;
             let box_x = col_x + start + align_offset(para.alignment, room.max(0.0));
-            let x = box_x
-                + (box_w - trim - img.display_width) / 2.0
-                + if swap_axes { 0.0 } else { img.effect_left };
+            let x = box_x + (box_w - img.trimmed_width - img.display_width) / 2.0 + img.effect_left;
             let y_bottom = box_bottom + (box_h - img.display_height) / 2.0;
             let banded = line_render::push_clip(&mut state.pb.content, Some(effects_band));
             if turned {
@@ -3254,10 +3251,10 @@ pub(super) fn render_paragraph_block(
                 }
                 positioning::push_center_rotation(
                     &mut state.pb.content,
-                    box_x,
-                    box_bottom,
-                    box_w,
-                    box_h,
+                    x,
+                    y_bottom,
+                    img.display_width,
+                    img.display_height,
                     img.rotation_deg,
                 );
             }

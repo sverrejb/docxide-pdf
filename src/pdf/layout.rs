@@ -525,7 +525,7 @@ pub(super) struct WordChunk {
     pub(super) inline_image_reflection: Option<crate::model::ImageReflection>,
     pub(super) inline_image_effect_xobjs: Option<super::images::EffectXObjs>,
     pub(super) inline_image_clip: Option<crate::model::ShapeGeometry>,
-    /// Natural (unrotated) size; `width`/`inline_image_height` come from the rotated box.
+    /// Natural (unrotated) size; `width`/`inline_image_height` come from `layout_size`.
     pub(super) inline_image_size: (f32, f32),
     pub(super) inline_image_trim: f32,
     pub(super) inline_image_effect_left: f32,
