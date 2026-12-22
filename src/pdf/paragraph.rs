@@ -3274,15 +3274,14 @@ pub(super) fn render_paragraph_block(
                 img.display_height,
                 img.clip_geometry.as_ref(),
             );
-            if let Some(sc) = img.stroke_color {
+            if let Some(outline) = img.outline {
                 shape_path::stroke_image_border(
                     &mut state.pb.content,
                     x,
                     y_bottom,
                     img.display_width,
                     img.display_height,
-                    sc,
-                    img.stroke_width,
+                    outline,
                     img.clip_geometry.as_ref(),
                 );
             }

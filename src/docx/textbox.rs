@@ -576,7 +576,8 @@ pub(super) fn parse_connector_shape_node(
         "arc" => {
             let rotation = xfrm.and_then(|x| angle_attr(x, "rot")).unwrap_or(0.0);
 
-            let mut adj1 = 0.0_f32;
+            // The arc preset's own defaults: a quarter from 270° to 0°.
+            let mut adj1 = 270.0_f32;
             let mut adj2 = 0.0_f32;
             for gd in prst_geom
                 .descendants()
@@ -636,6 +637,9 @@ pub(super) fn parse_connector_shape_node(
             })
     };
     let (head_end, tail_end) = (line_end("headEnd"), line_end("tailEnd"));
+    let stroke_compound = ln_node
+        .and_then(|ln| ln.attribute("cmpd"))
+        .map_or_else(Default::default, crate::model::CompoundLine::from_dml);
 
     Some(ConnectorShape {
         behind_doc: false,
@@ -647,6 +651,7 @@ pub(super) fn parse_connector_shape_node(
         height: 0.0,
         stroke_color,
         stroke_width,
+        stroke_compound,
         connector_type,
         head_end,
         tail_end,
@@ -708,6 +713,31 @@ fn parse_style_stroke_width(wsp: roxmltree::Node, theme: &ThemeFonts) -> f32 {
 #[cfg(test)]
 mod connector_layer_tests {
     use super::*;
+
+    #[test]
+    fn connector_reads_compound_and_arc_defaults() {
+        let theme = ThemeFonts::default();
+        let parse = |body: &str| {
+            let xml = format!(
+                r#"<wps:wsp xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:spPr>{body}</wps:spPr></wps:wsp>"#
+            );
+            let doc = roxmltree::Document::parse(&xml).unwrap();
+            parse_connector_shape_node(doc.root_element(), &theme).unwrap()
+        };
+        let line = parse(r#"<a:prstGeom prst="line"/><a:ln w="101600" cmpd="thickThin"/>"#);
+        assert_eq!(line.stroke_compound, crate::model::CompoundLine::ThickThin);
+        let arc = parse(r#"<a:prstGeom prst="arc"><a:avLst/></a:prstGeom>"#);
+        assert_eq!(arc.stroke_compound, crate::model::CompoundLine::Single);
+        let ConnectorType::Arc {
+            start_angle,
+            end_angle,
+            ..
+        } = arc.connector_type
+        else {
+            panic!("arc");
+        };
+        assert_eq!((start_angle, end_angle), (270.0, 0.0));
+    }
 
     #[test]
     fn anchored_connector_preserves_behind_document_layer() {

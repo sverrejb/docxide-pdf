@@ -1003,7 +1003,11 @@ Open queue from the large-corpus and focus-fixture rounds:
   layouts keep residual discrepancies.
 - `wp:effectExtent` is not part of an inline picture's line height in body
   text (ut_koer's 0.75pt residual); only headers set
-  `inline_image_extra_height`.
+  `inline_image_extra_height`. picture-connector-outline-compound's second
+  row (four pictures in one line, effectExtent 4pt) starts 7pt above Word's:
+  neither the extent's top nor its height counts. mandated_reporter_child_abuse's
+  header picture (effectExtent 2pt each side) is drawn 2pt left of and above
+  Word's.
 - Anchored SmartArt with wrapping other than wrapNone is laid out as inline
   (no fixture).
 
@@ -1106,9 +1110,6 @@ Open queue from the large-corpus and focus-fixture rounds:
   starts at x 264.9 in ours (17.64 × 11pt) and 262.1 in Word (191.2pt in,
   about the saved twips, 10.84pt a char); its ink spans 60.0pt in ours, 59.0pt
   in Word. Probe whether `w:w` or fitText changes the firstLineChars unit.
-- Compound outlines (`a:ln cmpd`) on pictures (`pic:spPr`) and connectors
-  are still drawn as one line; text boxes and shapes follow Word
-  (shape-outline-compound).
 - belgian_youth_program_certificate: the KSA logo (an inline picture in a
   text box whose paragraph has ind left=−142 firstLine=142) is drawn 7.2pt
   left of Word's, as if one of the two indents were dropped (not yet

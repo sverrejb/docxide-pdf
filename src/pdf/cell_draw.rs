@@ -310,15 +310,14 @@ pub(super) fn render_cell_inline_image(
         para.image_clip.as_ref(),
     );
 
-    if let Some(sc) = para.image_stroke_color {
+    if let Some(outline) = para.image_outline {
         super::shape_path::stroke_image_border(
             content,
             img_x,
             img_y,
             para.image_width,
             para.image_height,
-            sc,
-            para.image_stroke_width,
+            outline,
             para.image_clip.as_ref(),
         );
     }

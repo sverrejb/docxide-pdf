@@ -2446,15 +2446,14 @@ pub(super) fn render_paragraph_lines(
                     chunk.inline_image_clip.as_ref(),
                 );
 
-                if let Some(sc) = chunk.inline_image_stroke_color {
+                if let Some(outline) = chunk.inline_image_outline {
                     super::shape_path::stroke_image_border(
                         content,
                         x,
                         img_bottom,
                         w,
                         h,
-                        sc,
-                        chunk.inline_image_stroke_width,
+                        outline,
                         chunk.inline_image_clip.as_ref(),
                     );
                 }

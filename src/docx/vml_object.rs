@@ -27,7 +27,23 @@ pub(super) fn parse_object_inline_image<R: Read + Seek>(
     let (w, h) = object_dimensions(obj)?;
     let mut img = read_image_from_zip(embed_id, ctx.rels, ctx.zip, ctx.media, w, h)?;
     (img.src_rect, img.lum) = vml_imagedata_props(picture);
+    img.outline = first_vml_shape(obj).and_then(vml_picture_outline);
     Some(with_object_alt(obj, img))
+}
+
+/// A VML picture's outline, drawn only when the shape itself says
+/// `stroked="t"`: Word's picture shapetype (`_x0000_t75`) is unstroked.
+pub(super) fn vml_picture_outline(shape: roxmltree::Node) -> Option<crate::model::PictureOutline> {
+    if !matches!(shape.attribute("stroked"), Some("t" | "true" | "on" | "1")) {
+        return None;
+    }
+    let (color, width) = super::vml_shape::vml_stroke(shape);
+    Some(crate::model::PictureOutline {
+        color,
+        width,
+        compound: super::vml_shape::vml_compound(shape),
+        outside: false,
+    })
 }
 
 /// The element holding a VML picture's relationship id: its `v:imagedata`, or
@@ -340,6 +356,24 @@ mod tests {
             let doc = roxmltree::Document::parse(&xml).unwrap();
             assert_eq!(has_ole_object(doc.root_element()), expected, "{child}");
         }
+    }
+
+    #[test]
+    fn vml_picture_outline_needs_stroked_on_the_shape() {
+        use crate::model::CompoundLine;
+        let outline = |shape: &str| {
+            let xml = format!(
+                r#"<w:object xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:v="{VML_NS}">{shape}</w:object>"#
+            );
+            let doc = roxmltree::Document::parse(&xml).unwrap();
+            first_vml_shape(doc.root_element()).and_then(vml_picture_outline)
+        };
+        assert_eq!(outline(r##"<v:shape type="#_x0000_t75"/>"##), None);
+        let o = outline(r##"<v:shape stroked="t" strokeweight="8pt" strokecolor="#1f3864"><v:stroke linestyle="thinThin"/></v:shape>"##).unwrap();
+        assert_eq!(
+            (o.color, o.width, o.compound, o.outside),
+            ([0x1f, 0x38, 0x64], 8.0, CompoundLine::Double, false)
+        );
     }
 
     #[test]

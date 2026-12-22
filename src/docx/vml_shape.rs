@@ -305,6 +305,7 @@ pub(super) fn parse_vml_line(shape: roxmltree::Node) -> Option<ConnectorShape> {
         } else {
             0.75
         },
+        stroke_compound: vml_compound(shape),
         connector_type: ConnectorType::Line {
             flip_h: flip.contains('x'),
             flip_v: flip.contains('y'),

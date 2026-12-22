@@ -3,7 +3,7 @@
 use super::canvas::Content;
 
 use crate::geometry::{self, ResolvedCommand};
-use crate::model::ShapeGeometry;
+use crate::model::{PictureOutline, ShapeGeometry};
 
 use super::color;
 
@@ -255,18 +255,167 @@ pub(super) fn stroke_image_border(
     y: f32,
     w: f32,
     h: f32,
-    stroke_color: [u8; 3],
-    stroke_width: f32,
+    outline: PictureOutline,
     clip: Option<&ShapeGeometry>,
 ) {
     content.save_state();
-    color::stroke_rgb(content, stroke_color);
-    content.set_line_width(stroke_width);
-    if let Some(geom) = clip {
-        draw_shape_path(content, x, y, w, h, geom);
-    } else {
-        content.rect(x, y, w, h);
+    color::stroke_rgb(content, outline.color);
+    for (o, thickness) in outline.lines() {
+        let (x, y, w, h) = (x - o, y - o, w + 2.0 * o, h + 2.0 * o);
+        content.set_line_width(thickness);
+        if let Some(geom) = clip {
+            draw_shape_path(content, x, y, w, h, geom);
+        } else {
+            content.rect(x, y, w, h);
+        }
+        content.stroke();
     }
-    content.stroke();
     content.restore_state();
+}
+
+/// The shape's strokable subpaths as polylines in points from its
+/// bottom-left corner, curves flattened; None when one of them is closed.
+pub(super) fn open_stroke_polylines(
+    shape: &ShapeGeometry,
+    w: f32,
+    h: f32,
+) -> Option<Vec<Vec<(f32, f32)>>> {
+    let eval = evaluate_shape_geometry(shape, w as f64, h as f64)?;
+    let any_strokable = eval.paths.iter().any(|p| p.stroke);
+    let mut flat = Flatten::new(16, |x, y| (x, y));
+    for path in eval.paths.iter().filter(|p| !any_strokable || p.stroke) {
+        for cmd in &path.commands {
+            match *cmd {
+                ResolvedCommand::MoveTo(x, y) => flat.move_to(x, y),
+                ResolvedCommand::LineTo(x, y) => flat.line_to(x, y),
+                ResolvedCommand::CubicTo {
+                    x1,
+                    y1,
+                    x2,
+                    y2,
+                    x,
+                    y,
+                } => flat.curve_to(x1, y1, x2, y2, x, y),
+                ResolvedCommand::Close => return None,
+            }
+        }
+    }
+    let mut lines = flat.polygons;
+    lines.retain(|l| l.len() > 1);
+    Some(lines)
+}
+
+/// `points` moved `d` to the left of its direction of travel (outward for
+/// Word's clockwise preset paths, y up), corners mitred: a compound line's
+/// parallel line along an open path (picture-connector-outline-compound's
+/// elbow connectors).
+pub(super) fn offset_polyline(points: &[(f32, f32)], d: f32) -> Vec<(f32, f32)> {
+    let mut pts: Vec<(f32, f32)> = Vec::with_capacity(points.len());
+    for &p in points {
+        if pts
+            .last()
+            .is_none_or(|q| (q.0 - p.0).hypot(q.1 - p.1) > 1e-4)
+        {
+            pts.push(p);
+        }
+    }
+    let normal = |a: (f32, f32), b: (f32, f32)| {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let len = dx.hypot(dy);
+        (-dy / len, dx / len)
+    };
+    let shift = |p: (f32, f32), n: (f32, f32), d: f32| (p.0 + n.0 * d, p.1 + n.1 * d);
+    let n = pts.len();
+    if n < 2 {
+        return pts;
+    }
+    let mut out = Vec::with_capacity(n + 2);
+    out.push(shift(pts[0], normal(pts[0], pts[1]), d));
+    for i in 1..n - 1 {
+        let a = normal(pts[i - 1], pts[i]);
+        let b = normal(pts[i], pts[i + 1]);
+        let dot = a.0 * b.0 + a.1 * b.1;
+        // Turns sharper than a right angle are bevelled: a mitre there runs
+        // far out (a brace's tip reverses on itself, where Word ends the line
+        // square).
+        if dot < 0.0 {
+            out.push(shift(pts[i], a, d));
+            out.push(shift(pts[i], b, d));
+        } else {
+            out.push(shift(
+                pts[i],
+                ((a.0 + b.0) / (1.0 + dot), (a.1 + b.1) / (1.0 + dot)),
+                d,
+            ));
+        }
+    }
+    out.push(shift(pts[n - 1], normal(pts[n - 2], pts[n - 1]), d));
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn close(a: &[(f32, f32)], b: &[(f32, f32)]) -> bool {
+        a.len() == b.len()
+            && a.iter()
+                .zip(b)
+                .all(|(p, q)| (p.0 - q.0).abs() < 1e-3 && (p.1 - q.1).abs() < 1e-3)
+    }
+
+    #[test]
+    fn elbow_offsets_mitre_like_word() {
+        // bentConnector3, 200×70 at y up: Word's thickThin 8pt thick line runs
+        // above the first leg and right of the drop (offset +1.6pt here).
+        let elbow = [(0.0, 70.0), (100.0, 70.0), (100.0, 0.0), (200.0, 0.0)];
+        let out = offset_polyline(&elbow, 1.6);
+        assert!(close(
+            &out,
+            &[(0.0, 71.6), (101.6, 71.6), (101.6, 1.6), (200.0, 1.6)]
+        ));
+        let inner = offset_polyline(&elbow, -2.4);
+        assert!(close(
+            &inner,
+            &[(0.0, 67.6), (97.6, 67.6), (97.6, -2.4), (200.0, -2.4)]
+        ));
+    }
+
+    #[test]
+    fn picture_outline_lies_outside_a_drawingml_picture() {
+        use crate::model::CompoundLine;
+        let mut outline = PictureOutline {
+            color: [0, 0, 0],
+            width: 3.0,
+            compound: CompoundLine::Double,
+            outside: true,
+        };
+        // Word's 3pt dbl picture outline: rings 2–3pt and 0–1pt out.
+        let lines: Vec<_> = outline.lines().collect();
+        assert!(close(&lines, &[(2.5, 1.0), (0.5, 1.0)]));
+        outline.outside = false;
+        let lines: Vec<_> = outline.lines().collect();
+        assert!(close(&lines, &[(1.0, 1.0), (-1.0, 1.0)]));
+    }
+
+    #[test]
+    fn repeated_points_do_not_break_the_offset() {
+        let out = offset_polyline(&[(0.0, 0.0), (0.0, 0.0), (10.0, 0.0)], 1.0);
+        assert!(close(&out, &[(0.0, 1.0), (10.0, 1.0)]));
+    }
+
+    #[test]
+    fn elbow_connector_is_open_and_rect_is_not() {
+        let elbow = ShapeGeometry {
+            preset: Some("bentConnector3".into()),
+            ..Default::default()
+        };
+        let lines = open_stroke_polylines(&elbow, 200.0, 70.0).unwrap();
+        assert_eq!(lines.len(), 1);
+        assert!(close(
+            &lines[0],
+            &[(0.0, 70.0), (100.0, 70.0), (100.0, 0.0), (200.0, 0.0)]
+        ));
+        assert!(open_stroke_polylines(&ShapeGeometry::default(), 10.0, 10.0).is_none());
+    }
 }

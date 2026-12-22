@@ -329,15 +329,14 @@ fn render_one_floating_image(
         fi_fx,
     );
 
-    if let Some(sc) = img.stroke_color {
+    if let Some(outline) = img.outline {
         super::shape_path::stroke_image_border(
             content,
             fi_x,
             fi_y_bottom,
             img.display_width,
             img.display_height,
-            sc,
-            img.stroke_width,
+            outline,
             img.clip_geometry.as_ref(),
         );
     }
@@ -406,6 +405,20 @@ pub(super) fn connector_top_left(
     (x, y)
 }
 
+/// The unit direction in which a straight connector's compound lines are
+/// offset (PDF y up). Word takes the left of the unflipped line, drawn from
+/// the top-left to the bottom-right corner, and mirrors that with the flips:
+/// a thickThin line keeps its thick line on top whichever way it runs
+/// (picture-connector-outline-compound).
+fn compound_normal(width: f32, height: f32, flip_h: bool, flip_v: bool) -> (f32, f32) {
+    let len = width.hypot(height);
+    if len < 1e-6 {
+        return (0.0, 1.0);
+    }
+    let (nx, ny) = (height / len, width / len);
+    (if flip_h { -nx } else { nx }, if flip_v { -ny } else { ny })
+}
+
 pub(super) fn render_connector(conn: &ConnectorShape, content: &mut Content, cx: f32, cy: f32) {
     content.save_state();
     stroke_rgb(content, conn.stroke_color);
@@ -428,9 +441,19 @@ pub(super) fn render_connector(conn: &ConnectorShape, content: &mut Content, cx:
             );
             if len > 0.001 && head_cut + tail_cut < len {
                 let (ux, uy) = ((x1 - x0) / len, (y1 - y0) / len);
-                content.move_to(x0 + ux * head_cut, y0 + uy * head_cut);
-                content.line_to(x1 - ux * tail_cut, y1 - uy * tail_cut);
-                content.stroke();
+                let (nx, ny) = compound_normal(conn.width, conn.height, *flip_h, *flip_v);
+                // Every parallel line ends where a single line would: flat
+                // ends, the arrowheads drawn once at the full width.
+                for &(offset, thickness) in conn.stroke_compound.lines() {
+                    let (ox, oy) = (nx * offset * w, ny * offset * w);
+                    if thickness != 1.0 {
+                        content.set_line_width(thickness * w);
+                    }
+                    content.move_to(x0 + ux * head_cut + ox, y0 + uy * head_cut + oy);
+                    content.line_to(x1 - ux * tail_cut + ox, y1 - uy * tail_cut + oy);
+                    content.stroke();
+                }
+                content.set_line_width(w);
             }
             draw_line_end(
                 content,
@@ -454,16 +477,24 @@ pub(super) fn render_connector(conn: &ConnectorShape, content: &mut Content, cx:
             end_angle,
             rotation,
         } => {
-            render_arc(
-                content,
-                cx,
-                cy,
-                conn.width,
-                conn.height,
-                *start_angle,
-                *end_angle,
-                *rotation,
-            );
+            // The arc runs clockwise, so outward is to the left of travel, as
+            // for a closed preset.
+            for &(offset, thickness) in conn.stroke_compound.lines() {
+                let o = offset * conn.stroke_width;
+                if thickness != 1.0 {
+                    content.set_line_width(thickness * conn.stroke_width);
+                }
+                render_arc(
+                    content,
+                    cx - o,
+                    cy + o,
+                    conn.width + 2.0 * o,
+                    conn.height + 2.0 * o,
+                    *start_angle,
+                    *end_angle,
+                    *rotation,
+                );
+            }
         }
     }
 
@@ -1653,6 +1684,22 @@ pub(super) fn rectangular_polygon_clearance(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn compound_lines_keep_their_side_through_flips() {
+        // Word's thickThin connectors: thick on top of a horizontal line and
+        // right of a vertical one, either way round; on the upper side of a
+        // diagonal, mirrored with it.
+        let n = super::compound_normal;
+        assert_eq!(n(200.0, 0.0, false, false), (0.0, 1.0));
+        assert_eq!(n(200.0, 0.0, true, false), (-0.0, 1.0));
+        assert_eq!(n(0.0, 80.0, false, false), (1.0, 0.0));
+        assert_eq!(n(0.0, 80.0, false, true), (1.0, -0.0));
+        let (x, y) = n(110.0, 80.0, false, false);
+        assert!(x > 0.0 && y > 0.0);
+        let (x, y) = n(110.0, 80.0, true, false);
+        assert!(x < 0.0 && y > 0.0);
+    }
+
     #[test]
     fn table_text_gap_matches_word_probes() {
         // (table right, rightFromText, right border band, grid point Word's line starts at)

@@ -137,8 +137,7 @@ pub(super) struct CellParagraphLayout {
     pub(super) image_width: f32,
     pub(super) image_trim: f32,
     pub(super) image_height: f32,
-    pub(super) image_stroke_color: Option<[u8; 3]>,
-    pub(super) image_stroke_width: f32,
+    pub(super) image_outline: Option<crate::model::PictureOutline>,
     pub(super) image_shadow: Option<crate::model::ImageShadow>,
     pub(super) image_glow: Option<crate::model::ImageGlow>,
     pub(super) image_inner_shadow: Option<crate::model::InnerShadow>,
@@ -1116,11 +1115,11 @@ pub(super) fn compute_row_layouts(
                                 let image_name = para.image.as_ref().and_then(|img| {
                                     ctx.table_cell_image_names.get(&img.id).cloned()
                                 });
-                                let (image_width, image_height, img_stroke_color, img_stroke_width, img_shadow) = para
+                                let (image_width, image_height, img_outline, img_shadow) = para
                                     .image
                                     .as_ref()
-                                    .map(|img| (img.display_width, img.display_height, img.stroke_color, img.stroke_width, img.shadow.clone()))
-                                    .unwrap_or((0.0, 0.0, None, 0.0, None));
+                                    .map(|img| (img.display_width, img.display_height, img.outline, img.shadow.clone()))
+                                    .unwrap_or((0.0, 0.0, None, None));
                                 let table_fx = para.image.as_ref().and_then(|img| {
                                     ctx.effect_table_names.get(&img.id)
                                 });
@@ -1298,8 +1297,7 @@ pub(super) fn compute_row_layouts(
                                     image_width,
                                     image_trim: para.image.as_ref().map_or(0.0, |i| i.trimmed_width),
                                     image_height,
-                                    image_stroke_color: img_stroke_color,
-                                    image_stroke_width: img_stroke_width,
+                                    image_outline: img_outline,
                                     image_shadow: img_shadow,
                                     image_glow: img_glow,
                                     image_inner_shadow: para.image.as_ref().and_then(|img| img.inner_shadow.clone()),

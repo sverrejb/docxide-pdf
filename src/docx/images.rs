@@ -207,9 +207,8 @@ fn apply_pic_props(img: &mut EmbeddedImage, container: roxmltree::Node, theme: &
             .and_then(super::textbox::find_sp_pr)
     });
     img.rotation_deg = parse_image_rotation(sp_pr);
-    let (stroke_color, stroke_width) = parse_pic_outline(sp_pr, theme);
-    img.stroke_color = stroke_color;
-    img.stroke_width = stroke_width;
+    let outside = find_pic_sp_pr(container).is_some_and(|s| !is_drawn_in_3d(s));
+    img.outline = parse_pic_outline(sp_pr, theme, outside);
     let effects = parse_pic_effects(sp_pr, theme);
     img.shadow = effects.shadow;
     img.soft_edge = effects.soft_edge;
@@ -290,12 +289,42 @@ fn parse_image_rotation(sp_pr: Option<roxmltree::Node>) -> f32 {
         .unwrap_or(0.0)
 }
 
+/// A picture Word renders as a 3-D object: a scene with a bevel, contour or
+/// extrusion to light. Its outline is centred on the edge as a shape's is;
+/// a scene or an `a:sp3d` alone, or an empty `a:sp3d` in a scene, leaves
+/// it outside (picture-connector-outline-compound page 2, case57).
+fn is_drawn_in_3d(sp_pr: roxmltree::Node) -> bool {
+    let Some(sp3d) = dml(sp_pr, "sp3d") else {
+        return false;
+    };
+    let positive = |attr| {
+        sp3d.attribute(attr)
+            .and_then(|v| v.parse::<i64>().ok())
+            .is_some_and(|v| v > 0)
+    };
+    dml(sp_pr, "scene3d").is_some()
+        && (dml(sp3d, "bevelT").is_some()
+            || dml(sp3d, "bevelB").is_some()
+            || positive("contourW")
+            || positive("extrusionH"))
+}
+
 /// Parse outline stroke from `pic:spPr/a:ln` (or a picture-filled shape's).
-fn parse_pic_outline(sp_pr: Option<roxmltree::Node>, theme: &ThemeFonts) -> (Option<[u8; 3]>, f32) {
-    sp_pr
-        .and_then(|s| dml(s, "ln"))
-        .and_then(|ln| super::color::parse_line_stroke(ln, theme))
-        .map_or((None, 0.0), |(color, width)| (Some(color), width))
+fn parse_pic_outline(
+    sp_pr: Option<roxmltree::Node>,
+    theme: &ThemeFonts,
+    outside: bool,
+) -> Option<crate::model::PictureOutline> {
+    let ln = sp_pr.and_then(|s| dml(s, "ln"))?;
+    let (color, width) = super::color::parse_line_stroke(ln, theme)?;
+    Some(crate::model::PictureOutline {
+        color,
+        width,
+        compound: ln
+            .attribute("cmpd")
+            .map_or_else(Default::default, crate::model::CompoundLine::from_dml),
+        outside,
+    })
 }
 
 /// Parse color + alpha from a DML element that has `a:srgbClr` or `a:schemeClr`
@@ -1080,5 +1109,37 @@ mod vertical_text_tests {
         // The text wraps at the box's width and runs along its height.
         assert_eq!(boxes[0].text_area(100.0), (93.0, 17.0));
         assert_eq!(boxes[3].text_area(100.0), (17.0, 93.0));
+    }
+}
+
+#[cfg(test)]
+mod picture_outline_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_lit_bevel_or_contour_centres_the_outline() {
+        let sp_pr = |body: &str| {
+            format!(
+                r#"<pic:spPr xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:a="{DML_NS}">{body}</pic:spPr>"#
+            )
+        };
+        let scene = r#"<a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="twoPt" dir="t"/></a:scene3d>"#;
+        for (body, centred) in [
+            (
+                r#"<a:sp3d><a:bevelT w="25400" h="19050"/></a:sp3d>"#.to_string(),
+                false,
+            ),
+            (scene.to_string(), false),
+            (format!("{scene}<a:sp3d/>"), false),
+            (
+                format!(r#"{scene}<a:sp3d><a:bevelT w="25400" h="19050"/></a:sp3d>"#),
+                true,
+            ),
+            (format!(r#"{scene}<a:sp3d contourW="7620"/>"#), true),
+        ] {
+            let xml = sp_pr(&body);
+            let doc = roxmltree::Document::parse(&xml).unwrap();
+            assert_eq!(is_drawn_in_3d(doc.root_element()), centred, "{body}");
+        }
     }
 }

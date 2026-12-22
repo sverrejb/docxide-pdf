@@ -569,6 +569,7 @@ fn walk_vml_group<R: Read + Seek>(
                 .and_then(|id| read_image_from_zip(id, ctx.rels, ctx.zip, ctx.media, w, h))
         {
             (img.src_rect, img.lum) = vml_imagedata_props(data);
+            img.outline = super::vml_object::vml_picture_outline(node);
             out.push(RunDrawingResult::Floating(group_image(img, x, y, base)));
         } else if let Some(img) = vml_frame_fill_image(node, ctx, w, h) {
             out.push(RunDrawingResult::Floating(group_image(img, x, y, base)));

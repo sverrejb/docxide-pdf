@@ -551,10 +551,33 @@ pub(super) fn stroke_textbox_outline(
     // Each line of a compound outline strokes the geometry grown by its
     // offset: exact for a rectangle (Word's own rings), and for curves close
     // to the offset outline Word flattens.
+    // An open path (an elbow connector) has no inside to grow from: each
+    // line runs parallel to it instead, mitred at the corners.
+    let open = (tb.stroke_compound != crate::model::CompoundLine::Single)
+        .then(|| super::shape_path::open_stroke_polylines(&tb.shape_type, width, height))
+        .flatten();
     for &(offset, thickness) in tb.stroke_compound.lines() {
         let o = offset * tb.stroke_width;
-        let (x, y, width, height) = (x - o, y - o, width + 2.0 * o, height + 2.0 * o);
         content.set_line_width(thickness * tb.stroke_width);
+        if let Some(lines) = &open {
+            // Where a curve is tighter than the offset, the parallel line
+            // folds back on itself; a low limit keeps those folds from
+            // stroking into spikes while right-angle elbows stay mitred.
+            content.set_miter_limit(2.0);
+            for line in lines {
+                let shifted = super::shape_path::offset_polyline(line, o);
+                for (i, &(px, py)) in shifted.iter().enumerate() {
+                    if i == 0 {
+                        content.move_to(x + px, y + py);
+                    } else {
+                        content.line_to(x + px, y + py);
+                    }
+                }
+            }
+            content.stroke();
+            continue;
+        }
+        let (x, y, width, height) = (x - o, y - o, width + 2.0 * o, height + 2.0 * o);
         if is_rect {
             content.rect(x, y, width, height);
         } else {

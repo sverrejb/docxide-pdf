@@ -44,8 +44,7 @@ pub struct EmbeddedImage {
     pub layout_extra_height: f32,
     /// effectExtent.t + distT (points)
     pub layout_extra_top: f32,
-    pub stroke_color: Option<[u8; 3]>,
-    pub stroke_width: f32,
+    pub outline: Option<PictureOutline>,
     pub shadow: Option<ImageShadow>,
     pub soft_edge: Option<SoftEdge>,
     pub glow: Option<ImageGlow>,
@@ -434,6 +433,7 @@ pub struct ConnectorShape {
     pub height: f32,
     pub stroke_color: [u8; 3],
     pub stroke_width: f32,
+    pub stroke_compound: CompoundLine,
     pub connector_type: ConnectorType,
     pub head_end: LineEnd,
     pub tail_end: LineEnd,
@@ -488,6 +488,31 @@ pub enum AutoFit {
     None,
     Normal,
     Shape,
+}
+
+/// A picture's outline.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PictureOutline {
+    pub color: [u8; 3],
+    pub width: f32,
+    pub compound: CompoundLine,
+    /// A DrawingML picture's (`pic:spPr`) outline lies wholly outside the
+    /// picture; a 3-D rendered picture's, a picture-filled shape's and a VML picture's
+    /// straddle its edge (brazilian_logistics_study, case57,
+    /// picture-fill-shape-with-outline, picture-connector-outline-compound).
+    pub outside: bool,
+}
+
+impl PictureOutline {
+    /// Each line as (offset outward from the picture's edge, thickness), in
+    /// points.
+    pub fn lines(&self) -> impl Iterator<Item = (f32, f32)> + '_ {
+        let base = if self.outside { 0.5 } else { 0.0 };
+        self.compound
+            .lines()
+            .iter()
+            .map(move |&(offset, thickness)| ((base + offset) * self.width, thickness * self.width))
+    }
 }
 
 /// A compound outline (`a:ln@cmpd`, VML `v:stroke@linestyle`): parallel
