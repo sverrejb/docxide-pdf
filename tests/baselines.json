@@ -99,6 +99,14 @@
     "a11y_struct": 0.4231,
     "a11y_text": 1.0
   },
+  "cases/autofit-nested-unsized-columns": {
+    "jaccard": 0.7778,
+    "ssim": 0.8465
+  },
+  "cases/autofit-nested-unsized-columns-compat14": {
+    "jaccard": 0.7584,
+    "ssim": 0.8286
+  },
   "cases/autofit-pct-unsized-columns": {
     "jaccard": 0.5841,
     "ssim": 0.9955,
@@ -2142,8 +2150,8 @@
     "a11y_text": 1.0
   },
   "cases/case56": {
-    "jaccard": 0.9869,
-    "ssim": 0.9945,
+    "jaccard": 0.9884,
+    "ssim": 0.9954,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -3559,8 +3567,8 @@
     "a11y_text": 1.0
   },
   "cases/cmyk-jpeg-reflection-tile-noprofile": {
-    "jaccard": 0.7712,
-    "ssim": 0.9799,
+    "jaccard": 0.9864,
+    "ssim": 0.9923,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -3569,8 +3577,8 @@
     "a11y_text": 1.0
   },
   "cases/cmyk-jpeg-reflection-tile-swop": {
-    "jaccard": 0.7713,
-    "ssim": 0.9816,
+    "jaccard": 0.9866,
+    "ssim": 0.9939,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -4965,6 +4973,10 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "cases/group-align-vertical": {
+    "jaccard": 0.8267,
+    "ssim": 0.8575
+  },
   "cases/group-fill-inheritance": {
     "jaccard": 0.8262,
     "ssim": 0.9579,
@@ -5637,8 +5649,12 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "cases/inline-picture-reflection-clip": {
+    "jaccard": 0.9904,
+    "ssim": 0.9935
+  },
   "cases/inline-picture-twips": {
-    "jaccard": 0.9959,
+    "jaccard": 0.9973,
     "ssim": 0.9994,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -5726,6 +5742,18 @@
     "ua_deficit": 0,
     "a11y_struct": 0.4545,
     "a11y_text": 1.0
+  },
+  "cases/inside-outside-alignment-mirror": {
+    "jaccard": 0.8686,
+    "ssim": 0.8744
+  },
+  "cases/inside-outside-alignment-plain": {
+    "jaccard": 0.8467,
+    "ssim": 0.8535
+  },
+  "cases/inside-outside-alignment-start": {
+    "jaccard": 0.8467,
+    "ssim": 0.8535
   },
   "cases/interleaved-registration-inline-s20": {
     "jaccard": 0.9167,
@@ -7706,6 +7734,10 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "cases/path-gradient-circle": {
+    "jaccard": 0.9784,
+    "ssim": 0.9986
+  },
   "cases/period-after-space-filler-period-normal": {
     "jaccard": 0.8544,
     "ssim": 0.9418,
@@ -8754,6 +8786,10 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "cases/shape-outline-compound": {
+    "jaccard": 0.9813,
+    "ssim": 0.9889
+  },
   "cases/shape-outline-dash": {
     "jaccard": 0.97,
     "ssim": 0.9953,
@@ -9315,8 +9351,8 @@
     "a11y_text": 1.0
   },
   "cases/standalone-picture-compat15-angle135": {
-    "jaccard": 0.9052,
-    "ssim": 0.9424,
+    "jaccard": 0.9674,
+    "ssim": 0.9945,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -9365,8 +9401,8 @@
     "a11y_text": 1.0
   },
   "cases/standalone-picture-compat15-angle45": {
-    "jaccard": 0.9652,
-    "ssim": 0.9939,
+    "jaccard": 0.9694,
+    "ssim": 0.9985,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -9755,8 +9791,8 @@
     "a11y_text": 1.0
   },
   "cases/text-box-table-group": {
-    "jaccard": 0.791,
-    "ssim": 0.9007,
+    "jaccard": 0.8375,
+    "ssim": 0.9288,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9815,8 +9851,8 @@
     "a11y_text": 1.0
   },
   "cases/text_align_center_mixed": {
-    "jaccard": 0.8993,
-    "ssim": 0.9724,
+    "jaccard": 0.9441,
+    "ssim": 0.9855,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -9845,8 +9881,8 @@
     "a11y_text": 1.0
   },
   "cases/text_align_grid_exact_lone": {
-    "jaccard": 0.9162,
-    "ssim": 0.9883,
+    "jaccard": 0.989,
+    "ssim": 0.9998,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -9855,8 +9891,8 @@
     "a11y_text": 1.0
   },
   "cases/text_align_grid_picture": {
-    "jaccard": 0.9093,
-    "ssim": 0.9722,
+    "jaccard": 0.9392,
+    "ssim": 0.9776,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -9865,8 +9901,8 @@
     "a11y_text": 1.0
   },
   "cases/text_align_top_bottom_picture": {
-    "jaccard": 0.8963,
-    "ssim": 0.9621,
+    "jaccard": 0.9195,
+    "ssim": 0.9664,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -9945,8 +9981,8 @@
     "a11y_text": 1.0
   },
   "cases/textbox-vertical-text": {
-    "jaccard": 0.8671,
-    "ssim": 0.941,
+    "jaccard": 0.8778,
+    "ssim": 0.9485,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -10105,8 +10141,8 @@
     "a11y_text": 1.0
   },
   "cases/torture_test": {
-    "jaccard": 0.8994,
-    "ssim": 0.9457,
+    "jaccard": 0.899,
+    "ssim": 0.9454,
     "text_boundary": 0.9821,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -10439,8 +10475,8 @@
     "a11y_text": 1.0
   },
   "cases/vml-frame-fill-textbox-group": {
-    "jaccard": 0.9811,
-    "ssim": 0.9886,
+    "jaccard": 0.9892,
+    "ssim": 0.996,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -11956,8 +11992,8 @@
     "a11y_text": 1.0
   },
   "scraped/indonesian_benchmarking_guide": {
-    "jaccard": 0.8726,
-    "ssim": 0.9349,
+    "jaccard": 0.8728,
+    "ssim": 0.9352,
     "text_boundary": 0.9742,
     "convert_ms": 170.5,
     "ua_fail": 3,
@@ -12446,8 +12482,8 @@
     "a11y_text": 1.0
   },
   "scraped/pendulum_mechanics_oscillation_lab": {
-    "jaccard": 0.792,
-    "ssim": 0.9235,
+    "jaccard": 0.8176,
+    "ssim": 0.9399,
     "text_boundary": 0.9167,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12672,7 +12708,7 @@
   },
   "scraped/primary_maths_counting_rap": {
     "jaccard": 0.9722,
-    "ssim": 0.9691,
+    "ssim": 0.969,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13279,8 +13315,8 @@
     "a11y_text": 1.0
   },
   "scraped/tokyo_housing_market_questionnaire": {
-    "jaccard": 0.8332,
-    "ssim": 0.9386,
+    "jaccard": 0.8621,
+    "ssim": 0.9582,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
