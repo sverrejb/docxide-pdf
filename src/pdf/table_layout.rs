@@ -995,13 +995,20 @@ pub(super) fn compute_row_layouts(
                                     let inline_images = super::layout::run_image_map(runs, ctx.table_cell_image_names);
                                     let inline_effects = super::layout::run_image_map(runs, ctx.effect_table_names);
                                     let mut lines = if has_tabs {
+                                        // Tab stops count from the start edge, the
+                                        // right one under w:bidi.
+                                        let end_indent = if para.bidi {
+                                            para.indent_left
+                                        } else {
+                                            para.indent_right
+                                        };
                                         build_tabbed_line(
                                             runs,
                                             ctx.fonts,
                                             &para.tab_stops,
-                                            para.indent_left,
+                                            para.start_indent(),
                                             para_text_w,
-                                            para.indent_right,
+                                            end_indent,
                                             hanging,
                                             &inline_images,
                                             &inline_effects,

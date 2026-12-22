@@ -873,7 +873,18 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
                     } else {
                         space_after
                     };
-                    let tab_stops = super::resolve_tab_stops(ppr, para_style);
+                    let mut tab_stops = super::resolve_tab_stops(ppr, para_style);
+                    // As in the body: carbon_farming's "(a)<tab>" cells hang 284
+                    // twips with no tab stops, and Word starts the text there,
+                    // not at the next default stop. Stops count from the start
+                    // edge, so the indent is the unmirrored one.
+                    if !ctx.styles.defaults.no_indent_as_num_tab {
+                        super::paragraph::add_hanging_tab_stop(
+                            &mut tab_stops,
+                            indents.0,
+                            indent_hanging,
+                        );
+                    }
                     cell_blocks.push(Block::Paragraph(Paragraph {
                         deleted_text: parsed.deleted_text,
                         widow_control: super::paragraph::widow_control(
@@ -1039,6 +1050,41 @@ mod tests {
 
     use super::WML_NS;
     use crate::model::Block;
+
+    #[test]
+    fn cell_paragraph_takes_the_implicit_stop_at_its_hanging_indent() {
+        let stops = |ppr: &str, compat: &str| {
+            let doc = crate::docx::parse_parts(&[
+                (
+                    "word/document.xml",
+                    &format!(
+                        r#"<w:document xmlns:w="{WML_NS}"><w:body><w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:p><w:pPr>{ppr}</w:pPr><w:r><w:t>(a)</w:t><w:tab/><w:t>x</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:sectPr/></w:body></w:document>"#
+                    ),
+                ),
+                (
+                    "word/settings.xml",
+                    &format!(
+                        r#"<w:settings xmlns:w="{WML_NS}"><w:compat>{compat}</w:compat></w:settings>"#
+                    ),
+                ),
+            ]);
+            let Block::Table(t) = &doc.sections[0].blocks[0] else {
+                panic!("expected a table");
+            };
+            let Block::Paragraph(p) = &t.rows[0].cells[0].content[0] else {
+                panic!("expected a paragraph");
+            };
+            p.tab_stops.iter().map(|s| s.position).collect::<Vec<_>>()
+        };
+        let hanging = r#"<w:ind w:left="980" w:right="200" w:hanging="980"/>"#;
+        assert_eq!(stops(hanging, ""), [49.0]);
+        // wa_child_services_regulations' "<tab>(i)<tab>" keeps its own stop too.
+        let with_stop = format!(r#"<w:tabs><w:tab w:val="left" w:pos="500"/></w:tabs>{hanging}"#);
+        assert_eq!(stops(&with_stop, ""), [25.0, 49.0]);
+        assert_eq!(stops(&format!("<w:bidi/>{hanging}"), ""), [49.0]);
+        assert!(stops(r#"<w:ind w:left="980"/>"#, "").is_empty());
+        assert!(stops(hanging, "<w:doNotUseIndentAsNumberingTabStop/>").is_empty());
+    }
 
     #[test]
     fn merged_rows_that_hide_their_marks_keep_an_end_mark() {
