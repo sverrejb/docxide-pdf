@@ -2361,7 +2361,9 @@ pub(super) fn render_paragraph_lines(
                     );
                 }
                 let box_x = chunk_abs_x(chunk_idx, chunk);
-                let box_bottom = raw_y + chunk.y_offset;
+                let (effect_top, effect_bottom) = chunk.inline_image_effect;
+                let box_bottom = raw_y + chunk.y_offset + effect_bottom;
+                let box_h = chunk.inline_image_height - effect_top - effect_bottom;
 
                 // The chunk box is the rotated frame's bounding box; draw the picture at
                 // its natural size centred in it, turned about that centre like Word.
@@ -2369,11 +2371,11 @@ pub(super) fn render_paragraph_lines(
                 let x = box_x
                     + (chunk.width - w - chunk.inline_image_trim) / 2.0
                     + chunk.inline_image_effect_left;
-                let img_bottom = box_bottom + (chunk.inline_image_height - h) / 2.0;
+                let img_bottom = box_bottom + (box_h - h) / 2.0;
                 let thick = (chunk.font_size * 0.05).max(0.5);
                 let entry = pdf_name_to_entry.get(chunk.pdf_font.as_str());
                 if chunk.strikethrough {
-                    let mid = box_bottom + chunk.inline_image_height / 2.0;
+                    let mid = box_bottom + box_h / 2.0;
                     push_decoration(
                         &mut decorations,
                         box_x,
@@ -2422,7 +2424,7 @@ pub(super) fn render_paragraph_lines(
                         box_x,
                         box_bottom,
                         chunk.width,
-                        chunk.inline_image_height,
+                        box_h,
                         chunk.inline_image_rotation_deg,
                     );
                 }
@@ -2613,6 +2615,85 @@ mod tests {
         })
         .collect();
         assert_eq!(gradient_groups(&chunks), [0, 0, 0, 3, 4, 5]);
+    }
+
+    fn picture(extent: f32) -> crate::model::EmbeddedImage {
+        crate::model::EmbeddedImage {
+            id: 0,
+            is_ole_preview: false,
+            alt: None,
+            decorative: false,
+            data: Arc::new(Vec::new()),
+            format: crate::model::ImageFormat::Png,
+            pixel_width: 1,
+            pixel_height: 1,
+            display_width: 80.0,
+            display_height: 50.0,
+            trimmed_width: 0.0,
+            effect_left: 0.0,
+            jpeg_components: 3,
+            layout_extra_height: 2.0 * extent,
+            layout_extra_top: extent,
+            rotation_deg: 0.0,
+            outline: None,
+            shadow: None,
+            soft_edge: None,
+            glow: None,
+            inner_shadow: None,
+            reflection: None,
+            clip_geometry: None,
+            src_rect: None,
+            lum: None,
+            recolor: None,
+            alpha: None,
+        }
+    }
+
+    /// picture-connector-outline-compound's rows: Word draws the 50pt pictures
+    /// 1.5 and 4pt below their line tops, and gives the lines 53 and 58pt.
+    #[test]
+    fn inline_picture_sits_inside_its_effect_extent() {
+        let lines: Vec<TextLine> = [1.5, 4.0]
+            .map(|extent| TextLine {
+                chunks: vec![WordChunk::image(
+                    "Im1",
+                    &crate::model::Run::default(),
+                    0.0,
+                    &picture(extent),
+                    None,
+                    String::new(),
+                )],
+                ..TextLine::default()
+            })
+            .into();
+        // 11pt Arial: the first baseline 10pt below a line top at 700.
+        let metrics = (10.0, 0.0);
+        assert_eq!(
+            super::super::layout::lines_height(&lines, 12.65, metrics),
+            111.0
+        );
+        let mut content = Content::new();
+        render_paragraph_lines(
+            &mut content,
+            &lines,
+            &Alignment::Left,
+            0.0,
+            0.0,
+            400.0,
+            690.0,
+            12.65,
+            metrics,
+            2,
+            &mut Vec::new(),
+            0.0,
+            &HashMap::new(),
+            &mut Vec::new(),
+            &mut ChangeBars::default(),
+            RenderOpts::default(),
+        );
+        let ops = String::from_utf8(content.finish().to_vec()).unwrap();
+        assert!(ops.contains("80 0 0 50 0 648.5 cm"), "{ops}");
+        assert!(ops.contains("80 0 0 50 0 593 cm"), "{ops}");
     }
 
     /// Calibri's post table; Word online probe values (`thick_underline`).

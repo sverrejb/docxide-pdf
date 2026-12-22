@@ -1134,7 +1134,12 @@ pub(super) fn render_textbox_paragraphs(
                     + x_offset
                     + align_offset(tp.alignment, (tp_align_w - img.box_width()).max(0.0))
                     + img.effect_left;
-                let img_y = cursor_y - inter_gap - foot_drop - img.display_height - y_offset;
+                let img_y = cursor_y
+                    - inter_gap
+                    - foot_drop
+                    - img.layout_extra_top
+                    - img.display_height
+                    - y_offset;
                 // The paragraph's P stays empty and the picture follows it as
                 // a Figure in the Sect, as in the body.
                 let figure = tag.as_mut().filter(|_| !img.decorative);

@@ -504,16 +504,20 @@ pub(super) struct WordChunk {
     pub(super) revised: bool,
     pub(super) char_spacing: f32,
     pub(super) text_scale: f32, // percentage, 100.0 = normal
-    pub(super) y_offset: f32,   // superscript/subscript, or inline picture's bottom extent
+    pub(super) y_offset: f32,   // superscript/subscript
     /// `w:position` share of `y_offset`: it stretches the line box, unlike
     /// super/subscript (see `size_lines_by_own_runs`).
     pub(super) raise: f32,
     pub(super) hyperlink_url: Option<String>,
     pub(super) inline_image_name: Option<String>,
+    /// The picture's box in the line, its `inline_image_effect` included.
     pub(super) inline_image_height: f32,
-    /// Running-head wrapped pictures can reserve their effect/wrap extent
-    /// separately from the rotated visible image box.
-    pub(super) inline_image_extra_height: f32,
+    /// effectExtent's (top, bottom). Word gives them room in the line: the
+    /// picture stands its bottom extent above the baseline
+    /// (picture-connector-outline-compound: rows of 50pt pictures with 1.5
+    /// and 4pt extents sit 1.5 and 4pt below their line tops and step
+    /// 53 + 12pt; russian_chess_pawn_lesson: 0.75pt more under each picture).
+    pub(super) inline_image_effect: (f32, f32),
     pub(super) inline_image_outline: Option<crate::model::PictureOutline>,
     pub(super) inline_image_shadow: Option<crate::model::ImageShadow>,
     pub(super) inline_image_glow: Option<crate::model::ImageGlow>,
@@ -521,7 +525,7 @@ pub(super) struct WordChunk {
     pub(super) inline_image_reflection: Option<crate::model::ImageReflection>,
     pub(super) inline_image_effect_xobjs: Option<super::images::EffectXObjs>,
     pub(super) inline_image_clip: Option<crate::model::ShapeGeometry>,
-    /// Natural (unrotated) size; `width`/`inline_image_height` hold the rotated box.
+    /// Natural (unrotated) size; `width`/`inline_image_height` come from the rotated box.
     pub(super) inline_image_size: (f32, f32),
     pub(super) inline_image_trim: f32,
     pub(super) inline_image_effect_left: f32,
@@ -662,7 +666,7 @@ impl WordChunk {
             hyperlink_url: None,
             inline_image_name: None,
             inline_image_height: 0.0,
-            inline_image_extra_height: 0.0,
+            inline_image_effect: (0.0, 0.0),
             inline_image_outline: None,
             inline_image_shadow: None,
             inline_image_glow: None,
@@ -793,7 +797,7 @@ impl WordChunk {
         chunk
     }
 
-    fn image(
+    pub(super) fn image(
         pdf_name: &str,
         run: &Run,
         x_offset: f32,
@@ -814,7 +818,11 @@ impl WordChunk {
             strikethrough: run.strikethrough,
             revised: run.revised,
             inline_image_name: Some(pdf_name.to_string()),
-            inline_image_height: height,
+            inline_image_height: height + img.layout_extra_height,
+            inline_image_effect: (
+                img.layout_extra_top,
+                img.layout_extra_height - img.layout_extra_top,
+            ),
             inline_image_outline: img.outline,
             inline_image_shadow: img.shadow.clone(),
             inline_image_glow: img.glow.clone(),

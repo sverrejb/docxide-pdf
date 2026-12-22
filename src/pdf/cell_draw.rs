@@ -249,8 +249,10 @@ pub(super) fn draw_cell_shading(
 }
 
 /// Render an inline image within a table cell paragraph, handling alignment,
-/// shadow, glow, stroke, and the image transform. Returns the image height
-/// consumed so the caller can advance its cursor.
+/// shadow, glow, stroke, and the image transform. Returns the height consumed,
+/// effect extent included (mandated_reporter_child_abuse's logo, 2pt extents,
+/// sits 2pt right of and below its cell's corner, the text after it 4pt lower),
+/// so the caller can advance its cursor.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_cell_inline_image(
     content: &mut Content,
@@ -273,8 +275,9 @@ pub(super) fn render_cell_inline_image(
             Alignment::Center => (text_w - para.image_width - para.image_trim) / 2.0,
             Alignment::Right => text_w - para.image_width - para.image_trim,
             _ => 0.0,
-        };
-    let img_y = cursor_y - para.image_height;
+        }
+        + para.image_effect_left;
+    let img_y = cursor_y - para.image_extra_top - para.image_height;
 
     // Word clips a picture wider than its cell to the cell's edges (nabl's
     // 90.75pt logo in an 81pt column).
@@ -335,7 +338,7 @@ pub(super) fn render_cell_inline_image(
         content.restore_state();
     }
 
-    para.image_height
+    para.image_height + para.image_extra_height
 }
 
 pub(super) fn valign_offset(v_align: CellVAlign, available: f32, content_h: f32) -> f32 {
@@ -666,6 +669,38 @@ mod tests {
         );
         let clear = CellParagraphLayout::default();
         assert_eq!(beside_float_geometry(&clear, 10.0, 400.0), None);
+    }
+
+    #[test]
+    fn cell_picture_sits_inside_its_effect_extent() {
+        let para = CellParagraphLayout {
+            image_width: 73.9,
+            image_trim: 4.0,
+            image_height: 63.4,
+            image_effect_left: 2.0,
+            image_extra_top: 2.0,
+            image_extra_height: 4.0,
+            ..Default::default()
+        };
+        let mut content = Content::new();
+        let consumed = render_cell_inline_image(
+            &mut content,
+            &para,
+            "Im1",
+            40.0,
+            94.5,
+            700.0,
+            &CellMargins {
+                top: 0.0,
+                left: 0.0,
+                bottom: 0.0,
+                right: 0.0,
+            },
+            None,
+        );
+        assert!((consumed - 67.4).abs() < 0.01, "{consumed}");
+        let ops = String::from_utf8(content.finish().to_vec()).unwrap();
+        assert!(ops.contains("73.9 0 0 63.4 42 634.6 cm"), "{ops}");
     }
 
     #[test]

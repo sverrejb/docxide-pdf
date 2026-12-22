@@ -358,15 +358,6 @@ fn wrapped_header_picture_height(para: &Paragraph, ctx: &RenderContext, width: f
     if lines.len() < 2 {
         return None;
     }
-    for (chunk, image) in lines
-        .iter_mut()
-        .flat_map(|l| &mut l.chunks)
-        .filter(|c| c.inline_image_name.is_some())
-        .zip(para.runs.iter().filter_map(|r| r.inline_image.as_ref()))
-    {
-        chunk.inline_image_height += image.layout_extra_height;
-        chunk.y_offset = image.layout_extra_height - image.layout_extra_top;
-    }
     let metrics = (
         font_size * ar.unwrap_or(0.75),
         font_size * super::layout::descender_ratio(lhr, ar),
@@ -1822,10 +1813,10 @@ pub(super) fn render_header_footer(
                     },
                 );
 
-                // A single short picture sits on the paragraph mark's natural
-                // line baseline, like the body path, with its bottom effect
-                // extent below that baseline. An empty tab can keep the picture
-                // in runs instead of Paragraph.image, so handle that slot too.
+                // A single short picture sits, effect extents included, on the
+                // paragraph mark's natural line baseline, like the body path.
+                // An empty tab can keep the picture in runs instead of
+                // Paragraph.image, so handle that slot too.
                 // The picture then hangs from that baseline as it is: it lowers
                 // the line no further (Word examples: 10.5pt at single spacing
                 // and 40pt under a 40pt minimum end at the line foot).
@@ -1842,9 +1833,8 @@ pub(super) fn render_header_footer(
                             LineSpacing::AtLeast(_) => line_h,
                             _ => font_size * tallest_lhr.unwrap_or(1.2),
                         };
-                        baseline_y =
-                            cursor_y - foot + image.layout_extra_height - image.layout_extra_top;
-                        picture_ascent = Some(cursor_y - baseline_y);
+                        baseline_y = cursor_y - foot;
+                        picture_ascent = Some(foot);
                     }
                 }
                 let wrapped_pictures = lines.len() > 1
@@ -1855,26 +1845,7 @@ pub(super) fn render_header_footer(
                         > 1
                     && substituted_runs.iter().all(|r| r.text.trim().is_empty());
                 // A wrapped image-only running head retains the paragraph
-                // mark's descent between its picture lines. effectExtent's
-                // bottom also sits below the baseline, rather than moving the
-                // visible picture down. Keep other picture-line paths intact.
-                if wrapped_pictures {
-                    let images = substituted_runs.iter().enumerate().filter_map(|(ri, r)| {
-                        block_inline_images
-                            .contains_key(&ri)
-                            .then_some(r.inline_image.as_ref())
-                            .flatten()
-                    });
-                    for (chunk, image) in lines
-                        .iter_mut()
-                        .flat_map(|l| &mut l.chunks)
-                        .filter(|c| c.inline_image_name.is_some())
-                        .zip(images)
-                    {
-                        chunk.inline_image_extra_height = image.layout_extra_height;
-                        chunk.y_offset = image.layout_extra_height - image.layout_extra_top;
-                    }
-                }
+                // mark's descent between its picture lines.
                 let wrapped_picture_bottom = if wrapped_pictures {
                     font_size * super::layout::descender_ratio(tallest_lhr, tallest_ar)
                 } else {
@@ -2277,9 +2248,10 @@ fn render_hf_textbox(
                     + tp.indent_left
                     + align_offset(
                         tp.alignment,
-                        (hf_box_text_w(tp, content_w) - img.display_width).max(0.0),
-                    );
-                let img_y = tb_cursor - tp.space_before - img.display_height;
+                        (hf_box_text_w(tp, content_w) - img.box_width()).max(0.0),
+                    )
+                    + img.effect_left;
+                let img_y = tb_cursor - tp.space_before - img.layout_extra_top - img.display_height;
                 super::shape_path::render_image_with_clip(
                     content,
                     pdf_name,

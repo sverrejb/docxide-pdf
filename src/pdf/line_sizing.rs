@@ -549,7 +549,7 @@ pub(super) fn is_text_empty(runs: &[Run]) -> bool {
 pub(super) fn line_max_image_h(line: &TextLine) -> f32 {
     line.chunks
         .iter()
-        .map(|c| c.inline_image_height + c.inline_image_extra_height)
+        .map(|c| c.inline_image_height)
         .fold(0.0f32, f32::max)
 }
 

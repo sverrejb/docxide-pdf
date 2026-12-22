@@ -319,8 +319,6 @@ fn render_cell_content(
                             draw_cell_float(c, fi, cell_x, float_y, sheet)
                         });
                     }
-                    // distT/distB in layout_extra_height contribute to row
-                    // height but don't add spacing between image and text.
                     // The paragraph's P stays empty and the picture follows
                     // it as a Figure, as in the body.
                     let picture = (para.image_alt.as_deref(), para.image_decorative);
