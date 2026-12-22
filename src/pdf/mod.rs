@@ -171,6 +171,7 @@ pub(super) struct RenderContext<'a> {
     pub(super) effect_table_names: &'a HashMap<usize, EffectXObjs>,
     /// Image names for images inside textbox paragraphs, keyed by Arc data pointer address.
     pub(super) textbox_image_names: &'a HashMap<usize, String>,
+    pub(super) effect_textbox_names: &'a HashMap<usize, EffectXObjs>,
     /// Text boxes' effect rasters made while drawing, embedded after layout.
     shape_rasters: std::cell::RefCell<images::ShapeRasters>,
     /// Font programs the reflections' text read-back has read.
@@ -1114,6 +1115,7 @@ fn render_pass(
         table_cell_image_names: &images.table_cell_image_names,
         effect_table_names: &images.effect_table_names,
         textbox_image_names: &images.textbox_image_names,
+        effect_textbox_names: &images.effect_textbox_names,
         shape_rasters: Default::default(),
         outline_fonts: Default::default(),
         hf_box_widths: Default::default(),

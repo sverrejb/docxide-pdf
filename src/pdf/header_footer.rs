@@ -1633,12 +1633,28 @@ pub(super) fn render_header_footer(
                         let x = sp.margin_left
                             + align_offset(para.alignment, (text_width - img.box_width()).max(0.0))
                             + img.effect_left;
+                        let has_effects = img.shadow.is_some()
+                            || img.glow.is_some()
+                            || img.inner_shadow.is_some()
+                            || img.reflection.is_some();
+                        let banded = super::line_render::push_clip(
+                            content,
+                            has_effects.then(|| {
+                                super::line_render::effects_band(
+                                    sp.page_width,
+                                    slot_top + own_before,
+                                    cursor_y - line_h - group.bottom.1 - para.space_after,
+                                )
+                            }),
+                        );
+                        let rect = (x, y_bottom, img.display_width, img.display_height);
+                        let img_fx = pc.effect_para_names.get(&pi);
                         super::color::draw_image_halo(
                             content,
                             img.shadow.as_ref(),
                             img.glow.as_ref(),
-                            (x, y_bottom, img.display_width, img.display_height),
-                            pc.effect_para_names.get(&pi),
+                            rect,
+                            img_fx,
                         );
                         super::shape_path::render_image_with_clip(
                             content,
@@ -1660,6 +1676,16 @@ pub(super) fn render_header_footer(
                                 img.stroke_width,
                                 img.clip_geometry.as_ref(),
                             );
+                        }
+                        super::color::draw_image_afterglow(
+                            content,
+                            img.inner_shadow.as_ref(),
+                            img.reflection.as_ref(),
+                            rect,
+                            img_fx,
+                        );
+                        if banded {
+                            content.restore_state();
                         }
                     }
                     draw_connectors(content, true);
@@ -1880,6 +1906,14 @@ pub(super) fn render_header_footer(
                     );
                 }
                 draw_para_shading(content, cursor_y - lines_height(&lines, line_h, metrics));
+                let effects_band = super::line_render::effects_band(
+                    sp.page_width,
+                    slot_top + own_before,
+                    cursor_y
+                        - lines_height(&lines, line_h, metrics)
+                        - group.bottom.1
+                        - para.space_after,
+                );
                 render_paragraph_lines(
                     content,
                     &lines,
@@ -1898,6 +1932,7 @@ pub(super) fn render_header_footer(
                     change_bars,
                     RenderOpts {
                         line_geometry: hdr_line_geom.as_deref(),
+                        effects_band: Some(effects_band),
                         line_grid: Some(super::layout::LineGrid::new(
                             sp.page_height,
                             cursor_y - baseline_y,

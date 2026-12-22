@@ -184,6 +184,9 @@ fn render_cell_content(
     mut behind: BehindLayer<'_>,
     floor: f32,
     whole: bool,
+    // The cell's box (x, y, w, h): Word clips its inline pictures' effects to
+    // the cell rather than to their paragraph (`line_render::effects_band`).
+    cell_box: Option<(f32, f32, f32, f32)>,
 ) {
     let mut cursor_y = cursor_y_start;
     let mut reanchor_shift = 0.0;
@@ -322,7 +325,9 @@ fn render_cell_content(
                     // it as a Figure, as in the body.
                     let picture = (para.image_alt.as_deref(), para.image_decorative);
                     cursor_y -= cell_figure(content, &mut tagger, None, picture, |c| {
-                        render_cell_inline_image(c, para, img_name, cell_x, col_w, cursor_y, cm)
+                        render_cell_inline_image(
+                            c, para, img_name, cell_x, col_w, cursor_y, cm, cell_box,
+                        )
                     });
                     cursor_y -= para.bottom_band.1;
                     draw_cell_paragraph_bottom(content, para, cell_x, col_w, cm, cursor_y);
@@ -393,6 +398,7 @@ fn render_cell_content(
                             ..g
                         }),
                         exact_line: para.exact_line,
+                        effects_band: cell_box,
                         ..Default::default()
                     },
                 );
@@ -747,6 +753,7 @@ fn render_cell_box(
             behind,
             f32::NEG_INFINITY,
             true,
+            Some((cell_x, row_top - effective_h, col_w, effective_h)),
         );
     }
 }
@@ -823,6 +830,7 @@ fn render_bottom_to_top_cell(
         None,
         f32::NEG_INFINITY,
         true,
+        None,
     );
     ctx.cell_comment_anchors.borrow_mut().truncate(anchors);
     content.restore_state();
@@ -1598,6 +1606,7 @@ fn render_partial_row(
                 // Shifted with the content so nested rows keep their room.
                 floor + cell_layout.cm.bottom - v_offset,
                 false,
+                Some((cell_x, row_top - row_h, col_w, row_h)),
             );
         } else if let Some(t) = tagger.filter(|_| *start == CELL_START) {
             t.empty_para(content);

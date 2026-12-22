@@ -1020,7 +1020,9 @@ pub(super) struct RenderOpts<'a> {
     /// (x, y, w, h) the inline pictures are clipped to.
     pub picture_clip: Option<(f32, f32, f32, f32)>,
     /// (x, y, w, h) of the paragraph box: Word clips an inline picture's
-    /// effects (a reflection below it, a shadow) to it, see `effects_band`.
+    /// effects (a reflection below it, a shadow) to it in body, header and
+    /// footer paragraphs, see `effects_band`. Table cells pass the cell's
+    /// box instead; text boxes pass none, their own clip is the box.
     pub effects_band: Option<(f32, f32, f32, f32)>,
     pub line_grid: Option<LineGrid>,
     /// The height of an exact-spaced paragraph's lines: highlight and run
@@ -2456,15 +2458,10 @@ pub(super) fn render_paragraph_lines(
                         chunk.inline_image_clip.as_ref(),
                     );
                 }
-                // Without a paragraph box to stop it (cells, headers, text boxes,
-                // split paragraphs) a reflection would spill over what follows.
                 super::color::draw_image_afterglow(
                     content,
                     chunk.inline_image_inner_shadow.as_ref(),
-                    chunk
-                        .inline_image_reflection
-                        .as_ref()
-                        .filter(|_| effects_band.is_some()),
+                    chunk.inline_image_reflection.as_ref(),
                     (x, img_bottom, w, h),
                     chunk.inline_image_effect_xobjs.as_ref(),
                 );
@@ -2580,7 +2577,11 @@ pub(super) fn push_clip(content: &mut Content, rect: Option<(f32, f32, f32, f32)
 /// its space before to the foot of its own space after (the next paragraph's
 /// space before is outside), so a reflection below a picture alone on its
 /// line shows only as far as that spacing reaches. Online probes 2026-12-21,
-/// compat 14 and 15 alike.
+/// compat 14 and 15 alike. A paragraph split over pages clips each page's
+/// part, and header and footer paragraphs clip the same way; in a table cell
+/// the clip is the cell's box and in a text box the box itself, so effects
+/// pass over the paragraphs below there (inline-picture-effects-clip-contexts,
+/// 2026-12-22).
 pub(super) fn effects_band(page_width: f32, top: f32, bottom: f32) -> (f32, f32, f32, f32) {
     (0.0, bottom, page_width, (top - bottom).max(0.0))
 }

@@ -55,6 +55,7 @@ pub(super) struct EmbeddedImages {
     pub(super) effect_inline_names: HashMap<(usize, usize), EffectXObjs>,
     pub(super) effect_hf_names: HashMap<(usize, u8, usize), EffectXObjs>,
     pub(super) effect_table_names: HashMap<usize, EffectXObjs>,
+    pub(super) effect_textbox_names: HashMap<usize, EffectXObjs>,
 }
 
 #[derive(Default)]
@@ -1249,28 +1250,32 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
         }
     }
 
-    fn embed_textbox_images(&mut self, tb: &Textbox, names: &mut HashMap<usize, String>) {
-        let mut embed = |img: &EmbeddedImage| self.embed_keyed(img, names);
+    fn embed_textbox_images(
+        &mut self,
+        tb: &Textbox,
+        names: &mut HashMap<usize, String>,
+        effect_names: &mut HashMap<usize, EffectXObjs>,
+    ) {
         if let Some(img) = &tb.picture_fill {
-            embed(img);
+            self.embed_keyed(img, names);
         }
         let mut stack: Vec<&[Paragraph]> = vec![tb.content()];
         while let Some(paras) = stack.pop() {
             for para in paras {
                 if let Some(img) = &para.image {
-                    embed(img);
+                    self.embed_table_image(img, names, effect_names);
                 }
                 for run in &para.runs {
                     if let Some(img) = &run.inline_image {
-                        embed(img);
+                        self.embed_table_image(img, names, effect_names);
                     }
                 }
                 for fi in &para.floating_images {
-                    embed(&fi.image);
+                    self.embed_keyed(&fi.image, names);
                 }
                 for nested in &para.textboxes {
                     if let Some(img) = &nested.picture_fill {
-                        embed(img);
+                        self.embed_keyed(img, names);
                     }
                     stack.push(&nested.paragraphs);
                 }
@@ -1432,11 +1437,10 @@ pub(super) fn embed_all_images(
         }
     }
 
-    // ponytail: textbox images get no shadow/glow effects; embed them with
-    // embed_image_effects and draw them in textbox_render if they matter.
     let mut textbox_image_names: HashMap<usize, String> = HashMap::new();
+    let mut effect_textbox_names: HashMap<usize, EffectXObjs> = HashMap::new();
     for &tb in &all_textboxes {
-        em.embed_textbox_images(tb, &mut textbox_image_names);
+        em.embed_textbox_images(tb, &mut textbox_image_names, &mut effect_textbox_names);
     }
 
     let mut smartart_image_names: HashMap<usize, String> = HashMap::new();
@@ -1472,6 +1476,7 @@ pub(super) fn embed_all_images(
         effect_inline_names,
         effect_hf_names,
         effect_table_names,
+        effect_textbox_names,
     }
 }
 

@@ -251,6 +251,7 @@ pub(super) fn draw_cell_shading(
 /// Render an inline image within a table cell paragraph, handling alignment,
 /// shadow, glow, stroke, and the image transform. Returns the image height
 /// consumed so the caller can advance its cursor.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn render_cell_inline_image(
     content: &mut Content,
     para: &CellParagraphLayout,
@@ -259,6 +260,7 @@ pub(super) fn render_cell_inline_image(
     col_w: f32,
     cursor_y: f32,
     cm: &CellMargins,
+    cell_box: Option<(f32, f32, f32, f32)>,
 ) -> f32 {
     // The picture is the paragraph's first line, so it starts at the first-line
     // indent: nabl's logo paragraph (w:ind left=-198) sits 9.9pt into the cell
@@ -285,6 +287,11 @@ pub(super) fn render_cell_inline_image(
             .end_path();
     }
 
+    let has_effects = para.image_shadow.is_some()
+        || para.image_glow.is_some()
+        || para.image_inner_shadow.is_some()
+        || para.image_reflection.is_some();
+    let boxed = super::line_render::push_clip(content, cell_box.filter(|_| has_effects));
     super::color::draw_image_halo(
         content,
         para.image_shadow.as_ref(),
@@ -314,6 +321,16 @@ pub(super) fn render_cell_inline_image(
             para.image_stroke_width,
             para.image_clip.as_ref(),
         );
+    }
+    super::color::draw_image_afterglow(
+        content,
+        para.image_inner_shadow.as_ref(),
+        para.image_reflection.as_ref(),
+        (img_x, img_y, para.image_width, para.image_height),
+        para.image_fx.as_ref(),
+    );
+    if boxed {
+        content.restore_state();
     }
     if clip {
         content.restore_state();

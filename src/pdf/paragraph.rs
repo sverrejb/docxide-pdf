@@ -2242,7 +2242,14 @@ pub(super) fn render_paragraph_block(
                 lines.len(),
                 tag,
                 grid,
-                None,
+                Some(line_render::effects_band(
+                    sp.page_width,
+                    bookmark_top + own_space_before(inter_gap, state.prev_space_after),
+                    bookmark_top
+                        - bdr_top_pad
+                        - text_drop
+                        - lines_height(first_part, line_h, para_metrics),
+                )),
             );
             state.pb.end_tag();
 
@@ -2631,6 +2638,16 @@ pub(super) fn render_paragraph_block(
                         part,
                     );
                 }
+                // Each page's part clips its pictures' effects; the last part's
+                // box reaches the foot of its own space after.
+                let part_band = {
+                    let top = state.pb.slot_top;
+                    let mut bottom = top - lines_height(chunk, line_h, para_metrics) - extra_drop;
+                    if start + chunk.len() >= lines.len() {
+                        bottom -= bdr_bottom_pad + effective_space_after;
+                    }
+                    line_render::effects_band(sp.page_width, top, bottom)
+                };
                 state.pb.begin_tag(tag);
                 for &(from, to, seg_x, seg_w, seg_baseline) in segments.iter().filter(|s| s.1 > s.0)
                 {
@@ -2646,7 +2663,7 @@ pub(super) fn render_paragraph_block(
                         lines.len(),
                         tag,
                         grid,
-                        None,
+                        Some(part_band),
                     );
                     let top = seg_baseline + baseline_offset2;
                     bookmarks::mark(

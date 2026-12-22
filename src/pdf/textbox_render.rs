@@ -293,6 +293,7 @@ fn layout_box_paragraph(
     let ls = tp.line_spacing.unwrap_or(ctx.doc_line_spacing);
     let exact = matches!(ls, LineSpacing::Exact(_));
     let inline_imgs = super::layout::run_image_map(runs, ctx.textbox_image_names);
+    let inline_effects = super::layout::run_image_map(runs, ctx.effect_textbox_names);
     let mut lines = build_lines(
         runs,
         ctx,
@@ -300,6 +301,7 @@ fn layout_box_paragraph(
         ctx.cjk(true, tp),
         &LineOpts {
             inline_images: Some(&inline_imgs),
+            effects: Some(&inline_effects),
             tab_stops: &tp.tab_stops,
             indent_left: tp.indent_left,
             indent_right: tp.indent_right,
@@ -1118,6 +1120,15 @@ pub(super) fn render_textbox_paragraphs(
                     tags.begin(content, *page, figure);
                 }
                 let clipped = super::layout::push_clip(content, picture_clip);
+                let rect = (img_x, img_y, img.display_width, img.display_height);
+                let img_fx = ctx.effect_textbox_names.get(&img.id);
+                super::color::draw_image_halo(
+                    content,
+                    img.shadow.as_ref(),
+                    img.glow.as_ref(),
+                    rect,
+                    img_fx,
+                );
                 super::shape_path::render_image_with_clip(
                     content,
                     pdf_name,
@@ -1126,6 +1137,25 @@ pub(super) fn render_textbox_paragraphs(
                     img.display_width,
                     img.display_height,
                     img.clip_geometry.as_ref(),
+                );
+                if let Some(sc) = img.stroke_color {
+                    super::shape_path::stroke_image_border(
+                        content,
+                        img_x,
+                        img_y,
+                        img.display_width,
+                        img.display_height,
+                        sc,
+                        img.stroke_width,
+                        img.clip_geometry.as_ref(),
+                    );
+                }
+                super::color::draw_image_afterglow(
+                    content,
+                    img.inner_shadow.as_ref(),
+                    img.reflection.as_ref(),
+                    rect,
+                    img_fx,
                 );
                 if clipped {
                     content.restore_state();
