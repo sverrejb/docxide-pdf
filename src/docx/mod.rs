@@ -819,12 +819,13 @@ pub(super) fn extract_indent_chars(ind: roxmltree::Node) -> IndentChars {
 /// value is the first line's position and the hanging (chars or twips) is
 /// added for the body, so left=480 hanging=200 hangingChars=200 and
 /// leftChars=200 hangingChars=200 start at 0/24 and 24/48pt. `firstLineChars`
-/// alone keeps the twips left.
+/// alone keeps the twips left. Returns the (first line, hanging) counts of
+/// first-run characters it applied.
 pub(super) fn apply_indent_chars(
     ind: &mut (f32, f32, f32, f32),
     chars: IndentChars,
     char_widths: (f32, f32),
-) {
+) -> (f32, f32) {
     let (side_width, char_width) = char_widths;
     let on = |v: Option<f32>| v.filter(|v| *v != 0.0);
     let chars = IndentChars {
@@ -838,6 +839,10 @@ pub(super) fn apply_indent_chars(
         *right = r * side_width;
     }
     let first_chars = chars.first_line.map(|f| f * char_width);
+    let counts = (
+        chars.first_line.unwrap_or(0.0),
+        chars.hanging.unwrap_or(0.0),
+    );
     if chars.left.is_some() || chars.hanging.is_some() {
         let base = chars.left.map_or(0.0, |l| l * side_width);
         let hang = match (chars.hanging, first_chars) {
@@ -852,6 +857,7 @@ pub(super) fn apply_indent_chars(
         *first = f;
         *hanging = 0.0;
     }
+    counts
 }
 
 pub(super) fn extract_indents(

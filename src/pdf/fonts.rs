@@ -74,6 +74,55 @@ fn collect_all_paras(doc: &Document) -> ParaSets<'_> {
     (body_paras, hf_paras.collect(), note_paras.collect())
 }
 
+/// Re-measures each `Paragraph::scaled_chars_indent` by the first run as
+/// laid out, once (the counts are taken): Word counts a character as that
+/// run's size at its face's own scale (`FontEntry::face_scale`) plus the
+/// letter spacing a fitText region gives it (`layout::fit_text_regions`),
+/// where the parser had the plain `w:w` percentage and twice the saved
+/// spacing (`docx::paragraph::indent_char_widths`). Online probes
+/// 2026-12-22, first-line-chars-scaled-runs: "電話番号" fitted to 60pt
+/// indents 16.3pt a character with or without Word's saved w:spacing 53.
+pub(super) fn rescale_chars_indents(doc: &mut Document, fonts: &HashMap<String, FontEntry>) {
+    super::helpers::for_each_paragraph_mut(doc, &mut |p| {
+        let (Some((first, hanging, parsed_width)), Some(run)) =
+            (p.scaled_chars_indent.take(), p.runs.first())
+        else {
+            return;
+        };
+        // A tcFitText region's width is the cell's, which only the cell layout knows.
+        let fitted = run
+            .fit_text
+            .is_some_and(|f| f.width.is_some())
+            .then(|| super::layout::fit_text_regions(&p.runs, fonts, 0.0));
+        let laid_out = fitted.as_ref().and_then(|runs| runs.first()).unwrap_or(run);
+        let Some(entry) = fonts.get(&crate::fonts::font_key(laid_out)) else {
+            return;
+        };
+        let face_width = laid_out.font_size * entry.face_scale(laid_out.text_scale);
+        let per_char = match fitted {
+            // Word keeps a fitted gap as whole twips on each side of a
+            // letter, rounded down, and a character of the indent counts both
+            // sides (tokyo_housing's 電話番号 saves w:spacing 53 for its
+            // 5.33pt gaps and indents 16.3pt a character, its ＦＡＸ番号 12
+            // for 1.24pt gaps).
+            Some(_) => {
+                face_width + (laid_out.char_spacing * 10.0 + 1e-3).floor() / 10.0 - parsed_width
+            }
+            // The run's own spacing (and a character grid's pitch) the
+            // parser counted already; only the face's scale is new.
+            None => face_width - run.font_size * run.text_scale / 100.0,
+        };
+        p.indent_first_line += first * per_char;
+        p.indent_hanging += hanging * per_char;
+        // The hanging indent moves the body's start side, which w:bidi put on the right.
+        if p.bidi {
+            p.indent_right += hanging * per_char;
+        } else {
+            p.indent_left += hanging * per_char;
+        }
+    });
+}
+
 fn collect_used_chars(
     doc: &Document,
     all_runs: &[&Run],

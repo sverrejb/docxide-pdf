@@ -2318,8 +2318,17 @@ fn widen_ruby_bases(runs: &[Run], fonts: &HashMap<String, FontEntry>) -> Vec<Run
 
 /// A fitText region's letters get equal gaps that make it exactly its width,
 /// none after the last: Word replaces any cached w:spacing
-/// (japanese_hr_consultation's 氏名, 30pt apart in a 48pt region).
-fn fit_text_regions(runs: &[Run], fonts: &HashMap<String, FontEntry>, line_width: f32) -> Vec<Run> {
+/// (japanese_hr_consultation's 氏名, 30pt apart in a 48pt region). A region
+/// too wide for its width is squeezed by character scaling instead, at the
+/// percentage that fits rounded, and one Word saved squeezed (w:w below 100)
+/// keeps its scale; either puts what is left after its last letter (online
+/// probes 2026-12-22, first-line-chars-scaled-runs: "Ｅ-ｍａｉｌ" in 59.95pt
+/// draws at 99% with the rest after the "ｌ", in 55pt at 91%).
+pub(super) fn fit_text_regions(
+    runs: &[Run],
+    fonts: &HashMap<String, FontEntry>,
+    line_width: f32,
+) -> Vec<Run> {
     let mut out = Vec::with_capacity(runs.len() + 1);
     for region in runs.chunk_by(|a, b| a.fit_text.is_some() && a.fit_text == b.fit_text) {
         let n: usize = region.iter().map(|r| drawn_char_count(&r.text)).sum();
@@ -2332,12 +2341,21 @@ fn fit_text_regions(runs: &[Run], fonts: &HashMap<String, FontEntry>, line_width
             char_spacing: 0.0,
             ..r.clone()
         }));
-        let bare: Vec<&Run> = out[start..].iter().collect();
-        let gap = (fit.width.unwrap_or(line_width) - segment_width(&bare, fonts)) / (n - 1) as f32;
+        let width = fit.width.unwrap_or(line_width);
+        let region_width = |runs: &[Run]| segment_width(&runs.iter().collect::<Vec<_>>(), fonts);
+        let natural = region_width(&out[start..]);
+        let squeezed = natural > width || out[start..].iter().any(|r| r.text_scale < 100.0);
+        if natural > width {
+            let factor = width / natural;
+            for run in &mut out[start..] {
+                run.text_scale = (run.text_scale * factor).round().max(1.0);
+            }
+        }
+        let rest = width - region_width(&out[start..]);
+        let gap = if squeezed { 0.0 } else { rest / (n - 1) as f32 };
         for run in &mut out[start..] {
             run.char_spacing = gap;
         }
-        // The last drawn letter takes no gap after it.
         let last = (start..out.len()).rev().find_map(|idx| {
             out[idx]
                 .text
@@ -2358,7 +2376,7 @@ fn fit_text_regions(runs: &[Run], fonts: &HashMap<String, FontEntry>, line_width
             out.insert(idx, prefix);
             idx += 1;
         }
-        out[idx].char_spacing = 0.0;
+        out[idx].char_spacing = if squeezed { rest } else { 0.0 };
     }
     out
 }
@@ -6260,5 +6278,40 @@ mod tests {
             .map(|r| spaced_width(fonts.values().next().unwrap(), r, &r.text, 10.0))
             .sum();
         assert!((total - 60.0).abs() < 1e-3, "fitText width {total}");
+    }
+
+    #[test]
+    fn fit_text_regions_squeeze_a_region_too_wide_by_scaling() {
+        let entry = FontEntry {
+            char_to_gid: Some([('A', 1), ('V', 2)].into_iter().collect()),
+            char_widths_1000: Some([('A', 600.0), ('V', 600.0)].into_iter().collect()),
+            ..FontEntry::stub()
+        };
+        let fit_run = Run {
+            font_name: "Test".into(),
+            font_size: 10.0,
+            text: "AVA".into(),
+            char_spacing: 2.0,
+            fit_text: Some(crate::model::FitText {
+                id: 1,
+                width: Some(15.0),
+            }),
+            ..Run::default()
+        };
+        let fonts: HashMap<String, FontEntry> = [(crate::fonts::font_key(&fit_run), entry)]
+            .into_iter()
+            .collect();
+        let fitted = fit_text_regions(&[fit_run], &fonts, 100.0);
+        // 18pt of letters in 15pt: 83%, no gaps, the rest after the last letter.
+        assert!(fitted.iter().all(|r| r.text_scale == 83.0));
+        assert_eq!(
+            (fitted[0].text.as_str(), fitted[0].char_spacing),
+            ("AV", 0.0)
+        );
+        let total: f32 = fitted
+            .iter()
+            .map(|r| spaced_width(fonts.values().next().unwrap(), r, &r.text, 10.0))
+            .sum();
+        assert!((total - 15.0).abs() < 1e-3, "fitText width {total}");
     }
 }

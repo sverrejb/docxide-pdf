@@ -244,6 +244,65 @@ pub(super) fn collect_paras(para: &Paragraph) -> Vec<&Paragraph> {
     out
 }
 
+/// Calls `f` on every body, table-cell, header, footer and note paragraph
+/// and those of their textboxes, at any depth (`collect_paras`, mutably).
+pub(super) fn for_each_paragraph_mut(
+    doc: &mut crate::model::Document,
+    f: &mut dyn FnMut(&mut Paragraph),
+) {
+    use crate::model::{Block, Table};
+    fn para(p: &mut Paragraph, f: &mut dyn FnMut(&mut Paragraph)) {
+        f(p);
+        for tb in &mut p.textboxes {
+            tb.paragraphs.iter_mut().for_each(|tp| para(tp, f));
+            tb.tables.iter_mut().for_each(|(_, t)| table(t, f));
+            // ponytail: a linked chain's story is shared by its boxes, so it
+            // is skipped unless one box holds it alone.
+            if let Some(link) = &mut tb.link {
+                if let Some(story) = std::sync::Arc::get_mut(&mut link.story) {
+                    story.iter_mut().for_each(|tp| para(tp, f));
+                }
+                if let Some(tables) = std::sync::Arc::get_mut(&mut link.tables) {
+                    tables.iter_mut().for_each(|(_, t)| table(t, f));
+                }
+            }
+        }
+    }
+    fn table(t: &mut Table, f: &mut dyn FnMut(&mut Paragraph)) {
+        for cell in t.rows.iter_mut().flat_map(|r| &mut r.cells) {
+            blocks(&mut cell.content, f);
+        }
+    }
+    fn blocks(bs: &mut [Block], f: &mut dyn FnMut(&mut Paragraph)) {
+        for b in bs {
+            match b {
+                Block::Paragraph(p) => para(p, f),
+                Block::Table(t) => table(t, f),
+            }
+        }
+    }
+    for s in &mut doc.sections {
+        blocks(&mut s.blocks, f);
+        let sp = &mut s.properties;
+        for hf in [
+            &mut sp.header_default,
+            &mut sp.header_first,
+            &mut sp.header_even,
+            &mut sp.footer_default,
+            &mut sp.footer_first,
+            &mut sp.footer_even,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            blocks(&mut hf.blocks, f);
+        }
+    }
+    for note in doc.footnotes.values_mut().chain(doc.endnotes.values_mut()) {
+        note.paragraphs.iter_mut().for_each(|p| para(p, f));
+    }
+}
+
 /// How far outside its `space` a paragraph's left or right border sits.
 const LEFT_BORDER_GAP: f32 = 1.47;
 const RIGHT_BORDER_GAP: f32 = 1.73;

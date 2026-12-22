@@ -722,6 +722,12 @@ pub struct Paragraph {
     pub indent_right: f32,
     pub indent_hanging: f32,
     pub indent_first_line: f32,
+    /// The first-line and hanging indents counted in characters
+    /// (`firstLineChars`, `hangingChars`) of a first run Word scales
+    /// horizontally or fits, with the character width the parser gave them:
+    /// the layout re-measures them once the fonts are known
+    /// (`pdf::fonts::rescale_chars_indents`).
+    pub scaled_chars_indent: Option<(f32, f32, f32)>,
     pub list_label: String,
     /// The label's numbers with the delimiters between them, literal text
     /// dropped ("第 1 章" → "1", "%1.%2." → "1.2"): STYLEREF's `\t` switch.

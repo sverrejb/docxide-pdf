@@ -450,6 +450,22 @@ impl FontEntry {
             .sum()
     }
 
+    /// The factor Word scales this face by at `text_scale` percent: its
+    /// xAvgCharWidth scaled and rounded down to whole font units
+    /// (`scaled_word_width`), plain `text_scale` without the metric. Word
+    /// counts `firstLineChars` in it too (online probes 2026-12-22,
+    /// first-line-chars-scaled-runs: MS Mincho, xAvgCharWidth 128, at 99% is
+    /// 126/128 of the size a character, at 95% 121/128, at 67% 85/128).
+    pub(crate) fn face_scale(&self, text_scale: f32) -> f32 {
+        match self.avg_char_width {
+            Some((_, avg)) if avg > 0 && text_scale != 100.0 => {
+                let avg = u64::from(avg);
+                (text_scale.round() as u64 * avg / 100) as f32 / avg as f32
+            }
+            _ => text_scale / 100.0,
+        }
+    }
+
     /// Each glyph's advance in points in a run scaled to `text_scale`
     /// percent (`scaled_word_width`) and the kerning in it, a kerned pair's
     /// adjustment on its first glyph.
@@ -664,6 +680,26 @@ mod tests {
         assert_eq!(widths(&entry), before);
         // A fallback's width for a char the primary face lacks.
         assert_eq!(entry.char_width_1000('B'), 720.0);
+    }
+
+    #[test]
+    fn face_scale_counts_in_the_scaled_average_width() {
+        // MS Mincho: 256 units per em, xAvgCharWidth 128 (online probes
+        // 2026-12-22, first-line-chars-scaled-runs).
+        let mincho = FontEntry {
+            avg_char_width: Some((256, 128)),
+            ..FontEntry::stub()
+        };
+        for (scale, units) in [
+            (99.0, 126.0),
+            (95.0, 121.0),
+            (67.0, 85.0),
+            (33.0, 42.0),
+            (150.0, 192.0),
+        ] {
+            assert_eq!(mincho.face_scale(scale), units / 128.0, "{scale}");
+        }
+        assert_eq!(FontEntry::stub().face_scale(99.0), 0.99);
     }
 
     #[test]

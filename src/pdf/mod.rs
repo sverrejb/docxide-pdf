@@ -956,7 +956,7 @@ fn bookmark_page_label(pages: &BookmarkPages, bookmark: &str) -> Option<String> 
     )
 }
 
-pub fn render(doc: &Document, options: &ConvertOptions) -> Result<Vec<u8>, Error> {
+pub fn render(doc: &mut Document, options: &ConvertOptions) -> Result<Vec<u8>, Error> {
     let _splits = layout::SplitCache::begin();
     // Word shows body PAGE, NUMPAGES and SECTIONPAGES fields live, not their cached result,
     // and their values are known only once the document is paginated.
@@ -1013,7 +1013,7 @@ pub fn render(doc: &Document, options: &ConvertOptions) -> Result<Vec<u8>, Error
 /// the measured vAlign offsets and, when a PAGEREF target landed on another
 /// page than the pass assumed, where the targets really are.
 fn render_pass(
-    doc: &Document,
+    doc: &mut Document,
     page_fields: Option<&BodyPageFields>,
     valign_offsets: &[f32],
     bookmark_pages: Option<&BookmarkPages>,
@@ -1041,6 +1041,8 @@ fn render_pass(
     let pages_id = alloc();
 
     let (seen_fonts, font_order) = collect_and_register_fonts(doc, &mut pdf, &mut alloc, options);
+    fonts::rescale_chars_indents(doc, &seen_fonts);
+    let doc: &Document = doc;
     let smartart_font_key = font_order.first().map(|s| s.as_str()).unwrap_or("");
     #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     let t_fonts = t0.elapsed();
@@ -2536,8 +2538,8 @@ mod tests {
                 r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{lines}<w:p>{}<w:r><w:br w:type="page"/></w:r></w:p><w:p><w:r><w:t>After</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>"#,
                 exact(break_twips)
             );
-            let doc = crate::docx::parse_document_xml(&xml);
-            render_pass(&doc, None, &[], None, &ConvertOptions::default(), None)
+            let mut doc = crate::docx::parse_document_xml(&xml);
+            render_pass(&mut doc, None, &[], None, &ConvertOptions::default(), None)
                 .unwrap()
                 .1
                 .total

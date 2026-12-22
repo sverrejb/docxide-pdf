@@ -118,10 +118,13 @@ pub(super) fn build_paragraph<R: std::io::Read + std::io::Seek>(
     let num_tab_stop = num_tab_stop(ppr, numbering.tab_stop);
 
     let parsed = parse_runs(node, ctx);
-    apply_indent_chars(
-        &mut indents,
-        indent_chars,
-        indent_char_widths(&parsed.runs, para_style, &ctx.styles, ctx.grid_char_delta),
+    let char_widths =
+        indent_char_widths(&parsed.runs, para_style, &ctx.styles, ctx.grid_char_delta);
+    let chars_counts = apply_indent_chars(&mut indents, indent_chars, char_widths);
+    let scaled_chars_indent = scaled_chars_indent(
+        &parsed.runs,
+        chars_counts,
+        char_widths.1 - ctx.grid_char_delta,
     );
     let (indent_left, indent_right, mut indent_hanging, mut indent_first_line) = indents;
     // Display math takes the left indent only: Word centres x=1 the same
@@ -281,6 +284,7 @@ pub(super) fn build_paragraph<R: std::io::Read + std::io::Seek>(
         indent_right: if bidi { indent_left } else { indent_right },
         indent_hanging,
         indent_first_line,
+        scaled_chars_indent,
         starts_toc_field: node.descendants().any(|n| {
             n.has_tag_name((WML_NS, "instrText"))
                 && n.text().is_some_and(super::field_code::is_toc_instr)
@@ -683,18 +687,40 @@ pub(super) fn indent_char_widths(
         .get(&styles.default_paragraph_style_id)
         .and_then(|s| s.run.font_size)
         .unwrap_or(defaults.font_size);
-    // The first run's letter spacing counts twice: Word's probes (2026-12-05,
-    // tokyo_housing's 11pt label runs) put firstLineChars=500 at 16.3pt per
-    // character with w:spacing 53, 31pt with 200 and 7pt with -40.
+    // One character is the first run's scaled size plus its letter spacing
+    // (online probes 2026-12-22, first-line-chars-scaled-runs: 11pt with
+    // w:w 50 and w:spacing 40 is 7.5pt a character, with w:w 99 12.83pt).
+    // A fitText run counts its fitted gap instead, which Word saves as half
+    // of it in w:spacing (tokyo_housing's 電話番号: 53 for a 5.33pt gap,
+    // 16.3pt a character). The layout refines both once it knows the fonts
+    // (`pdf::fonts::rescale_chars_indents`).
     let first_run = runs
         .first()
-        .map(|r| r.font_size + 2.0 * r.char_spacing)
+        .map(|r| {
+            let spacing_factor = if r.fit_text.is_some() { 2.0 } else { 1.0 };
+            r.font_size * r.text_scale / 100.0 + spacing_factor * r.char_spacing
+        })
         .unwrap_or_else(|| {
             para_style
                 .and_then(|s| s.run.font_size)
                 .unwrap_or(defaults.font_size)
         });
     (normal + grid_char_delta, first_run + grid_char_delta)
+}
+
+/// The character counts `apply_indent_chars` applied, kept when the first
+/// run is scaled horizontally or fitted: Word measures those characters by
+/// the face's own scale and the fitted spacing, which only the layout knows
+/// (`Paragraph::scaled_chars_indent`).
+pub(super) fn scaled_chars_indent(
+    runs: &[crate::model::Run],
+    (first, hanging): (f32, f32),
+    char_width: f32,
+) -> Option<(f32, f32, f32)> {
+    let scaled = runs
+        .first()
+        .is_some_and(|r| r.text_scale != 100.0 || r.fit_text.is_some());
+    ((first, hanging) != (0.0, 0.0) && scaled).then_some((first, hanging, char_width))
 }
 
 pub(super) fn resolve_indents(
@@ -941,10 +967,21 @@ mod tests {
     }
 
     #[test]
-    fn first_line_chars_count_the_first_runs_spacing_twice() {
-        for (spacing, per_char) in [(0, 11.0), (53, 16.3), (200, 31.0), (-40, 7.0)] {
+    fn first_line_chars_count_the_first_runs_scaled_size_and_spacing() {
+        for (rpr, per_char) in [
+            ("", 11.0),
+            (r#"<w:spacing w:val="40"/>"#, 13.0),
+            (r#"<w:spacing w:val="-40"/>"#, 9.0),
+            (r#"<w:spacing w:val="40"/><w:w w:val="50"/>"#, 7.5),
+            // The layout refines w:w by the face (`FontEntry::face_scale`).
+            (r#"<w:w w:val="99"/>"#, 11.0 * 0.99),
+            (
+                r#"<w:spacing w:val="53"/><w:fitText w:val="1200" w:id="1"/>"#,
+                16.3,
+            ),
+        ] {
             let document = format!(
-                r#"<w:document xmlns:w="{WML_NS}"><w:body><w:p><w:pPr><w:ind w:firstLineChars="500"/></w:pPr><w:r><w:rPr><w:spacing w:val="{spacing}"/><w:sz w:val="22"/></w:rPr><w:t>x</w:t></w:r></w:p><w:sectPr/></w:body></w:document>"#
+                r#"<w:document xmlns:w="{WML_NS}"><w:body><w:p><w:pPr><w:ind w:firstLineChars="500"/></w:pPr><w:r><w:rPr>{rpr}<w:sz w:val="22"/></w:rPr><w:t>xx</w:t></w:r></w:p><w:sectPr/></w:body></w:document>"#
             );
             let parsed = crate::docx::parse_document_xml(&document);
             let crate::model::Block::Paragraph(p) = &parsed.sections[0].blocks[0] else {
@@ -952,7 +989,8 @@ mod tests {
             };
             assert!(
                 (p.indent_first_line - 5.0 * per_char).abs() < 0.001,
-                "{spacing}"
+                "{rpr}: {}",
+                p.indent_first_line
             );
         }
     }

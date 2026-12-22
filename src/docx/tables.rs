@@ -818,15 +818,18 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
                         &numbering,
                         &ctx.styles.defaults,
                     );
-                    super::apply_indent_chars(
-                        &mut indents,
-                        indent_chars,
-                        super::paragraph::indent_char_widths(
-                            &runs,
-                            para_style,
-                            &ctx.styles,
-                            ctx.grid_char_delta,
-                        ),
+                    let char_widths = super::paragraph::indent_char_widths(
+                        &runs,
+                        para_style,
+                        &ctx.styles,
+                        ctx.grid_char_delta,
+                    );
+                    let chars_counts =
+                        super::apply_indent_chars(&mut indents, indent_chars, char_widths);
+                    let scaled_chars_indent = super::paragraph::scaled_chars_indent(
+                        &runs,
+                        chars_counts,
+                        char_widths.1 - ctx.grid_char_delta,
                     );
                     let (indent_left, indent_right, indent_hanging, indent_first_line) = indents;
                     // w:bidi mirrors a cell paragraph as it does a body one
@@ -889,6 +892,7 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
                         indent_right,
                         indent_hanging,
                         indent_first_line,
+                        scaled_chars_indent,
                         num_level_tab_stop: num_tab_stop,
                         no_indent_num_tab: ctx.styles.defaults.no_indent_as_num_tab,
                         horizontal_rule: parsed.horizontal_rule,

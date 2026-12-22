@@ -278,7 +278,13 @@ pub(super) fn parse_footnotes<R: Read + Seek>(
                     .map(super::extract_indent_chars)
                     .unwrap_or_default();
                 let style_chars = para_style.map(|s| s.indent_chars).unwrap_or_default();
-                super::apply_indent_chars(
+                let char_widths = super::paragraph::indent_char_widths(
+                    &parsed.runs,
+                    para_style,
+                    styles,
+                    fn_ctx.grid_char_delta,
+                );
+                let chars_counts = super::apply_indent_chars(
                     &mut indents,
                     super::IndentChars {
                         left: direct_chars.left.or(style_chars.left),
@@ -286,12 +292,12 @@ pub(super) fn parse_footnotes<R: Read + Seek>(
                         hanging: direct_chars.hanging.or(style_chars.hanging),
                         first_line: direct_chars.first_line.or(style_chars.first_line),
                     },
-                    super::paragraph::indent_char_widths(
-                        &parsed.runs,
-                        para_style,
-                        styles,
-                        fn_ctx.grid_char_delta,
-                    ),
+                    char_widths,
+                );
+                let scaled_chars_indent = super::paragraph::scaled_chars_indent(
+                    &parsed.runs,
+                    chars_counts,
+                    char_widths.1 - fn_ctx.grid_char_delta,
                 );
                 let (left, right, hanging, first) = indents;
                 // uk_commercial_lease's FootnoteText hangs 567 twips with no tab
@@ -311,6 +317,7 @@ pub(super) fn parse_footnotes<R: Read + Seek>(
                     indent_right: right,
                     indent_hanging: hanging,
                     indent_first_line: first,
+                    scaled_chars_indent,
                     ..Paragraph::default()
                 }
             };

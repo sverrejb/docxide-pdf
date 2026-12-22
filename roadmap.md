@@ -1105,11 +1105,15 @@ Open queue from the large-corpus and focus-fixture rounds:
   a wrapTopAndBottom text box 20pt below its anchor pushes the next
   paragraph below it in Word, ours draws the paragraph under the box.
 
-- tokyo_housing_market_questionnaire: the "Ｅ-ｍａｉｌ" label (firstLineChars=1764
-  firstLine=3820, runs `w:w=99` + `w:fitText w:val="1199"`, 11pt, lines grid)
-  starts at x 264.9 in ours (17.64 × 11pt) and 262.1 in Word (191.2pt in,
-  about the saved twips, 10.84pt a char); its ink spans 60.0pt in ours, 59.0pt
-  in Word. Probe whether `w:w` or fitText changes the firstLineChars unit.
+- firstLineChars with a fitText first run that carries w:spacing, off a
+  `lines` grid (none or linesAndChars): Word's saved "電話番号" region
+  (w:spacing 53 on 電話番, fitText 1200) indents 13.65pt a character there
+  but 16.3pt under a lines grid; we use the fitted gap (16.3) everywhere.
+  Hand-built regions with more spacing than the fit (w:spacing 53 or 200 on
+  every run) gave 12.8 / 7.7pt and moved with neighbouring regions sharing a
+  w:id, so probe with fresh ids. Compressing fitText scales at the rounded
+  percentage (91% for 55/60.5pt) under a lines grid but looked like 90% off
+  it. Fixture: cases/first-line-chars-scaled-runs pages 2-3, row 18.
 - belgian_youth_program_certificate: the KSA logo (an inline picture in a
   text box whose paragraph has ind left=−142 firstLine=142) is drawn 7.2pt
   left of Word's, as if one of the two indents were dropped (not yet
