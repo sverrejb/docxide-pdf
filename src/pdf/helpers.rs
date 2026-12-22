@@ -219,6 +219,22 @@ pub(super) fn joins_border_group(a: &Paragraph, b: &Paragraph) -> bool {
     borders_match(&a.borders, &b.borders) && same(al, bl) && same(ar, br)
 }
 
+/// What a paragraph's top and bottom borders add to its height between its
+/// neighbours: a border group has its top border on the first paragraph only.
+pub(super) fn border_bands(
+    para: &Paragraph,
+    prev: Option<&Paragraph>,
+    next: Option<&Paragraph>,
+) -> f32 {
+    let top = if prev.is_some_and(|p| joins_border_group(p, para)) {
+        0.0
+    } else {
+        border_band(para.borders.top.as_ref())
+    };
+    let (_, (_, bottom)) = bottom_border(para, next.filter(|n| joins_border_group(para, n)));
+    top + bottom
+}
+
 /// How far a paragraph's border and shading box sits inside the column on
 /// the left and on the right: Word boxes the indented text, from the start
 /// indent or the first line when that hangs further out, to the end indent
@@ -373,6 +389,36 @@ mod tests {
             },
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn border_bands_count_once_per_group() {
+        let line = |space_pt, width_pt| {
+            Some(ParagraphBorder {
+                width_pt,
+                space_pt,
+                color: [0, 0, 0],
+                style: crate::model::BorderStyle::Single,
+            })
+        };
+        let framed = |top, bottom| Paragraph {
+            borders: ParagraphBorders {
+                top,
+                bottom,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let plain = Paragraph::default();
+        // A heading boxed at 0.5pt with 1pt of space, then the 8pt/0.75pt top
+        // rule above a section.
+        let boxed = framed(line(1.0, 0.5), line(1.0, 0.5));
+        assert!((border_bands(&boxed, Some(&plain), Some(&plain)) - 3.0).abs() < 1e-3);
+        let ruled = framed(line(8.0, 0.75), None);
+        assert!((border_bands(&ruled, Some(&plain), Some(&plain)) - 8.75).abs() < 1e-3);
+        assert!((border_bands(&boxed, None, Some(&boxed)) - 1.5).abs() < 1e-3);
+        assert!((border_bands(&boxed, Some(&boxed), None) - 1.5).abs() < 1e-3);
+        assert_eq!(border_bands(&plain, None, None), 0.0);
     }
 
     #[test]

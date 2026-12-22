@@ -640,8 +640,10 @@ pub(super) fn render_paragraph_block(
                 let Some(Block::Paragraph(np)) = section_blocks.get(block_idx + j) else {
                     unreachable!("the scan above only passes paragraphs");
                 };
-                between +=
-                    gaps[j - 1] + line_count(np, ctx, col_w).max(1) as f32 * plain_line_h(np, ctx);
+                let at = block_idx + j;
+                between += gaps[j - 1]
+                    + line_count(np, ctx, col_w).max(1) as f32 * plain_line_h(np, ctx)
+                    + helpers::border_bands(np, adjacent_para(at - 1), adjacent_para(at + 1));
             }
             (fi, between + gaps[k - 1], block_idx + k)
         });
@@ -658,7 +660,13 @@ pub(super) fn render_paragraph_block(
                     ..Default::default()
                 },
             );
-            let anchor_top = state.pb.slot_top - inter_gap - full_lines.len() as f32 * line_h - gap;
+            // Borders above the anchor push it down like any other height
+            // (Word examples: a picture 35.75pt below its anchor, which follows
+            // paragraphs with an 8.75pt top border band, keeps its distance to
+            // the anchor's text whether one or two such bands precede it).
+            let own_bands = helpers::border_bands(para, prev_para, next_para);
+            let anchor_top =
+                state.pb.slot_top - inter_gap - full_lines.len() as f32 * line_h - own_bands - gap;
             let fi_x = resolve_fi_x(fi, sp, col_x, col_w, text_width, state.pb.sheet());
             let fi_y_top = match fi.v_position {
                 VerticalPosition::Offset(o) => anchor_top - o,
@@ -676,8 +684,9 @@ pub(super) fn render_paragraph_block(
                 // Word treats the last line's space-after as part of that line
                 // when testing overlap, so the zone reaches up through the gap
                 // for this paragraph's geometry (restored after the lines are
-                // built).
-                zone.top_y += first_gap;
+                // built), and through its borders, which that geometry leaves
+                // out.
+                zone.top_y += first_gap + own_bands;
                 state.pb.float_zone = Some(zone);
                 lookahead = Some((anchor_top, true_top, anchor_block));
             }
