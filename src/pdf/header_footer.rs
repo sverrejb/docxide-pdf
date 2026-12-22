@@ -104,11 +104,12 @@ fn header_table_bands(
     hf: &HeaderFooter,
     sp: &SectionProperties,
     ctx: &RenderContext,
+    sheet: usize,
 ) -> Vec<HfTableBand> {
     hf.blocks
         .iter()
         .filter_map(|b| match b {
-            Block::Table(t) => header_table_band(t, sp, ctx),
+            Block::Table(t) => header_table_band(t, sp, ctx, sheet),
             _ => None,
         })
         .collect()
@@ -147,13 +148,23 @@ fn header_table_band(
     table: &crate::model::Table,
     sp: &SectionProperties,
     ctx: &RenderContext,
+    sheet: usize,
 ) -> Option<HfTableBand> {
     let pos = table.position.as_ref()?;
     if pos.v_anchor == "text" {
         return None;
     }
     let text_width = sp.text_width();
-    let fp = super::FloatingTablePos::resolve(table, pos, sp, sp.margin_left, text_width, 0.0, ctx);
+    let fp = super::FloatingTablePos::resolve(
+        table,
+        pos,
+        sp,
+        sp.margin_left,
+        text_width,
+        0.0,
+        ctx,
+        sheet,
+    );
     let width: f32 = table.col_widths.iter().sum();
     let trailing_after = table
         .rows
@@ -417,7 +428,7 @@ fn inline_canvas_tab_height(para: &Paragraph, width: f32, line_h: f32) -> Option
 
 /// A header/footer (by address, it lives as long as the document) and the
 /// section geometry its measured height depends on.
-pub(super) type HfHeightKey = (usize, [u32; 8], bool, bool);
+pub(super) type HfHeightKey = (usize, [u32; 8], bool, bool, bool);
 
 /// The header's height, cached per section geometry; without the floats, the
 /// extent of the header's own text flow.
@@ -427,6 +438,7 @@ fn header_height(
     sp: &SectionProperties,
     is_header: bool,
     with_floats: bool,
+    sheet: usize,
 ) -> f32 {
     let geometry = [
         sp.page_width,
@@ -444,14 +456,12 @@ fn header_height(
         geometry,
         is_header,
         with_floats,
+        sheet % 2 == 1,
     );
     if let Some(&h) = ctx.hf_heights.borrow().get(&key) {
         return h;
     }
-    // ponytail: cached per section geometry, so measured as on an odd sheet;
-    // an inside/outside float that header text wraps beside could change the
-    // height of even ones.
-    let h = measure_header_height(hf, ctx, sp, is_header, with_floats, 1);
+    let h = measure_header_height(hf, ctx, sp, is_header, with_floats, sheet);
     ctx.hf_heights.borrow_mut().insert(key, h);
     h
 }
@@ -474,7 +484,7 @@ fn measure_header_height(
     let (bands, table_bands) = if is_header {
         (
             blocking_frame_bands(hf, sp),
-            header_table_bands(hf, sp, ctx),
+            header_table_bands(hf, sp, ctx, sheet),
         )
     } else {
         Default::default()
@@ -761,21 +771,40 @@ fn footer_float_push(flow_top: f32, para_h: f32, float_top: f32, float_bottom: f
     }
 }
 
-/// The body top of a section's page; `page_num`, the number the page shows,
+/// A page as the header and footer see it: the number it shows picks the
+/// even or odd header, the sheet (`PageBuilder::sheet`) the side inside and
+/// outside floats take, which can change the header's height.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct HfPage {
+    pub(super) shown: usize,
+    pub(super) sheet: usize,
+}
+
+impl HfPage {
+    /// The page `n` pages on, numbered on without a restart.
+    pub(super) fn after(self, n: usize) -> Self {
+        Self {
+            shown: self.shown + n,
+            sheet: self.sheet + n,
+        }
+    }
+}
+
+/// The body top of a section's page; `page.shown`, the number the page shows,
 /// picks the even header where the document has them.
 pub(super) fn effective_slot_top(
     sp: &SectionProperties,
     is_first: bool,
-    page_num: usize,
+    page: HfPage,
     ctx: &RenderContext,
 ) -> f32 {
-    let header = layout_hf(sp, is_first, page_num, true, ctx);
+    let header = layout_hf(sp, is_first, page.shown, true, ctx);
     let base = sp.page_height - sp.margin_top;
     match header {
         Some(_) if sp.margin_top_fixed => base,
-        Some(hf) => {
-            base.min(sp.page_height - sp.header_margin - header_height(hf, ctx, sp, true, true))
-        }
+        Some(hf) => base.min(
+            sp.page_height - sp.header_margin - header_height(hf, ctx, sp, true, true, page.sheet),
+        ),
         None => base,
     }
 }
@@ -786,14 +815,14 @@ pub(super) fn effective_slot_top(
 pub(super) fn flow_slot_top(
     sp: &SectionProperties,
     is_first: bool,
-    page_num: usize,
+    page: HfPage,
     ctx: &RenderContext,
 ) -> f32 {
     let base = sp.page_height - sp.margin_top;
-    match layout_hf(sp, is_first, page_num, true, ctx) {
-        Some(hf) if !sp.margin_top_fixed => {
-            base.min(sp.page_height - sp.header_margin - header_height(hf, ctx, sp, true, false))
-        }
+    match layout_hf(sp, is_first, page.shown, true, ctx) {
+        Some(hf) if !sp.margin_top_fixed => base.min(
+            sp.page_height - sp.header_margin - header_height(hf, ctx, sp, true, false, page.sheet),
+        ),
         _ => base,
     }
 }
@@ -808,13 +837,12 @@ pub(super) fn flow_slot_top(
 pub(super) fn header_float_floor(
     sp: &SectionProperties,
     is_first: bool,
-    page_num: usize,
+    page: HfPage,
     ctx: &RenderContext,
     left: f32,
     right: f32,
-    sheet: usize,
 ) -> Option<f32> {
-    let hf = layout_hf(sp, is_first, page_num, true, ctx)?;
+    let hf = layout_hf(sp, is_first, page.shown, true, ctx)?;
     let text_width = sp.text_width();
     let slot_top = sp.page_height - sp.header_margin;
     hf.blocks
@@ -834,7 +862,7 @@ pub(super) fn header_float_floor(
                 sp.margin_left,
                 text_width,
                 text_width,
-                sheet,
+                page.sheet,
             );
             let overlaps =
                 fi_x - fi.dist_left < right && fi_x + fi.image.display_width + fi.dist_right > left;
@@ -848,18 +876,20 @@ pub(super) fn header_float_floor(
 pub(super) fn compute_effective_margin_bottom(
     sp: &SectionProperties,
     is_first: bool,
-    page_num: usize,
+    page: HfPage,
     ctx: &RenderContext,
 ) -> f32 {
-    let footer = layout_hf(sp, is_first, page_num, false, ctx);
+    let footer = layout_hf(sp, is_first, page.shown, false, ctx);
     let base = sp.margin_bottom;
     let mut bottom = match footer {
         Some(_) if sp.margin_bottom_fixed => base,
-        Some(hf) => base.max(sp.footer_margin + header_height(hf, ctx, sp, false, true)),
+        Some(hf) => {
+            base.max(sp.footer_margin + header_height(hf, ctx, sp, false, true, page.sheet))
+        }
         None => base,
     };
     let cols = super::column_geometry(sp);
-    let bands: Vec<_> = hf_table_bands(sp, is_first, page_num, ctx)
+    let bands: Vec<_> = hf_table_bands(sp, is_first, page, ctx)
         .into_iter()
         .filter(|b| cols.iter().all(|&col| b.in_column(col)))
         .collect();
@@ -893,13 +923,13 @@ pub(super) fn compute_effective_margin_bottom(
 pub(super) fn hf_table_bands(
     sp: &SectionProperties,
     is_first: bool,
-    page_num: usize,
+    page: HfPage,
     ctx: &RenderContext,
 ) -> Vec<super::Band> {
     let col = (sp.margin_left, sp.text_width());
     [true, false]
         .into_iter()
-        .filter_map(|is_header| layout_hf(sp, is_first, page_num, is_header, ctx))
+        .filter_map(|is_header| layout_hf(sp, is_first, page.shown, is_header, ctx))
         .flat_map(|hf| &hf.blocks)
         .filter_map(|block| match block {
             Block::Table(t) => Some(t),
@@ -907,7 +937,8 @@ pub(super) fn hf_table_bands(
         })
         .filter_map(|t| {
             let pos = super::page_anchored(t)?;
-            let fp = super::FloatingTablePos::resolve(t, pos, sp, col.0, col.1, 0.0, ctx);
+            let fp =
+                super::FloatingTablePos::resolve(t, pos, sp, col.0, col.1, 0.0, ctx, page.sheet);
             let widths = table::hf_col_widths(t, ctx, col.1);
             let width: f32 = widths.iter().sum();
             let top = sp.page_height - fp.y;
@@ -928,11 +959,11 @@ pub(super) fn hf_table_bands(
 pub(super) fn footer_top(
     sp: &SectionProperties,
     is_first: bool,
-    page_num: usize,
+    page: HfPage,
     ctx: &RenderContext,
 ) -> f32 {
-    match layout_hf(sp, is_first, page_num, false, ctx) {
-        Some(hf) => sp.footer_margin + header_height(hf, ctx, sp, false, true),
+    match layout_hf(sp, is_first, page.shown, false, ctx) {
+        Some(hf) => sp.footer_margin + header_height(hf, ctx, sp, false, true, page.sheet),
         None => sp.footer_margin,
     }
 }
@@ -1306,6 +1337,7 @@ pub(super) fn render_header_footer(
 ) {
     let sheet = pc.sheet;
     let sub = HfSubstitution {
+        sheet,
         page_num: pc.page_num,
         total_pages: pc.total_pages,
         section_pages: pc.section_pages,
@@ -1316,7 +1348,7 @@ pub(super) fn render_header_footer(
     let mut cursor_y = if is_header {
         sp.page_height - sp.header_margin
     } else {
-        sp.footer_margin + header_height(hf, ctx, sp, false, true)
+        sp.footer_margin + header_height(hf, ctx, sp, false, true, sheet)
     };
 
     let mut pi = 0usize;
@@ -1328,7 +1360,7 @@ pub(super) fn render_header_footer(
     let (bands, table_bands) = if is_header {
         (
             blocking_frame_bands(hf, sp),
-            header_table_bands(hf, sp, ctx),
+            header_table_bands(hf, sp, ctx, sheet),
         )
     } else {
         Default::default()
@@ -1345,11 +1377,7 @@ pub(super) fn render_header_footer(
                     ctx,
                     content,
                     &mut cursor_y,
-                    sub.page_num,
-                    sub.total_pages,
-                    sub.section_pages,
-                    sub.styleref_values,
-                    sub.page_num_format,
+                    &sub,
                     gradient_specs,
                     change_bars,
                     links,

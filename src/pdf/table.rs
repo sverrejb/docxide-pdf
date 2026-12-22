@@ -187,7 +187,7 @@ fn render_cell_content(
 ) {
     let mut cursor_y = cursor_y_start;
     let mut reanchor_shift = 0.0;
-    let sheet = cell_sheet(&tagger, ctx);
+    let sheet = cell_sheet(&tagger, hf_sub, ctx);
     // Word clips cell text at the cell's horizontal edges, even when a
     // negative paragraph indent puts a glyph outside it. Keep this around
     // inline text/labels only: anchored shapes and nested floating tables
@@ -530,8 +530,18 @@ fn cell_figure<R>(
 /// `RenderContext::sheet` of the page a cell is drawn on. Only tagged cells
 /// know their page: header and footer tables place inside and outside as on
 /// the first page.
-fn cell_sheet(tagger: &Option<CellTagger<'_>>, ctx: &RenderContext) -> usize {
-    ctx.sheet(tagger.as_ref().map_or(0, |t| t.page))
+/// Header and footer cells are untagged: their sheet comes with the page's
+/// field values instead.
+fn cell_sheet(
+    tagger: &Option<CellTagger<'_>>,
+    hf_sub: Option<&HfSubstitution>,
+    ctx: &RenderContext,
+) -> usize {
+    match (tagger, hf_sub) {
+        (Some(t), _) => ctx.sheet(t.page),
+        (None, Some(sub)) => sub.sheet,
+        (None, None) => ctx.sheet(0),
+    }
 }
 
 /// A picture floating in a cell: a behind-text one drawn on its own for the
@@ -576,7 +586,7 @@ fn render_cell_floating_shapes(
 ) {
     use super::positioning::render_connector;
 
-    let sheet = cell_sheet(tagger, ctx);
+    let sheet = cell_sheet(tagger, hf_sub, ctx);
     // Positioned relative to the cell column origin and paragraph top.
     for conn in &para.connectors {
         let x = conn
@@ -2215,7 +2225,7 @@ pub(super) fn render_table(
         let eff_top = effective_slot_top(
             sp,
             pb.is_first_page_of_section,
-            pb.page_num(ctx.sections),
+            pb.hf_page(ctx.sections),
             ctx,
         );
         let at_page_top = (pb.slot_top - eff_top).abs() < 1.0;
@@ -2293,7 +2303,7 @@ pub(super) fn render_table(
         let eff_top = effective_slot_top(
             sp,
             pb.is_first_page_of_section,
-            pb.page_num(ctx.sections),
+            pb.hf_page(ctx.sections),
             ctx,
         );
         // A row fits only with room for the band that closes the page below
@@ -2417,7 +2427,7 @@ pub(super) fn render_table(
         // page. Do not override trHeight's split minimum just because the
         // row is taller than this page when it fits intact on the next one.
         let next_page_room = || {
-            let page = pb.page_num(ctx.sections) + 1;
+            let page = pb.hf_page(ctx.sections).after(1);
             effective_slot_top(sp, false, page, ctx)
                 - super::header_footer::compute_effective_margin_bottom(sp, false, page, ctx)
                 - row_fn_extra
@@ -2480,7 +2490,7 @@ pub(super) fn render_table(
             let new_eff_top = effective_slot_top(
                 sp,
                 pb.is_first_page_of_section,
-                pb.page_num(ctx.sections),
+                pb.hf_page(ctx.sections),
                 ctx,
             );
             let new_eff_bot = *effective_margin_bottom;
@@ -2703,11 +2713,7 @@ pub(super) fn render_header_footer_table(
     ctx: &RenderContext,
     content: &mut Content,
     cursor_y: &mut f32,
-    page_num: usize,
-    total_pages: usize,
-    section_pages: usize,
-    styleref_values: &HashMap<String, String>,
-    page_num_format: Option<&str>,
+    hf_sub: &HfSubstitution,
     gradient_specs: &mut Vec<super::GradientSpec>,
     change_bars: &mut super::layout::ChangeBars,
     links: &mut Vec<LinkAnnotation>,
@@ -2715,14 +2721,7 @@ pub(super) fn render_header_footer_table(
 ) {
     let col_widths = hf_col_widths(table, ctx, sp.text_width());
     let _origin = table_origin(ctx, area_origin(table, sp.margin_left));
-    let hf_sub = HfSubstitution {
-        page_num,
-        total_pages,
-        section_pages,
-        styleref_values,
-        page_num_format,
-    };
-    let row_layouts = compute_row_layouts(table, &col_widths, ctx, Some(&hf_sub));
+    let row_layouts = compute_row_layouts(table, &col_widths, ctx, Some(hf_sub));
     // A floating table sits at its own position and leaves the header's flow
     // alone (french_sexual: the logo paragraph after it starts at the header top).
     let mut float_y: f32;
@@ -2735,6 +2734,7 @@ pub(super) fn render_header_footer_table(
             sp.text_width(),
             *cursor_y,
             ctx,
+            hf_sub.sheet,
         );
         float_y = fp.y;
         (fp.x, &mut float_y)

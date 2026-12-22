@@ -629,6 +629,14 @@ impl PageBuilder {
         self.first_number + self.sheets_before + self.all_contents.len()
     }
 
+    /// The open page's number and sheet, for its header and footer.
+    pub(super) fn hf_page(&self, sections: &[crate::model::Section]) -> header_footer::HfPage {
+        header_footer::HfPage {
+            shown: self.page_num(sections),
+            sheet: self.sheet(),
+        }
+    }
+
     /// The number the open page shows (`page_numbers`), which picks its even
     /// or odd header.
     pub(super) fn page_num(&self, sections: &[crate::model::Section]) -> usize {
@@ -812,7 +820,7 @@ impl PageBuilder {
         header_footer::footer_top(
             sp,
             self.is_first_page_of_section,
-            self.page_num(ctx.sections),
+            self.hf_page(ctx.sections),
             ctx,
         )
     }
@@ -822,7 +830,7 @@ impl PageBuilder {
             Some(is_first) => self.slot_top.max(header_footer::flow_slot_top(
                 sp,
                 is_first,
-                self.page_num(ctx.sections),
+                self.hf_page(ctx.sections),
                 ctx,
             )),
             None => self.slot_top,
@@ -835,7 +843,7 @@ impl PageBuilder {
         if !self.is_at_page_top(sp) {
             return None;
         }
-        let page = self.page_num(ctx.sections);
+        let page = self.hf_page(ctx.sections);
         [true, false].into_iter().find(|&is_first| {
             (effective_slot_top(sp, is_first, page, ctx) - self.page_top_y).abs() < 0.01
         })
@@ -856,11 +864,10 @@ impl PageBuilder {
                 header_footer::header_float_floor(
                     sp,
                     is_first,
-                    self.page_num(ctx.sections),
+                    self.hf_page(ctx.sections),
                     ctx,
                     left,
                     right,
-                    self.sheet(),
                 )
             })
             .map_or(self.slot_top, |floor| self.slot_top.min(floor))
@@ -1021,7 +1028,7 @@ impl PageBuilder {
         if first_page {
             self.flush_note_page(sect_idx);
         }
-        let page = self.page_num(ctx.sections);
+        let page = self.hf_page(ctx.sections);
         self.slot_top = effective_slot_top(sp, first_page, page, ctx);
         self.page_top_y = self.slot_top;
         if let Some((left, right)) = self.table_extent {

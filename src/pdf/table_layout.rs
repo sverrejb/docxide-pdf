@@ -238,6 +238,8 @@ pub(super) fn keep_chain_end(rows: &[RowLayout], start: usize) -> usize {
 /// When provided, field codes in header/footer table runs are substituted with
 /// their resolved values before layout.
 pub(super) struct HfSubstitution<'a> {
+    /// The page's sheet (`PageBuilder::sheet`), for inside/outside floats.
+    pub(super) sheet: usize,
     pub(super) page_num: usize,
     pub(super) total_pages: usize,
     pub(super) section_pages: usize,

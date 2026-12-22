@@ -879,11 +879,18 @@ Open queue from the large-corpus and focus-fixture rounds:
   `float_overflow_h`); a topAndBottom text drop decided on page 1 is not
   redone after the paragraph moves (`clean/cda773cac7`).
 
-- Inside/outside alignment follows the document's first page number counted
-  on page by page (`PageBuilder::sheet`) everywhere except: the cached
-  header/footer height (`header_height`) is measured as on sheet 1, cells of
-  header/footer tables (untagged, no page) place as on the first page, and
-  `tblpXSpec` inside/outside are read as left (unprobed).
+- Inside/outside (`PageBuilder::sheet`), unprobed corners: a nested floating
+  table's `tblpXSpec` inside/outside still draws as left in its cell
+  (`render_nested_table` aligns only center/right); a floating table that
+  moves on to the next page keeps the x resolved for the sheet it was met on
+  (`FloatingTablePos::resolve` in `mod.rs`); the bookmark prepass counts
+  sheets without Word's blank odd/even pages.
+- A floating table replaces the float zone of an earlier one that text has
+  not reached yet (`pb.float_zone` holds one table zone). An earlier export
+  of inside-outside-alignment-hf put T1 (margin, tblpY 180pt) before its
+  anchor paragraph's end and T2 (360pt) next: Word wraps the paragraph after
+  T2 beside T1, ours runs through it; with T2 moved after that paragraph,
+  ours wraps too.
 - inside-outside-alignment-*: the first line of the paragraph after a
   float's anchor overlaps the top 3pt of a wrapSquare picture and Word wraps
   it beside the picture; we run it across. A wrapNone cell picture over its

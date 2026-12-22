@@ -190,7 +190,7 @@ pub(super) fn open_section_first_page(
 ) {
     state.pb.page_hf_section = sect_idx;
     state.pb.is_first_page_of_section = true;
-    let page = state.pb.page_num(ctx.sections);
+    let page = state.pb.hf_page(ctx.sections);
     state.pb.slot_top = effective_slot_top(sp, true, page, ctx);
     state.pb.column_top_y = state.pb.slot_top;
     state.pb.page_top_y = state.pb.slot_top;
@@ -392,9 +392,10 @@ pub(super) fn floating_table_band(
     sp: &SectionProperties,
     col: (f32, f32),
     ctx: &RenderContext,
+    sheet: usize,
 ) -> Option<Band> {
     let pos = page_anchored(t)?;
-    let fp = FloatingTablePos::resolve(t, pos, sp, col.0, col.1, 0.0, ctx);
+    let fp = FloatingTablePos::resolve(t, pos, sp, col.0, col.1, 0.0, ctx, sheet);
     let col_widths = table::resolved_col_widths(t, sp, ctx, None);
     let width: f32 = col_widths.iter().sum();
     let strip = side_strip(
@@ -453,7 +454,7 @@ pub(super) fn step_below_bands(
         // From the table on, its float zone keeps the text out.
         if let Block::Table(t) = block
             && !state.pb.frame_bands.is_empty()
-            && let Some(own) = floating_table_band(t, sp, col, ctx)
+            && let Some(own) = floating_table_band(t, sp, col, ctx, state.pb.sheet())
         {
             state.pb.frame_bands.retain(|&b| b != own);
         }
@@ -544,7 +545,7 @@ pub(super) fn prescan_page_bands(
                 // follows it with it (examples: a 690pt table at the margin top,
                 // or one of twenty 40pt rows, goes to the next page, the
                 // paragraph above it stays out of a later anchor's band).
-                if let Some(band) = floating_table_band(t, sp, col, ctx) {
+                if let Some(band) = floating_table_band(t, sp, col, ctx, state.pb.sheet()) {
                     let mut with = bands.clone();
                     add_bands(&mut with, vec![band]);
                     let end = paras.iter().fold(top, |y, &para| place(y, para, &with));
@@ -637,7 +638,7 @@ pub(super) fn first_word_width(p: &Paragraph, ctx: &RenderContext) -> Option<f32
 pub(super) fn hf_page_bands(
     sp: &SectionProperties,
     is_first: bool,
-    page: usize,
+    page: header_footer::HfPage,
     effective_margin_bottom: f32,
     ctx: &RenderContext,
 ) -> Vec<Band> {

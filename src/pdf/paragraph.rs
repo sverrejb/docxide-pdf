@@ -1918,7 +1918,7 @@ pub(super) fn render_paragraph_block(
         // or each would strand on a page of its own (a bibliography of
         // Heading 3 entries opens page 3 in Word, the rest follows, each
         // entry still with its successor's first lines).
-        let page_h = effective_slot_top(sp, false, state.pb.page_num(ctx.sections), ctx)
+        let page_h = effective_slot_top(sp, false, state.pb.hf_page(ctx.sections), ctx)
             - state.effective_margin_bottom;
         let inside_chain = block_idx
             .checked_sub(1)

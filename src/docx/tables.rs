@@ -312,6 +312,8 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
         let h_position = match tblp.attribute((WML_NS, "tblpXSpec")) {
             Some("center") => HorizontalPosition::AlignCenter,
             Some("right") => HorizontalPosition::AlignRight,
+            Some("inside") => HorizontalPosition::AlignInside,
+            Some("outside") => HorizontalPosition::AlignOutside,
             Some(_) => HorizontalPosition::AlignLeft,
             None => {
                 let offset = twips_attr(tblp, "tblpX").unwrap_or(0.0);

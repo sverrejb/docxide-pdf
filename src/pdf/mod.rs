@@ -74,8 +74,8 @@ use color::{fill_rgb, stroke_border, stroke_segment};
 use fonts::collect_and_register_fonts;
 use footnotes::{footnote_height, render_endnotes_inline, render_page_footnotes};
 use header_footer::{
-    HfPageContext, compute_effective_margin_bottom, effective_slot_top, render_header_footer,
-    resolve_hf_for_page,
+    HfPage, HfPageContext, compute_effective_margin_bottom, effective_slot_top,
+    render_header_footer, resolve_hf_for_page,
 };
 pub(super) use helpers::resolve_line_h;
 use helpers::{
@@ -1174,7 +1174,10 @@ fn render_pass(
     // Phase 2: build multi-page content streams (section-aware)
     let first_sp = &doc.sections[0].properties;
     let mut cur_sp = first_sp;
-    let first_page = last_page_number(&doc.sections, &[(0, true, 0)]);
+    let first_page = HfPage {
+        shown: last_page_number(&doc.sections, &[(0, true, 0)]),
+        sheet: first_page_number(&doc.sections),
+    };
     let initial_slot_top = effective_slot_top(cur_sp, true, first_page, &ctx);
     let mut state = LayoutState {
         pb: PageBuilder::new(initial_slot_top),
@@ -1351,7 +1354,10 @@ fn render_pass(
                     Block::Paragraph(p) => {
                         has_bands(p, sp, col_geometry[0], text_width, state.pb.sheet())
                     }
-                    Block::Table(t) => floating_table_band(t, sp, col_geometry[0], &ctx).is_some(),
+                    Block::Table(t) => {
+                        floating_table_band(t, sp, col_geometry[0], &ctx, state.pb.sheet())
+                            .is_some()
+                    }
                 })
             })
             .flatten();
@@ -1675,6 +1681,7 @@ fn render_pass(
                                 col_w,
                                 state.pb.slot_top,
                                 &ctx,
+                                state.pb.sheet(),
                             );
                             if table_cleared_float {
                                 resolved.constrain_nonoverlap_left(pos, sp, col_x, ctx.compat_mode);
@@ -1901,7 +1908,7 @@ fn render_pass(
             let (floor_page, page_bottom, top) = if flushes == 0 {
                 (0, state.effective_margin_bottom, state.pb.column_top_y)
             } else {
-                let page = state.pb.page_num(ctx.sections) + flushes;
+                let page = state.pb.hf_page(ctx.sections).after(flushes);
                 (
                     state.pb.page_count() + flushes,
                     compute_effective_margin_bottom(sp, false, page, &ctx),
@@ -2053,7 +2060,7 @@ fn render_pass(
         // ends the document, with and without an endnote).
         let first = state.pb.endnote_ids.is_empty();
         let sp = &doc.sections[last_sect].properties;
-        let top = effective_slot_top(sp, first, state.pb.page_num(ctx.sections), &ctx);
+        let top = effective_slot_top(sp, first, state.pb.hf_page(ctx.sections), &ctx);
         state.pb.slot_top = top;
         state.prev_space_after = 0.0;
         state.pb.is_first_page_of_section = first;
@@ -2114,8 +2121,11 @@ fn render_pass(
     for (page_idx, content) in state.pb.all_contents.iter_mut().enumerate() {
         let (hf_si, is_first, si) = state.pb.page_section_indices[page_idx];
         let sp = &doc.sections[hf_si].properties;
-        let eff_bottom =
-            compute_effective_margin_bottom(sp, is_first, page_numbers[page_idx].0, &ctx);
+        let hf_page = HfPage {
+            shown: page_numbers[page_idx].0,
+            sheet: ctx.sheet(page_idx),
+        };
+        let eff_bottom = compute_effective_margin_bottom(sp, is_first, hf_page, &ctx);
         let content_sp = &doc.sections[si].properties;
         let text_width = content_sp.text_width();
         let bottom = eff_bottom;
@@ -2406,8 +2416,11 @@ fn render_pass(
                 PageVerticalAlign::Bottom => 1.0,
                 _ => return 0.0,
             };
-            let region_bottom =
-                compute_effective_margin_bottom(sp, is_first, page_numbers[page_idx].0, &ctx);
+            let hf_page = HfPage {
+                shown: page_numbers[page_idx].0,
+                sheet: ctx.sheet(page_idx),
+            };
+            let region_bottom = compute_effective_margin_bottom(sp, is_first, hf_page, &ctx);
             let slack = state.pb.all_content_bottom[page_idx] - region_bottom;
             if slack * frac > 0.01 {
                 slack * frac

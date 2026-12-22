@@ -95,12 +95,18 @@ pub(super) fn compute_bookmark_positions(
     // `PageBuilder::page_section_indices` for `page_number_formats`; a
     // bookmark's page is the last one opened.
     let mut pages = vec![(0, false, 0)];
+    // ponytail: simulated pages leave out Word's blank odd/even pages, so the
+    // sheet can be one short after such a break.
+    let hf_page = |pages: &[(usize, bool, usize)]| HfPage {
+        shown: last_page_number(&doc.sections, pages),
+        sheet: first_page_number(&doc.sections) + pages.len() - 1,
+    };
     // Opens the next simulated page of section `si`: its slot top and
     // effective bottom margin.
     let open_page =
         |pages: &mut Vec<(usize, bool, usize)>, si: usize, sp: &SectionProperties, first: bool| {
             pages.push((si, false, si));
-            let page = last_page_number(&doc.sections, pages.iter());
+            let page = hf_page(pages);
             (
                 effective_slot_top(sp, first, page, ctx),
                 compute_effective_margin_bottom(sp, first, page, ctx),
@@ -108,7 +114,7 @@ pub(super) fn compute_bookmark_positions(
         };
     let first_sp = &doc.sections[0].properties;
     let mut sp = first_sp;
-    let page = last_page_number(&doc.sections, &pages);
+    let page = hf_page(&pages);
     let mut slot_top = effective_slot_top(sp, true, page, ctx);
     let mut margin_bottom = compute_effective_margin_bottom(sp, true, page, ctx);
     let mut prev_space_after: f32 = 0.0;
@@ -133,13 +139,7 @@ pub(super) fn compute_bookmark_positions(
             match block {
                 Block::Paragraph(para) => {
                     if para.page_break_before
-                        && slot_top
-                            < effective_slot_top(
-                                sp,
-                                false,
-                                last_page_number(&doc.sections, &pages),
-                                ctx,
-                            )
+                        && slot_top < effective_slot_top(sp, false, hf_page(&pages), ctx)
                     {
                         (slot_top, margin_bottom) = open_page(&mut pages, si, sp, false);
                         prev_space_after = 0.0;
@@ -224,13 +224,7 @@ pub(super) fn compute_bookmark_positions(
                     let inter_gap = f32::max(prev_space_after, effective_sb);
                     let needed = inter_gap + content_h;
                     if slot_top - needed < margin_bottom
-                        && slot_top
-                            < effective_slot_top(
-                                sp,
-                                false,
-                                last_page_number(&doc.sections, &pages),
-                                ctx,
-                            )
+                        && slot_top < effective_slot_top(sp, false, hf_page(&pages), ctx)
                     {
                         (slot_top, margin_bottom) = open_page(&mut pages, si, sp, false);
                         slot_top -= content_h;

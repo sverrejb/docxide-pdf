@@ -139,6 +139,7 @@ mod tests {
         let mut styleref_values = HashMap::new();
         let eval = |values: &HashMap<String, String>| {
             HfSubstitution {
+                sheet: 1,
                 page_num: 1,
                 total_pages: 1,
                 section_pages: 1,
@@ -173,6 +174,7 @@ mod tests {
             cased(FieldCode::SectionPages(Some("lowerLetter"))),
         ];
         let sub = HfSubstitution {
+            sheet: 1,
             page_num: 1,
             total_pages: 2,
             section_pages: 2,

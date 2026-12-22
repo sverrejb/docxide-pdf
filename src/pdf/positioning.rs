@@ -1483,6 +1483,7 @@ impl FloatingTablePos {
     /// Where a floating table goes: `tblpX`/`tblpXSpec` against its anchor
     /// column (`col_x`, `col_w`), `tblpY` below the page, the margin or the
     /// text (`text_y`: where its anchor paragraph's flow is).
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn resolve(
         table: &crate::model::Table,
         pos: &crate::model::TablePosition,
@@ -1491,7 +1492,9 @@ impl FloatingTablePos {
         col_w: f32,
         text_y: f32,
         ctx: &RenderContext,
+        sheet: usize,
     ) -> Self {
+        let h_position = pos.h_position.on_page(sheet);
         let h_relative_from = match pos.h_anchor {
             "page" => HRelativeFrom::Page,
             "margin" => HRelativeFrom::Margin,
@@ -1499,14 +1502,13 @@ impl FloatingTablePos {
         };
         let x = resolve_h_position(
             h_relative_from,
-            &pos.h_position,
+            &h_position,
             table.col_widths.iter().sum::<f32>().into(),
             sp,
             col_x,
             col_w,
             sp.text_width(),
-            // tblpXSpec inside/outside are read as left, so the sheet is moot.
-            1,
+            sheet,
         );
         // Before compat 15 an offset places the first cell's text, not
         // its border, as tblInd does inline: Word draws case46's R1 at
@@ -1517,7 +1519,7 @@ impl FloatingTablePos {
         // A right-aligned one mirrors it: its last cell's text ends at the
         // margin and its border a cell margin past (case40, case45).
         use crate::model::HorizontalPosition::{AlignRight, Offset};
-        let x = match pos.h_position {
+        let x = match h_position {
             Offset(_) if ctx.compat_mode < 15 => x - table.first_cell_left_margin(),
             Offset(_) => x + table::word2013_border_shift(table),
             AlignRight => x + table.float_box_right_margin(ctx.compat_mode),
@@ -1761,6 +1763,45 @@ mod tests {
             super::super::page_builder::first_page_number(&start.sections),
             2
         );
+    }
+
+    /// inside-outside-alignment-hf's floating tables: tblpXSpec inside and
+    /// outside alternate with the sheet like wp:align, against the margin or
+    /// the page edge (T3, 108pt wide, ends at 612 on sheet 1 and starts at 0
+    /// on sheet 2 in Word's export).
+    #[test]
+    fn table_x_spec_inside_and_outside_alternate_with_the_sheet() {
+        let bytes =
+            include_bytes!("../../tests/fixtures/cases/inside-outside-alignment-hf/input.docx");
+        let doc = crate::docx::parse_bytes(bytes, crate::RevisionView::Final).unwrap();
+        let sp = &doc.sections[0].properties;
+        let tables: Vec<_> = doc.sections[0]
+            .blocks
+            .iter()
+            .filter_map(|b| match b {
+                Block::Table(t) => t.position.as_ref().map(|p| (t, p)),
+                Block::Paragraph(_) => None,
+            })
+            .take(3)
+            .collect();
+        let specs: Vec<_> = tables.iter().map(|(_, p)| p.h_position).collect();
+        use HorizontalPosition::{AlignInside, AlignOutside};
+        assert_eq!(specs, [AlignOutside, AlignInside, AlignOutside]);
+        let (t3, p3) = tables[2];
+        let tw = sp.text_width();
+        let x = |sheet: usize| {
+            resolve_h_position(
+                HRelativeFrom::Page,
+                &p3.h_position.on_page(sheet),
+                t3.col_widths.iter().sum::<f32>().into(),
+                sp,
+                sp.margin_left,
+                tw,
+                tw,
+                sheet,
+            )
+        };
+        assert_eq!((x(1), x(2)), (504.0, 0.0));
     }
 
     /// victorian_universal_design_policy's page-bottom footer box (effectExtent
