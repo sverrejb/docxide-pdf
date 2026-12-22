@@ -265,11 +265,8 @@ Both documents are 2 pages like Word.
 
 ### L4. Cell paragraphs lack body-paragraph rules
 
-- **L4a** `clean/e33a1cf779` (55 pages against 48, high): cell paragraphs
-  have no implicit hanging-indent tab stop.
-  - Cell paragraphs are built with `resolve_tab_stops` only
-    (`src/docx/tables.rs`). Body paragraphs also get
-    `add_hanging_tab_stop` and the numbering stop (`src/docx/paragraph.rs`).
+- **L4a** `clean/e33a1cf779` (now 50 pages against 48): the hanging-indent
+  tab stop in cells is done (2026-12-22); the last two pages are not explained.
 - `clean/c934a90fba` (medium):
   - The last empty ListParagraph in each cell (`after 240`,
     `contextualSpacing`) adds 12pt in ours, none in Word.
@@ -344,8 +341,7 @@ memory (roadmap "Tracked changes").
 1. Decide on §1 (desktop-export geometry option, or not).
 2. The two regressions in §2. Probe each against an online export before
    narrowing the rule.
-3. Cheap, high-confidence fixes: L1a header-table space after, L4a
-   hanging tab stop in cells, L5 break-only line height and the
+3. Cheap, high-confidence fixes: L1a header-table space after, L5 break-only line height and the
    page-anchored table overrun (L1c, L2 and L6's U+2002 done 2026-12-19). Each needs an online probe first; the evidence here is Mac
    only.
 4. Widen the sample: take the next 50 by gap after geometry (the 299 not yet

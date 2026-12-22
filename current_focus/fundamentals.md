@@ -38,7 +38,8 @@ Fitted on one or two documents, or never probed, ranked by expected gain:
 3. **Float-wrap thresholds**, each from one or two documents or unsourced:
    18pt minimum strip for empty paragraphs (`pdf/mod.rs` `MIN_EMPTY_STRIP`),
    48pt "text can sit beside" (`pdf/mod.rs`, the paragraph look-ahead), 72pt
-   minimum wrap width (`min_wrap_w`), 20% line-overlap rule (annotation #120).
+   minimum wrap width (`min_wrap_w`), 20% line-overlap rule (floating tables
+   only; pictures and shapes are probed, `FloatZone::reached_by`).
 4. **Run-level constants never probed:** superscript +0.35 em and subscript
    −0.14 em (`pdf/layout.rs vert_y_offset`), highlight box −0.2 to +1.15 em,
    0.65 super/sub size fallback. OS/2 carries superscript offsets.

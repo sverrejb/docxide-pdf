@@ -785,9 +785,10 @@ Open queue from the large-corpus and focus-fixture rounds:
   tblInd) is not outdented by its left margin in Word; we hang it 5.5pt into
   the margin (autofit-nested-unsized-columns-compat14 case S). Probe a style
   with `tblInd w:w="0"` (Table Grid) before changing `has_table_style`.
-- Cell paragraphs miss body rules (bench #188): no implicit hanging-indent tab
-  stop (`resolve_tab_stops` only, no `add_hanging_tab_stop`; `clean/e33a1cf779`
-  55 pages vs 48); contextual spacing at a cell's end is limited to the default
+- Cell paragraphs miss body rules (bench #188): `clean/e33a1cf779` still runs
+  50 pages against 48, cause of the last two not looked for; the numbering
+  level's tab stop is not a stop for tabs inside a cell's text (the body adds
+  it; unprobed); contextual spacing at a cell's end is limited to the default
   paragraph style (`clean/c934a90fba`); cell text in a style without basedOn
   and an empty `pPrDefault` spaced 278/240 instead of single, and a TOC
   losing a linked character style's caps (`clean/12d245d664`).
@@ -867,10 +868,7 @@ Open queue from the large-corpus and focus-fixture rounds:
   Compat 14 places such frames at their paragraph (done). yAlign without
   vAnchor is unprobed in compat 14.
 
-- Floats across a page break (bench #188): a page-anchored floating table
-  (`vertAnchor=page`) overrunning the bottom margin by 1.6pt stays on its page
-  in Word; the pagination rule only covers `vertAnchor=text`
-  (`clean/d9b54326f3`, `render_table`); a 3-page page-anchored table is
+- Floats across a page break (bench #188): a 3-page page-anchored table is
   lifted by the overflow of the row crossing the margin so that row stays whole,
   we split it (`clean/1587a40694`); `over_placed_text` amplifies a 0.46pt
   drift into an extra page (`29379c07bf`); a paragraph-relative wrapSquare
@@ -891,9 +889,7 @@ Open queue from the large-corpus and focus-fixture rounds:
   anchor paragraph's end and T2 (360pt) next: Word wraps the paragraph after
   T2 beside T1, ours runs through it; with T2 moved after that paragraph,
   ours wraps too.
-- inside-outside-alignment-*: the first line of the paragraph after a
-  float's anchor overlaps the top 3pt of a wrapSquare picture and Word wraps
-  it beside the picture; we run it across. A wrapNone cell picture over its
+- inside-outside-alignment-*: a wrapNone cell picture over its
   cell's text: Word paints the picture over the text, we draw the text on
   top. An inline centred table overlapping a wrapSquare float (an earlier
   export of the probe) centres in the room beside the float in Word; we
@@ -954,12 +950,17 @@ Open queue from the large-corpus and focus-fixture rounds:
   Vertical page alignment has no inset (page 1: top 0, bottom 792).
   Unprobed: pictures, centre/inside/outside, compat 12. `resolve_h_position`
   needs the compat mode to apply it.
-- A page/margin-anchored square-wrapped float narrows a line that straddles
-  its top edge in Word; ours starts with the first line whose top is below
-  it (`in_zone = line_top <= z.top_y` in `paragraph.rs` for non-paragraph
-  zones). group-align-vertical page 2: float top 351pt from the page top,
-  Word wraps the line with baseline 355.1 (line top ≈ 344), we wrap from
-  the next one. One data point; the rule is shared by every such float.
+- Lines reaching a float's top (`FloatZone::reached_by`): exact, at-least and
+  grid lines count their whole height, frames follow the picture rule, and a
+  polygon is tested by its frame's top; all unprobed. Floating tables keep
+  two thresholds of their own (20% beside one float, the line's top beside
+  several).
+- Bordered paragraphs beside a float: the wrap geometry starts at the slot top
+  (`eff_top` in `paragraph.rs`), the text a top border band lower. The
+  look-ahead hides it by raising the zone; other floats get no correction.
+- section-first-page-textbox p2: after a `w:br` beside a both-sides float Word
+  goes on in the free space right of it on the same line; ours starts a new
+  line, the text below 36pt low (seen 2026-12-22, unprobed).
 - Text-anchored body frames without an explicit offset (`lifted_frame` lifts
   only offset frames), and wrap-around frames reaching into the text
   (croatian_grant's two), still flow inline.
@@ -1001,13 +1002,12 @@ Open queue from the large-corpus and focus-fixture rounds:
   paragraph-level `mc:AlternateContent` grabs only the first wsp.
 - Wrapped running-head pictures: tall final pictures and three-picture
   layouts keep residual discrepancies.
-- `wp:effectExtent` is not part of an inline picture's line height in body
-  text (ut_koer's 0.75pt residual); only headers set
-  `inline_image_extra_height`. picture-connector-outline-compound's second
-  row (four pictures in one line, effectExtent 4pt) starts 7pt above Word's:
-  neither the extent's top nor its height counts. mandated_reporter_child_abuse's
-  header picture (effectExtent 2pt each side) is drawn 2pt left of and above
-  Word's.
+- Inline pictures: `w:position` on a picture's run is ignored
+  (french_sexual_health p2: Word lowers it 3pt); a lone rotated picture in a
+  table cell, text box or header is drawn unrotated; run pictures swap their
+  sides past 45° in every compat mode, lone ones only from 15 (compat 14 run
+  pictures unprobed); Word seems to ignore an `effectExtent` after
+  `a:graphic` (case183's second header picture, 0.75pt).
 - Anchored SmartArt with wrapping other than wrapNone is laid out as inline
   (no fixture).
 
