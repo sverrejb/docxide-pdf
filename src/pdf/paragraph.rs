@@ -719,6 +719,15 @@ pub(super) fn render_paragraph_block(
         Option<Vec<DualRegion>>,
     ) = if let Some(fz) = state.pb.float_zone.as_ref() {
         let eff_top = state.pb.slot_top - inter_gap;
+        // ponytail: only multiple spacing is probed; exact, at-least and grid
+        // lines count whole.
+        let leading = match effective_ls {
+            LineSpacing::Auto(_) if !grid_snapped => {
+                helpers::spacing_leading(line_h, font_size, tallest_lhr)
+            }
+            _ => 0.0,
+        };
+        let box_h = positioning::float_overlap_h(line_h, leading, ctx.compat_mode);
         if !extra_float_zones.is_empty() {
             // Multiple wrapping floats on one paragraph: subtract every
             // float's exclusion span per line, keep to the sides each
@@ -752,17 +761,10 @@ pub(super) fn render_paragraph_block(
                     let mut float_edges: Vec<f32> = Vec::new();
                     let mut overlapped = false;
                     for z in &zones {
-                        let partial_overlap = z.para_relative || z.polygon_pts.is_some();
-                        // Require the line to dip >20% of its height below
-                        // the zone top before counting as in-zone, matching
-                        // the symmetric bottom_threshold. Without this, a
-                        // caption line directly above a float offset down by
-                        // ~a line height got flagged in-zone and wrapped to
-                        // one word per line (annotation #120).
-                        let in_zone = if partial_overlap {
-                            line_bottom < z.top_y - line_h * 0.2
-                        } else {
+                        let in_zone = if z.from_table {
                             line_top <= z.top_y
+                        } else {
+                            z.reached_by(line_top, line_h, box_h)
                         };
                         let bottom_threshold = if z.from_table {
                             z.bottom_y + line_h * 0.2
@@ -867,16 +869,10 @@ pub(super) fn render_paragraph_block(
                 fz.bottom_y
             };
             // A line starting just above a float can still intersect it.
-            // Apply the same overlap threshold to rectangular table zones
-            // as to paragraph-relative images and polygon zones.
             for i in 0..max_lines {
                 let line_top = eff_top - i as f32 * line_h;
                 let line_bottom = line_top - line_h;
-                // See annotation #120: require >20% line-height overlap
-                // (symmetric with bottom_threshold) so a caption line
-                // directly above a downward-offset float is not wrongly
-                // squeezed into the float's side margin.
-                let in_zone = line_bottom < fz.top_y - line_h * 0.2;
+                let in_zone = fz.reached_by(line_top, line_h, box_h);
                 if in_zone && line_top > bottom_threshold {
                     let (ex_left, ex_right) =
                         fz.exclusion_in_band(line_top.min(fz.top_y), line_bottom);

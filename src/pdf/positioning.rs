@@ -1069,6 +1069,20 @@ pub(super) fn left_text_region(
     )
 }
 
+/// The part of a line's height, from its top, that meets a float below it:
+/// from compatibility mode 15 the leading multiple line spacing adds under the
+/// text does not count, before it the whole line does (Word probes, Arial 10 at
+/// 1.5 lines: a float's top 12pt down leaves the 17.25pt line alone in mode 15,
+/// 11.25pt wraps it; mode 14 wraps it from 16.75pt). Annotation #120's caption
+/// stays above its float this way.
+pub(super) fn float_overlap_h(line_h: f32, leading: f32, compat_mode: u32) -> f32 {
+    if compat_mode < 15 {
+        line_h
+    } else {
+        line_h - leading
+    }
+}
+
 impl FloatZone {
     pub(super) fn wrap_left(&self) -> f32 {
         self.obj_left - self.left_from_text
@@ -1140,6 +1154,23 @@ impl FloatZone {
             wrap_text: tb.wrap_text,
             para_relative: tb.v_relative_from == VRelativeFrom::Paragraph,
             from_table: false,
+        }
+    }
+
+    /// Whether a line `line_h` tall from `line_top` reaches down into the zone;
+    /// `box_h` of it (`float_overlap_h`) counts against a float.
+    ///
+    /// Word wraps a line beside a float however little that box enters it, for
+    /// page-, margin- and paragraph-anchored floats and polygons alike (Word
+    /// probes, a picture's top stepped 0.5pt through a line: 0.5pt in wraps,
+    /// boxes that meet do not).
+    /// ponytail: floating tables keep an unprobed 20% threshold (case40,
+    /// case45-47).
+    pub(super) fn reached_by(&self, line_top: f32, line_h: f32, box_h: f32) -> bool {
+        if self.from_table {
+            line_top - line_h < self.top_y - line_h * 0.2
+        } else {
+            line_top - box_h < self.top_y - 0.1
         }
     }
 
@@ -1684,6 +1715,46 @@ pub(super) fn rectangular_polygon_clearance(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_line_reaches_a_float_however_little_its_box_enters() {
+        let zone = |top_y| super::FloatZone {
+            top_y,
+            bottom_y: top_y - 60.0,
+            obj_left: 420.0,
+            obj_right: 540.0,
+            left_from_text: 9.0,
+            right_from_text: 9.0,
+            polygon_pts: None,
+            wrap_text: crate::model::WrapText::BothSides,
+            para_relative: false,
+            from_table: false,
+        };
+        let reached = |down: f32, line_h: f32, leading: f32, mode| {
+            let box_h = super::float_overlap_h(line_h, leading, mode);
+            zone(-down).reached_by(0.0, line_h, box_h)
+        };
+        // Word probes, Arial 10: single, then 1.5 lines.
+        for mode in [14, 15] {
+            assert!(!reached(11.5, 11.5, 0.0, mode));
+            assert!(reached(11.0, 11.5, 0.0, mode));
+        }
+        assert!(!reached(12.0, 17.25, 5.75, 15));
+        assert!(reached(11.25, 17.25, 5.75, 15));
+        assert!(!reached(17.25, 17.25, 5.75, 14));
+        assert!(reached(16.75, 17.25, 5.75, 14));
+        // own-float-anchor-line-*: Aptos 12 at 1.16 lines.
+        assert!(!reached(15.0, 16.75, 2.29, 15));
+        assert!(reached(14.0, 16.75, 2.29, 15));
+        // Annotation #120's caption, 1.5 lines, its float 17.97pt down.
+        assert!(!reached(17.97, 20.7, 6.9, 15));
+        let table = super::FloatZone {
+            from_table: true,
+            ..zone(-10.0)
+        };
+        assert!(!table.reached_by(0.0, 11.5, 11.5));
+        assert!(table.reached_by(0.0, 13.0, 13.0));
+    }
+
     #[test]
     fn compound_lines_keep_their_side_through_flips() {
         // Word's thickThin connectors: thick on top of a horizontal line and
