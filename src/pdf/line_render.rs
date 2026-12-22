@@ -2650,79 +2650,25 @@ mod tests {
         }
     }
 
-    /// picture-connector-outline-compound's rows: Word draws the 50pt pictures
-    /// 1.5 and 4pt below their line tops, and gives the lines 53 and 58pt.
-    #[test]
-    fn inline_picture_sits_inside_its_effect_extent() {
-        let lines: Vec<TextLine> = [1.5, 4.0]
-            .map(|extent| TextLine {
+    /// The operators and height of `images` as runs, one a line, the first
+    /// line's top at y 0.
+    fn draw_pictures(images: &[crate::model::EmbeddedImage]) -> (String, f32) {
+        let run = crate::model::Run::default();
+        let lines: Vec<TextLine> = images
+            .iter()
+            .map(|image| TextLine {
                 chunks: vec![WordChunk::image(
                     "Im1",
-                    &crate::model::Run::default(),
+                    &run,
                     0.0,
-                    &picture(extent),
+                    image,
                     None,
                     String::new(),
                 )],
                 ..TextLine::default()
             })
-            .into();
-        // 11pt Arial: the first baseline 10pt below a line top at 700.
-        let metrics = (10.0, 0.0);
-        assert_eq!(
-            super::super::layout::lines_height(&lines, 12.65, metrics),
-            111.0
-        );
-        let mut content = Content::new();
-        render_paragraph_lines(
-            &mut content,
-            &lines,
-            &Alignment::Left,
-            0.0,
-            0.0,
-            400.0,
-            690.0,
-            12.65,
-            metrics,
-            2,
-            &mut Vec::new(),
-            0.0,
-            &HashMap::new(),
-            &mut Vec::new(),
-            &mut ChangeBars::default(),
-            RenderOpts::default(),
-        );
-        let ops = String::from_utf8(content.finish().to_vec()).unwrap();
-        assert!(ops.contains("80 0 0 50 0 648.5 cm"), "{ops}");
-        assert!(ops.contains("80 0 0 50 0 593 cm"), "{ops}");
-    }
-
-    /// Where a run picture's centre is drawn, below and right of its line's
-    /// top left corner, and the line's height. `effect` is (l, t, r, b).
-    fn turned_picture(size: (f32, f32), deg: f32, effect: [f32; 4]) -> (f32, f32, f32) {
-        let [l, t, r, b] = effect;
-        let image = crate::model::EmbeddedImage {
-            display_width: size.0,
-            display_height: size.1,
-            trimmed_width: l + r,
-            effect_left: l,
-            layout_extra_top: t,
-            layout_extra_height: t + b,
-            rotation_deg: deg,
-            ..picture(0.0)
-        };
-        let run = crate::model::Run::default();
-        let lines = [TextLine {
-            chunks: vec![WordChunk::image(
-                "Im1",
-                &run,
-                0.0,
-                &image,
-                None,
-                String::new(),
-            )],
-            ..TextLine::default()
-        }];
+            .collect();
+        // 11pt Arial: the first baseline 10pt below the line top.
         let metrics = (10.0, 0.0);
         let mut content = Content::new();
         render_paragraph_lines(
@@ -2735,7 +2681,7 @@ mod tests {
             -10.0,
             12.65,
             metrics,
-            1,
+            lines.len(),
             &mut Vec::new(),
             0.0,
             &HashMap::new(),
@@ -2743,7 +2689,36 @@ mod tests {
             &mut ChangeBars::default(),
             RenderOpts::default(),
         );
-        let ops = String::from_utf8(content.finish().to_vec()).unwrap();
+        (
+            String::from_utf8(content.finish().to_vec()).unwrap(),
+            super::super::layout::lines_height(&lines, 12.65, metrics),
+        )
+    }
+
+    /// picture-connector-outline-compound's rows: Word draws the 50pt pictures
+    /// 1.5 and 4pt below their line tops, and gives the lines 53 and 58pt.
+    #[test]
+    fn inline_picture_sits_inside_its_effect_extent() {
+        let (ops, height) = draw_pictures(&[picture(1.5), picture(4.0)]);
+        assert_eq!(height, 111.0);
+        assert!(ops.contains("80 0 0 50 0 -51.5 cm"), "{ops}");
+        assert!(ops.contains("80 0 0 50 0 -107 cm"), "{ops}");
+    }
+
+    /// Where a run picture's centre is drawn, below and right of its line's
+    /// top left corner, and the line's height. `effect` is (l, t, r, b).
+    fn turned_picture(size: (f32, f32), deg: f32, effect: [f32; 4]) -> (f32, f32, f32) {
+        let [l, t, r, b] = effect;
+        let (ops, height) = draw_pictures(&[crate::model::EmbeddedImage {
+            display_width: size.0,
+            display_height: size.1,
+            trimmed_width: l + r,
+            effect_left: l,
+            layout_extra_top: t,
+            layout_extra_height: t + b,
+            rotation_deg: deg,
+            ..picture(0.0)
+        }]);
         let mut matrices = ops.lines().filter_map(|l| l.strip_suffix(" cm")).map(|l| {
             let n: Vec<f32> = l.split(' ').map(|v| v.parse().unwrap()).collect();
             n
@@ -2753,7 +2728,7 @@ mod tests {
         (
             turn[0] * x + turn[2] * y + turn[4],
             -(turn[1] * x + turn[3] * y + turn[5]),
-            super::super::layout::lines_height(&lines, 12.65, metrics),
+            height,
         )
     }
 

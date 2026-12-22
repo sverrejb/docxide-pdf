@@ -1001,16 +1001,16 @@ pub(super) fn compute_row_layouts(
                                     let mut lines = if has_tabs {
                                         // Tab stops count from the start edge, the
                                         // right one under w:bidi.
-                                        let end_indent = if para.bidi {
-                                            para.indent_left
+                                        let (start_indent, end_indent) = if para.bidi {
+                                            (para.indent_right, para.indent_left)
                                         } else {
-                                            para.indent_right
+                                            (para.indent_left, para.indent_right)
                                         };
                                         build_tabbed_line(
                                             runs,
                                             ctx.fonts,
                                             &para.tab_stops,
-                                            para.start_indent(),
+                                            start_indent,
                                             para_text_w,
                                             end_indent,
                                             hanging,

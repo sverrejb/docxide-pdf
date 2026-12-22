@@ -1704,11 +1704,7 @@ pub(super) fn render_paragraph_block(
     // The top border's band sits inside the paragraph, like the bottom one
     // (`bdr_bottom_extent`): case17's 0.5pt and 1pt boxes start their band at
     // the paragraph top and their text `space` below its lower edge.
-    let bdr_top_pad = if prev_borders_match {
-        0.0
-    } else {
-        border_band(para.borders.top.as_ref())
-    };
+    let bdr_top_pad = helpers::top_border_band(para, prev_borders_match);
     let bdr_top_half_band = if prev_borders_match {
         0.0
     } else {

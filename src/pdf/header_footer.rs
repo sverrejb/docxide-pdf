@@ -240,11 +240,7 @@ impl BorderGroup {
         Self {
             prev: prev.is_some(),
             next: next.is_some(),
-            top: if prev.is_some() {
-                0.0
-            } else {
-                super::helpers::border_band(para.borders.top.as_ref())
-            },
+            top: super::helpers::top_border_band(para, prev.is_some()),
             bottom: super::helpers::bottom_border(para, next).1,
             below_prev: prev.map_or(0.0, super::helpers::between_space),
             shade_gap: prev.is_some_and(|p| p.shading == para.shading),

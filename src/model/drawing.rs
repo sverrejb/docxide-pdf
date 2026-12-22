@@ -40,9 +40,9 @@ pub struct EmbeddedImage {
     /// effectExtent's left side: the picture sits this far into its box.
     pub effect_left: f32,
     pub jpeg_components: u8,
-    /// effectExtent + distT/distB combined (points)
+    /// effectExtent's top + bottom (points)
     pub layout_extra_height: f32,
-    /// effectExtent.t + distT (points)
+    /// effectExtent's top (points)
     pub layout_extra_top: f32,
     pub outline: Option<PictureOutline>,
     pub shadow: Option<ImageShadow>,

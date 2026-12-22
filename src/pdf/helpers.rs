@@ -219,18 +219,24 @@ pub(super) fn joins_border_group(a: &Paragraph, b: &Paragraph) -> bool {
     borders_match(&a.borders, &b.borders) && same(al, bl) && same(ar, br)
 }
 
+/// The band of `para`'s top border: a border group has it on its first
+/// paragraph only.
+pub(super) fn top_border_band(para: &Paragraph, joins_prev: bool) -> f32 {
+    if joins_prev {
+        0.0
+    } else {
+        border_band(para.borders.top.as_ref())
+    }
+}
+
 /// What a paragraph's top and bottom borders add to its height between its
-/// neighbours: a border group has its top border on the first paragraph only.
+/// neighbours.
 pub(super) fn border_bands(
     para: &Paragraph,
     prev: Option<&Paragraph>,
     next: Option<&Paragraph>,
 ) -> f32 {
-    let top = if prev.is_some_and(|p| joins_border_group(p, para)) {
-        0.0
-    } else {
-        border_band(para.borders.top.as_ref())
-    };
+    let top = top_border_band(para, prev.is_some_and(|p| joins_border_group(p, para)));
     let (_, (_, bottom)) = bottom_border(para, next.filter(|n| joins_border_group(para, n)));
     top + bottom
 }
