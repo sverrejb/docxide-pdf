@@ -1161,15 +1161,14 @@ pub(super) fn render_textbox_paragraphs(
                     img.display_height,
                     img.clip_geometry.as_ref(),
                 );
-                if let Some(sc) = img.stroke_color {
+                if let Some(outline) = img.outline {
                     super::shape_path::stroke_image_border(
                         content,
                         img_x,
                         img_y,
                         img.display_width,
                         img.display_height,
-                        sc,
-                        img.stroke_width,
+                        outline,
                         img.clip_geometry.as_ref(),
                     );
                 }
