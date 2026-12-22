@@ -1586,6 +1586,11 @@
   "cases/first-header-small-control": [
     "e1a9a0ba9dced44dff3ae753373a430eca5885d8b17347c3731cd2ded2078a46"
   ],
+  "cases/first-line-chars-scaled-runs": [
+    "cb237b103f946bb498818479d1d5ba0c7dc873596f062e6f8aa96fe09be02f4f",
+    "700cc98e9988dcdbe6b0d41bf28302e49f72f43e5177d4b03ace983eb9d56dfb",
+    "24a3678130b1706240dfc5312f6e89d1ed33b8463be824101a3d516df98de54d"
+  ],
   "cases/float-band-over-earlier-lines-moves-anchor": [
     "874794ed38baa5ed4dc74e24dabe67a33d07251401ba985902de04d2072aab86",
     "e3eee0f5162cc2b01f532d41c5d9a3c7fecc7f564e121e7f8fc2f54aff4b48dc",
@@ -1965,6 +1970,12 @@
   "cases/inline-clear-float": [
     "a82dd3d2fff94fee8f0d2f2b5d09c184b883baac0f4e7baf6ed3f33c2a643fb3"
   ],
+  "cases/inline-picture-effects-clip-contexts": [
+    "1178bccc59793d84d20e6093176dd826a37044f8c5ffb8a4a96123c18a641734",
+    "81db6e4163edb4429e5f0700df412cdac3ee274ae851172d69f00bcba61da777",
+    "d5c8b0391223a4d44fd4ef701972ff0ec494ab9d06a05162b286a5429220ad1c",
+    "d90b643a1d84997aacac9cbc716414cf3cfaf81fa0537c64e34ec20dd07fc24d"
+  ],
   "cases/inline-picture-indent-center-first": [
     "d589d5cb4b928a70fc6cb2332ec3a57cb4331c52a8ac0c53ac0838d5ed845a25"
   ],
@@ -2026,6 +2037,12 @@
   ],
   "cases/inline-shape-alternate1-hide1-height23.75": [
     "b03079dd95f63dff784df3a7cf5fb9cc1206a3730c4866526b35a293c739727c"
+  ],
+  "cases/inside-outside-alignment-hf": [
+    "1f56107f757a7bfd325d901036c5934970ea9366bc215d1e67b001f7838e754d",
+    "83d3b1de16c555f6e7eb8db7ba1368fdb87128a5747b7b48d9b997996cec152e",
+    "06ee35281441ddffa451f7f52e721a5f9a3fe6d5f882d77df08bd78490f3e589",
+    "d1a23a8d5690091bbf6935a9b3d890375245a73dce608fa3d7f66b4e0793725a"
   ],
   "cases/inside-outside-alignment-mirror": [
     "6d0170070799a41d6afeee68d3e716e385bef94f8a1287e70ddb1898ddac51c2",
@@ -2716,6 +2733,10 @@
   ],
   "cases/period-after-space-filler-period-small-compat15": [
     "831d35902c257582b6c6d23014e9a617ca41e806cf5c4013cb22865c78cb246b"
+  ],
+  "cases/picture-connector-outline-compound": [
+    "c7113d6e32edc7bfb9e5cb48e0e9f1a20f0c5ff086c2738bb1af9efc7ebe2830",
+    "46a69313cf8ff3655d0cb42f7422c8da0acdc94e9b71050343a57ef296ccd3f8"
   ],
   "cases/picture-fill-shape-with-outline": [
     "4c419a7f98feecf677ca081dfd63f846fa02f0a4c61922297a00af752f874c27"
@@ -4070,8 +4091,8 @@
     "3fa3a41bcf252a103e4eecb427b47738d142d2f963f8e3710377794c7dc1f6a9",
     "7ff8501da1ff48c5e757c0198298e950e88d324811b4f9fa3211ded445f39e73",
     "51fe39d28fae10720c75f5cbd3bf48a8a572915e1cdc7ec63818d2b50d379f6a",
-    "89072354829c2f44696bd1caf2c2e3c32969981d12e4731ded28a647ee6e0a68",
-    "0e447deb0b0da4b094928c9aba020298c0e2a4c8ff8ff84b9f174d373c1cb88e",
+    "cbb8753dc9884514c2b2fd99b76b5582020657682c0a615f05a297523baf091d",
+    "2c394b0064531ed3a1e9021f223b89954e2a0b3d2172c16f2067a9d6bd465af3",
     "bb0d0bffeb081377032269fd102acf855f01f387552d5e419f93f798c36c0f52",
     "9fe21d4ae3d52b0f99ad08d675b291e7ddfdfc012afbe809b6f57fa0c2521d8d",
     "1406dee3879eb9438c7af3782f944b12c30b6355edf3efd39524cf3ba0d4497a",
@@ -4657,7 +4678,7 @@
     "9a6cfd757999916d3c949c427d71e8e0231f33f4451598820a631975c5a94df1"
   ],
   "scraped/east_asia_conference_form": [
-    "184ea3f05e9d6912a44d63d6f8c9ebc460c7fabca4a235f1aa59ac937950d027",
+    "43d45d1d4ed1056ed607928b669c1e54fd33af0e048f59973fdf3957cd112902",
     "a02f30c841c957bc8b6b722829ab7100a92e9ecfabd804c43274cdcce0edea59"
   ],
   "scraped/eco_int_agriculture_registration": [
@@ -5096,7 +5117,7 @@
     "004637f8e7581174bc6bdc63e9abd8abb208cfe70c0a80e534175dafe8365b43"
   ],
   "scraped/japanese_hr_consultation_application": [
-    "e01a3d12f7bf23dfd2b2466321bdd317946718edc1435eeb8578fdd91fcb0958"
+    "7db19825cd414054ea6f6c24dcdf8f23da51615c3155917aeba033816ee042a5"
   ],
   "scraped/japanese_interlibrary_loan": [
     "97654427800cf6f41f9e8625a8a076bfb7c39b80698611a44ef5333ba7333d60"
@@ -5340,7 +5361,7 @@
     "449f5b9228d18f747000b4adb23fc968289f0e01cd98a7bff2ac614eb19b8af5"
   ],
   "scraped/mandated_reporter_child_abuse": [
-    "aa4f88a17beae6bcd871085d5faad5ff35ca5ada8815f6cea50369ebd726d03c",
+    "450617ba254d635bfededc921dfbc48873a02643474eb14056496b619756829e",
     "102d53d21ebb41fdc9245eb1b4e344c1375103ce3f03ae6deddc63f03e876510",
     "f0b8fed2238b9076c4655b212732961c21773a2d3242c9f7fbf90f5088b6d84c",
     "16eafbc5a1c0235d6db6b34d3576ee9aac3b08ab75bad6ca436374bd577fd4cd",
@@ -5581,12 +5602,12 @@
     "98a000a1fc764463dc3ebd6d7dd695b61aa5d5502711d0704cbfdd06dbab0a5a"
   ],
   "scraped/primary_care_safeguarding_annual_review": [
-    "43bcf8df94d5f8c1580faa09cc51fc1f1fe63a0b1efcb6498acb159c8ed5faa9",
-    "56337d26555d7e7bed9fda652b29412411efb2361bd3ea78d59b1bc6690ce9da",
-    "904bbf64762207f45396f32e2788aeb7d3d3e27b40100421887fcdcb0bc260aa",
-    "92de1b42a923ffa18e3ce5d5dc49e654c8b4f5a21bba49d560b7b399e152c3a0",
-    "601c3a3205f37824bd0a1189ec50f388b9cb161c3196ff5fd6e54967fa993b35",
-    "c5836cbbb38f46be095af5e1812433c0c3664c39c4caa71f4e8a5be6f9a75f35"
+    "492dc3392f6109ee3c71c52f87297856a0b282a245ed8c20fefd09910bcb7645",
+    "2c21f09d14fe638ef65940de68fccf99a7c5180230b2931822dd24c11cc173ae",
+    "0cc47b33e56e48f845d396048c7590ad8f99fd761d4ad1ef3a890deb6abf050b",
+    "ed61c9c4d3695a4b7da9d9761b3542ba4f19be56c9fc2e9d9873a87098aeb710",
+    "fae0ca78e17db53151621e44ac17802683c7fcb3712c235d14ff5bb0f9450259",
+    "a4c33568de40ad778362d3088006fdef575b7b365955b3b43982cfbf62e6a7fc"
   ],
   "scraped/primary_maths_counting_rap": [
     "5845bf0f1d17aa27d37a361f88760fbfe8fb177f64d7b7612d987a7b6cc8a133"
@@ -6153,7 +6174,7 @@
     "9076d58bdf14977c9d146e4089abd444e6f5b0bc942707269b0442ad968aa608"
   ],
   "scraped/tokyo_housing_market_questionnaire": [
-    "d0e4ab169bf72b9343c51b74c6ddf9aff1dd035e8e84026a8b345c16e230b0fa",
+    "1cca1d070a691137914a70cb6e2eefc63c70d7f41d573b7e08b439b811e6873b",
     "52a2743a2bbc2531f1961404e338e35438e43aefa39b3e68ec01697975786081"
   ],
   "scraped/tokyo_startup_university_network_call": [
@@ -6450,7 +6471,7 @@
     "3e751e4da565b803c4096dd3432ff68e6f699b03db82aced63851a50a05a2222"
   ],
   "scraped/ukrainian_municipal_heating_resolution": [
-    "5dbfdbdb595a042020125a3edfed5a700fabdd0a676bf149bfaba32a8f41892f",
+    "d2c56b9ca303d053d25ef729f25876362d65ca24f9cc02d7602528fda606d3f3",
     "375e52fc52747c50e2a79db001a9d1f126417c7ba023dd5de2c001b7e8b7038c",
     "06635a5ec432e4d181ffe9a8ff60ef03d3c65e48aa1a0d2a7884e1e706a40d6b"
   ],

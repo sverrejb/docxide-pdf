@@ -4603,6 +4603,10 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "cases/first-line-chars-scaled-runs": {
+    "jaccard": 0.6453,
+    "ssim": 0.8522
+  },
   "cases/float-band-over-earlier-lines-moves-anchor": {
     "jaccard": 0.9884,
     "ssim": 0.9909,
@@ -5577,6 +5581,10 @@
     "a11y_struct": 0.5,
     "a11y_text": 1.0
   },
+  "cases/inline-picture-effects-clip-contexts": {
+    "jaccard": 0.9028,
+    "ssim": 0.9454
+  },
   "cases/inline-picture-indent-center-first": {
     "jaccard": 1.0,
     "ssim": 1.0,
@@ -5742,6 +5750,10 @@
     "ua_deficit": 0,
     "a11y_struct": 0.4545,
     "a11y_text": 1.0
+  },
+  "cases/inside-outside-alignment-hf": {
+    "jaccard": 0.9265,
+    "ssim": 0.9613
   },
   "cases/inside-outside-alignment-mirror": {
     "jaccard": 0.8686,
@@ -7775,6 +7787,10 @@
     "ua_deficit": 0,
     "a11y_struct": 1.0,
     "a11y_text": 1.0
+  },
+  "cases/picture-connector-outline-compound": {
+    "jaccard": 0.8966,
+    "ssim": 0.9469
   },
   "cases/picture-fill-shape-with-outline": {
     "jaccard": 0.9946,
@@ -11219,8 +11235,8 @@
     "a11y_text": 0.9972
   },
   "scraped/brazilian_logistics_study": {
-    "jaccard": 0.8848,
-    "ssim": 0.9556,
+    "jaccard": 0.887,
+    "ssim": 0.9566,
     "text_boundary": 0.9939,
     "convert_ms": 744.0,
     "ua_fail": 3,
@@ -11746,8 +11762,8 @@
     "a11y_text": 1.0
   },
   "scraped/east_asia_conference_form": {
-    "jaccard": 0.7417,
-    "ssim": 0.8381,
+    "jaccard": 0.7576,
+    "ssim": 0.8513,
     "text_boundary": 0.7727,
     "convert_ms": 22.0,
     "ua_fail": 2,
@@ -12339,8 +12355,8 @@
     "a11y_text": 1.0
   },
   "scraped/mandated_reporter_child_abuse": {
-    "jaccard": 0.8623,
-    "ssim": 0.9652,
+    "jaccard": 0.8615,
+    "ssim": 0.965,
     "text_boundary": 0.9895,
     "convert_ms": 43.3,
     "ua_fail": 2,
@@ -13315,8 +13331,8 @@
     "a11y_text": 1.0
   },
   "scraped/tokyo_housing_market_questionnaire": {
-    "jaccard": 0.8621,
-    "ssim": 0.9582,
+    "jaccard": 0.8653,
+    "ssim": 0.9608,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13461,8 +13477,8 @@
     "a11y_text": 1.0
   },
   "scraped/ukrainian_municipal_heating_resolution": {
-    "jaccard": 0.8894,
-    "ssim": 0.9582,
+    "jaccard": 0.8926,
+    "ssim": 0.9601,
     "text_boundary": 0.9818,
     "ua_fail": 2,
     "a11y_missing": 0,
