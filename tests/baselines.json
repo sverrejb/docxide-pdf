@@ -101,11 +101,23 @@
   },
   "cases/autofit-nested-unsized-columns": {
     "jaccard": 0.7778,
-    "ssim": 0.8465
+    "ssim": 0.8465,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.8788,
+    "a11y_text": 1.0
   },
   "cases/autofit-nested-unsized-columns-compat14": {
     "jaccard": 0.7584,
-    "ssim": 0.8286
+    "ssim": 0.8286,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.8785,
+    "a11y_text": 1.0
   },
   "cases/autofit-pct-unsized-columns": {
     "jaccard": 0.5841,
@@ -3827,7 +3839,13 @@
   },
   "cases/cover-page-numpages": {
     "jaccard": 0.8794,
-    "ssim": 0.9261
+    "ssim": 0.9261,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
   },
   "cases/deleted-cell-opens-markup-pane": {
     "jaccard": 0.9117,
@@ -4605,7 +4623,13 @@
   },
   "cases/first-line-chars-scaled-runs": {
     "jaccard": 0.6453,
-    "ssim": 0.8522
+    "ssim": 0.8522,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
   },
   "cases/float-band-over-earlier-lines-moves-anchor": {
     "jaccard": 0.9884,
@@ -4978,8 +5002,14 @@
     "a11y_text": 1.0
   },
   "cases/group-align-vertical": {
-    "jaccard": 0.8267,
-    "ssim": 0.8575
+    "jaccard": 0.848,
+    "ssim": 0.8803,
+    "text_boundary": 1.0,
+    "ua_fail": 3,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.6084,
+    "a11y_text": 1.0
   },
   "cases/group-fill-inheritance": {
     "jaccard": 0.8262,
@@ -5583,7 +5613,13 @@
   },
   "cases/inline-picture-effects-clip-contexts": {
     "jaccard": 0.9028,
-    "ssim": 0.9454
+    "ssim": 0.9454,
+    "text_boundary": 1.0,
+    "ua_fail": 3,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.9714,
+    "a11y_text": 1.0
   },
   "cases/inline-picture-indent-center-first": {
     "jaccard": 1.0,
@@ -5659,7 +5695,13 @@
   },
   "cases/inline-picture-reflection-clip": {
     "jaccard": 0.9904,
-    "ssim": 0.9935
+    "ssim": 0.9935,
+    "text_boundary": 1.0,
+    "ua_fail": 3,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.9825,
+    "a11y_text": 1.0
   },
   "cases/inline-picture-twips": {
     "jaccard": 0.9973,
@@ -5753,19 +5795,43 @@
   },
   "cases/inside-outside-alignment-hf": {
     "jaccard": 0.9265,
-    "ssim": 0.9613
+    "ssim": 0.9613,
+    "text_boundary": 0.9821,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.6436,
+    "a11y_text": 1.0
   },
   "cases/inside-outside-alignment-mirror": {
-    "jaccard": 0.8686,
-    "ssim": 0.8744
+    "jaccard": 0.9491,
+    "ssim": 0.9628,
+    "text_boundary": 1.0,
+    "ua_fail": 3,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.6328,
+    "a11y_text": 0.9757
   },
   "cases/inside-outside-alignment-plain": {
-    "jaccard": 0.8467,
-    "ssim": 0.8535
+    "jaccard": 0.9406,
+    "ssim": 0.9566,
+    "text_boundary": 1.0,
+    "ua_fail": 3,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.8195,
+    "a11y_text": 0.9757
   },
   "cases/inside-outside-alignment-start": {
-    "jaccard": 0.8467,
-    "ssim": 0.8535
+    "jaccard": 0.9406,
+    "ssim": 0.9566,
+    "text_boundary": 1.0,
+    "ua_fail": 3,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.8195,
+    "a11y_text": 0.9757
   },
   "cases/interleaved-registration-inline-s20": {
     "jaccard": 0.9167,
@@ -7748,7 +7814,12 @@
   },
   "cases/path-gradient-circle": {
     "jaccard": 0.9784,
-    "ssim": 0.9986
+    "ssim": 0.9986,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.1429,
+    "a11y_text": 1.0
   },
   "cases/period-after-space-filler-period-normal": {
     "jaccard": 0.8544,
@@ -7789,8 +7860,13 @@
     "a11y_text": 1.0
   },
   "cases/picture-connector-outline-compound": {
-    "jaccard": 0.8966,
-    "ssim": 0.9469
+    "jaccard": 0.9798,
+    "ssim": 0.9848,
+    "ua_fail": 3,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.5106,
+    "a11y_text": 1.0
   },
   "cases/picture-fill-shape-with-outline": {
     "jaccard": 0.9946,
@@ -8804,7 +8880,13 @@
   },
   "cases/shape-outline-compound": {
     "jaccard": 0.9813,
-    "ssim": 0.9889
+    "ssim": 0.9889,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
   },
   "cases/shape-outline-dash": {
     "jaccard": 0.97,
@@ -11319,7 +11401,7 @@
   "scraped/carbon_farming_initiative_rule": {
     "jaccard": 0.7421,
     "ssim": 0.8401,
-    "text_boundary": 0.967,
+    "text_boundary": 0.9677,
     "ua_fail": 3,
     "a11y_missing": 0,
     "ua_deficit": 0,
@@ -11615,8 +11697,8 @@
     "a11y_text": 1.0
   },
   "scraped/czech_village_budget_commentary": {
-    "jaccard": 0.6238,
-    "ssim": 0.9599,
+    "jaccard": 0.6742,
+    "ssim": 0.96,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11804,8 +11886,8 @@
     "a11y_text": 1.0
   },
   "scraped/english_town_council_report": {
-    "jaccard": 0.9498,
-    "ssim": 0.9576,
+    "jaccard": 0.9569,
+    "ssim": 0.9511,
     "text_boundary": 0.9657,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11906,7 +11988,7 @@
     "a11y_text": 1.0
   },
   "scraped/french_sexual_health_youth_strategy": {
-    "jaccard": 0.6529,
+    "jaccard": 0.6572,
     "ssim": 0.8432,
     "text_boundary": 0.9423,
     "ua_fail": 2,
@@ -12089,8 +12171,8 @@
     "a11y_text": 1.0
   },
   "scraped/italian_evaluation_minutes": {
-    "jaccard": 0.9654,
-    "ssim": 0.9798,
+    "jaccard": 0.9704,
+    "ssim": 0.9863,
     "text_boundary": 1.0,
     "convert_ms": 115.1,
     "ua_fail": 2,
@@ -12355,8 +12437,8 @@
     "a11y_text": 1.0
   },
   "scraped/mandated_reporter_child_abuse": {
-    "jaccard": 0.8615,
-    "ssim": 0.965,
+    "jaccard": 0.8717,
+    "ssim": 0.9684,
     "text_boundary": 0.9895,
     "convert_ms": 43.3,
     "ua_fail": 2,
@@ -12427,8 +12509,8 @@
     "a11y_text": 1.0
   },
   "scraped/nabl_lab_preassessment_guidelines": {
-    "jaccard": 0.8677,
-    "ssim": 0.9519,
+    "jaccard": 0.8734,
+    "ssim": 0.9554,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12844,7 +12926,7 @@
     "a11y_text": 1.0
   },
   "scraped/russian_chess_pawn_lesson": {
-    "jaccard": 0.926,
+    "jaccard": 0.9745,
     "ssim": 0.9757,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -13372,9 +13454,9 @@
     "a11y_text": 1.0
   },
   "scraped/transition_to_work_deed": {
-    "jaccard": 0.8635,
-    "ssim": 0.9355,
-    "text_boundary": 0.9133,
+    "jaccard": 0.8651,
+    "ssim": 0.9368,
+    "text_boundary": 0.9136,
     "convert_ms": 493.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13487,9 +13569,9 @@
     "a11y_text": 1.0
   },
   "scraped/usaf_sub_system_hazards_analysis_example": {
-    "jaccard": 0.8477,
-    "ssim": 0.9379,
-    "text_boundary": 0.9779,
+    "jaccard": 0.8542,
+    "ssim": 0.9426,
+    "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
     "ua_deficit": 0,
@@ -13508,8 +13590,8 @@
     "a11y_text": 0.9579
   },
   "scraped/ut_koer_annual_meeting_minutes": {
-    "jaccard": 0.7266,
-    "ssim": 0.9149,
+    "jaccard": 0.8051,
+    "ssim": 0.9231,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -13559,9 +13641,9 @@
     "a11y_text": 1.0
   },
   "scraped/wa_child_services_regulations": {
-    "jaccard": 0.8024,
-    "ssim": 0.9173,
-    "text_boundary": 0.9869,
+    "jaccard": 0.8027,
+    "ssim": 0.9183,
+    "text_boundary": 0.9894,
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 0,
