@@ -1327,6 +1327,7 @@ pub(super) fn render_paragraph_block(
                 picture_clip: None,
                 effects_band: band,
                 line_grid: grid,
+                page_width: sp.page_width,
             },
         );
     };
@@ -2229,7 +2230,15 @@ pub(super) fn render_paragraph_block(
             let label_y =
                 layout::first_drawn_baseline(baseline_y, first_part, para_ascent, grid, false);
             state.pb.begin_para_tags(tags, |content| {
-                render_list_label(content, para, ctx.fonts, label_x, label_y, font_size)
+                render_list_label(
+                    content,
+                    para,
+                    ctx.fonts,
+                    label_x,
+                    label_y,
+                    font_size,
+                    sp.page_width,
+                )
             });
 
             draw(
@@ -3362,7 +3371,15 @@ pub(super) fn render_paragraph_block(
         let label_y =
             layout::first_drawn_baseline(baseline_y, &lines, para_ascent, grid, lines.len() <= 1);
         state.pb.begin_para_tags(tags, |content| {
-            render_list_label(content, para, ctx.fonts, label_x, label_y, font_size)
+            render_list_label(
+                content,
+                para,
+                ctx.fonts,
+                label_x,
+                label_y,
+                font_size,
+                sp.page_width,
+            )
         });
 
         if !lines.is_empty() {
@@ -3491,6 +3508,7 @@ pub(super) fn render_paragraph_block(
             &mut state.pb.content,
             0.0,
             mark_baseline,
+            sp.page_width,
             || None,
             &fonts,
             None,

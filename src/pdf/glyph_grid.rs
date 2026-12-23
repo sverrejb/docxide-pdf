@@ -8,6 +8,8 @@
 //! restarting at each run's text matrix. Together they leave a run's last
 //! words up to ~0.3pt left of their exact places.
 
+use super::line_sizing::writer_text_x;
+
 /// One glyph of a sequence of glyphs set edge to edge on a line.
 pub(super) struct GridGlyph {
     /// Exact advance in points, `apart` included.
@@ -29,9 +31,6 @@ const PX_PER_PT: f64 = 4.0;
 /// A device chunk restarts the pixel position at the rounded exact one; the
 /// probe pins the length at 1024 px (1000 or 1040 quadruple the misses).
 const CHUNK_PX: f64 = 1023.5;
-/// Word's text matrices sit 0.025pt right of the 0.25pt grid (36.025 for a
-/// 36pt margin, in every reference checked).
-const PHASE_PT: f64 = 0.025;
 
 /// A glyph's own device advance rounds up from 0.46 px, not 0.5: over the
 /// fixture references 236/512 px goes up and 235/512 down in every face and
@@ -84,17 +83,25 @@ fn device_steps(x0: f32, glyphs: &[GridGlyph]) -> impl Iterator<Item = i64> + '_
     })
 }
 
-/// The drawn x (points) of each glyph of a sequence whose exact origin is `x0`.
-pub(super) fn drawn_positions(x0: f32, glyphs: &[GridGlyph]) -> impl Iterator<Item = f32> + '_ {
+/// The drawn x (points) of each glyph of a sequence whose exact origin is `x0`
+/// and whose device origin is `start`, on a page `page_width` wide. The
+/// writer's stretch over the page (`writer_text_x`) moves the text matrices
+/// only: the glyphs after one follow it by the TJ arithmetic.
+pub(super) fn drawn_positions(
+    x0: f32,
+    start: f32,
+    page_width: f32,
+    glyphs: &[GridGlyph],
+) -> impl Iterator<Item = f32> + '_ {
     // The step that leads to each glyph; none leads to the first.
     let steps = std::iter::once(0).chain(device_steps(x0, glyphs));
-    let mut device = (x0 as f64 * PX_PER_PT).round() as i64;
+    let mut device = (start as f64 * PX_PER_PT).round() as i64;
     let mut pen = 0.0f64;
     let steps = glyphs.iter().zip(steps).enumerate();
     steps.map(move |(k, (g, step))| {
         device += step;
         if k == 0 || g.run_start {
-            pen = device as f64 / PX_PER_PT + PHASE_PT;
+            pen = writer_text_x((device as f64 / PX_PER_PT) as f32, page_width) as f64;
         } else {
             // The writer's TJ moves are whole units; for the advance before
             // this glyph it writes W − adj with adj rounded half away from
@@ -123,6 +130,7 @@ pub(super) fn drawn_positions(x0: f32, glyphs: &[GridGlyph]) -> impl Iterator<It
 /// the tab's start and ends by the tab's end (both device px) gets one, so
 /// the leader is flush with neither end of the gap.
 pub(super) fn leader_positions(advance: f32, start_px: i64, end_px: i64) -> Vec<f32> {
+    const PHASE_PT: f64 = 0.025;
     let pitch = device_advance(&GridGlyph {
         advance,
         apart: 0.0,
@@ -164,8 +172,8 @@ mod tests {
         let glyphs = run(&[128.125, 127.75, 0.125, 255.875, 0.5], 12.0);
         let steps: Vec<_> = device_steps(0.125, &glyphs).collect();
         assert_eq!(steps, [513, 510, 1, 1023]);
-        assert_eq!(drawn_positions(0.125, &[]).next(), None);
-        assert!(drawn_positions(0.125, &glyphs[..1]).eq([0.275]));
+        assert_eq!(drawn_positions(0.125, 0.125, 612.0, &[]).next(), None);
+        assert!(drawn_positions(0.125, 0.125, 612.0, &glyphs[..1]).eq([0.25]));
     }
 
     #[test]
@@ -217,7 +225,7 @@ mod tests {
         // draws 437, half a unit short of the device advance.
         let w = 443.848 * 12.0 / 1000.0;
         let g = run(&[w; 3], 12.0);
-        let drawn: Vec<_> = drawn_positions(72.0, &g).collect();
+        let drawn: Vec<_> = drawn_positions(72.0, 72.0, 612.0, &g).collect();
         assert!((drawn[0] - 72.025).abs() < 1e-4);
         assert!((drawn[1] - (72.025 + 0.437 * 12.0)).abs() < 1e-4);
     }
@@ -227,10 +235,46 @@ mod tests {
         let w = 443.848 * 12.0 / 1000.0;
         let mut g = run(&[w; 40], 12.0);
         g[20].run_start = true;
-        let drawn: Vec<_> = drawn_positions(72.0, &g).collect();
-        let on_grid = (drawn[20] as f64 - PHASE_PT) * 4.0;
-        assert!((on_grid - on_grid.round()).abs() < 1e-3);
+        let drawn: Vec<_> = drawn_positions(72.0, 72.0, 612.0, &g).collect();
+        // 20 glyphs on: 72 + 106.5pt on the grid, stretched by 0.075pt.
+        assert!((drawn[20] - 178.575).abs() < 1e-3, "{}", drawn[20]);
         assert!(drawn[19] < drawn[20]);
+    }
+
+    #[test]
+    fn text_starts_stretch_over_the_page_width() {
+        // Where Word's references draw starts at these device places.
+        for (width, places) in [
+            (
+                612.0,
+                [
+                    (72.0, 72.025),
+                    (86.0, 86.025),
+                    (91.0, 91.05),
+                    (300.0, 300.125),
+                    (506.0, 506.2),
+                ],
+            ),
+            (
+                595.3,
+                [
+                    (72.0, 72.025),
+                    (84.0, 84.025),
+                    (90.0, 90.05),
+                    (300.0, 300.125),
+                    (506.0, 506.225),
+                ],
+            ),
+        ] {
+            for (device, drawn) in places {
+                let x = writer_text_x(device, width);
+                assert!((x - drawn).abs() < 1e-3, "{device} of {width}: {x}");
+            }
+        }
+        // The whole pixels a line's indents move it come before the stretch.
+        let glyph = run(&[5.0], 12.0);
+        let x = drawn_positions(300.1, 300.5, 612.0, &glyph).next().unwrap();
+        assert!((x - 300.625).abs() < 1e-3, "{x}");
     }
 
     #[test]

@@ -130,14 +130,15 @@ fn draw_tagged_cell_label(
     label_x: f32,
     baseline_y: f32,
     fonts: &HashMap<String, FontEntry>,
+    page_width: f32,
 ) {
     match (tagger.as_mut(), nodes) {
         (Some(t), Some((Some(label), body))) => {
             t.switch(content, label);
-            draw_cell_label(content, para, label_x, baseline_y, fonts);
+            draw_cell_label(content, para, label_x, baseline_y, fonts, page_width);
             t.switch(content, body);
         }
-        _ => draw_cell_label(content, para, label_x, baseline_y, fonts),
+        _ => draw_cell_label(content, para, label_x, baseline_y, fonts, page_width),
     }
 }
 
@@ -363,6 +364,7 @@ fn render_cell_content(
                         label_x,
                         baseline_y,
                         ctx.fonts,
+                        ctx.page_width.get(),
                     );
                 }
 
@@ -396,6 +398,7 @@ fn render_cell_content(
                             ..g
                         }),
                         exact_line: para.exact_line,
+                        page_width: ctx.page_width.get(),
                         effects_band: cell_box,
                         ..Default::default()
                     },
@@ -808,6 +811,8 @@ fn render_bottom_to_top_cell(
     // ponytail: rotate them back if a document links from a btLr cell.
     let mut no_links = Vec::new();
     let anchors = ctx.cell_comment_anchors.borrow().len();
+    // x runs up the page here: no stretch over its width.
+    let page_width = ctx.page_width.replace(0.0);
     render_cell_content(
         content,
         &cell_layout.items,
@@ -830,6 +835,7 @@ fn render_bottom_to_top_cell(
         true,
         None,
     );
+    ctx.page_width.set(page_width);
     ctx.cell_comment_anchors.borrow_mut().truncate(anchors);
     content.restore_state();
 }

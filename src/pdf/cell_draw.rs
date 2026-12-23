@@ -540,7 +540,7 @@ pub(super) fn render_simple_textbox(
         stop_below: clip.then_some(0.0),
         hf_sub,
         picture_clip: None,
-        grid_shift: Some(0.0),
+        grid_shift: (!turned).then_some(0.0),
     };
     let pass = super::textbox_render::TextPass {
         offset: (0.0, 0.0),
@@ -605,7 +605,9 @@ pub(super) fn draw_cell_label(
     label_x: f32,
     baseline_y: f32,
     fonts: &HashMap<String, FontEntry>,
+    page_width: f32,
 ) {
+    let x = super::line_sizing::drawn_text_x(label_x + para.label_shift, page_width);
     // A one-piece label shows in its own font; a mixed one piece by piece.
     let single = if para.label_pieces.len() > 1 {
         None
@@ -629,11 +631,11 @@ pub(super) fn draw_cell_label(
         Some((entry, bytes)) => {
             content
                 .set_font(Name(entry.pdf_name.as_bytes()), para.label_font_size)
-                .next_line(label_x + para.label_shift, baseline_y)
+                .next_line(x, baseline_y)
                 .show(Str(bytes));
         }
         None => {
-            content.next_line(label_x + para.label_shift, baseline_y);
+            content.next_line(x, baseline_y);
             super::list_label::show_label_pieces(
                 content,
                 &para.label_pieces,

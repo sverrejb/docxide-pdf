@@ -1229,6 +1229,8 @@ pub(super) fn render_textbox_paragraphs(
             shift: shift - y_offset,
             ..grid
         });
+        // A turned box has no grid.
+        let page_width = grid_shift.map_or(0.0, |_| ctx.page_width.get());
         let label_baseline = super::layout::first_drawn_baseline(
             tb_baseline,
             &tb_lines,
@@ -1243,7 +1245,15 @@ pub(super) fn render_textbox_paragraphs(
         let draw_label = |content: &mut Content| {
             if render_labels {
                 let label_x = content_x + tp.indent_left - tp.indent_hanging;
-                render_list_label(content, tp, ctx.fonts, label_x, label_baseline, tb_fs);
+                render_list_label(
+                    content,
+                    tp,
+                    ctx.fonts,
+                    label_x,
+                    label_baseline,
+                    tb_fs,
+                    page_width,
+                );
             }
         };
         match tag.as_mut().zip(tag_nodes) {
@@ -1277,6 +1287,7 @@ pub(super) fn render_textbox_paragraphs(
                     .map(|(StoryTag { tags, page, .. }, p)| LinkTagger::new(tags, *page, p)),
                 picture_clip,
                 line_grid: grid,
+                page_width,
                 ..Default::default()
             },
         );

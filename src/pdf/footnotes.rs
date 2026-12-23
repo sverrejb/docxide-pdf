@@ -610,6 +610,7 @@ fn render_notes_downward(
                     para_text_x - para.indent_hanging,
                     baseline_y,
                     layout.font_size,
+                    ctx.page_width.get(),
                 );
             }
 
@@ -633,6 +634,7 @@ fn render_notes_downward(
                 RenderOpts {
                     first_line_index: from,
                     link_tags: Some(LinkTagger::new(notes.tags, notes.page, p)),
+                    page_width: ctx.page_width.get(),
                     ..Default::default()
                 },
             );

@@ -14,8 +14,8 @@ use crate::model::{Alignment, FormCheckbox, ParagraphBorder, TextFill, Underline
 use super::color::{fill_color_or_black, stroke_color_or_black};
 use super::layout::{MixedJustify, TextLine, WordChunk, char_justify_gaps, spaces_before_each};
 use super::line_sizing::{
-    LineGrid, baseline_drop, glyph_fallbacks, inline_line_advance, line_text_box, run_line_metrics,
-    text_box,
+    LineGrid, baseline_drop, drawn_text_x, glyph_fallbacks, inline_line_advance, line_text_box,
+    run_line_metrics, text_box,
 };
 use super::link_tagger::{LinkAnnotation, LinkTagger};
 
@@ -567,6 +567,7 @@ fn device_grid(
     chunk_abs_x: &dyn Fn(usize, &WordChunk) -> f32,
     extra_per_gap: f32,
     line_start: (f32, f32),
+    page_width: f32,
 ) -> LineGridPositions {
     use super::glyph_grid::{GridGlyph, drawn_positions};
     let flush = |line: &TextLine,
@@ -574,15 +575,14 @@ fn device_grid(
                  seq: &mut Vec<GridGlyph>,
                  members: &mut Vec<(usize, usize)>,
                  out: &mut LineGridPositions| {
-        let px = quarter_pt;
-        let shift = if (x0 - line_start.0).abs() < 1e-3 {
-            px(line_start.1) - px(x0)
+        let start = if (x0 - line_start.0).abs() < 1e-3 {
+            line_start.1
         } else {
-            0.0
+            x0
         };
         let base = out.positions.len();
         out.positions
-            .extend(drawn_positions(x0, seq).map(|x| x + shift));
+            .extend(drawn_positions(x0, start, page_width, seq));
         for &(ci, first) in members.iter() {
             let start = base + first;
             out.ranges[ci] = start..start + line.chunks[ci].text.chars().count();
@@ -901,6 +901,7 @@ impl LineNumberArg<'_> {
         content: &mut Content,
         x_shift: f32,
         y: f32,
+        page_width: f32,
         line_font: impl FnOnce() -> Option<(String, f32)>,
         pdf_name_to_entry: &FastMap<&str, &FontEntry>,
         link_tags: Option<&mut LinkTagger<'_>>,
@@ -918,7 +919,7 @@ impl LineNumberArg<'_> {
             .map(|e| e.word_width(&s, fs, false))
             .unwrap_or(fs * 0.5 * s.chars().count() as f32);
         let bytes = encode_text_for_pdf(&s, &font, pdf_name_to_entry);
-        let x = self.right_x + x_shift - w;
+        let x = drawn_text_x(self.right_x + x_shift - w, page_width);
         let draw = |content: &mut Content| {
             content.save_state();
             content.set_char_spacing(0.0);
@@ -1028,6 +1029,9 @@ pub(super) struct RenderOpts<'a> {
     /// The height of an exact-spaced paragraph's lines: highlight and run
     /// shading fill that box, its baseline 0.8 of it down.
     pub exact_line: Option<f32>,
+    /// The page's width, over which Word's writer stretches the text starts;
+    /// 0 for text drawn in a turned frame, whose x is not the page's.
+    pub page_width: f32,
 }
 
 /// Render pre-built lines applying the paragraph alignment.
@@ -1067,6 +1071,7 @@ pub(super) fn render_paragraph_lines(
         effects_band,
         line_grid,
         exact_line,
+        page_width,
     } = opts;
     let mut current_color: Option<[u8; 3]> = None;
     let mut pattern_fill_active = false;
@@ -1179,6 +1184,7 @@ pub(super) fn render_paragraph_lines(
                 content,
                 float_shift,
                 y,
+                page_width,
                 line_font,
                 &pdf_name_to_entry,
                 link_tags.as_mut(),
@@ -1599,6 +1605,7 @@ pub(super) fn render_paragraph_lines(
                     extra_per_gap
                 },
                 line_start,
+                page_width,
             )
         } else {
             LineGridPositions::default()

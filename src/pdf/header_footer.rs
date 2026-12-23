@@ -1898,6 +1898,7 @@ pub(super) fn render_header_footer(
                     RenderOpts {
                         line_geometry: hdr_line_geom.as_deref(),
                         effects_band: Some(effects_band),
+                        page_width: sp.page_width,
                         line_grid: Some(super::layout::LineGrid::new(
                             sp.page_height,
                             cursor_y - baseline_y,
@@ -2038,7 +2039,10 @@ fn render_hf_frame_paragraph(
         ctx.fonts,
         gradient_specs,
         change_bars,
-        RenderOpts::default(),
+        RenderOpts {
+            page_width: sp.page_width,
+            ..Default::default()
+        },
     );
 }
 
@@ -2291,6 +2295,11 @@ fn render_hf_textbox(
                 tp.space_after,
             )
         });
+        let page_width = if rotated || turned {
+            0.0
+        } else {
+            sp.page_width
+        };
         super::render_list_label(
             content,
             tp,
@@ -2304,6 +2313,7 @@ fn render_hf_textbox(
                 bp.lines.len() <= 1,
             ),
             bp.fs,
+            page_width,
         );
         render_paragraph_lines(
             content,
@@ -2323,6 +2333,7 @@ fn render_hf_textbox(
             change_bars,
             RenderOpts {
                 line_grid,
+                page_width,
                 ..Default::default()
             },
         );

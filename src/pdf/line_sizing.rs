@@ -767,6 +767,24 @@ fn writer_stretched(y: f32, page_height: f32) -> f32 {
     y * page / (page - 0.25)
 }
 
+/// Where the writer starts text whose device place is `x` points from the page's
+/// left edge: stretched like a baseline, then set on steps of a tenth of a
+/// device pixel (0.025pt), the next one from 0.44 of a step on. Over the
+/// fixture references that places 97-98% of the text starts of A4, Letter and
+/// the other widths alike (plain rounding: 90-97%); the rest are one step off,
+/// within 2pt of where the step changes.
+pub(super) fn writer_text_x(x: f32, page_width: f32) -> f32 {
+    const STEP: f32 = 0.025;
+    let stretch = writer_stretched(x, page_width) - x;
+    x + (stretch / STEP + 0.56).floor() * STEP
+}
+
+/// Where a list label or line number laid out at `x` is drawn: on the device
+/// grid, then as `writer_text_x`.
+pub(super) fn drawn_text_x(x: f32, page_width: f32) -> f32 {
+    writer_text_x(quarter_pt(x), page_width)
+}
+
 /// How far an inline picture lowers its line's baseline. Word sits the picture on
 /// the baseline, so a picture taller than the paragraph's text ascent pushes the
 /// baseline down by the difference. `ascent` is the paragraph's baseline offset

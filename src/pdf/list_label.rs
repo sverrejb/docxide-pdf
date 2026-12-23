@@ -8,6 +8,7 @@ use crate::fonts::{FontEntry, font_key, font_key_for};
 use crate::model::{Alignment, LabelSuffix, Paragraph, Run};
 
 use super::color::fill_rgb;
+use super::line_sizing::drawn_text_x;
 
 pub(super) fn label_font_key(para: &Paragraph) -> Option<String> {
     // Parsed labels carry the paragraph mark's font; paragraphs built by hand
@@ -264,6 +265,8 @@ pub(super) fn render_list_label(
     label_x: f32,
     baseline_y: f32,
     fallback_font_size: f32,
+    // As `RenderOpts::page_width`.
+    page_width: f32,
 ) {
     if para.list_label.is_empty() {
         return;
@@ -271,6 +274,7 @@ pub(super) fn render_list_label(
     let baseline_y =
         baseline_y + para.list_label_rise - centred_label_drop(para, fonts, fallback_font_size);
     let x = label_x + label_shift(para, fonts);
+    let drawn_x = drawn_text_x(x, page_width);
     if let Some(color) = para.list_label_highlight
         && !para.bidi
     {
@@ -291,7 +295,7 @@ pub(super) fn render_list_label(
         if let Some(c) = para.list_label_color {
             fill_rgb(content, c);
         }
-        content.begin_text().next_line(x, baseline_y);
+        content.begin_text().next_line(drawn_x, baseline_y);
         show_label_pieces(content, &pieces, body_key.as_deref(), fonts, label_fs);
         content.end_text();
         if para.list_label_color.is_some() {
@@ -335,7 +339,9 @@ pub(super) fn render_list_label(
         super::layout::show_visual(content, entry, &label);
     } else {
         let label_bytes = encode_label(entry, &label).unwrap_or_default();
-        content.next_line(x, baseline_y).show(Str(&label_bytes));
+        content
+            .next_line(drawn_x, baseline_y)
+            .show(Str(&label_bytes));
     }
     if synthetic_bold {
         content.set_text_rendering_mode(pdf_writer::types::TextRenderingMode::Fill);
@@ -571,7 +577,15 @@ mod tests {
             ..Default::default()
         };
         let mut content = Content::new();
-        render_list_label(&mut content, &para, &HashMap::new(), 72.0, 700.0, 11.0);
+        render_list_label(
+            &mut content,
+            &para,
+            &HashMap::new(),
+            72.0,
+            700.0,
+            11.0,
+            612.0,
+        );
         assert!(content.finish().is_empty());
     }
 
@@ -596,7 +610,7 @@ mod tests {
             (format!("{}0", super::super::fonts::GLYPH_FALLBACK), rescue),
         ]);
         let mut content = Content::new();
-        render_list_label(&mut content, &para, &fonts, 72.0, 700.0, 11.0);
+        render_list_label(&mut content, &para, &fonts, 72.0, 700.0, 11.0, 612.0);
         let stream = String::from_utf8_lossy(&content.finish()).into_owned();
         assert!(stream.contains("/F2 11 Tf"), "{stream}");
     }
@@ -639,7 +653,7 @@ mod tests {
         };
         let draw = |p: &Paragraph| {
             let mut content = Content::new();
-            render_list_label(&mut content, p, &fonts, 60.0, 700.0, 11.0);
+            render_list_label(&mut content, p, &fonts, 60.0, 700.0, 11.0, 612.0);
             String::from_utf8_lossy(&content.finish()).into_owned()
         };
         let lit = draw(&para(Some([0, 255, 255])));

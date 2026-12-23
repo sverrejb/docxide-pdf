@@ -307,8 +307,8 @@ impl Table {
 
     /// How far past its right border's centre line Word's online export
     /// starts text beside this floating table: its `rightFromText` (at least
-    /// 0.5pt for a table in the body, as given in a cell), plus 1pt past a
-    /// borderless edge or 0.25pt and half the band past a right border. Word
+    /// 0.5pt for a table in the body, as given in a cell), plus 0.75pt past a
+    /// borderless edge or half the band past a right border. Word
     /// probes 2026-12-10, compat 14 and 15: 62 body tables (cell margins
     /// 0-10pt, tblW in 1tw steps, rightFromText 0-36pt, borders
     /// none/left/right/all at 4-24 eighths) and 14 nested ones (the nested
@@ -324,7 +324,7 @@ impl Table {
         let band = self
             .last_cell_of_first_row()
             .map_or(0.0, |c| c.borders.right.band());
-        let past_edge = if band > 0.0 { 0.25 + band / 2.0 } else { 1.0 };
+        let past_edge = if band > 0.0 { band / 2.0 } else { 0.75 };
         right_from_text + past_edge
     }
 
