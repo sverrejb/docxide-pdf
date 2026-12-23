@@ -651,7 +651,9 @@ fn device_grid(
         // rounds apart: letter spacing and justification stretch), when they
         // are plain ones. The stretch is what the chunks moved apart since
         // layout, the same for every space between them.
-        let joined = prev.and_then(|p| {
+        // A note's reference mark is set at its exact place, whatever the text
+        // before it lost to the grid (case18, slovak_fuel_pricing_report).
+        let joined = prev.filter(|_| chunk.note().is_none()).and_then(|p| {
             let pc = &line.chunks[p];
             let natural = chunk.x_offset - pc.x_offset - pc.width;
             let gap = x - chunk_abs_x(p, pc) - pc.width;
@@ -2957,6 +2959,23 @@ mod tests {
             px(two[1][0] - 72.025),
             word_px + 2.0 * (px(space) + px(1.3))
         );
+    }
+
+    #[test]
+    fn a_note_mark_starts_at_its_exact_place() {
+        // Ten 5.03pt letters: 200 px on the grid, 201.2 exactly.
+        let before = WordChunk {
+            char_spacing: 0.03,
+            width: 50.3,
+            ..word("abcdefghij", 0.0)
+        };
+        let mark = |note| WordChunk {
+            footnote_id: note,
+            ..word("1", 50.3)
+        };
+        let start = |note| grid_starts(vec![before.clone(), mark(note)], 0.0, 72.0)[1][0];
+        assert!(start(None) < start(Some(1)));
+        assert_eq!(start(Some(1)), writer_text_x(quarter_pt(122.3), 612.0));
     }
 
     #[test]
