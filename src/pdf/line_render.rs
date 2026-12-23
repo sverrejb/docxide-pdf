@@ -558,15 +558,14 @@ impl LineGridPositions {
 
 /// Each chunk's glyph x positions as Word's online export draws them
 /// (`glyph_grid`), for the chunks the rule is known for. Chunks set edge to
-/// edge or a plain space apart share one grid, the line's exact positions;
-/// a justified line's spaces are plain ones plus `extra_per_gap` shared out.
+/// edge or plain spaces apart share one grid, the line's exact positions,
+/// however justification stretches those spaces.
 /// `line_start` is the line's exact start and where Word lays it out: a
 /// sequence starting there moves by the whole pixels between the two.
 fn device_grid(
     line: &TextLine,
     entries: &FastMap<&str, &FontEntry>,
     chunk_abs_x: &dyn Fn(usize, &WordChunk) -> f32,
-    extra_per_gap: f32,
     line_start: (f32, f32),
     page_width: f32,
 ) -> LineGridPositions {
@@ -601,9 +600,18 @@ fn device_grid(
     // (chunk, its first glyph in `seq`)
     let mut members: Vec<(usize, usize)> = Vec::new();
     let mut x0 = 0.0;
-    // The previous chunk when it is in `seq`, and where it ends.
-    let mut prev: Option<(usize, f32)> = None;
+    // The previous chunk when it is in `seq`.
+    let mut prev: Option<usize> = None;
+    // Underlined spaces since `prev`: text-less chunks, the same glyphs to Word.
+    let mut bridged = 0;
     for (i, chunk) in line.chunks.iter().enumerate() {
+        if chunk.word_space_bridge
+            && let Some(e) = entries.get(chunk.pdf_font.as_str())
+        {
+            let one = e.space_width(chunk.font_size) + chunk.char_spacing;
+            bridged += (chunk.width / one).round().max(1.0) as usize;
+            continue;
+        }
         let Some(entry) = entries
             .get(chunk.pdf_font.as_str())
             .copied()
@@ -617,30 +625,35 @@ fn device_grid(
         let size = chunk.font_size;
         // The spaces before this chunk (count, width, and the part of it Word
         // rounds apart: letter spacing and justification stretch), when they
-        // are plain ones.
-        let joined = prev.and_then(|(p, end)| {
-            let gap = x - end;
-            let n = chunk.preceding_spaces;
-            if n == 0 {
-                return (gap.abs() < 0.01).then_some((0, 0.0, 0.0));
-            }
+        // are plain ones. The stretch is what the chunks moved apart since
+        // layout, the same for every space between them.
+        let joined = prev.and_then(|p| {
             let pc = &line.chunks[p];
-            let sw = gap / n as f32;
+            let natural = chunk.x_offset - pc.x_offset - pc.width;
+            let gap = x - chunk_abs_x(p, pc) - pc.width;
+            if gap.abs() < 0.01 {
+                return Some((0, 0.0, 0.0));
+            }
+            let n = match bridged {
+                0 => chunk.preceding_spaces,
+                _ => bridged,
+            };
+            let sw = natural / n as f32;
+            let stretch = (gap - natural) / n as f32;
             let plain = [entry.space_width(size)].into_iter().chain(
                 entries
                     .get(pc.pdf_font.as_str())
                     .map(|e| e.space_width(pc.font_size)),
             );
             let spacing = [0.0, chunk.char_spacing, pc.char_spacing];
-            let stretch = [0.0, extra_per_gap / n as f32];
             plain
                 .flat_map(|w| spacing.map(|cs| (w, cs)))
-                .flat_map(|(w, cs)| stretch.map(|st| (w, cs + st)))
-                .find(|&(w, apart)| (w + apart - sw).abs() < 0.01)
-                .map(|(_, apart)| (n, sw, apart))
+                .find(|&(w, cs)| (w + cs - sw).abs() < 0.01)
+                .map(|(_, cs)| (n, sw + stretch, cs + stretch))
         });
+        bridged = 0;
         let new_run = match (joined, prev) {
-            (Some((n, sw, stretch)), Some((p, _))) => {
+            (Some((n, sw, stretch)), Some(p)) => {
                 let pc = &line.chunks[p];
                 let shaped = line.shaped_kerning
                     && pc.kern
@@ -679,7 +692,7 @@ fn device_grid(
                     run_start: (j == 0 && new_run) || chunk.source_starts.contains(&j),
                 }),
         );
-        prev = Some((i, x + chunk.width));
+        prev = Some(i);
     }
     flush(line, x0, &mut seq, &mut members, &mut out);
     out
@@ -1617,11 +1630,6 @@ pub(super) fn render_paragraph_lines(
                 line,
                 &pdf_name_to_entry,
                 &chunk_abs_x,
-                if beside_float {
-                    right_extra_per_gap
-                } else {
-                    extra_per_gap
-                },
                 line_start,
                 page_width,
             )
@@ -2843,6 +2851,59 @@ mod tests {
         assert_eq!(
             UnderlineStyle::parse("wavyDouble").wave(),
             Some((0.25, true))
+        );
+    }
+
+    /// The drawn x of each chunk of `chunks` (text, x, spaces before, underlined
+    /// space) in 10pt text on a Letter page, `stretch` on every space.
+    fn grid_starts(chunks: Vec<WordChunk>, stretch: f32) -> Vec<Vec<f32>> {
+        let entry = FontEntry::stub();
+        let entries = FastMap::from_iter([("F1", &entry)]);
+        let line = TextLine {
+            chunks,
+            ..TextLine::default()
+        };
+        let gaps = spaces_before_each(&line.chunks);
+        let x = |i: usize, c: &WordChunk| 72.0 + c.x_offset + gaps[i] as f32 * stretch;
+        let grid = device_grid(&line, &entries, &x, (72.0, 72.0), 612.0);
+        (0..line.chunks.len())
+            .map(|i| grid.get(i).unwrap_or_default().to_vec())
+            .collect()
+    }
+
+    fn word(text: &str, x_offset: f32) -> WordChunk {
+        let entry = FontEntry::stub();
+        let mut chunk = WordChunk {
+            text: text.into(),
+            ..WordChunk::blank("F1".into(), 10.0, x_offset, 0.0)
+        };
+        chunk.width = glyph_advances(&chunk, &entry).map(|(a, _)| a).sum();
+        chunk
+    }
+
+    #[test]
+    fn underlined_and_repeated_spaces_stay_on_the_lines_grid() {
+        let space = FontEntry::stub().space_width(10.0);
+        let a = word("ab", 0.0);
+        let end = a.width;
+        for stretch in [0.0, 1.3, -0.4] {
+            let plain = grid_starts(vec![a.clone(), word("cd", end + space)], stretch);
+            let bridge = WordChunk {
+                word_space_bridge: true,
+                ..WordChunk::blank("F1".into(), 10.0, end, space)
+            };
+            let underlined = grid_starts(vec![a.clone(), bridge, word("cd", end + space)], stretch);
+            assert_eq!(plain[1], underlined[2], "{stretch}");
+        }
+        // Two typed spaces, each stretched: rounded one by one, not as a pair.
+        let mut second = word("cd", end + 2.0 * space);
+        second.preceding_spaces = 2;
+        let two = grid_starts(vec![a.clone(), second], 1.3);
+        let px = |v: f32| (v * 4.0).round();
+        let word_px = px(two[0][1] - 72.025) + px(a.width / 2.0);
+        assert_eq!(
+            px(two[1][0] - 72.025),
+            word_px + 2.0 * (px(space) + px(1.3))
         );
     }
 
