@@ -44,7 +44,8 @@ edits:
 1. `device_grid` (`line_render.rs`) returns no positions, so glyphs use
    exact advances.
 2. `quarter_pt` and `to_grid` round to 0.24 instead of 0.25.
-3. `writer_stretched` stretches by 0.24.
+3. `writer_stretched` stretches by 0.24 (desktop exports only: the online
+   export we target stretches by 0.25).
 
 It is a crude proxy: rounding to 0.24 through `quarter_pt` also moves
 indents and rules, and on its own (with the grid kept) it lowered 21 of a

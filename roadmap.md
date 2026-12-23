@@ -795,13 +795,25 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 - dutch_government_budget_letter: a borderless one-row table ~2pt short;
   an old +0.5pt/row fudge used to hide part of it.
-- **Glyph starts: Word's writer stretch** (2026-12-05 probes, eight page
-  widths): x on the page = device px × W/(W − 1 px), W the page width on the
-  0.25pt grid, then 0.1 px steps; `writer_stretched` does y and table rules.
-  glyph_grid's fixed PHASE_PT (0.025) is that stretch at a 1-inch margin.
-  Over the suite, span starts Word draws within 0.006pt: 52% now, 85% with
-  the stretch (0% to 70% past x = 150pt). Leaders likewise. Word also writes
-  the MediaBox on the grid (595.3 × 841.9 → 595.25 × 842); ours keeps twips.
+- **Text matrices Word starts inside a run** (2026-12-23): Word also begins a
+  new, stretched text matrix where a run switches between WinAnsi and CID
+  encoding (Vietnamese "M|ức") and around some punctuation and digits ("-",
+  "[", "“"); our glyphs drift on instead. That is most of the 14% of text
+  starts we draw off Word's grid (vietnamese_surveying_mapping_norms,
+  bush_fires_act_comparison). `tools/glyph_x_diff.py` measures it: 69.8% of
+  starts exact, 97% up to x = 75pt, 48-61% past 150pt.
+- **Text one device pixel (0.25pt) off** (2026-12-23, 8% of text starts): cells
+  of japanese_land_development_sign_form and traditional_skills_job_form
+  (every cell +0.25), later columns of autofit-saved-grid-absolute-plain-address
+  and autofit-pct-unsized-overflow, float-table-page-offset (+0.25). Not the
+  cell's own rounding: seven other ways to round origin, column, margin and
+  indent all fit 9113 cell lines worse than ours (95.1%).
+- **Drift inside a justified run with underlined or repeated spaces**:
+  underlined-space-compat14/15-*, repeated-spaces-justify-*, hyphen-squeeze-*
+  and numeric-suffix-* start where Word does and drift up to 0.4pt right.
+- Five references are desktop exports, on a 0.24pt grid (toc-placeholder,
+  toc-section-page-labels, toc-table-cell-targets, toc-table-cell-target-moved,
+  toc-table-of-figures-style), as are eight vml-group-nested*: re-export online.
 
 - **Column rules Word's grid misses** (2026-12-08): `rule_x_on_grid` puts
   84% of suite vertical rules within 0.03pt of Word's. Still off by a grid
