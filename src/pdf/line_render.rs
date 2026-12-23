@@ -604,6 +604,8 @@ fn device_grid(
     let mut prev: Option<usize> = None;
     // Underlined spaces since `prev`: text-less chunks, the same glyphs to Word.
     let mut bridged = 0;
+    // The last glyph that is not a space.
+    let mut before = ' ';
     for (i, chunk) in line.chunks.iter().enumerate() {
         if chunk.word_space_bridge
             && let Some(e) = entries.get(chunk.pdf_font.as_str())
@@ -680,22 +682,30 @@ fn device_grid(
         };
         members.push((i, seq.len()));
         let shaped = line.shaped_kerning && chunk.kern && entry.kern_pairs.is_some();
-        seq.extend(
-            advances
-                .iter()
-                .enumerate()
-                .map(|(j, &(advance, kern))| GridGlyph {
-                    advance,
-                    apart: chunk.char_spacing + if shaped { 0.0 } else { kern },
-                    shaped,
-                    font_size: size,
-                    run_start: (j == 0 && new_run) || chunk.source_starts.contains(&j),
-                }),
-        );
+        let glyphs = chunk.text.chars().zip(&advances).enumerate();
+        seq.extend(glyphs.map(|(j, (ch, &(advance, kern)))| {
+            let spaced = j == 0 && !matches!(joined, Some((0, ..)));
+            let beside_dash = (is_dash(ch) || is_dash(before)) && (ch != before || spaced);
+            before = ch;
+            GridGlyph {
+                advance,
+                apart: chunk.char_spacing + if shaped { 0.0 } else { kern },
+                shaped,
+                font_size: size,
+                run_start: (j == 0 && new_run) || beside_dash || chunk.source_starts.contains(&j),
+            }
+        }));
         prev = Some(i);
     }
     flush(line, x0, &mut seq, &mut members, &mut out);
     out
+}
+
+/// Word writes a hyphen or dash, or several of the same one, as a text matrix
+/// of its own, and starts another after it, past any space (15500 of them in
+/// the fixtures' references, two exceptions).
+fn is_dash(ch: char) -> bool {
+    matches!(ch, '-' | '\u{2013}' | '\u{2014}')
 }
 
 /// Each leader chunk's glyph x positions (`glyph_grid::leader_positions`).
@@ -2904,6 +2914,20 @@ mod tests {
             px(two[1][0] - 72.025),
             word_px + 2.0 * (px(space) + px(1.3))
         );
+    }
+
+    #[test]
+    fn a_dash_is_a_text_matrix_of_its_own() {
+        let on_grid = |x: f32| {
+            let device = quarter_pt(x * 611.75 / 612.0);
+            (writer_text_x(device, 612.0) - x).abs() < 1e-3
+        };
+        let far = 400.0;
+        let xs = &grid_starts(vec![word("a", 0.0), word("ab--cd", far)], 0.0)[1];
+        // The first dash and the letter after the last start on the grid; the
+        // second dash follows the first.
+        assert!(on_grid(xs[0]) && on_grid(xs[2]) && on_grid(xs[4]), "{xs:?}");
+        assert!(is_dash('\u{2013}') && !is_dash('\u{2011}'));
     }
 
     #[test]
