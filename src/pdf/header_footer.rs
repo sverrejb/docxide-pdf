@@ -2192,6 +2192,7 @@ fn render_hf_textbox(
     // Match Word and body textboxes: fixed boxes clip overflow.
     let needs_clip = !matches!(tb.auto_fit, crate::model::AutoFit::Shape);
     let turned = super::textbox_render::rotate_about_center(content, turn, tx, ty_top, tw, th);
+    let _frame = (rotated || turned).then(|| ctx.turned_frame());
     if needs_clip {
         content.save_state();
         content.rect(tx, ty_top - th, tw, th);
@@ -2295,11 +2296,7 @@ fn render_hf_textbox(
                 tp.space_after,
             )
         });
-        let page_width = if rotated || turned {
-            0.0
-        } else {
-            sp.page_width
-        };
+        let page_width = ctx.page_width.get();
         super::render_list_label(
             content,
             tp,

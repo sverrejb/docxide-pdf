@@ -669,6 +669,7 @@ pub(super) fn render_single_textbox(
     let turn = tb.text_turn_deg();
     let grid_shift =
         (!rotated && turn == 0.0).then(|| ctx.valign_offsets.get(page).copied().unwrap_or(0.0));
+    let _frame = grid_shift.is_none().then(|| ctx.turned_frame());
 
     let frame = (tb_x, tb_y_top - tb_height, tb_w, tb_height);
     let (tx, ty_top, tw, th) = tb.text_frame(tb_x, tb_y_top, tb_w, tb_height);
@@ -1229,8 +1230,7 @@ pub(super) fn render_textbox_paragraphs(
             shift: shift - y_offset,
             ..grid
         });
-        // A turned box has no grid.
-        let page_width = grid_shift.map_or(0.0, |_| ctx.page_width.get());
+        let page_width = ctx.page_width.get();
         let label_baseline = super::layout::first_drawn_baseline(
             tb_baseline,
             &tb_lines,

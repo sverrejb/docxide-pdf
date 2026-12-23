@@ -685,15 +685,14 @@ fn device_grid(
 }
 
 /// Each leader chunk's glyph x positions (`glyph_grid::leader_positions`).
-/// Both ends of the tab are where Word's device pen stands: the line's
-/// device start plus the rounded exact distance from the line start (example:
+/// Both ends of the tab are where Word's device pen stands (example:
 /// 552 leaders, none off by a slot; a stop 5.4pt from a 71.5pt margin ends
 /// at 308 px and holds one 22 px underscore).
 fn leader_grid(
     line: &TextLine,
     entries: &FastMap<&str, &FontEntry>,
     chunk_abs_x: &dyn Fn(usize, &WordChunk) -> f32,
-    line_start: (f32, f32),
+    device_x: &dyn Fn(f32) -> f32,
     page_width: f32,
 ) -> Vec<Option<Vec<f32>>> {
     if line.chunks.iter().all(|c| c.leader.is_none()) {
@@ -706,8 +705,7 @@ fn leader_grid(
             let ch = chunk.leader?;
             let entry = entries.get(chunk.pdf_font.as_str())?;
             let x = chunk_abs_x(i, chunk);
-            let px =
-                |v: f32| ((line_start.1 * 4.0).round() + ((v - line_start.0) * 4.0).round()) as i64;
+            let px = |v: f32| (device_x(v) * 4.0) as i64;
             Some(super::glyph_grid::leader_positions(
                 entry.char_width_1000(ch) * chunk.font_size / 1000.0,
                 px(x),
@@ -1360,6 +1358,7 @@ pub(super) fn render_paragraph_lines(
             .right_region
             .as_ref()
             .is_some_and(|rr| rr.first_chunk_idx == 0);
+        let px_slack = (px(eff_width) - px(left_content_width)).max(0.0);
         // The line's exact start and where Word lays it out.
         let line_start = match alignment {
             _ if beside_float => (right_start_x, right_start_x),
@@ -1372,19 +1371,19 @@ pub(super) fn render_paragraph_lines(
             // slack goes to its right (4600 centred lines of the fixtures: 62%
             // start on Word's pixel from the rounded sum, 89% from this; 610
             // right-aligned ones 65% and 85%).
-            Alignment::Center | Alignment::Right => {
-                let slack = (px(eff_width) - px(left_content_width)).max(0.0);
-                let before = match alignment {
-                    Alignment::Center => (slack * 2.0).floor() / 4.0,
-                    _ => slack,
-                };
-                (line_start_x, laid_out_margin + before)
-            }
+            Alignment::Center => (
+                line_start_x,
+                laid_out_margin + (px_slack * 2.0).floor() / 4.0,
+            ),
+            Alignment::Right => (line_start_x, laid_out_margin + px_slack),
             _ => (line_start_x, line_start_x),
         };
+        // Where Word's device pen stands at `x`: the line's device start plus
+        // the rounded exact distance from the line start.
+        let device_x = |x: f32| px(line_start.1) + px(x - line_start.0);
         // Word starts and ends a run's lines and boxes where its text is drawn:
-        // on the device grid from the line's start, stretched like the text.
-        let drawn_x = |x: f32| writer_text_x(px(line_start.1) + px(x - line_start.0), page_width);
+        // on the device grid, stretched like the text.
+        let drawn_x = |x: f32| writer_text_x(device_x(x), page_width);
         let drawn_span = |x: f32, w: f32| {
             let left = drawn_x(x);
             (left, drawn_x(x + w) - left)
@@ -1638,7 +1637,7 @@ pub(super) fn render_paragraph_lines(
             line,
             &pdf_name_to_entry,
             &chunk_abs_x,
-            line_start,
+            &device_x,
             page_width,
         );
         let gradient_group = gradient_groups(&line.chunks);

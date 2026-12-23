@@ -516,6 +516,7 @@ pub(super) fn render_simple_textbox(
     let [ml, mr, mt, mb] = tb.insets();
     let turned =
         super::textbox_render::rotate_about_center(content, tb.text_turn_deg(), tx, ty_top, tw, th);
+    let _frame = turned.then(|| ctx.turned_frame());
     let content_x = tx + ml;
     let content_w = (tw - ml - mr).max(0.0);
     let avail_h = th - mt - mb;

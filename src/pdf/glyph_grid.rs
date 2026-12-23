@@ -8,6 +8,8 @@
 //! restarting at each run's text matrix. Together they leave a run's last
 //! words up to ~0.3pt left of their exact places.
 
+use std::ops::Range;
+
 use super::line_sizing::writer_text_x;
 
 /// One glyph of a sequence of glyphs set edge to edge on a line.
@@ -138,6 +140,20 @@ pub(super) fn leader_positions(
     page_width: f32,
 ) -> Vec<f32> {
     const BATCH: i64 = 32;
+    let (pitch, slots) = leader_slots(advance, start_px, end_px);
+    let first = slots.start;
+    slots
+        .map(|k| {
+            let into_batch = (k - first) % BATCH;
+            let pt = |slot: i64| ((slot * pitch) as f64 / PX_PER_PT) as f32;
+            writer_text_x(pt(k - into_batch), page_width) + pt(into_batch)
+        })
+        .collect()
+}
+
+/// The device pitch of a leader's glyphs and the slots of the page they fill
+/// (see `leader_positions`).
+pub(super) fn leader_slots(advance: f32, start_px: i64, end_px: i64) -> (i64, Range<i64>) {
     let pitch = device_advance(&GridGlyph {
         advance,
         apart: 0.0,
@@ -146,17 +162,10 @@ pub(super) fn leader_positions(
         run_start: false,
     });
     if pitch <= 0 {
-        return Vec::new();
+        return (pitch, 0..0);
     }
     let first = start_px.div_euclid(pitch) + i64::from(start_px.rem_euclid(pitch) != 0);
-    let last = end_px.div_euclid(pitch);
-    (first..last)
-        .map(|k| {
-            let into_batch = (k - first) % BATCH;
-            let pt = |slot: i64| ((slot * pitch) as f64 / PX_PER_PT) as f32;
-            writer_text_x(pt(k - into_batch), page_width) + pt(into_batch)
-        })
-        .collect()
+    (pitch, first..end_px.div_euclid(pitch))
 }
 
 #[cfg(test)]

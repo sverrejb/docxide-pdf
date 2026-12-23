@@ -4337,13 +4337,13 @@ pub(super) fn build_tabbed_line(
                         all_chunks.push(WordChunk::leader(
                             entry,
                             leader_char,
-                            super::glyph_grid::leader_positions(
+                            super::glyph_grid::leader_slots(
                                 char_w,
                                 (state.current_x * 4.0).round() as i64,
                                 (seg_start * 4.0).round() as i64,
-                                0.0,
                             )
-                            .len()
+                            .1
+                            .count()
                             .max(1),
                             eff_fs,
                             run.color,

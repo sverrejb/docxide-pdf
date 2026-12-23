@@ -235,7 +235,28 @@ pub(super) struct RenderContext<'a> {
     pub(super) hf_heights: std::cell::RefCell<HashMap<header_footer::HfHeightKey, f32>>,
 }
 
+/// Puts a `Cell`'s old value back when dropped.
+struct CellGuard<'a>(&'a std::cell::Cell<f32>, f32);
+
+impl<'a> CellGuard<'a> {
+    fn set(cell: &'a std::cell::Cell<f32>, value: f32) -> Self {
+        Self(cell, cell.replace(value))
+    }
+}
+
+impl Drop for CellGuard<'_> {
+    fn drop(&mut self) {
+        self.0.set(self.1);
+    }
+}
+
 impl RenderContext<'_> {
+    /// For drawing in a turned frame, until dropped: its x is not the page's,
+    /// so nothing in it stretches over the page width.
+    fn turned_frame(&self) -> CellGuard<'_> {
+        CellGuard::set(&self.page_width, 0.0)
+    }
+
     /// The number inside and outside alternate with on page `page_idx` (from
     /// 0), as `PageBuilder::sheet`.
     fn sheet(&self, page_idx: usize) -> usize {

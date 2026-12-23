@@ -996,8 +996,7 @@ pub(super) const MIN_TABLE_SIDE_ROOM: f32 = 72.0;
 /// drawing then stretches over the page (281.25 is drawn at 281.38). All the
 /// probes (see `float_wrap_gap`) land there.
 pub(super) fn table_text_gap(obj_right: f32, gap: f32) -> f32 {
-    const GRID: f32 = 0.25;
-    ((obj_right + gap) / GRID).round() * GRID - obj_right
+    super::line_render::quarter_pt(obj_right + gap) - obj_right
 }
 
 pub(crate) struct FloatTableExtent {

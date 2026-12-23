@@ -18,7 +18,6 @@ use super::cell_draw::{
 use super::color::fill_rgb;
 use super::header_footer::effective_slot_top;
 
-use super::RenderContext;
 use super::layout::{
     LinkAnnotation, LinkTagger, RenderOpts, encode_text_for_pdf, render_paragraph_lines,
 };
@@ -36,6 +35,7 @@ use super::table_split::{
     partial_cell_height, partial_row_height, row_pieces, skip_finished_row,
 };
 use super::tagging::{CellTagger, TableTags, Tags};
+use super::{CellGuard, RenderContext};
 
 /// The page's behind-text layer when a table draws into the body: its cells'
 /// behind-text drawings go there instead of in place.
@@ -811,8 +811,7 @@ fn render_bottom_to_top_cell(
     // ponytail: rotate them back if a document links from a btLr cell.
     let mut no_links = Vec::new();
     let anchors = ctx.cell_comment_anchors.borrow().len();
-    // x runs up the page here: no stretch over its width.
-    let page_width = ctx.page_width.replace(0.0);
+    let _frame = ctx.turned_frame();
     render_cell_content(
         content,
         &cell_layout.items,
@@ -835,7 +834,6 @@ fn render_bottom_to_top_cell(
         true,
         None,
     );
-    ctx.page_width.set(page_width);
     ctx.cell_comment_anchors.borrow_mut().truncate(anchors);
     content.restore_state();
 }
@@ -982,16 +980,8 @@ fn reborrow<'a>(
 
 /// Makes `x` the table origin until dropped: a nested, header or text box
 /// table draws in the middle of an outer table, whose rules follow after.
-struct TableOrigin<'a>(&'a std::cell::Cell<f32>, f32);
-
-impl Drop for TableOrigin<'_> {
-    fn drop(&mut self) {
-        self.0.set(self.1);
-    }
-}
-
-fn table_origin<'a>(ctx: &'a RenderContext, x: f32) -> TableOrigin<'a> {
-    TableOrigin(&ctx.table_origin_x, ctx.table_origin_x.replace(x))
+fn table_origin<'a>(ctx: &'a RenderContext, x: f32) -> CellGuard<'a> {
+    CellGuard::set(&ctx.table_origin_x, x)
 }
 
 /// What `draw_border` puts rules on the grid with: the page and the table origin.
