@@ -10,6 +10,7 @@ use super::GradientSpec;
 use super::comments::{page_zoom, render_comment_pane};
 use super::display_list::{self, RecordedPage};
 use super::layout::LinkAnnotation;
+use super::line_render::quarter_pt;
 
 pub(crate) struct HeadingEntry {
     pub(super) title: String,
@@ -667,10 +668,19 @@ pub(super) fn assemble_pdf_pages(
         let (.., si) = page_section_indices[i];
         let sp = &doc.sections[si].properties;
         let mut page = pdf.page(page_ids[i]);
-        page.media_box(Rect::new(0.0, 0.0, sp.page_width, sp.page_height))
-            .parent(pages_id)
-            .contents(content_ids[i])
-            .tab_order(pdf_writer::types::TabOrder::StructureOrder);
+        // Word's page box is on the 0.25pt grid (A4's 595.3 × 841.9 becomes
+        // 595.25 × 842). The bottom edge takes the difference: everything on
+        // the page is placed from its top, which stays put.
+        let bottom = ((sp.page_height - quarter_pt(sp.page_height)) * 100.0).round() / 100.0;
+        page.media_box(Rect::new(
+            0.0,
+            bottom,
+            quarter_pt(sp.page_width),
+            sp.page_height,
+        ))
+        .parent(pages_id)
+        .contents(content_ids[i])
+        .tab_order(pdf_writer::types::TabOrder::StructureOrder);
         if let Some(key) = tags.struct_parents(i) {
             page.struct_parents(key);
         }
