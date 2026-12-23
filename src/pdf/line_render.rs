@@ -15,7 +15,7 @@ use super::color::{fill_color_or_black, stroke_color_or_black};
 use super::layout::{MixedJustify, TextLine, WordChunk, char_justify_gaps, spaces_before_each};
 use super::line_sizing::{
     LineGrid, baseline_drop, drawn_text_x, glyph_fallbacks, inline_line_advance, line_text_box,
-    run_line_metrics, text_box,
+    run_line_metrics, text_box, writer_text_x,
 };
 use super::link_tagger::{LinkAnnotation, LinkTagger};
 
@@ -1354,6 +1354,40 @@ pub(super) fn render_paragraph_lines(
             None => eff_margin + eff_width,
         };
 
+        let beside_float = line
+            .right_region
+            .as_ref()
+            .is_some_and(|rr| rr.first_chunk_idx == 0);
+        // The line's exact start and where Word lays it out.
+        let line_start = match alignment {
+            _ if beside_float => (right_start_x, right_start_x),
+            Alignment::Left | Alignment::Justify | Alignment::Distribute
+                if line_start_x == eff_margin =>
+            {
+                (line_start_x, laid_out_margin)
+            }
+            // Word measures in whole pixels too: a centred line's odd pixel of
+            // slack goes to its right (4600 centred lines of the fixtures: 62%
+            // start on Word's pixel from the rounded sum, 89% from this; 610
+            // right-aligned ones 65% and 85%).
+            Alignment::Center | Alignment::Right => {
+                let slack = (px(eff_width) - px(left_content_width)).max(0.0);
+                let before = match alignment {
+                    Alignment::Center => (slack * 2.0).floor() / 4.0,
+                    _ => slack,
+                };
+                (line_start_x, laid_out_margin + before)
+            }
+            _ => (line_start_x, line_start_x),
+        };
+        // Word starts and ends a run's lines and boxes where its text is drawn:
+        // on the device grid from the line's start, stretched like the text.
+        let drawn_x = |x: f32| writer_text_x(px(line_start.1) + px(x - line_start.0), page_width);
+        let drawn_span = |x: f32, w: f32| {
+            let left = drawn_x(x);
+            (left, drawn_x(x + w) - left)
+        };
+
         let mut decorations: Vec<Decoration> = Vec::new();
 
         // Word fills highlight and run shading over the whole line's
@@ -1413,7 +1447,8 @@ pub(super) fn render_paragraph_lines(
                             background_box.unwrap_or((y - fs * 0.2, fs * 1.15));
                         content.save_state();
                         fill_color_or_black(content, Some(color));
-                        content.rect(sx, bg_bottom, ex - sx, bg_height);
+                        let (left, width) = drawn_span(sx, ex - sx);
+                        content.rect(left, bg_bottom, width, bg_height);
                         content.fill_nonzero();
                         content.restore_state();
                     };
@@ -1478,7 +1513,7 @@ pub(super) fn render_paragraph_lines(
         let flush_border =
             |content: &mut Content, border: &ParagraphBorder, sx: f32, ex: f32, fs: f32, y: f32| {
                 let pad = border.space_pt;
-                let (left, right) = (sx - pad, ex + pad);
+                let (left, right) = (drawn_x(sx) - pad, drawn_x(ex) + pad);
                 let (bottom, top) = match border_box {
                     Some((bottom, height)) => {
                         let half = border.width_pt / 2.0;
@@ -1575,37 +1610,12 @@ pub(super) fn render_paragraph_lines(
         // the grid by a part of a pixel no probe explains yet.
         // ponytail: a line with text on both sides of a float keeps exact
         // positions; no probe has one.
-        let beside_float = line
-            .right_region
-            .as_ref()
-            .is_some_and(|rr| rr.first_chunk_idx == 0);
         let plain_line = line.draw_order.is_empty()
             && !line.rtl_paragraph
             && (line.right_region.is_none() || beside_float)
             && mixed.is_none()
             && !is_char_justified
             && extra_per_gap >= 0.0;
-        let line_start = match alignment {
-            _ if beside_float => (right_start_x, right_start_x),
-            Alignment::Left | Alignment::Justify | Alignment::Distribute
-                if line_start_x == eff_margin =>
-            {
-                (line_start_x, laid_out_margin)
-            }
-            // Word measures in whole pixels too: a centred line's odd pixel of
-            // slack goes to its right (4600 centred lines of the fixtures: 62%
-            // start on Word's pixel from the rounded sum, 89% from this; 610
-            // right-aligned ones 65% and 85%).
-            Alignment::Center | Alignment::Right => {
-                let slack = (px(eff_width) - px(left_content_width)).max(0.0);
-                let before = match alignment {
-                    Alignment::Center => (slack * 2.0).floor() / 4.0,
-                    _ => slack,
-                };
-                (line_start_x, laid_out_margin + before)
-            }
-            _ => (line_start_x, line_start_x),
-        };
         let grid = if plain_line {
             device_grid(
                 line,
@@ -2230,6 +2240,7 @@ pub(super) fn render_paragraph_lines(
                     deco_w
                 };
                 if chunk.underline && underline_w > 0.0 {
+                    let (left, width) = drawn_span(x, underline_w);
                     let entry = pdf_name_to_entry.get(chunk.pdf_font.as_str()).copied();
                     let link = chunk.hyperlink_url.is_some();
                     let style = chunk.underline_style;
@@ -2237,9 +2248,9 @@ pub(super) fn render_paragraph_lines(
                         push_dashed_decoration(
                             &mut decorations,
                             (
-                                x,
+                                left,
                                 top,
-                                underline_w,
+                                width,
                                 th,
                                 chunk.underline_color.or(chunk.color),
                                 DecoKind::of(style, wave_anchor),
@@ -2257,12 +2268,13 @@ pub(super) fn render_paragraph_lines(
                     // centred on the single strike (17 corpus redlines, TNR,
                     // Arial, Calibri, Aptos, Gill Sans at 9.6–12pt).
                     let offsets: &[f32] = if chunk.dstrike { &[-1.0, 1.0] } else { &[0.0] };
+                    let (left, width) = drawn_span(x, deco_w);
                     for k in offsets {
                         push_decoration(
                             &mut decorations,
-                            x,
+                            left,
                             st_y + k * st_thick,
-                            deco_w,
+                            width,
                             st_thick,
                             chunk.color,
                         );
@@ -2280,7 +2292,7 @@ pub(super) fn render_paragraph_lines(
                         .filter(|prev| prev.url == url && (prev.rect.y1 - bottom).abs() < 1.0);
                     let link = match merged {
                         Some(prev) => {
-                            prev.rect.x2 = x + chunk.width;
+                            prev.rect.x2 = drawn_x(x + chunk.width);
                             prev
                         }
                         None => {
@@ -2291,7 +2303,7 @@ pub(super) fn render_paragraph_lines(
                                 None => "",
                             };
                             links.push(LinkAnnotation {
-                                rect: Rect::new(x, bottom, x + chunk.width, top),
+                                rect: Rect::new(drawn_x(x), bottom, drawn_x(x + chunk.width), top),
                                 url: url.to_string(),
                                 node,
                                 text: text.to_string(),
@@ -2349,6 +2361,7 @@ pub(super) fn render_paragraph_lines(
             let left = start.max(eff_margin);
             let w = (start + sp.width).min(line_right) - left;
             if w > 0.0 {
+                let (left, w) = drawn_span(left, w);
                 let entry = pdf_name_to_entry.get(sp.pdf_font.as_str()).copied();
                 for (top, th) in underline_lines(entry, sp.font_size, sp.style, false, y) {
                     push_dashed_decoration(
