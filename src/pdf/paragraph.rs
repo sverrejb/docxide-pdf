@@ -2875,8 +2875,7 @@ pub(super) fn render_paragraph_block(
     // same rule for cells. ponytail: left-to-right paragraphs only.
     if !para.bidi {
         let first_width = lines.first().map_or(0.0, |l| l.left_content_width());
-        let slack = (para_text_width + text_hanging - first_width).max(0.0);
-        label_x += align_offset(para.alignment, slack);
+        label_x += text_align_offset(para.alignment, para_text_width + text_hanging, first_width);
     }
 
     // A floating table pushed onto a fresh page hands its anchor paragraph the

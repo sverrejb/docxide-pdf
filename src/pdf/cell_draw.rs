@@ -596,8 +596,7 @@ pub(super) fn cell_label_alignment_offset(para: &CellParagraphLayout, inner_w: f
             0.0
         };
     let first_width = para.lines.first().map_or(0.0, |line| line.total_width);
-    let slack = (text_w + para.text_hanging - first_width).max(0.0);
-    super::helpers::align_offset(para.alignment, slack)
+    super::helpers::text_align_offset(para.alignment, text_w + para.text_hanging, first_width)
 }
 
 pub(super) fn draw_cell_label(

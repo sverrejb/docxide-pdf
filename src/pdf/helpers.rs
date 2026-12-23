@@ -5,6 +5,7 @@ use crate::model::{
 };
 
 use super::color::fill_rgb;
+use super::line_render::quarter_pt;
 
 /// Points in whole twips, for comparisons Word makes in its own units: a
 /// 8616.99-twip picture fits an 8617-twip column, exactly half an em free
@@ -21,6 +22,16 @@ pub(super) fn align_offset(alignment: Alignment, slack: f32) -> f32 {
         Alignment::Right => slack,
         _ => 0.0,
     }
+}
+
+/// `align_offset` for a line of text or its label, `width` wide in a
+/// `measure`: Word measures in whole pixels, and a centred line's odd pixel of
+/// slack goes to its right (4600 centred lines of the fixtures: 62% start on
+/// Word's pixel from the rounded sum, 89% from this; 610 right-aligned ones 65%
+/// and 85%; the labels of all 18 centred `cell-label-*` probes).
+pub(super) fn text_align_offset(alignment: Alignment, measure: f32, width: f32) -> f32 {
+    let slack = (quarter_pt(measure) - quarter_pt(width)).max(0.0);
+    (align_offset(alignment, slack) * 4.0).floor() / 4.0
 }
 
 /// Draw a VML horizontal rule (o:hr) on the line whose box ends at

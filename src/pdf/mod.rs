@@ -81,7 +81,7 @@ pub(super) use helpers::resolve_line_h;
 use helpers::{
     align_offset, auto_ascent_scale, between_space, border_box_indents, bottom_border,
     collect_paras, draw_horizontal_rule, horizontal_border_ext, joins_border_group,
-    side_border_outsets, spacing_leading,
+    side_border_outsets, spacing_leading, text_align_offset,
 };
 use images::{EffectXObjs, EmbeddedImages, embed_all_images};
 use layout::{

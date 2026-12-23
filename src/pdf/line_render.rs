@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::canvas::{Content, TjItem};
+use super::helpers::text_align_offset;
 use pdf_writer::types::TextRenderingMode;
 use pdf_writer::{Buf, Name, Primitive, Rect, Str};
 
@@ -1358,7 +1359,6 @@ pub(super) fn render_paragraph_lines(
             .right_region
             .as_ref()
             .is_some_and(|rr| rr.first_chunk_idx == 0);
-        let px_slack = (px(eff_width) - px(left_content_width)).max(0.0);
         // The line's exact start and where Word lays it out.
         let line_start = match alignment {
             _ if beside_float => (right_start_x, right_start_x),
@@ -1367,15 +1367,10 @@ pub(super) fn render_paragraph_lines(
             {
                 (line_start_x, laid_out_margin)
             }
-            // Word measures in whole pixels too: a centred line's odd pixel of
-            // slack goes to its right (4600 centred lines of the fixtures: 62%
-            // start on Word's pixel from the rounded sum, 89% from this; 610
-            // right-aligned ones 65% and 85%).
-            Alignment::Center => (
+            Alignment::Center | Alignment::Right => (
                 line_start_x,
-                laid_out_margin + (px_slack * 2.0).floor() / 4.0,
+                laid_out_margin + text_align_offset(*alignment, eff_width, left_content_width),
             ),
-            Alignment::Right => (line_start_x, laid_out_margin + px_slack),
             _ => (line_start_x, line_start_x),
         };
         // Where Word's device pen stands at `x`: the line's device start plus
