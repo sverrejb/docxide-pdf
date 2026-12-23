@@ -1850,7 +1850,8 @@ pub(super) fn render_paragraph_lines(
 
                 if let Some(mb) = &chunk.math {
                     run.flush(content);
-                    let x = writer_text_x(x, page_width);
+                    // Word starts every glyph of an equation on a device pixel.
+                    let drawn = |offset: f32| drawn_text_x(x + offset, page_width);
                     // Each glyph by its subset id at its own place; the font is
                     // set at 1pt and each glyph's size goes in its matrix. The
                     // rules join the line's decorations.
@@ -1871,7 +1872,7 @@ pub(super) fn render_paragraph_lines(
                                 color,
                             } => {
                                 decorations.push((
-                                    x + rx,
+                                    drawn(*rx),
                                     cy + ry,
                                     *w,
                                     *h,
@@ -1912,7 +1913,7 @@ pub(super) fn render_paragraph_lines(
                             content.set_font(Name(item_font.as_bytes()), 1.0);
                             font = item_font;
                         }
-                        (td_x, td_y) = (x + gx, cy + gy);
+                        (td_x, td_y) = (drawn(gx), cy + gy);
                         content.set_text_matrix([size, 0.0, 0.0, size, td_x, td_y]);
                         content.show(Str(&bytes));
                     }
@@ -1921,7 +1922,7 @@ pub(super) fn render_paragraph_lines(
                     }
                     if let Some(entry) = primary_entry.filter(|_| boundary_space) {
                         let size = chunk.font_size;
-                        (td_x, td_y) = (x + mb.width, cy);
+                        (td_x, td_y) = (drawn(mb.width), cy);
                         content.set_text_matrix([size, 0.0, 0.0, size, td_x, td_y]);
                         content.show(Str(&entry.encode(" ")));
                     }
@@ -2759,31 +2760,40 @@ mod tests {
                 ..TextLine::default()
             })
             .collect();
-        // 11pt Arial: the first baseline 10pt below the line top.
-        let metrics = (10.0, 0.0);
+        (
+            draw_lines(&lines, 0.0),
+            super::super::layout::lines_height(&lines, 12.65, ARIAL_11),
+        )
+    }
+
+    /// 11pt Arial: the first baseline 10pt below the line top.
+    const ARIAL_11: (f32, f32) = (10.0, 0.0);
+
+    /// The operators of `lines` at `left` on a Letter page.
+    fn draw_lines(lines: &[TextLine], left: f32) -> String {
         let mut content = Content::new();
         render_paragraph_lines(
             &mut content,
-            &lines,
+            lines,
             &Alignment::Left,
-            0.0,
+            left,
             0.0,
             400.0,
             -10.0,
             12.65,
-            metrics,
+            ARIAL_11,
             lines.len(),
             &mut Vec::new(),
             0.0,
             &HashMap::new(),
             &mut Vec::new(),
             &mut ChangeBars::default(),
-            RenderOpts::default(),
+            RenderOpts {
+                page_width: 612.0,
+                ..RenderOpts::default()
+            },
         );
-        (
-            String::from_utf8(content.finish().to_vec()).unwrap(),
-            super::super::layout::lines_height(&lines, 12.65, metrics),
-        )
+        String::from_utf8(content.finish().to_vec()).unwrap()
     }
 
     /// picture-connector-outline-compound's rows: Word draws the 50pt pictures
@@ -2961,6 +2971,32 @@ mod tests {
         // second dash follows the first.
         assert!(on_grid(xs[0]) && on_grid(xs[2]) && on_grid(xs[4]), "{xs:?}");
         assert!(is_dash('\u{2013}') && !is_dash('\u{2011}'));
+    }
+
+    #[test]
+    fn equation_glyphs_start_on_device_pixels() {
+        let glyph = |x: f32| crate::math::MathItem::Glyph {
+            gid: 1,
+            ch: 'a',
+            x,
+            y: 0.0,
+            size: 12.0,
+            color: None,
+        };
+        let mut zone = crate::math::MathBox::default();
+        zone.items = vec![glyph(0.0), glyph(8.98)];
+        let line = TextLine {
+            chunks: vec![WordChunk {
+                text: "ab".into(),
+                math: Some(Arc::new(zone)),
+                ..WordChunk::blank("F1".into(), 12.0, 0.0, 15.0)
+            }],
+            ..TextLine::default()
+        };
+        let ops = draw_lines(&[line], 100.1);
+        // 100.1 -> 400 px, 109.08 -> 436 px, then the writer's stretch.
+        assert!(ops.contains("100.05 -10 Tm"), "{ops}");
+        assert!(ops.contains("109.05 -10 Tm"), "{ops}");
     }
 
     #[test]

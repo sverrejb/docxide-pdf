@@ -21,7 +21,7 @@ use ttf_parser::math::{Constants, MathValue};
 
 /// A laid-out zone. Coordinates are points from the box's left end on its
 /// baseline, y up.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct MathBox {
     pub width: f32,
     pub ascent: f32,
