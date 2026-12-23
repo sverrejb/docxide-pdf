@@ -1053,9 +1053,14 @@ fn render_nested_table(
         crate::model::HorizontalPosition::Offset(x) => x.max(0.0),
         _ => 0.0,
     });
+    let border_shift = if ctx.compat_mode >= 15 && anchored.is_some() {
+        word2013_border_shift(table, alignment)
+    } else {
+        0.0
+    };
     let table_left = match alignment {
-        TableAlignment::Center => available_x + (available_w - table_total_w) / 2.0,
-        TableAlignment::Right => available_x + available_w - table_total_w,
+        TableAlignment::Center => available_x + (available_w - table_total_w) / 2.0 + border_shift,
+        TableAlignment::Right => available_x + available_w - table_total_w + border_shift,
         TableAlignment::Left => available_x + table.table_indent + x_offset - edge_shift,
     };
     let _origin = table_origin(ctx, available_x);
@@ -1763,10 +1768,27 @@ fn render_header_rows(
 /// the indent, so the border grid (drawn centred) sits half a band further
 /// right, and cell text follows it: rehab_centre's 2.25pt bands span
 /// 72.0–74.25 from a 72pt margin and text starts 5.4 + 1.125 in.
-pub(super) fn word2013_border_shift(table: &Table) -> f32 {
-    table
+///
+/// A right-aligned table mirrors it, its right band's outer edge at the margin
+/// (traditional_skills_job_form's 0.5pt border, czech_wastewater's 1.5pt one),
+/// and a centred one centres both bands (japanese_land_development_sign_form).
+/// A floating table's right edge is `Table::float_past_edge`.
+pub(super) fn word2013_border_shift(table: &Table, alignment: TableAlignment) -> f32 {
+    let left = table
         .first_cell()
-        .map_or(0.0, |c| c.borders.left.band() / 2.0)
+        .map_or(0.0, |c| c.borders.left.band() / 2.0);
+    let right = if table.position.is_some() {
+        table.float_past_edge()
+    } else {
+        table
+            .last_cell_of_first_row()
+            .map_or(0.0, |c| c.borders.right.band() / 2.0)
+    };
+    match alignment {
+        TableAlignment::Left => left,
+        TableAlignment::Center => (left - right) / 2.0,
+        TableAlignment::Right => -right,
+    }
 }
 
 /// The outer border bands sit inside a table's flow height: the top band
@@ -1794,10 +1816,14 @@ fn aligned_table_left(
     total_width: f32,
     compat_mode: u32,
 ) -> f32 {
-    use crate::model::TableAlignment;
+    let border_shift = if compat_mode >= 15 {
+        word2013_border_shift(table, table.alignment)
+    } else {
+        0.0
+    };
     let left = match table.alignment {
-        TableAlignment::Center => area_left + (area_width - total_width) / 2.0,
-        TableAlignment::Right => area_left + area_width - total_width,
+        TableAlignment::Center => area_left + (area_width - total_width) / 2.0 + border_shift,
+        TableAlignment::Right => area_left + area_width - total_width + border_shift,
         // Before Word 2013 layout, tblInd positions the first cell's text, so
         // the edge sits one cell margin further out, even for an explicit
         // tblInd of 0 (chinese_costume). Word 2013+ (compat 15) never outdents:
@@ -1806,9 +1832,7 @@ fn aligned_table_left(
         // its own tblCellMar (Word probes on section-mark-after-table-inline-
         // compat14: adding tblInd 0 moves the text from 77.5 to the margin;
         // case131's second column at the margin + 300pt + its 0.5pt margin).
-        TableAlignment::Left if compat_mode >= 15 => {
-            area_left + table.table_indent + word2013_border_shift(table)
-        }
+        TableAlignment::Left if compat_mode >= 15 => area_left + table.table_indent + border_shift,
         // Before compat 15 the left border is centred on the indent (table
         // probe 6: a 1.5pt band spans 71.25–72.75 from a 72pt margin).
         TableAlignment::Left if !(table.has_table_style || table.table_indent_explicit) => {

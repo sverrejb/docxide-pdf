@@ -321,11 +321,18 @@ impl Table {
         } else {
             right_from_text
         };
+        right_from_text + self.float_past_edge()
+    }
+
+    /// How far a floating table's outer edge lies past its right border's
+    /// centre line: half the band, or 0.75pt with no border. Word 2013+ sets
+    /// that edge at the margin of a right-aligned one
+    /// (nested-float-align-m15-right-*).
+    pub fn float_past_edge(&self) -> f32 {
         let band = self
             .last_cell_of_first_row()
             .map_or(0.0, |c| c.borders.right.band());
-        let past_edge = if band > 0.0 { band / 2.0 } else { 0.75 };
-        right_from_text + past_edge
+        if band > 0.0 { band / 2.0 } else { 0.75 }
     }
 
     /// The left margin of the first row's first cell, its own or the table's:
