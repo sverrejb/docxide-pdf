@@ -1592,6 +1592,18 @@ pub(super) fn render_paragraph_lines(
             {
                 (line_start_x, laid_out_margin)
             }
+            // Word measures in whole pixels too: a centred line's odd pixel of
+            // slack goes to its right (4600 centred lines of the fixtures: 62%
+            // start on Word's pixel from the rounded sum, 89% from this; 610
+            // right-aligned ones 65% and 85%).
+            Alignment::Center | Alignment::Right => {
+                let slack = (px(eff_width) - px(left_content_width)).max(0.0);
+                let before = match alignment {
+                    Alignment::Center => (slack * 2.0).floor() / 4.0,
+                    _ => slack,
+                };
+                (line_start_x, laid_out_margin + before)
+            }
             _ => (line_start_x, line_start_x),
         };
         let grid = if plain_line {
