@@ -405,11 +405,17 @@ pub(super) fn merge_field_code_paragraphs(blocks: &mut Vec<Block>) {
 
 /// OOXML 17.3.1.38: a hanging indent implicitly sets a tab stop at the indent.
 pub(super) fn add_hanging_tab_stop(tab_stops: &mut Vec<TabStop>, indent_left: f32, hanging: f32) {
-    if hanging > 0.0
-        && !tab_stops
-            .iter()
-            .any(|t| (t.position - indent_left).abs() < 0.5)
-    {
+    if hanging <= 0.0 {
+        return;
+    }
+    let near = |t: &&mut TabStop| (t.position - indent_left).abs() < 0.5;
+    if let Some(stop) = tab_stops.iter_mut().find(near) {
+        // A tab goes to the first of the two (shift-return-tabbed-*: 49.6pt
+        // indent, 49.65pt stop).
+        if stop.alignment == TabAlignment::Left {
+            stop.position = stop.position.min(indent_left);
+        }
+    } else {
         tab_stops.push(TabStop {
             position: indent_left,
             alignment: TabAlignment::Left,
@@ -854,6 +860,21 @@ pub(super) fn resolve_indents(
 mod tests {
     use super::*;
     use crate::model::Run;
+
+    #[test]
+    fn a_hanging_indent_just_before_a_stop_takes_the_tab() {
+        let stop = |position| TabStop {
+            position,
+            alignment: TabAlignment::Left,
+            leader: None,
+        };
+        for (at, expected) in [(49.65, 49.6), (49.5, 49.5)] {
+            let mut stops = vec![stop(at)];
+            add_hanging_tab_stop(&mut stops, 49.6, 49.6);
+            assert_eq!(stops.len(), 1);
+            assert_eq!(stops[0].position, expected);
+        }
+    }
 
     #[test]
     fn list_level_hanging_survives_direct_left_or_right() {

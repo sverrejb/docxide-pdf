@@ -1206,7 +1206,12 @@ pub(super) fn render_paragraph_lines(
         // (paragraph-offset-frame-*: 261 − 284 + 312 px, not 289.6 → 290).
         let px = quarter_pt;
         let column_left = base_margin - indent_left;
-        let laid_out_margin = px(column_left) + px(indent_left) + px(-shift);
+        let laid_out_margin = px(column_left)
+            + if shift > 0.0 {
+                px(indent_left - shift)
+            } else {
+                px(indent_left) + px(-shift)
+            };
 
         // §17.6.8 margin line number: every counted body line advances the
         // page's counter; numbers are right-aligned in the page margin at the
