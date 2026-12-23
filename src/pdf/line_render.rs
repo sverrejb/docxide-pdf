@@ -10,7 +10,9 @@ use pdf_writer::{Buf, Name, Primitive, Rect, Str};
 
 use crate::fast_hash::FastMap;
 use crate::fonts::{FontEntry, encode_as_gids, to_winansi_bytes};
-use crate::model::{Alignment, FormCheckbox, ParagraphBorder, TextFill, UnderlineStyle};
+use crate::model::{
+    Alignment, FormCheckbox, ParagraphBorder, TabAlignment, TextFill, UnderlineStyle,
+};
 
 use super::color::{fill_color_or_black, stroke_color_or_black};
 use super::layout::{MixedJustify, TextLine, WordChunk, char_justify_gaps, spaces_before_each};
@@ -561,12 +563,14 @@ impl LineGridPositions {
 /// edge or plain spaces apart share one grid, the line's exact positions,
 /// however justification stretches or squeezes those spaces.
 /// `line_start` is the line's exact start and where Word lays it out: a
-/// sequence starting there moves by the whole pixels between the two.
+/// sequence starting there moves by the whole pixels between the two. Others
+/// start after a tab, whose stop counts from `column_left`.
 fn device_grid(
     line: &TextLine,
     entries: &FastMap<&str, &FontEntry>,
     chunk_abs_x: &dyn Fn(usize, &WordChunk) -> f32,
     line_start: (f32, f32),
+    column_left: f32,
     page_width: f32,
 ) -> LineGridPositions {
     use super::glyph_grid::{GridGlyph, drawn_positions};
@@ -575,10 +579,28 @@ fn device_grid(
                  seq: &mut Vec<GridGlyph>,
                  members: &mut Vec<(usize, usize)>,
                  out: &mut LineGridPositions| {
+        let Some(&(first, _)) = members.first() else {
+            return;
+        };
         let start = if (x0 - line_start.0).abs() < 1e-3 {
             line_start.1
         } else {
-            x0
+            // Word rounds a tab stop from the column's edge, then takes off the
+            // text set before it: all of it at a right stop, half at a centre
+            // one (leading-tab-*: 1725 - 439 px and 1004 - 439 / 2 px).
+            let first = &line.chunks[first];
+            let (stop, before) = match first.aligned_tab {
+                Some((stop, TabAlignment::Center)) => {
+                    let half = stop - first.x_offset;
+                    (x0 + half, (quarter_pt(half * 2.0) * 2.0).floor() / 4.0)
+                }
+                Some((stop, _)) => {
+                    let width = stop - first.x_offset;
+                    (x0 + width, quarter_pt(width))
+                }
+                None => (x0, 0.0),
+            };
+            quarter_pt(column_left) + quarter_pt(stop - column_left) - before
         };
         let base = out.positions.len();
         out.positions
@@ -1183,7 +1205,8 @@ pub(super) fn render_paragraph_lines(
         // first-line indent each rounded to device pixels on their own
         // (paragraph-offset-frame-*: 261 − 284 + 312 px, not 289.6 → 290).
         let px = quarter_pt;
-        let laid_out_margin = px(base_margin - indent_left) + px(indent_left) + px(-shift);
+        let column_left = base_margin - indent_left;
+        let laid_out_margin = px(column_left) + px(indent_left) + px(-shift);
 
         // §17.6.8 margin line number: every counted body line advances the
         // page's counter; numbers are right-aligned in the page margin at the
@@ -1640,6 +1663,7 @@ pub(super) fn render_paragraph_lines(
                 &pdf_name_to_entry,
                 &chunk_abs_x,
                 line_start,
+                column_left,
                 page_width,
             )
         } else {
@@ -2865,7 +2889,7 @@ mod tests {
 
     /// The drawn x of each chunk of `chunks` (text, x, spaces before, underlined
     /// space) in 10pt text on a Letter page, `stretch` on every space.
-    fn grid_starts(chunks: Vec<WordChunk>, stretch: f32) -> Vec<Vec<f32>> {
+    fn grid_starts(chunks: Vec<WordChunk>, stretch: f32, column_left: f32) -> Vec<Vec<f32>> {
         let entry = FontEntry::stub();
         let entries = FastMap::from_iter([("F1", &entry)]);
         let line = TextLine {
@@ -2874,7 +2898,7 @@ mod tests {
         };
         let gaps = spaces_before_each(&line.chunks);
         let x = |i: usize, c: &WordChunk| 72.0 + c.x_offset + gaps[i] as f32 * stretch;
-        let grid = device_grid(&line, &entries, &x, (72.0, 72.0), 612.0);
+        let grid = device_grid(&line, &entries, &x, (72.0, 72.0), column_left, 612.0);
         (0..line.chunks.len())
             .map(|i| grid.get(i).unwrap_or_default().to_vec())
             .collect()
@@ -2896,18 +2920,22 @@ mod tests {
         let a = word("ab", 0.0);
         let end = a.width;
         for stretch in [0.0, 1.3, -0.4] {
-            let plain = grid_starts(vec![a.clone(), word("cd", end + space)], stretch);
+            let plain = grid_starts(vec![a.clone(), word("cd", end + space)], stretch, 72.0);
             let bridge = WordChunk {
                 word_space_bridge: true,
                 ..WordChunk::blank("F1".into(), 10.0, end, space)
             };
-            let underlined = grid_starts(vec![a.clone(), bridge, word("cd", end + space)], stretch);
+            let underlined = grid_starts(
+                vec![a.clone(), bridge, word("cd", end + space)],
+                stretch,
+                72.0,
+            );
             assert_eq!(plain[1], underlined[2], "{stretch}");
         }
         // Two typed spaces, each stretched: rounded one by one, not as a pair.
         let mut second = word("cd", end + 2.0 * space);
         second.preceding_spaces = 2;
-        let two = grid_starts(vec![a.clone(), second], 1.3);
+        let two = grid_starts(vec![a.clone(), second], 1.3, 72.0);
         let px = |v: f32| (v * 4.0).round();
         let word_px = px(two[0][1] - 72.025) + px(a.width / 2.0);
         assert_eq!(
@@ -2923,11 +2951,28 @@ mod tests {
             (writer_text_x(device, 612.0) - x).abs() < 1e-3
         };
         let far = 400.0;
-        let xs = &grid_starts(vec![word("a", 0.0), word("ab--cd", far)], 0.0)[1];
+        let xs = &grid_starts(vec![word("a", 0.0), word("ab--cd", far)], 0.0, 72.0)[1];
         // The first dash and the letter after the last start on the grid; the
         // second dash follows the first.
         assert!(on_grid(xs[0]) && on_grid(xs[2]) && on_grid(xs[4]), "{xs:?}");
         assert!(is_dash('\u{2013}') && !is_dash('\u{2011}'));
+    }
+
+    #[test]
+    fn tab_stops_round_from_the_column_edge() {
+        // leading-tab-*: a 109.75pt text at a 431.25pt right stop starts
+        // 288 + 1725 - 439 px in, at a 250.9pt centre stop 288 + 1004 - 219.
+        for (stop, before, alignment, px) in [
+            (431.25, 109.7, TabAlignment::Right, 1574.0),
+            (250.9, 109.7 / 2.0, TabAlignment::Center, 1073.0),
+        ] {
+            let chunk = WordChunk {
+                aligned_tab: Some((stop, alignment)),
+                ..word("ab", stop - before)
+            };
+            let xs = grid_starts(vec![chunk], 0.0, 72.0);
+            assert_eq!(xs[0][0], writer_text_x(px / 4.0, 612.0));
+        }
     }
 
     #[test]

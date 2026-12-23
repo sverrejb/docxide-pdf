@@ -578,6 +578,9 @@ pub(super) struct WordChunk {
     /// A tab's leader filling the gap `x_offset..x_offset + width`; drawn
     /// on the page's leader grid (`glyph_grid::leader_positions`).
     pub(super) leader: Option<char>,
+    /// The centre, right or decimal tab stop this chunk's text is set at, in
+    /// `x_offset` terms; on the first chunk after the tab.
+    pub(super) aligned_tab: Option<(f32, TabAlignment)>,
     /// The math zone's spoken form, for its Formula (see `Run::formula`).
     pub(super) formula: Option<Arc<str>>,
     /// Pair kerning is on for this run at this size (`w:kern`); `width` already
@@ -698,6 +701,7 @@ impl WordChunk {
             word_space_bridge: false,
             auto_space_before: false,
             leader: None,
+            aligned_tab: None,
             formula: None,
             kern: false,
             checkbox: None,
@@ -4643,6 +4647,12 @@ pub(super) fn build_tabbed_line(
         // Advance current_x past the tab stop so the next tab finds the correct stop.
         if let Some(ts_pos) = state.tab_stop_pos {
             state.current_x = state.current_x.max(ts_pos);
+            if let Some(chunk) = all_chunks.get_mut(justify_from)
+                && let Some(alignment) = state.prev_alignment
+                && alignment != TabAlignment::Left
+            {
+                chunk.aligned_tab = Some((ts_pos, alignment));
+            }
         }
     }
 
