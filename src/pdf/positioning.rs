@@ -1919,6 +1919,22 @@ mod tests {
         assert_eq!((x(1), x(2)), (504.0, 0.0));
     }
 
+    fn first_table(blocks: &[Block]) -> Option<&crate::model::Table> {
+        blocks.iter().find_map(|b| match b {
+            Block::Table(t) => Some(t),
+            Block::Paragraph(_) => None,
+        })
+    }
+
+    #[test]
+    fn a_table_offset_is_stored_one_twip_high() {
+        let bytes = include_bytes!("../../tests/fixtures/cases/float-table-page-offset/input.docx");
+        let doc = crate::docx::parse_bytes(bytes, crate::RevisionView::Final).unwrap();
+        let table = first_table(&doc.sections[0].blocks).unwrap();
+        let offset = table.position.as_ref().map(|p| p.h_position);
+        assert_eq!(offset, Some(HorizontalPosition::Offset(420.0 - 0.05)));
+    }
+
     /// victorian_universal_design_policy's page-bottom footer box (effectExtent
     /// b=0.95pt) ends 0.95pt above the page edge in Word's export.
     #[test]

@@ -316,8 +316,11 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
             Some("outside") => HorizontalPosition::AlignOutside,
             Some(_) => HorizontalPosition::AlignLeft,
             None => {
-                let offset = twips_attr(tblp, "tblpX").unwrap_or(0.0);
-                HorizontalPosition::Offset(offset)
+                // Word stores a tblpX one twip too high, as it does a tblpY
+                // (`FloatingTablePos::resolve`): float-table-page-offset's 8400
+                // puts the text at 1701 device px, not 1701.6 rounded up.
+                let offset = twips_attr(tblp, "tblpX").filter(|x| *x != 0.0);
+                HorizontalPosition::Offset(offset.map_or(0.0, |x| x - 0.05))
             }
         };
         let top_from_text = twips_attr(tblp, "topFromText").unwrap_or(0.0);
