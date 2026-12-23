@@ -205,9 +205,7 @@ Ordered roughly by expected gain. Corpus counts are clean documents.
    anchor paragraph (5 documents). Related, from the cyprus probes: an anchor
    paragraph *with text* and a no-room float keeps its text beside the float
    in ours; Word moves it below (probe: text baseline 208.30 under a float
-   ending at 199.1, ours 94.4). And sample500kB's paragraph-relative AlignTop
-   picture resolves to the margin top while its anchor flows 146pt lower;
-   Word moves both to the next page (`1e35456d` leaves that case alone).
+   ending at 199.1, ours 94.4).
 3. The space squeeze judges a hyphen piece ("(MCL-" of
    "(MCL-LEASECLAUSE-06)", uk_commercial footnote 10) as a word; Word wraps
    it, maybe judging the whole word's midpoint. Probe before changing.
@@ -281,8 +279,7 @@ Ordered roughly by expected gain. Corpus counts are clean documents.
     vertical squash (6 Mac references).
 
 **Lowest fixtures** (J from baselines.json 2026-12-19; scraped/ unless noted;
-blockers in roadmap.md): sample500kB 13.1 (fonts),
-cases/deleted-cell-opens-markup-pane@markup 25.8,
+blockers in roadmap.md): cases/deleted-cell-opens-markup-pane@markup 25.8,
 slovak_pedagogical_practice_agreement 27.2 (header rules, Korinna BT),
 arabic_morocco_consumer_price_index 38.4,
 cases/horizontal-rule-among-text-own-line 38.8 (o:hr),

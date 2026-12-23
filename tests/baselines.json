@@ -13058,9 +13058,9 @@
     "a11y_text": 0.9384
   },
   "scraped/sample500kB": {
-    "jaccard": 0.131,
-    "ssim": 0.275,
-    "text_boundary": 0.3229,
+    "jaccard": 0.8803,
+    "ssim": 0.967,
+    "text_boundary": 1.0,
     "convert_ms": 18.3,
     "ua_fail": 3,
     "a11y_missing": 0,

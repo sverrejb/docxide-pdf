@@ -443,7 +443,8 @@ between lines. Open:
   squeeze of （ ） 、 keeps it, yet Word does squeeze the 「す。）」 line
   above (both kept under a plain `lines` grid). Turning the pull off for
   the grid broke the second line; probe what separates them.
-- **sample500kB (13.0)**: Word online draws "DejaVu Sans" in Sylfaen and
+- **DejaVu Sans / Open Sans not embedded** (sample500kB before its fonts were
+  embedded, 13.1): Word online draws "DejaVu Sans" in Sylfaen and
   "Open Sans" in Segoe UI, by name: charset 00/01, family roman/swiss/auto and
   removing Open Sans' altName Arial change nothing (probes 2026-10-27). Needs
   Sylfaen and Segoe UI in the assets; DejaVu Sans in ~/Library/Fonts wins
@@ -452,8 +453,7 @@ between lines. Open:
   alone moves no fixture (A/B 2026-11-08). FOLLOW-UP: decide whether to treat
   fonts Word online lacks (DejaVu, Open Sans) as missing even when installed,
   and find Word's rule for which names fall to Sylfaen (also "Helvetica
-  Neue"). Its page-4 picture sits lower than Word's because our text above
-  runs seven lines longer.
+  Neue"). `fonts/missing_font_substitution` still has an "Open Sans;Arial" row.
 - **air_pollution (86.8)**: dot leaders after text start 3.1pt left of
   Word's, one dot more per leader (p1 y 579 "územie: " 315.0 vs 318.1, y 599
   "čislo: " 219.0 vs 222.1; both end at 516). Word's dots end on the stop
@@ -997,8 +997,6 @@ Open queue from the large-corpus and focus-fixture rounds:
   Unverified against Word.
 - Header flow (and `textbox_span`) reserves `height_pt` for TopAndBottom
   textboxes while the body uses `textbox_height`.
-- Word puts the anchor's own line box below a no-strip float (sample500kB p4:
-  Word gap 67.7pt, ours 51.8pt).
 - pendulum: Word places the 144pt-tall images on pages 2 and 6 14.8pt higher
   than the others despite identical `posOffset=0`.
 - Look-back wrapping beyond the paragraph directly before an anchor needs a
@@ -1263,8 +1261,10 @@ Backlog:
   (issue #138), honouring `w:autoHyphenation` only when switched on.
 - **Embedded-font references** (issue #139, 2026-10-30): Word online can use
   fonts embedded in the docx (case8's Feb 2026 reference draws Press Start 2P
-  as `___WRD_EMBED_SUB_1437`), but nothing embedded survives
-  `tools/word_export.py --preset online`: 楷体_GB2312 full or subset, under
+  as `___WRD_EMBED_SUB_1437`), and whole Latin fonts survive
+  `tools/word_export.py --preset online` (sample500kB embeds DejaVu Sans and
+  Open Sans, 2026-12-23; all-0xAA fontKey, and the .rels part needs a content
+  type). Failed there on 2026-10-30: 楷体_GB2312 full or subset, under
   either name, and even case8's Press Start bytes in another document all
   fell back to YaHei; case8 itself now hangs Word (its fontTable rels list
   rId20 four times). `--preset print` does use them. Next step: export
@@ -1521,7 +1521,7 @@ All are meant to keep output identical unless the entry says otherwise.
 - Text boundary (`tests/common/text_boundary.rs`): since 2026-11-09 our
   fragments join the line of the nearest Word fragment within 3pt and lines
   pair by longest common subsequence; open: a page shifted by reflow above
-  (sample500kB p1, 18pt) lands on whichever Word lines sit at its tops. 40
+  (18pt in one case) lands on whichever Word lines sit at its tops. 40
   fixtures (mostly cases/ accepted visual-only, e.g. through-picture-*,
   ul-trail-space-*, identical-parts-and-fonts) have no text_boundary/a11y
   baselines.
