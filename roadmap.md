@@ -518,10 +518,8 @@ between lines. Open:
     (m108r180: 242.78 against 237.53) where Word's is identical: the
     compat <15 box margin survives outside `left_float_indent`
     (`float_reach`, `autofit_overhang`, right alignment). Only that one
-    site takes the new gap; nested-float-no-spacer-inline and
-    nested-float-align-m15-right-* go through others and stay off.
-  - case158/159: the table x differs from Word's by ~0.05pt, enough to
-    land one 0.25pt grid step right (BodyNext 0.37pt right).
+    site takes the new gap; nested-float-no-spacer-inline
+    goes through others and stays off.
   - A centred line beside a float (leading-table-clear-trailing-clear) is
     0.125pt off Word either way: centring on the device grid.
   - Text left of a right-hand float is unprobed.
@@ -763,9 +761,7 @@ Open queue from the large-corpus and focus-fixture rounds:
   `current_focus/fundamentals.md` §2, probes 1–5). Left exact: RTL, East
   Asian text, text scaling, fallback glyphs, centred and right-aligned
   starts. Regressions from the 2026-10-30 merge still below their pre-merge
-  score (Jaccard points): nested-float-align-m15-center-* (−2.4) and -right-* (−1.7): the line
-  beside the inner float starts ~0.47pt right of Word (was ~0.3); case142
-  (−1). The 12 Quartz-produced references (case63/64,
+  score (Jaccard points): case142 (−1). The 12 Quartz-produced references (case63/64,
   door_air_cooling_unit_spec, missing_font_substitution, 8 vml-*) lose up to
   9.6: they place glyphs at exact positions; best-effort, not tuned for.
 
@@ -795,22 +791,29 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 - dutch_government_budget_letter: a borderless one-row table ~2pt short;
   an old +0.5pt/row fudge used to hide part of it.
-- **Text matrices Word starts inside a run** (2026-12-23): Word also begins a
-  new, stretched text matrix where a run switches between WinAnsi and CID
-  encoding (Vietnamese "M|ức") and around some punctuation and digits ("-",
-  "[", "“"); our glyphs drift on instead. That is most of the 14% of text
-  starts we draw off Word's grid (vietnamese_surveying_mapping_norms,
-  bush_fires_act_comparison). `tools/glyph_x_diff.py` measures it: 69.8% of
-  starts exact, 97% up to x = 75pt, 48-61% past 150pt.
-- **Text one device pixel (0.25pt) off** (2026-12-23, 8% of text starts): cells
-  of japanese_land_development_sign_form and traditional_skills_job_form
-  (every cell +0.25), later columns of autofit-saved-grid-absolute-plain-address
-  and autofit-pct-unsized-overflow, float-table-page-offset (+0.25). Not the
-  cell's own rounding: seven other ways to round origin, column, margin and
-  indent all fit 9113 cell lines worse than ours (95.1%).
-- **Drift inside a justified run with underlined or repeated spaces**:
-  underlined-space-compat14/15-*, repeated-spaces-justify-*, hyphen-squeeze-*
-  and numeric-suffix-* start where Word does and drift up to 0.4pt right.
+- **Text matrices Word starts inside a run** (2026-12-23): dashes are done; a
+  run switching between WinAnsi and CID encoding (Vietnamese "M|ức") and some
+  other punctuation and digits ("[", "“") also begin one, and our glyphs drift
+  on instead (vietnamese_surveying_mapping_norms, bush_fires_act_comparison).
+  Right-to-left words: only 3% of starts exact. `tools/glyph_x_diff.py`
+  measures it: 78.5% of starts exact, 98% up to x = 75pt, 59-64% past 300pt.
+- **Glyphs with a device advance of their own** (2026-12-23): about 165
+  glyph/size pairs are always one pixel off the 0.46 rounding rule in Word
+  (Times New Roman 12pt "G" 34.656 → 34, "F" 26.688 → 26, 10pt "T" 24.44 → 25;
+  Arial 11pt "g" 24.464 → 24; Calibri 11pt "w" 31.46 → 31, "A" 25.476 → 25,
+  "C" 23.45 → 24). Behind the drops of hyphen-opening-guillemet-wide, case112
+  and svg-pictures. Neither the fonts' hdmx tables nor FreeType's hinted
+  advances give these widths; a table would be per-glyph constants.
+- **Autofit column widths 0.6-3 device pixels off** (2026-12-23), so later
+  columns' text is too: autofit-saved-grid-absolute-plain-address (Word 5848
+  twips, ours 5851.55), autofit-pct-unsized-overflow, table-style-centered,
+  erasmus_plus, federal_procurement_terms, italian_project_proposal,
+  japanese_rirekisho, maine_criminal_history_record. No rounding of our widths
+  gives Word's.
+- **Right-aligned table in a text box** (text-box-table-widths, one sample):
+  Word does not move it by its right border's half band; we do (0.25pt left).
+- **Equation glyphs after the first**: Word adds up box widths rounded to
+  pixels, we round each glyph's exact place, so about 24% of starts are off.
 - Five references are desktop exports, on a 0.24pt grid (toc-placeholder,
   toc-section-page-labels, toc-table-cell-targets, toc-table-cell-target-moved,
   toc-table-of-figures-style), as are eight vml-group-nested*: re-export online.
