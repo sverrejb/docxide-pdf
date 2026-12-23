@@ -559,7 +559,7 @@ impl LineGridPositions {
 /// Each chunk's glyph x positions as Word's online export draws them
 /// (`glyph_grid`), for the chunks the rule is known for. Chunks set edge to
 /// edge or plain spaces apart share one grid, the line's exact positions,
-/// however justification stretches those spaces.
+/// however justification stretches or squeezes those spaces.
 /// `line_start` is the line's exact start and where Word lays it out: a
 /// sequence starting there moves by the whole pixels between the two.
 fn device_grid(
@@ -1623,8 +1623,7 @@ pub(super) fn render_paragraph_lines(
             && !line.rtl_paragraph
             && (line.right_region.is_none() || beside_float)
             && mixed.is_none()
-            && !is_char_justified
-            && extra_per_gap >= 0.0;
+            && !is_char_justified;
         let grid = if plain_line {
             device_grid(
                 line,
