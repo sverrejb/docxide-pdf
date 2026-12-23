@@ -1802,6 +1802,7 @@ pub(super) fn render_paragraph_lines(
 
                 if let Some(mb) = &chunk.math {
                     run.flush(content);
+                    let x = writer_text_x(x, page_width);
                     // Each glyph by its subset id at its own place; the font is
                     // set at 1pt and each glyph's size goes in its matrix. The
                     // rules join the line's decorations.
@@ -1896,11 +1897,21 @@ pub(super) fn render_paragraph_lines(
                 } else {
                     0.0
                 };
+                // Off the device grid, Word's right-to-left words each start a
+                // text matrix. Other lines are one, so the stretch where they
+                // start moves the whole line: a word inside follows by the
+                // glyph advances, and stretching each one overshoots
+                // (cjk_fullwidth_opener_breaks).
+                let text_x = if line.rtl_paragraph || chunk.rtl_glyphs {
+                    writer_text_x(x, page_width)
+                } else {
+                    x + drawn_x(line_start.0) - line_start.0
+                };
                 // Emboss/imprint move the face off the pen position, which
                 // keeps the gray copy (see TextShadow::relief).
                 let (fx, fy) = match chunk.text_shadow {
-                    Some(ref sh) if sh.relief => (x - sh.offset_x, cy - sh.offset_y),
-                    _ => (x, cy),
+                    Some(ref sh) if sh.relief => (text_x - sh.offset_x, cy - sh.offset_y),
+                    _ => (text_x, cy),
                 };
 
                 let char_extras = mixed
