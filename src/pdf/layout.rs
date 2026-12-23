@@ -4341,6 +4341,7 @@ pub(super) fn build_tabbed_line(
                                 char_w,
                                 (state.current_x * 4.0).round() as i64,
                                 (seg_start * 4.0).round() as i64,
+                                0.0,
                             )
                             .len()
                             .max(1),

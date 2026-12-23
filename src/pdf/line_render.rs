@@ -694,6 +694,7 @@ fn leader_grid(
     entries: &FastMap<&str, &FontEntry>,
     chunk_abs_x: &dyn Fn(usize, &WordChunk) -> f32,
     line_start: (f32, f32),
+    page_width: f32,
 ) -> Vec<Option<Vec<f32>>> {
     if line.chunks.iter().all(|c| c.leader.is_none()) {
         return Vec::new();
@@ -711,6 +712,7 @@ fn leader_grid(
                 entry.char_width_1000(ch) * chunk.font_size / 1000.0,
                 px(x),
                 px(x + chunk.width),
+                page_width,
             ))
         })
         .collect()
@@ -1632,7 +1634,13 @@ pub(super) fn render_paragraph_lines(
         } else {
             LineGridPositions::default()
         };
-        let leaders = leader_grid(line, &pdf_name_to_entry, &chunk_abs_x, line_start);
+        let leaders = leader_grid(
+            line,
+            &pdf_name_to_entry,
+            &chunk_abs_x,
+            line_start,
+            page_width,
+        );
         let gradient_group = gradient_groups(&line.chunks);
         let mut gradient_patterns: Vec<Option<String>> = vec![None; line.chunks.len()];
 

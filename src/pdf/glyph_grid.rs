@@ -128,9 +128,16 @@ pub(super) fn drawn_positions(
 /// glyph advances by its own device width, and the glyphs sit on the page's
 /// grid of that pitch counted from x = 0. Every slot that starts at or after
 /// the tab's start and ends by the tab's end (both device px) gets one, so
-/// the leader is flush with neither end of the gap.
-pub(super) fn leader_positions(advance: f32, start_px: i64, end_px: i64) -> Vec<f32> {
-    const PHASE_PT: f64 = 0.025;
+/// the leader is flush with neither end of the gap. Word writes them 32 at a
+/// time, each batch from its own stretched start (1146 full batches in the
+/// fixtures' references).
+pub(super) fn leader_positions(
+    advance: f32,
+    start_px: i64,
+    end_px: i64,
+    page_width: f32,
+) -> Vec<f32> {
+    const BATCH: i64 = 32;
     let pitch = device_advance(&GridGlyph {
         advance,
         apart: 0.0,
@@ -144,7 +151,11 @@ pub(super) fn leader_positions(advance: f32, start_px: i64, end_px: i64) -> Vec<
     let first = start_px.div_euclid(pitch) + i64::from(start_px.rem_euclid(pitch) != 0);
     let last = end_px.div_euclid(pitch);
     (first..last)
-        .map(|k| ((k * pitch) as f64 / PX_PER_PT + PHASE_PT) as f32)
+        .map(|k| {
+            let into_batch = (k - first) % BATCH;
+            let pt = |slot: i64| ((slot * pitch) as f64 / PX_PER_PT) as f32;
+            writer_text_x(pt(k - into_batch), page_width) + pt(into_batch)
+        })
         .collect()
 }
 
@@ -236,8 +247,9 @@ mod tests {
         let mut g = run(&[w; 40], 12.0);
         g[20].run_start = true;
         let drawn: Vec<_> = drawn_positions(72.0, 72.0, 612.0, &g).collect();
-        // 20 glyphs on: 72 + 106.5pt on the grid, stretched by 0.075pt.
-        assert!((drawn[20] - 178.575).abs() < 1e-3, "{}", drawn[20]);
+        // 20 glyphs on, 425 px (the exact 426.1 less the pixel the steps may
+        // lag): 72 + 106.25pt on the grid, stretched by 0.075pt.
+        assert!((drawn[20] - 178.325).abs() < 1e-3, "{}", drawn[20]);
         assert!(drawn[19] < drawn[20]);
     }
 
@@ -281,16 +293,21 @@ mod tests {
     fn leader_fills_the_page_grid_slots_inside_the_tab() {
         // Arial 10 "_" (5.56pt) draws at a 22 px pitch: a signature line from
         // the margin (283.6 px) to a stop at 214.9pt, 26 glyphs from 71.5pt.
-        let xs = leader_positions(5.5615, 284, 860);
+        let xs = leader_positions(5.5615, 284, 860, 612.0);
         assert_eq!(xs.len(), 26);
         assert!((xs[0] - 71.525).abs() < 1e-4);
         assert!((xs[25] - (71.525 + 25.0 * 5.5)).abs() < 1e-3);
         // Arial 10 "." (11.12 px → 11): a slot starting on the tab start counts.
-        assert_eq!(leader_positions(2.78, 11 * 30, 11 * 31).len(), 1);
-        assert!(leader_positions(2.78, 11 * 30 + 1, 11 * 31).is_empty());
+        assert_eq!(leader_positions(2.78, 11 * 30, 11 * 31, 612.0).len(), 1);
+        assert!(leader_positions(2.78, 11 * 30 + 1, 11 * 31, 612.0).is_empty());
         // A gap narrower than the glyph holds one when the rounded pitch fits:
         // Arial 10 "_" from a 71.5pt margin to a stop 5.4pt on (308 px).
-        assert_eq!(leader_positions(5.5615, 286, 308), [71.525]);
-        assert!(leader_positions(5.5615, 286, 307).is_empty());
+        assert_eq!(leader_positions(5.5615, 286, 308, 612.0), [71.525]);
+        assert!(leader_positions(5.5615, 286, 307, 612.0).is_empty());
+        // case10's dots: batches of 32 start at 154.08, 266.10 and 378.15.
+        let xs = leader_positions(3.5, 616, 616 + 93 * 14, 612.0);
+        for (i, x) in [(0, 154.08), (31, 262.58), (32, 266.1), (64, 378.15)] {
+            assert!((xs[i] - x).abs() < 0.006, "{i}: {}", xs[i]);
+        }
     }
 }
