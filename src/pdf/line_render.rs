@@ -589,18 +589,14 @@ fn device_grid(
             // text set before it: all of it at a right stop, half at a centre
             // one (leading-tab-*: 1725 - 439 px and 1004 - 439 / 2 px).
             let first = &line.chunks[first];
-            let (stop, before) = match first.aligned_tab {
-                Some((stop, TabAlignment::Center)) => {
-                    let half = stop - first.x_offset;
-                    (x0 + half, (quarter_pt(half * 2.0) * 2.0).floor() / 4.0)
-                }
-                Some((stop, _)) => {
-                    let width = stop - first.x_offset;
-                    (x0 + width, quarter_pt(width))
-                }
-                None => (x0, 0.0),
+            let before = first
+                .aligned_tab
+                .map_or(0.0, |(stop, _)| stop - first.x_offset);
+            let before_px = match first.aligned_tab {
+                Some((_, TabAlignment::Center)) => (quarter_pt(before * 2.0) * 2.0).floor() / 4.0,
+                _ => quarter_pt(before),
             };
-            quarter_pt(column_left) + quarter_pt(stop - column_left) - before
+            quarter_pt(column_left) + quarter_pt(x0 + before - column_left) - before_px
         };
         let base = out.positions.len();
         out.positions
@@ -622,8 +618,8 @@ fn device_grid(
     // (chunk, its first glyph in `seq`)
     let mut members: Vec<(usize, usize)> = Vec::new();
     let mut x0 = 0.0;
-    // The previous chunk when it is in `seq`.
-    let mut prev: Option<usize> = None;
+    // The previous chunk when it is in `seq`, and its x.
+    let mut prev: Option<(usize, f32)> = None;
     // Underlined spaces since `prev`: text-less chunks, the same glyphs to Word.
     let mut bridged = 0;
     // The last glyph that is not a space.
@@ -653,16 +649,17 @@ fn device_grid(
         // layout, the same for every space between them.
         // A note's reference mark is set at its exact place, whatever the text
         // before it lost to the grid (case18, slovak_fuel_pricing_report).
-        let joined = prev.filter(|_| chunk.note().is_none()).and_then(|p| {
+        let joined = prev.filter(|_| chunk.note().is_none()).and_then(|(p, px)| {
             let pc = &line.chunks[p];
             let natural = chunk.x_offset - pc.x_offset - pc.width;
-            let gap = x - chunk_abs_x(p, pc) - pc.width;
+            let gap = x - px - pc.width;
             if gap.abs() < 0.01 {
                 return Some((0, 0.0, 0.0));
             }
-            let n = match bridged {
-                0 => chunk.preceding_spaces,
-                _ => bridged,
+            let n = if bridged > 0 {
+                bridged
+            } else {
+                chunk.preceding_spaces
             };
             let sw = natural / n as f32;
             let stretch = (gap - natural) / n as f32;
@@ -679,7 +676,7 @@ fn device_grid(
         });
         bridged = 0;
         let new_run = match (joined, prev) {
-            (Some((n, sw, stretch)), Some(p)) => {
+            (Some((n, sw, stretch)), Some((p, _))) => {
                 let pc = &line.chunks[p];
                 let shaped = line.shaped_kerning
                     && pc.kern
@@ -719,7 +716,7 @@ fn device_grid(
                 run_start: (j == 0 && new_run) || beside_dash || chunk.source_starts.contains(&j),
             }
         }));
-        prev = Some(i);
+        prev = Some((i, x));
     }
     flush(line, x0, &mut seq, &mut members, &mut out);
     out
@@ -1205,15 +1202,12 @@ pub(super) fn render_paragraph_lines(
             };
         // Word lays a line out from its frame or margin, left indent and
         // first-line indent each rounded to device pixels on their own
-        // (paragraph-offset-frame-*: 261 − 284 + 312 px, not 289.6 → 290).
+        // (paragraph-offset-frame-*: 261 − 284 + 312 px, not 289.6 → 290);
+        // left and hanging indent are one distance.
         let px = quarter_pt;
         let column_left = base_margin - indent_left;
-        let laid_out_margin = px(column_left)
-            + if shift > 0.0 {
-                px(indent_left - shift)
-            } else {
-                px(indent_left) + px(-shift)
-            };
+        let laid_out_margin =
+            px(column_left) + px(indent_left - shift.max(0.0)) + px((-shift).max(0.0));
 
         // §17.6.8 margin line number: every counted body line advances the
         // page's counter; numbers are right-aligned in the page margin at the
@@ -2904,9 +2898,9 @@ mod tests {
         );
     }
 
-    /// The drawn x of each chunk of `chunks` (text, x, spaces before, underlined
-    /// space) in 10pt text on a Letter page, `stretch` on every space.
-    fn grid_starts(chunks: Vec<WordChunk>, stretch: f32, column_left: f32) -> Vec<Vec<f32>> {
+    /// The drawn x of each chunk's glyphs, from a 72pt margin on a Letter page,
+    /// with `stretch` on every space.
+    fn grid_starts(chunks: Vec<WordChunk>, stretch: f32) -> Vec<Vec<f32>> {
         let entry = FontEntry::stub();
         let entries = FastMap::from_iter([("F1", &entry)]);
         let line = TextLine {
@@ -2915,7 +2909,7 @@ mod tests {
         };
         let gaps = spaces_before_each(&line.chunks);
         let x = |i: usize, c: &WordChunk| 72.0 + c.x_offset + gaps[i] as f32 * stretch;
-        let grid = device_grid(&line, &entries, &x, (72.0, 72.0), column_left, 612.0);
+        let grid = device_grid(&line, &entries, &x, (72.0, 72.0), 72.0, 612.0);
         (0..line.chunks.len())
             .map(|i| grid.get(i).unwrap_or_default().to_vec())
             .collect()
@@ -2937,22 +2931,18 @@ mod tests {
         let a = word("ab", 0.0);
         let end = a.width;
         for stretch in [0.0, 1.3, -0.4] {
-            let plain = grid_starts(vec![a.clone(), word("cd", end + space)], stretch, 72.0);
+            let plain = grid_starts(vec![a.clone(), word("cd", end + space)], stretch);
             let bridge = WordChunk {
                 word_space_bridge: true,
                 ..WordChunk::blank("F1".into(), 10.0, end, space)
             };
-            let underlined = grid_starts(
-                vec![a.clone(), bridge, word("cd", end + space)],
-                stretch,
-                72.0,
-            );
+            let underlined = grid_starts(vec![a.clone(), bridge, word("cd", end + space)], stretch);
             assert_eq!(plain[1], underlined[2], "{stretch}");
         }
         // Two typed spaces, each stretched: rounded one by one, not as a pair.
         let mut second = word("cd", end + 2.0 * space);
         second.preceding_spaces = 2;
-        let two = grid_starts(vec![a.clone(), second], 1.3, 72.0);
+        let two = grid_starts(vec![a.clone(), second], 1.3);
         let px = |v: f32| (v * 4.0).round();
         let word_px = px(two[0][1] - 72.025) + px(a.width / 2.0);
         assert_eq!(
@@ -2973,7 +2963,7 @@ mod tests {
             footnote_id: note,
             ..word("1", 50.3)
         };
-        let start = |note| grid_starts(vec![before.clone(), mark(note)], 0.0, 72.0)[1][0];
+        let start = |note| grid_starts(vec![before.clone(), mark(note)], 0.0)[1][0];
         assert!(start(None) < start(Some(1)));
         assert_eq!(start(Some(1)), writer_text_x(quarter_pt(122.3), 612.0));
     }
@@ -2985,7 +2975,7 @@ mod tests {
             (writer_text_x(device, 612.0) - x).abs() < 1e-3
         };
         let far = 400.0;
-        let xs = &grid_starts(vec![word("a", 0.0), word("ab--cd", far)], 0.0, 72.0)[1];
+        let xs = &grid_starts(vec![word("a", 0.0), word("ab--cd", far)], 0.0)[1];
         // The first dash and the letter after the last start on the grid; the
         // second dash follows the first.
         assert!(on_grid(xs[0]) && on_grid(xs[2]) && on_grid(xs[4]), "{xs:?}");
@@ -3030,7 +3020,7 @@ mod tests {
                 aligned_tab: Some((stop, alignment)),
                 ..word("ab", stop - before)
             };
-            let xs = grid_starts(vec![chunk], 0.0, 72.0);
+            let xs = grid_starts(vec![chunk], 0.0);
             assert_eq!(xs[0][0], writer_text_x(px / 4.0, 612.0));
         }
     }

@@ -329,10 +329,13 @@ impl Table {
     /// that edge at the margin of a right-aligned one
     /// (nested-float-align-m15-right-*).
     pub fn float_past_edge(&self) -> f32 {
-        let band = self
-            .last_cell_of_first_row()
-            .map_or(0.0, |c| c.borders.right.band());
+        let band = self.right_band();
         if band > 0.0 { band / 2.0 } else { 0.75 }
+    }
+
+    pub fn right_band(&self) -> f32 {
+        self.last_cell_of_first_row()
+            .map_or(0.0, |c| c.borders.right.band())
     }
 
     /// The left margin of the first row's first cell, its own or the table's:

@@ -1559,10 +1559,12 @@ impl FloatingTablePos {
             "margin" => HRelativeFrom::Margin,
             _ => HRelativeFrom::Column,
         };
+        let width = table.col_widths.iter().sum();
+        let span = table::word2013_span(table, width, ctx.compat_mode);
         let x = resolve_h_position(
             h_relative_from,
             &h_position,
-            table.col_widths.iter().sum::<f32>().into(),
+            span,
             sp,
             col_x,
             col_w,
@@ -1577,18 +1579,10 @@ impl FloatingTablePos {
         // inline tables' first-column text at the same x).
         // A right-aligned one mirrors it: its last cell's text ends at the
         // margin and its border a cell margin past (case40, case45).
-        use crate::model::{
-            HorizontalPosition::{AlignCenter, AlignRight, Offset},
-            TableAlignment,
-        };
-        let edge = match h_position {
-            AlignRight => TableAlignment::Right,
-            AlignCenter => TableAlignment::Center,
-            _ => TableAlignment::Left,
-        };
+        use crate::model::HorizontalPosition::{AlignRight, Offset};
         let x = match h_position {
-            _ if ctx.compat_mode >= 15 => x + table::word2013_border_shift(table, edge),
-            Offset(_) => x - table.first_cell_left_margin(),
+            Offset(_) if ctx.compat_mode < 15 => x - table.first_cell_left_margin(),
+            Offset(_) => x + span.before,
             AlignRight => x + table.float_box_right_margin(ctx.compat_mode),
             _ => x,
         };
@@ -1927,29 +1921,25 @@ mod tests {
         assert_eq!((x(1), x(2)), (504.0, 0.0));
     }
 
-    /// The device pixels Word 2013+ moves a table for its borders: half a band
-    /// in at the edge it aligns to, 0.75pt at a float's borderless right edge.
+    /// Word 2013+ aligns a table with half its border bands (in device pixels
+    /// here), or 0.75pt past a float's borderless right edge.
     #[test]
     fn aligned_tables_keep_their_outer_edge_at_the_margin() {
-        use crate::model::TableAlignment::{Center, Left, Right};
-        let shifts = |bytes: &[u8], edges: &[crate::model::TableAlignment]| -> Vec<f32> {
+        let edges = |bytes: &[u8], compat: u32| {
             let doc = crate::docx::parse_bytes(bytes, crate::RevisionView::Final).unwrap();
             let outer = first_table(&doc.sections[0].blocks).unwrap();
-            let inner = first_table(&outer.rows[0].cells[0].content).unwrap_or(outer);
-            edges
-                .iter()
-                .map(|a| table::word2013_border_shift(inner, *a) * 4.0)
-                .collect()
+            let table = first_table(&outer.rows[0].cells[0].content).unwrap_or(outer);
+            let span = table::word2013_span(table, 100.0, compat);
+            (span.before * 4.0, span.after * 4.0)
         };
-        macro_rules! fixture {
-            ($name:literal) => {
-                include_bytes!(concat!("../../tests/fixtures/", $name, "/input.docx"))
-            };
-        }
-        let bordered = fixture!("cases/inside-outside-alignment-hf");
-        assert_eq!(shifts(bordered, &[Left, Center, Right]), [1.0, 0.0, -1.0]);
-        let bare = fixture!("cases/nested-float-align-m15-right-o0-i0");
-        assert_eq!(shifts(bare, &[Left, Center, Right]), [0.0, -1.5, -3.0]);
+        let bordered =
+            include_bytes!("../../tests/fixtures/cases/inside-outside-alignment-hf/input.docx");
+        assert_eq!(edges(bordered, 15), (1.0, 1.0));
+        assert_eq!(edges(bordered, 14), (0.0, 0.0));
+        let bare = include_bytes!(
+            "../../tests/fixtures/cases/nested-float-align-m15-right-o0-i0/input.docx"
+        );
+        assert_eq!(edges(bare, 15), (0.0, 3.0));
     }
 
     fn first_table(blocks: &[Block]) -> Option<&crate::model::Table> {
