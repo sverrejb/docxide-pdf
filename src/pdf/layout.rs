@@ -78,12 +78,11 @@ pub(super) fn char_justify_gaps(
     }
 }
 
-/// Word's justification of a line mixing Latin and East Asian text: the slack
+/// Word's justification of a line mixing Latin and East Asian text: the spaces
+/// take the slack first, up to a fixed share of the em each, and what is left
 /// spreads over every space and the gap after every East Asian character
-/// alike, each space getting a fixed 1/9 em on top, and Latin letters never
-/// spread (Word online probes 2026-10-28, issue #142: a 10pt line with 6
-/// spaces and 17 CJK gaps widens the spaces by 5.17pt and the gaps by
-/// 4.04pt; 12pt lines of 2–11 spaces and 2–24 gaps fit the same model within
+/// alike; Latin letters never spread (Word online probes 2026-10-28, issue
+/// #142, and 2026-12-25: 9-24pt lines with slack from 0.1 to 6 em fit within
 /// Word's quarter-point rounding). The gap before an East Asian character
 /// counts only after a Latin letter, and the line's last character has none.
 pub(super) struct MixedJustify {
@@ -92,12 +91,17 @@ pub(super) struct MixedJustify {
     points_before: Vec<usize>,
     /// The last chunk holding text: its final character gets no gap.
     last_text_chunk: usize,
-    extra: f32,
-    space_bonus: f32,
+    space_extra: f32,
+    gap_extra: f32,
 }
 
 impl MixedJustify {
-    pub(super) fn new(chunks: &[WordChunk], spaces_before: &[usize], slack: f32) -> Self {
+    pub(super) fn new(
+        chunks: &[WordChunk],
+        spaces_before: &[usize],
+        slack: f32,
+        space_share: f32,
+    ) -> Self {
         let last_text_chunk = chunks
             .iter()
             .rposition(|c| c.text.chars().any(|ch| !is_break_space(ch)))
@@ -113,29 +117,22 @@ impl MixedJustify {
         }
         points_before.push(points);
         let spaces = spaces_before.last().copied().unwrap_or(0) as f32;
-        let total = spaces + points as f32;
-        let bonus = chunks.first().map_or(0.0, |c| c.font_size / 9.0);
-        let (extra, space_bonus) = if total == 0.0 {
-            (0.0, 0.0)
-        } else if slack >= spaces * bonus {
-            ((slack - spaces * bonus) / total, bonus)
-        } else {
-            (0.0, slack / spaces.max(1.0))
-        };
+        let gaps = points as f32;
+        let bonus = chunks.first().map_or(0.0, |c| c.font_size * space_share);
+        let (space_extra, gap_extra) = mixed_extras(slack, spaces, gaps, bonus);
         Self {
             spaces_before: spaces_before.to_vec(),
             points_before,
             last_text_chunk,
-            extra,
-            space_bonus,
+            space_extra,
+            gap_extra,
         }
     }
 
     /// How far chunk `idx` moves right; past the last, the line's end.
     pub(super) fn offset_before(&self, idx: usize) -> f32 {
         let at = |v: &[usize]| v.get(idx).or(v.last()).copied().unwrap_or(0) as f32;
-        at(&self.spaces_before) * (self.extra + self.space_bonus)
-            + at(&self.points_before) * self.extra
+        at(&self.spaces_before) * self.space_extra + at(&self.points_before) * self.gap_extra
     }
 
     /// Extra advance after each character of chunk `idx`, if any widens.
@@ -144,10 +141,20 @@ impl MixedJustify {
         points.iter().any(|p| *p).then(|| {
             points
                 .into_iter()
-                .map(|p| if p { self.extra } else { 0.0 })
+                .map(|p| if p { self.gap_extra } else { 0.0 })
                 .collect()
         })
     }
+}
+
+/// What each space and each East Asian gap of a line widens by, `bonus` being
+/// the most a space takes alone (see `MixedJustify`).
+fn mixed_extras(slack: f32, spaces: f32, gaps: f32, bonus: f32) -> (f32, f32) {
+    if gaps == 0.0 || slack < spaces * bonus {
+        return (slack / spaces.max(1.0), 0.0);
+    }
+    let gap = (slack - spaces * bonus) / (spaces + gaps);
+    (bonus + gap, gap)
 }
 
 /// Per character of `text`, whether the gap after it is a justification
@@ -935,6 +942,8 @@ pub(super) struct TextLine {
     /// layout (`CjkLayout::ideograph_breaks`; probe: "Results 研究" spreads
     /// at the space alone).
     pub(super) space_justify: bool,
+    /// `CjkLayout::space_share`.
+    pub(super) space_share: f32,
     pub(super) total_width: f32,
     pub(super) ends_with_break: bool,
     pub(super) right_region: Option<RightRegion>,
@@ -1915,6 +1924,9 @@ pub(super) struct CjkLayout {
     /// `enableOpenTypeFeatures`: kerned text goes through Word's shaping path
     /// (see `TextLine::shaped_kerning`).
     pub(super) shaped_kerning: bool,
+    /// How many ems each space widens before justification touches the gaps of
+    /// East Asian text (see `MixedJustify`).
+    pub(super) space_share: f32,
     /// `Paragraph::break_words`.
     pub(super) break_words: bool,
     /// East Asian characters are break opportunities: from Word 2010 layout
@@ -3682,6 +3694,7 @@ fn finish_lines(lines: &mut [TextLine], cjk: &CjkLayout) {
         line.rtl_paragraph = cjk.bidi;
         line.shaped_kerning = cjk.shaped_kerning;
         line.space_justify = !cjk.ideograph_breaks;
+        line.space_share = cjk.space_share;
         if !cjk.expand_shift_return && line.ends_with_break {
             line.natural_width = true;
         }
@@ -4765,9 +4778,17 @@ mod tests {
             ul_trail_space: false,
             bidi: false,
             shaped_kerning: false,
+            space_share: 0.0,
             break_words: false,
             ideograph_breaks: true,
         }
+    }
+
+    #[test]
+    fn mixed_lines_widen_their_spaces_first() {
+        assert_eq!(mixed_extras(3.0, 3.0, 20.0, 2.0), (1.0, 0.0));
+        assert_eq!(mixed_extras(29.0, 3.0, 20.0, 2.0), (3.0, 1.0));
+        assert_eq!(mixed_extras(3.0, 3.0, 0.0, 0.5), (1.0, 0.0));
     }
 
     #[test]
@@ -4883,6 +4904,7 @@ mod tests {
                     line_reserve: 0.0,
                     bidi: false,
                     shaped_kerning: false,
+                    space_share: 0.0,
                     break_words: false,
                     ideograph_breaks: true,
                 },

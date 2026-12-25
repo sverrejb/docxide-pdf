@@ -341,6 +341,13 @@ impl RenderContext<'_> {
             ul_trail_space: self.ul_trail_space,
             bidi: para.bidi,
             shaped_kerning: self.open_type_features,
+            // Measured: 1/9 em in Word 2013's layout; before it 0.153 em, within
+            // 0.002 at 12, 16 and 24pt.
+            space_share: if self.compat_mode >= 15 {
+                1.0 / 9.0
+            } else {
+                0.153
+            },
             break_words: para.break_words,
             // ponytail: Word breaks at spaces whatever the language, but a word
             // glued across runs is not yet cut at the margin, which documents

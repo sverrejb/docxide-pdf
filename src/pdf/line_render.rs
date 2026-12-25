@@ -1333,6 +1333,7 @@ pub(super) fn render_paragraph_lines(
                     &line.chunks[..left_chunk_count],
                     &gaps_before,
                     eff_width - left_content_width,
+                    line.space_share,
                 )
             });
         let char_justify_gaps = if mixed.is_some() {
