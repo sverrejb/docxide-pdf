@@ -410,8 +410,8 @@
     "a11y_text": 1.0
   },
   "cases/behind-text-layer": {
-    "jaccard": 0.9721,
-    "ssim": 0.9906,
+    "jaccard": 0.9766,
+    "ssim": 0.992,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -1753,8 +1753,8 @@
     "a11y_text": 1.0
   },
   "cases/case22": {
-    "jaccard": 0.942,
-    "ssim": 0.9956,
+    "jaccard": 0.9436,
+    "ssim": 0.9961,
     "text_boundary": 1.0,
     "convert_ms": 9.5,
     "ua_fail": 2,
@@ -1795,8 +1795,8 @@
     "a11y_text": 1.0
   },
   "cases/case24": {
-    "jaccard": 0.9497,
-    "ssim": 0.9752,
+    "jaccard": 0.9553,
+    "ssim": 0.9789,
     "text_boundary": 1.0,
     "convert_ms": 12.2,
     "ua_fail": 2,
@@ -1806,8 +1806,8 @@
     "a11y_text": 1.0
   },
   "cases/case25": {
-    "jaccard": 0.9541,
-    "ssim": 0.9694,
+    "jaccard": 0.9984,
+    "ssim": 1.0,
     "text_boundary": 1.0,
     "convert_ms": 8.3,
     "ua_fail": 2,
@@ -1817,8 +1817,8 @@
     "a11y_text": 1.0
   },
   "cases/case26": {
-    "jaccard": 0.9888,
-    "ssim": 0.9959,
+    "jaccard": 0.9929,
+    "ssim": 0.9982,
     "text_boundary": 1.0,
     "convert_ms": 8.8,
     "ua_fail": 2,
@@ -2011,8 +2011,8 @@
     "a11y_text": 1.0
   },
   "cases/case42": {
-    "jaccard": 0.9484,
-    "ssim": 0.9588,
+    "jaccard": 0.9494,
+    "ssim": 0.9605,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -2418,8 +2418,8 @@
     "a11y_text": 1.0
   },
   "cases/case81": {
-    "jaccard": 0.9643,
-    "ssim": 0.9897,
+    "jaccard": 0.9649,
+    "ssim": 0.99,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -2428,8 +2428,8 @@
     "a11y_text": 1.0
   },
   "cases/case82": {
-    "jaccard": 0.9391,
-    "ssim": 0.9974,
+    "jaccard": 0.9415,
+    "ssim": 0.998,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -2438,8 +2438,8 @@
     "a11y_text": 1.0
   },
   "cases/case83": {
-    "jaccard": 0.8289,
-    "ssim": 0.9927,
+    "jaccard": 0.8339,
+    "ssim": 0.999,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -2468,8 +2468,8 @@
     "a11y_text": 1.0
   },
   "cases/case86": {
-    "jaccard": 0.9263,
-    "ssim": 0.9707,
+    "jaccard": 0.9293,
+    "ssim": 0.9759,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -2478,8 +2478,8 @@
     "a11y_text": 1.0
   },
   "cases/case87": {
-    "jaccard": 0.7562,
-    "ssim": 0.9603,
+    "jaccard": 0.7836,
+    "ssim": 1.0,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -4672,8 +4672,8 @@
     "a11y_text": 1.0
   },
   "cases/floating-table-line-reach": {
-    "jaccard": 0.9548,
-    "ssim": 0.9837,
+    "jaccard": 0.9709,
+    "ssim": 0.9915,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -4722,8 +4722,8 @@
     "a11y_text": 1.0
   },
   "cases/frame-continuous-columns": {
-    "jaccard": 0.9655,
-    "ssim": 0.9948,
+    "jaccard": 0.9746,
+    "ssim": 0.9987,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -4752,8 +4752,8 @@
     "a11y_text": 0.9805
   },
   "cases/frame-float-clearance-f0-y400-h400": {
-    "jaccard": 0.986,
-    "ssim": 0.9955,
+    "jaccard": 0.9961,
+    "ssim": 1.0,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -4762,8 +4762,8 @@
     "a11y_text": 0.9834
   },
   "cases/frame-float-clearance-f0-y400-h700": {
-    "jaccard": 0.986,
-    "ssim": 0.9955,
+    "jaccard": 0.9961,
+    "ssim": 1.0,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -4772,8 +4772,8 @@
     "a11y_text": 0.9834
   },
   "cases/frame-float-clearance-f1-y1000-h400": {
-    "jaccard": 0.986,
-    "ssim": 0.9953,
+    "jaccard": 0.9961,
+    "ssim": 1.0,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -4782,8 +4782,8 @@
     "a11y_text": 1.0
   },
   "cases/frame-float-clearance-f1-y1000-h700": {
-    "jaccard": 0.986,
-    "ssim": 0.9953,
+    "jaccard": 0.9961,
+    "ssim": 1.0,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -4792,8 +4792,8 @@
     "a11y_text": 1.0
   },
   "cases/frame-float-clearance-f1-y400-h400": {
-    "jaccard": 0.9859,
-    "ssim": 0.9957,
+    "jaccard": 0.9961,
+    "ssim": 1.0,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -4802,8 +4802,8 @@
     "a11y_text": 1.0
   },
   "cases/frame-float-clearance-f1-y400-h700": {
-    "jaccard": 0.9859,
-    "ssim": 0.9954,
+    "jaccard": 0.9961,
+    "ssim": 1.0,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -4812,8 +4812,8 @@
     "a11y_text": 1.0
   },
   "cases/frame-float-clearance-f1-y700-h400": {
-    "jaccard": 0.986,
-    "ssim": 0.9954,
+    "jaccard": 0.9961,
+    "ssim": 1.0,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -4822,8 +4822,8 @@
     "a11y_text": 1.0
   },
   "cases/frame-float-clearance-f1-y700-h700": {
-    "jaccard": 0.986,
-    "ssim": 0.9953,
+    "jaccard": 0.9961,
+    "ssim": 1.0,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -4852,8 +4852,8 @@
     "a11y_text": 0.9773
   },
   "cases/frame-moves-exact-height": {
-    "jaccard": 0.8161,
-    "ssim": 0.9303,
+    "jaccard": 0.9811,
+    "ssim": 0.9993,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -4862,8 +4862,8 @@
     "a11y_text": 0.9456
   },
   "cases/frame-moves-no-offset": {
-    "jaccard": 0.8156,
-    "ssim": 0.9301,
+    "jaccard": 0.9816,
+    "ssim": 0.9995,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -4902,8 +4902,8 @@
     "a11y_text": 0.957
   },
   "cases/frame-not-beside-height": {
-    "jaccard": 0.7915,
-    "ssim": 0.9295,
+    "jaccard": 0.9462,
+    "ssim": 1.0,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -5022,8 +5022,8 @@
     "a11y_text": 1.0
   },
   "cases/header-anchor-line-and-wrapped-height": {
-    "jaccard": 0.9404,
-    "ssim": 0.9803,
+    "jaccard": 0.9412,
+    "ssim": 0.9805,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -5192,8 +5192,8 @@
     "a11y_text": 1.0
   },
   "cases/hf-floating-table-band": {
-    "jaccard": 0.9427,
-    "ssim": 0.9747,
+    "jaccard": 0.9458,
+    "ssim": 0.9763,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -5202,8 +5202,8 @@
     "a11y_text": 1.0
   },
   "cases/hf-floating-table-band-flow": {
-    "jaccard": 0.9275,
-    "ssim": 0.9735,
+    "jaccard": 0.9315,
+    "ssim": 0.9752,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -5232,8 +5232,8 @@
     "a11y_text": 1.0
   },
   "cases/hidden-paragraph-mark-style-separator": {
-    "jaccard": 0.9775,
-    "ssim": 0.9851,
+    "jaccard": 0.9978,
+    "ssim": 0.9999,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -5794,8 +5794,8 @@
     "a11y_text": 1.0
   },
   "cases/inside-outside-alignment-hf": {
-    "jaccard": 0.9717,
-    "ssim": 0.9798,
+    "jaccard": 0.9827,
+    "ssim": 0.985,
     "text_boundary": 0.9821,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -5804,8 +5804,8 @@
     "a11y_text": 1.0
   },
   "cases/inside-outside-alignment-mirror": {
-    "jaccard": 0.9642,
-    "ssim": 0.9708,
+    "jaccard": 0.9678,
+    "ssim": 0.9733,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -5814,8 +5814,8 @@
     "a11y_text": 0.9757
   },
   "cases/inside-outside-alignment-plain": {
-    "jaccard": 0.9582,
-    "ssim": 0.966,
+    "jaccard": 0.9625,
+    "ssim": 0.9689,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -5824,8 +5824,8 @@
     "a11y_text": 0.9757
   },
   "cases/inside-outside-alignment-start": {
-    "jaccard": 0.9582,
-    "ssim": 0.966,
+    "jaccard": 0.9625,
+    "ssim": 0.9689,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -6713,8 +6713,8 @@
     "a11y_text": 1.0
   },
   "cases/nbsp-space-multiple-spaces": {
-    "jaccard": 0.9778,
-    "ssim": 0.9891,
+    "jaccard": 0.9959,
+    "ssim": 1.0,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -8639,8 +8639,8 @@
     "a11y_text": 1.0
   },
   "cases/section-first-page-anchored-picture": {
-    "jaccard": 0.778,
-    "ssim": 0.9091,
+    "jaccard": 0.9257,
+    "ssim": 0.976,
     "text_boundary": 0.974,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -8649,8 +8649,8 @@
     "a11y_text": 1.0
   },
   "cases/section-first-page-column-stays": {
-    "jaccard": 0.8186,
-    "ssim": 0.9336,
+    "jaccard": 0.9678,
+    "ssim": 0.9988,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -8659,8 +8659,8 @@
     "a11y_text": 1.0
   },
   "cases/section-first-page-floating-table": {
-    "jaccard": 0.7128,
-    "ssim": 0.9322,
+    "jaccard": 0.8327,
+    "ssim": 0.9999,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -8669,8 +8669,8 @@
     "a11y_text": 1.0
   },
   "cases/section-first-page-floating-table-stays": {
-    "jaccard": 0.8172,
-    "ssim": 0.9315,
+    "jaccard": 0.9818,
+    "ssim": 1.0,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -8679,8 +8679,8 @@
     "a11y_text": 1.0
   },
   "cases/section-first-page-frame-stays": {
-    "jaccard": 0.7997,
-    "ssim": 0.9184,
+    "jaccard": 0.9604,
+    "ssim": 0.9865,
     "text_boundary": 0.9866,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -8689,8 +8689,8 @@
     "a11y_text": 1.0
   },
   "cases/section-first-page-inline-picture": {
-    "jaccard": 0.8379,
-    "ssim": 0.9345,
+    "jaccard": 0.9781,
+    "ssim": 1.0,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -8699,8 +8699,8 @@
     "a11y_text": 1.0
   },
   "cases/section-first-page-owned-break": {
-    "jaccard": 0.8401,
-    "ssim": 0.9353,
+    "jaccard": 0.9902,
+    "ssim": 0.999,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -8709,8 +8709,8 @@
     "a11y_text": 1.0
   },
   "cases/section-first-page-paragraph-moves": {
-    "jaccard": 0.8107,
-    "ssim": 0.9317,
+    "jaccard": 0.9695,
+    "ssim": 1.0,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -8719,8 +8719,8 @@
     "a11y_text": 1.0
   },
   "cases/section-first-page-table-fits": {
-    "jaccard": 0.8188,
-    "ssim": 0.9322,
+    "jaccard": 0.983,
+    "ssim": 0.9999,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -8729,8 +8729,8 @@
     "a11y_text": 1.0
   },
   "cases/section-first-page-table-moves": {
-    "jaccard": 0.7424,
-    "ssim": 0.9272,
+    "jaccard": 0.8695,
+    "ssim": 0.9952,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -8739,8 +8739,8 @@
     "a11y_text": 1.0
   },
   "cases/section-first-page-textbox": {
-    "jaccard": 0.7262,
-    "ssim": 0.8847,
+    "jaccard": 0.8593,
+    "ssim": 0.9483,
     "text_boundary": 0.9801,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -8749,8 +8749,8 @@
     "a11y_text": 1.0
   },
   "cases/section-first-page-two-columns": {
-    "jaccard": 0.8013,
-    "ssim": 0.9239,
+    "jaccard": 0.9672,
+    "ssim": 0.9988,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -8859,8 +8859,8 @@
     "a11y_text": 1.0
   },
   "cases/seq-heading-reset": {
-    "jaccard": 0.9068,
-    "ssim": 0.9762,
+    "jaccard": 0.908,
+    "ssim": 0.9776,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -10079,8 +10079,8 @@
     "a11y_text": 1.0
   },
   "cases/textbox-vertical-text": {
-    "jaccard": 0.9244,
-    "ssim": 0.9697,
+    "jaccard": 0.9289,
+    "ssim": 0.9723,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -10089,8 +10089,8 @@
     "a11y_text": 1.0
   },
   "cases/textbox-wrap-beside": {
-    "jaccard": 0.9855,
-    "ssim": 0.9906,
+    "jaccard": 0.9873,
+    "ssim": 0.9918,
     "text_boundary": 0.9985,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -10119,8 +10119,8 @@
     "a11y_text": 1.0
   },
   "cases/through-picture-band": {
-    "jaccard": 0.9869,
-    "ssim": 0.9892,
+    "jaccard": 0.9891,
+    "ssim": 0.9923,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -10129,8 +10129,8 @@
     "a11y_text": 1.0
   },
   "cases/through-picture-columns": {
-    "jaccard": 0.9897,
-    "ssim": 0.9964,
+    "jaccard": 0.9919,
+    "ssim": 0.9975,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -10139,8 +10139,8 @@
     "a11y_text": 1.0
   },
   "cases/through-picture-moves": {
-    "jaccard": 0.9955,
-    "ssim": 0.9976,
+    "jaccard": 0.9973,
+    "ssim": 0.9985,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -10149,8 +10149,8 @@
     "a11y_text": 1.0
   },
   "cases/through-picture-wide-polygon": {
-    "jaccard": 0.9899,
-    "ssim": 0.9971,
+    "jaccard": 0.9918,
+    "ssim": 0.998,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -10413,8 +10413,8 @@
     "a11y_text": 1.0
   },
   "cases/ul-trail-space-on": {
-    "jaccard": 0.9251,
-    "ssim": 0.9552,
+    "jaccard": 0.9462,
+    "ssim": 0.9755,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -10899,8 +10899,8 @@
     "a11y_text": 1.0
   },
   "cases/wrap-earlier-float-square": {
-    "jaccard": 0.9836,
-    "ssim": 0.9803,
+    "jaccard": 0.9877,
+    "ssim": 0.987,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -11096,8 +11096,8 @@
     "a11y_text": 1.0
   },
   "scraped/CV": {
-    "jaccard": 0.9703,
-    "ssim": 0.9946,
+    "jaccard": 0.9706,
+    "ssim": 0.9949,
     "text_boundary": 0.6038,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -11106,8 +11106,8 @@
     "a11y_text": 1.0
   },
   "scraped/advocacy_initiative_newsletter_2013": {
-    "jaccard": 0.7941,
-    "ssim": 0.9475,
+    "jaccard": 0.7945,
+    "ssim": 0.9479,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11127,8 +11127,8 @@
     "a11y_text": 0.7585
   },
   "scraped/alamo_colleges_lease_agreement": {
-    "jaccard": 0.9357,
-    "ssim": 0.9778,
+    "jaccard": 0.9376,
+    "ssim": 0.9788,
     "text_boundary": 0.9964,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11157,8 +11157,8 @@
     "a11y_text": 0.985
   },
   "scraped/americas_counter_terrorism_agenda": {
-    "jaccard": 0.9624,
-    "ssim": 0.9867,
+    "jaccard": 0.9682,
+    "ssim": 0.9884,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 7,
@@ -11197,8 +11197,8 @@
     "a11y_text": 0.1717
   },
   "scraped/arabic_rice_benefits_article": {
-    "jaccard": 0.7751,
-    "ssim": 0.8735,
+    "jaccard": 0.798,
+    "ssim": 0.8905,
     "text_boundary": 0.0769,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11227,8 +11227,8 @@
     "a11y_text": 0.0543
   },
   "scraped/arizona_physical_education_standards": {
-    "jaccard": 0.8677,
-    "ssim": 0.9761,
+    "jaccard": 0.8688,
+    "ssim": 0.9771,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -11237,8 +11237,8 @@
     "a11y_text": 0.9969
   },
   "scraped/auditor_regulatory_report_template": {
-    "jaccard": 0.9073,
-    "ssim": 0.9574,
+    "jaccard": 0.9143,
+    "ssim": 0.9597,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11247,8 +11247,8 @@
     "a11y_text": 0.9879
   },
   "scraped/australian_higher_education_guidelines": {
-    "jaccard": 0.8576,
-    "ssim": 0.9042,
+    "jaccard": 0.8594,
+    "ssim": 0.9054,
     "text_boundary": 0.9926,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11267,8 +11267,8 @@
     "a11y_text": 1.0
   },
   "scraped/bahamas_sustainable_development_hosting": {
-    "jaccard": 0.9481,
-    "ssim": 0.973,
+    "jaccard": 0.9535,
+    "ssim": 0.9759,
     "text_boundary": 0.9429,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11277,8 +11277,8 @@
     "a11y_text": 1.0
   },
   "scraped/belgian_youth_program_certificate": {
-    "jaccard": 0.8862,
-    "ssim": 0.962,
+    "jaccard": 0.8884,
+    "ssim": 0.9638,
     "text_boundary": 1.0,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -11297,8 +11297,8 @@
     "a11y_text": 1.0
   },
   "scraped/boem_alaska_study_profile_template": {
-    "jaccard": 0.9524,
-    "ssim": 0.9852,
+    "jaccard": 0.9568,
+    "ssim": 0.9878,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11307,8 +11307,8 @@
     "a11y_text": 1.0
   },
   "scraped/bosch_software_ai_announcement": {
-    "jaccard": 0.942,
-    "ssim": 0.9898,
+    "jaccard": 0.9498,
+    "ssim": 0.9935,
     "text_boundary": 0.9672,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -11317,8 +11317,8 @@
     "a11y_text": 0.9972
   },
   "scraped/brazilian_logistics_study": {
-    "jaccard": 0.9133,
-    "ssim": 0.9706,
+    "jaccard": 0.9173,
+    "ssim": 0.9725,
     "text_boundary": 0.9939,
     "convert_ms": 744.0,
     "ua_fail": 3,
@@ -11348,8 +11348,8 @@
     "a11y_text": 1.0
   },
   "scraped/bulgarian_farmland_allocation_order": {
-    "jaccard": 0.9608,
-    "ssim": 0.9847,
+    "jaccard": 0.9625,
+    "ssim": 0.9855,
     "text_boundary": 1.0,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -11368,8 +11368,8 @@
     "a11y_text": 1.0
   },
   "scraped/bulgarian_road_safety_program": {
-    "jaccard": 0.9767,
-    "ssim": 0.991,
+    "jaccard": 0.9769,
+    "ssim": 0.9911,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11378,8 +11378,8 @@
     "a11y_text": 0.8826
   },
   "scraped/bush_fires_act_comparison": {
-    "jaccard": 0.9401,
-    "ssim": 0.9823,
+    "jaccard": 0.9521,
+    "ssim": 0.9875,
     "text_boundary": 1.0,
     "convert_ms": 248.6,
     "ua_fail": 2,
@@ -11399,8 +11399,8 @@
     "a11y_text": 1.0
   },
   "scraped/carbon_farming_initiative_rule": {
-    "jaccard": 0.8176,
-    "ssim": 0.8688,
+    "jaccard": 0.821,
+    "ssim": 0.8697,
     "text_boundary": 0.9677,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -11419,8 +11419,8 @@
     "a11y_text": 1.0
   },
   "scraped/centrifugal_water_chillers": {
-    "jaccard": 0.9753,
-    "ssim": 0.9905,
+    "jaccard": 0.9755,
+    "ssim": 0.9906,
     "text_boundary": 1.0,
     "convert_ms": 40.9,
     "ua_fail": 2,
@@ -11481,8 +11481,8 @@
     "a11y_text": 1.0
   },
   "scraped/clean_energy_regulator_act": {
-    "jaccard": 0.8834,
-    "ssim": 0.9639,
+    "jaccard": 0.8838,
+    "ssim": 0.9641,
     "text_boundary": 0.9658,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11491,8 +11491,8 @@
     "a11y_text": 0.8985
   },
   "scraped/construction_bathroom_accessories_spec": {
-    "jaccard": 0.9396,
-    "ssim": 0.9908,
+    "jaccard": 0.954,
+    "ssim": 0.9953,
     "text_boundary": 0.8871,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11511,8 +11511,8 @@
     "a11y_text": 0.9978
   },
   "scraped/cote_dazur_phd_grants_call": {
-    "jaccard": 0.882,
-    "ssim": 0.9549,
+    "jaccard": 0.8871,
+    "ssim": 0.9575,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11521,8 +11521,8 @@
     "a11y_text": 1.0
   },
   "scraped/covid_insomnia_mental_health": {
-    "jaccard": 0.6823,
-    "ssim": 0.766,
+    "jaccard": 0.6856,
+    "ssim": 0.7671,
     "text_boundary": 0.6165,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11531,8 +11531,8 @@
     "a11y_text": 0.9895
   },
   "scraped/croatian_grant_guidelines": {
-    "jaccard": 0.9469,
-    "ssim": 0.9817,
+    "jaccard": 0.9476,
+    "ssim": 0.9823,
     "text_boundary": 0.9992,
     "convert_ms": 270.5,
     "ua_fail": 2,
@@ -11552,8 +11552,8 @@
     "a11y_text": 1.0
   },
   "scraped/croatian_regulations_altchunk": {
-    "jaccard": 0.7209,
-    "ssim": 0.9565,
+    "jaccard": 0.7222,
+    "ssim": 0.9575,
     "text_boundary": 1.0,
     "convert_ms": 22.0,
     "ua_fail": 2,
@@ -11583,8 +11583,8 @@
     "a11y_text": 1.0
   },
   "scraped/czech_after_school_april_activities": {
-    "jaccard": 0.984,
-    "ssim": 0.9952,
+    "jaccard": 0.9862,
+    "ssim": 0.9963,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11593,8 +11593,8 @@
     "a11y_text": 1.0
   },
   "scraped/czech_cafeteria_notice": {
-    "jaccard": 0.9863,
-    "ssim": 0.9959,
+    "jaccard": 0.9923,
+    "ssim": 0.9985,
     "text_boundary": 1.0,
     "convert_ms": 6.9,
     "ua_fail": 2,
@@ -11604,8 +11604,8 @@
     "a11y_text": 1.0
   },
   "scraped/czech_census_2021_instructions": {
-    "jaccard": 0.9539,
-    "ssim": 0.9807,
+    "jaccard": 0.9566,
+    "ssim": 0.9823,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11624,8 +11624,8 @@
     "a11y_text": 1.0
   },
   "scraped/czech_crisis_measure_notice": {
-    "jaccard": 0.9117,
-    "ssim": 0.9721,
+    "jaccard": 0.9293,
+    "ssim": 0.9827,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11634,8 +11634,8 @@
     "a11y_text": 0.9193
   },
   "scraped/czech_expert_witness_law": {
-    "jaccard": 0.92,
-    "ssim": 0.9658,
+    "jaccard": 0.9377,
+    "ssim": 0.976,
     "text_boundary": 1.0,
     "convert_ms": 39.4,
     "ua_fail": 2,
@@ -11645,8 +11645,8 @@
     "a11y_text": 1.0
   },
   "scraped/czech_health_statement_form": {
-    "jaccard": 0.9138,
-    "ssim": 0.9704,
+    "jaccard": 0.916,
+    "ssim": 0.9711,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11665,8 +11665,8 @@
     "a11y_text": 1.0
   },
   "scraped/czech_maturita_oral_reading_list": {
-    "jaccard": 0.9309,
-    "ssim": 0.9926,
+    "jaccard": 0.9336,
+    "ssim": 0.9935,
     "text_boundary": 0.9767,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -11675,8 +11675,8 @@
     "a11y_text": 0.9446
   },
   "scraped/czech_municipal_grant_form": {
-    "jaccard": 0.927,
-    "ssim": 0.9738,
+    "jaccard": 0.9307,
+    "ssim": 0.9757,
     "text_boundary": 0.9808,
     "convert_ms": 34.9,
     "ua_fail": 2,
@@ -11697,8 +11697,8 @@
     "a11y_text": 1.0
   },
   "scraped/czech_village_budget_commentary": {
-    "jaccard": 0.6954,
-    "ssim": 0.9847,
+    "jaccard": 0.6975,
+    "ssim": 0.9858,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11707,8 +11707,8 @@
     "a11y_text": 1.0
   },
   "scraped/czech_village_council_minutes_2025": {
-    "jaccard": 0.9602,
-    "ssim": 0.9823,
+    "jaccard": 0.9698,
+    "ssim": 0.9869,
     "text_boundary": 1.0,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -11717,8 +11717,8 @@
     "a11y_text": 1.0
   },
   "scraped/czech_wastewater_discharge_permit": {
-    "jaccard": 0.9278,
-    "ssim": 0.9714,
+    "jaccard": 0.9409,
+    "ssim": 0.978,
     "text_boundary": 0.9878,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11727,8 +11727,8 @@
     "a11y_text": 0.9962
   },
   "scraped/czech_works_contract_proposal": {
-    "jaccard": 0.9246,
-    "ssim": 0.9752,
+    "jaccard": 0.9483,
+    "ssim": 0.987,
     "text_boundary": 0.9921,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11777,8 +11777,8 @@
     "a11y_text": 0.0289
   },
   "scraped/dialysis_treatment_transition_guide": {
-    "jaccard": 0.9801,
-    "ssim": 0.9969,
+    "jaccard": 0.9832,
+    "ssim": 0.9997,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11787,8 +11787,8 @@
     "a11y_text": 1.0
   },
   "scraped/door_air_cooling_unit_spec": {
-    "jaccard": 0.7146,
-    "ssim": 0.83,
+    "jaccard": 0.7162,
+    "ssim": 0.8314,
     "text_boundary": 0.8938,
     "ua_fail": 2,
     "a11y_missing": 0
@@ -11804,8 +11804,8 @@
     "a11y_text": 1.0
   },
   "scraped/dreher_student_achievement_awards": {
-    "jaccard": 0.978,
-    "ssim": 0.9954,
+    "jaccard": 0.9826,
+    "ssim": 0.9974,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11824,8 +11824,8 @@
     "a11y_text": 1.0
   },
   "scraped/dutch_government_budget_letter": {
-    "jaccard": 0.9443,
-    "ssim": 0.9829,
+    "jaccard": 0.9596,
+    "ssim": 0.9889,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -11865,8 +11865,8 @@
     "a11y_text": 1.0
   },
   "scraped/education_consultant_posting": {
-    "jaccard": 0.9651,
-    "ssim": 0.9874,
+    "jaccard": 0.9663,
+    "ssim": 0.9884,
     "text_boundary": 1.0,
     "convert_ms": 47.1,
     "ua_fail": 2,
@@ -11886,8 +11886,8 @@
     "a11y_text": 1.0
   },
   "scraped/english_town_council_report": {
-    "jaccard": 0.9862,
-    "ssim": 0.97,
+    "jaccard": 0.9873,
+    "ssim": 0.9705,
     "text_boundary": 0.9657,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11896,8 +11896,8 @@
     "a11y_text": 1.0
   },
   "scraped/environmental_law_clinic_china": {
-    "jaccard": 0.9326,
-    "ssim": 0.9873,
+    "jaccard": 0.9339,
+    "ssim": 0.988,
     "text_boundary": 0.9877,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11916,8 +11916,8 @@
     "a11y_text": 0.8056
   },
   "scraped/estonian_community_development_grant": {
-    "jaccard": 0.9654,
-    "ssim": 0.9856,
+    "jaccard": 0.9719,
+    "ssim": 0.9896,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -11926,8 +11926,8 @@
     "a11y_text": 1.0
   },
   "scraped/family_kinship_lesson_plan": {
-    "jaccard": 0.9411,
-    "ssim": 0.9748,
+    "jaccard": 0.9471,
+    "ssim": 0.9779,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11946,8 +11946,8 @@
     "a11y_text": 1.0
   },
   "scraped/federal_procurement_terms": {
-    "jaccard": 0.9055,
-    "ssim": 0.9816,
+    "jaccard": 0.9126,
+    "ssim": 0.9858,
     "text_boundary": 0.9619,
     "convert_ms": 57.1,
     "ua_fail": 3,
@@ -11957,8 +11957,8 @@
     "a11y_text": 1.0
   },
   "scraped/feminist_voice_dissertation": {
-    "jaccard": 0.9625,
-    "ssim": 0.9956,
+    "jaccard": 0.9654,
+    "ssim": 0.997,
     "text_boundary": 1.0,
     "convert_ms": 305.8,
     "ua_fail": 2,
@@ -11978,8 +11978,8 @@
     "a11y_text": 1.0
   },
   "scraped/french_lease_early_termination_form": {
-    "jaccard": 0.8464,
-    "ssim": 0.9859,
+    "jaccard": 0.8467,
+    "ssim": 0.9862,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11998,8 +11998,8 @@
     "a11y_text": 1.0
   },
   "scraped/geneva_waste_facility_permit_request": {
-    "jaccard": 0.8302,
-    "ssim": 0.9387,
+    "jaccard": 0.8303,
+    "ssim": 0.939,
     "text_boundary": 0.9561,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12008,8 +12008,8 @@
     "a11y_text": 0.8988
   },
   "scraped/german_mezzo_soprano_bio": {
-    "jaccard": 0.9359,
-    "ssim": 0.9853,
+    "jaccard": 0.9361,
+    "ssim": 0.9856,
     "text_boundary": 1.0,
     "convert_ms": 33.4,
     "ua_fail": 3,
@@ -12019,8 +12019,8 @@
     "a11y_text": 1.0
   },
   "scraped/go_math_grade4_guide": {
-    "jaccard": 0.9253,
-    "ssim": 0.9895,
+    "jaccard": 0.9278,
+    "ssim": 0.9924,
     "text_boundary": 0.9961,
     "convert_ms": 70.6,
     "ua_fail": 3,
@@ -12030,8 +12030,8 @@
     "a11y_text": 0.9886
   },
   "scraped/greek_history_lecture_press_release": {
-    "jaccard": 0.9339,
-    "ssim": 0.9702,
+    "jaccard": 0.941,
+    "ssim": 0.9746,
     "text_boundary": 1.0,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -12040,8 +12040,8 @@
     "a11y_text": 1.0
   },
   "scraped/greensboro_partnership_brochure": {
-    "jaccard": 0.9637,
-    "ssim": 0.9862,
+    "jaccard": 0.969,
+    "ssim": 0.9902,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12070,8 +12070,8 @@
     "a11y_text": 1.0
   },
   "scraped/indigenous_innovation_sandbox_agreement": {
-    "jaccard": 0.9029,
-    "ssim": 0.9636,
+    "jaccard": 0.9045,
+    "ssim": 0.9647,
     "text_boundary": 0.9733,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12080,8 +12080,8 @@
     "a11y_text": 0.8992
   },
   "scraped/indonesian_banking_law_reflection": {
-    "jaccard": 0.9737,
-    "ssim": 0.9963,
+    "jaccard": 0.9787,
+    "ssim": 0.9989,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12090,8 +12090,8 @@
     "a11y_text": 1.0
   },
   "scraped/indonesian_benchmarking_guide": {
-    "jaccard": 0.9028,
-    "ssim": 0.9516,
+    "jaccard": 0.9755,
+    "ssim": 0.9941,
     "text_boundary": 0.9742,
     "convert_ms": 170.5,
     "ua_fail": 3,
@@ -12111,8 +12111,8 @@
     "a11y_text": 0.9279
   },
   "scraped/international_terrorism_thesis": {
-    "jaccard": 0.9451,
-    "ssim": 0.9875,
+    "jaccard": 0.9476,
+    "ssim": 0.9882,
     "text_boundary": 0.89,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12121,8 +12121,8 @@
     "a11y_text": 0.994
   },
   "scraped/interview_question_guide": {
-    "jaccard": 0.9863,
-    "ssim": 0.9969,
+    "jaccard": 0.9898,
+    "ssim": 0.9992,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12141,8 +12141,8 @@
     "a11y_text": 0.9811
   },
   "scraped/isla_language_lesson_plan": {
-    "jaccard": 0.9537,
-    "ssim": 0.9895,
+    "jaccard": 0.9564,
+    "ssim": 0.991,
     "text_boundary": 0.9848,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12161,8 +12161,8 @@
     "a11y_text": 0.7331
   },
   "scraped/italian_boat_hoist_association_notice": {
-    "jaccard": 0.9647,
-    "ssim": 0.985,
+    "jaccard": 0.9651,
+    "ssim": 0.9852,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12203,8 +12203,8 @@
     "a11y_text": 1.0
   },
   "scraped/italian_special_needs_plan_review": {
-    "jaccard": 0.9507,
-    "ssim": 0.987,
+    "jaccard": 0.9553,
+    "ssim": 0.99,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12294,8 +12294,8 @@
     "a11y_text": 1.0
   },
   "scraped/karelia_rural_property_management_rules": {
-    "jaccard": 0.8976,
-    "ssim": 0.9829,
+    "jaccard": 0.8987,
+    "ssim": 0.9835,
     "text_boundary": 0.996,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12314,8 +12314,8 @@
     "a11y_text": 1.0
   },
   "scraped/khabarovsk_labor_relations_commission": {
-    "jaccard": 0.9121,
-    "ssim": 0.9618,
+    "jaccard": 0.9129,
+    "ssim": 0.9622,
     "text_boundary": 0.9941,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12334,9 +12334,9 @@
     "a11y_text": 1.0
   },
   "scraped/learning_cultures_dissertation": {
-    "jaccard": 0.7337,
-    "ssim": 0.8159,
-    "text_boundary": 0.9749,
+    "jaccard": 0.9544,
+    "ssim": 0.9859,
+    "text_boundary": 0.9981,
     "convert_ms": 1027.5,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12376,8 +12376,8 @@
     "a11y_text": 1.0
   },
   "scraped/lithuanian_food_quality_order": {
-    "jaccard": 0.9091,
-    "ssim": 0.9692,
+    "jaccard": 0.9092,
+    "ssim": 0.9693,
     "text_boundary": 1.0,
     "convert_ms": 5.6,
     "ua_fail": 2,
@@ -12397,8 +12397,8 @@
     "a11y_text": 0.6871
   },
   "scraped/lithuanian_public_information_law": {
-    "jaccard": 0.9555,
-    "ssim": 0.9893,
+    "jaccard": 0.9568,
+    "ssim": 0.9897,
     "text_boundary": 0.9924,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12417,8 +12417,8 @@
     "a11y_text": 1.0
   },
   "scraped/lithuanian_value_added_tax_amendment": {
-    "jaccard": 0.9451,
-    "ssim": 0.9883,
+    "jaccard": 0.9465,
+    "ssim": 0.989,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12427,8 +12427,8 @@
     "a11y_text": 1.0
   },
   "scraped/maine_criminal_history_record": {
-    "jaccard": 0.7819,
-    "ssim": 0.9696,
+    "jaccard": 0.7868,
+    "ssim": 0.972,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12437,8 +12437,8 @@
     "a11y_text": 1.0
   },
   "scraped/mandated_reporter_child_abuse": {
-    "jaccard": 0.9137,
-    "ssim": 0.9879,
+    "jaccard": 0.9295,
+    "ssim": 0.9955,
     "text_boundary": 0.9895,
     "convert_ms": 43.3,
     "ua_fail": 2,
@@ -12448,8 +12448,8 @@
     "a11y_text": 1.0
   },
   "scraped/massachusetts_community_sanitation": {
-    "jaccard": 0.9823,
-    "ssim": 0.9972,
+    "jaccard": 0.9828,
+    "ssim": 0.9974,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12458,8 +12458,8 @@
     "a11y_text": 1.0
   },
   "scraped/master_thesis_learning_agreement": {
-    "jaccard": 0.9448,
-    "ssim": 0.9608,
+    "jaccard": 0.9479,
+    "ssim": 0.9628,
     "text_boundary": 0.9773,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12468,8 +12468,8 @@
     "a11y_text": 1.0
   },
   "scraped/mathematics_teaching_learning_difficulties": {
-    "jaccard": 0.9808,
-    "ssim": 0.9956,
+    "jaccard": 0.9847,
+    "ssim": 0.9969,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12478,8 +12478,8 @@
     "a11y_text": 1.0
   },
   "scraped/mechanical_engineering_programme_spec": {
-    "jaccard": 0.9716,
-    "ssim": 0.989,
+    "jaccard": 0.9754,
+    "ssim": 0.9917,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12488,8 +12488,8 @@
     "a11y_text": 1.0
   },
   "scraped/moasbo_legislative_priorities_2024": {
-    "jaccard": 0.9334,
-    "ssim": 0.9729,
+    "jaccard": 0.9381,
+    "ssim": 0.977,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12498,8 +12498,8 @@
     "a11y_text": 0.292
   },
   "scraped/mongolian_human_rights_law": {
-    "jaccard": 0.906,
-    "ssim": 0.966,
+    "jaccard": 0.9071,
+    "ssim": 0.9667,
     "text_boundary": 1.0,
     "convert_ms": 32.0,
     "ua_fail": 3,
@@ -12509,8 +12509,8 @@
     "a11y_text": 1.0
   },
   "scraped/nabl_lab_preassessment_guidelines": {
-    "jaccard": 0.9201,
-    "ssim": 0.974,
+    "jaccard": 0.9217,
+    "ssim": 0.975,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12681,8 +12681,8 @@
     "a11y_text": 1.0
   },
   "scraped/polish_building_procurement_spec": {
-    "jaccard": 0.7694,
-    "ssim": 0.8654,
+    "jaccard": 0.7698,
+    "ssim": 0.8656,
     "text_boundary": 0.9724,
     "convert_ms": 56.9,
     "ua_fail": 2,
@@ -12723,8 +12723,8 @@
     "a11y_text": 0.9562
   },
   "scraped/polish_de_minimis_aid_declaration": {
-    "jaccard": 0.8229,
-    "ssim": 0.9166,
+    "jaccard": 0.8243,
+    "ssim": 0.9175,
     "text_boundary": 1.0,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -12733,8 +12733,8 @@
     "a11y_text": 1.0
   },
   "scraped/polish_ministry_accessibility_report": {
-    "jaccard": 0.8239,
-    "ssim": 0.9706,
+    "jaccard": 0.8293,
+    "ssim": 0.9735,
     "text_boundary": 0.9383,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12743,8 +12743,8 @@
     "a11y_text": 0.9892
   },
   "scraped/polish_municipal_letter": {
-    "jaccard": 0.9402,
-    "ssim": 0.9831,
+    "jaccard": 0.942,
+    "ssim": 0.9839,
     "text_boundary": 1.0,
     "convert_ms": 11.8,
     "ua_fail": 3,
@@ -12754,8 +12754,8 @@
     "a11y_text": 1.0
   },
   "scraped/polish_procurement_statement": {
-    "jaccard": 0.9545,
-    "ssim": 0.9827,
+    "jaccard": 0.9561,
+    "ssim": 0.9844,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12785,8 +12785,8 @@
     "a11y_text": 1.0
   },
   "scraped/premises_approval_registration_form": {
-    "jaccard": 0.9276,
-    "ssim": 0.9784,
+    "jaccard": 0.932,
+    "ssim": 0.9815,
     "text_boundary": 0.9446,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -12795,8 +12795,8 @@
     "a11y_text": 0.9896
   },
   "scraped/primary_care_safeguarding_annual_review": {
-    "jaccard": 0.8683,
-    "ssim": 0.9643,
+    "jaccard": 0.872,
+    "ssim": 0.9674,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12835,8 +12835,8 @@
     "a11y_text": 1.0
   },
   "scraped/radiographer_interventional_job_desc": {
-    "jaccard": 0.9637,
-    "ssim": 0.9782,
+    "jaccard": 0.9656,
+    "ssim": 0.9802,
     "text_boundary": 0.9917,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12845,8 +12845,8 @@
     "a11y_text": 0.9645
   },
   "scraped/rehab_centre_physio_posting": {
-    "jaccard": 0.9721,
-    "ssim": 0.9961,
+    "jaccard": 0.9732,
+    "ssim": 0.9965,
     "text_boundary": 1.0,
     "convert_ms": 9.8,
     "ua_fail": 2,
@@ -12856,8 +12856,8 @@
     "a11y_text": 0.8721
   },
   "scraped/renewable_dispatch_committee_agenda": {
-    "jaccard": 0.9828,
-    "ssim": 0.9613,
+    "jaccard": 0.9942,
+    "ssim": 0.9782,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12896,8 +12896,8 @@
     "a11y_text": 0.9785
   },
   "scraped/run-borders": {
-    "jaccard": 0.8383,
-    "ssim": 0.8778,
+    "jaccard": 0.8557,
+    "ssim": 0.8962,
     "text_boundary": 0.9772,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -12906,8 +12906,8 @@
     "a11y_text": 1.0
   },
   "scraped/russian_anticorruption_law_guidance": {
-    "jaccard": 0.8412,
-    "ssim": 0.9047,
+    "jaccard": 0.8417,
+    "ssim": 0.9049,
     "text_boundary": 0.9337,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12916,8 +12916,8 @@
     "a11y_text": 1.0
   },
   "scraped/russian_board_meeting_disclosure": {
-    "jaccard": 0.9714,
-    "ssim": 0.9905,
+    "jaccard": 0.9764,
+    "ssim": 0.9929,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12936,7 +12936,7 @@
     "a11y_text": 1.0
   },
   "scraped/russian_conference_application_form": {
-    "jaccard": 0.986,
+    "jaccard": 0.9861,
     "ssim": 0.9957,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -12956,8 +12956,8 @@
     "a11y_text": 1.0
   },
   "scraped/russian_electronic_property_auction_notice": {
-    "jaccard": 0.9734,
-    "ssim": 0.992,
+    "jaccard": 0.9741,
+    "ssim": 0.9924,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12966,8 +12966,8 @@
     "a11y_text": 1.0
   },
   "scraped/russian_extremism_prevention_program": {
-    "jaccard": 0.9589,
-    "ssim": 0.9909,
+    "jaccard": 0.9593,
+    "ssim": 0.9912,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12986,8 +12986,8 @@
     "a11y_text": 0.9015
   },
   "scraped/russian_regional_spatial_development": {
-    "jaccard": 0.9613,
-    "ssim": 0.9871,
+    "jaccard": 0.9624,
+    "ssim": 0.9876,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12996,8 +12996,8 @@
     "a11y_text": 1.0
   },
   "scraped/russian_school_uniform_requirements": {
-    "jaccard": 0.9562,
-    "ssim": 0.9825,
+    "jaccard": 0.962,
+    "ssim": 0.9857,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13038,8 +13038,8 @@
     "a11y_text": 1.0
   },
   "scraped/russian_volunteerism_essay": {
-    "jaccard": 0.9584,
-    "ssim": 0.9883,
+    "jaccard": 0.9599,
+    "ssim": 0.9891,
     "text_boundary": 0.9717,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -13058,8 +13058,8 @@
     "a11y_text": 0.9384
   },
   "scraped/sample500kB": {
-    "jaccard": 0.8948,
-    "ssim": 0.9745,
+    "jaccard": 0.9046,
+    "ssim": 0.9813,
     "text_boundary": 1.0,
     "convert_ms": 18.3,
     "ua_fail": 3,
@@ -13069,8 +13069,8 @@
     "a11y_text": 1.0
   },
   "scraped/samtale": {
-    "jaccard": 0.9898,
-    "ssim": 0.9964,
+    "jaccard": 0.9909,
+    "ssim": 0.9968,
     "text_boundary": 1.0,
     "convert_ms": 11.0,
     "ua_fail": 2,
@@ -13090,8 +13090,8 @@
     "a11y_text": 1.0
   },
   "scraped/school_meal_assistance_faq": {
-    "jaccard": 0.9612,
-    "ssim": 0.9876,
+    "jaccard": 0.9723,
+    "ssim": 0.9918,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13100,8 +13100,8 @@
     "a11y_text": 1.0
   },
   "scraped/scottish_fundraising_awards_campaign": {
-    "jaccard": 0.8595,
-    "ssim": 0.9424,
+    "jaccard": 0.8644,
+    "ssim": 0.9463,
     "text_boundary": 0.9552,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13110,8 +13110,8 @@
     "a11y_text": 1.0
   },
   "scraped/seminary_hill_board_meeting": {
-    "jaccard": 0.9816,
-    "ssim": 0.9983,
+    "jaccard": 0.9836,
+    "ssim": 0.9995,
     "text_boundary": 1.0,
     "convert_ms": 12.9,
     "ua_fail": 2,
@@ -13121,7 +13121,7 @@
     "a11y_text": 1.0
   },
   "scraped/slovak_bidder_declaration_annex": {
-    "jaccard": 0.8879,
+    "jaccard": 0.8882,
     "ssim": 0.9737,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -13131,8 +13131,8 @@
     "a11y_text": 1.0
   },
   "scraped/slovak_constitution_amendment_check": {
-    "jaccard": 0.9652,
-    "ssim": 0.9864,
+    "jaccard": 0.9706,
+    "ssim": 0.9887,
     "text_boundary": 0.9762,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13141,8 +13141,8 @@
     "a11y_text": 1.0
   },
   "scraped/slovak_electoral_campaign_amendment": {
-    "jaccard": 0.9239,
-    "ssim": 0.9632,
+    "jaccard": 0.9648,
+    "ssim": 0.9855,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13151,8 +13151,8 @@
     "a11y_text": 1.0
   },
   "scraped/slovak_eu_directive_compliance_table": {
-    "jaccard": 0.9736,
-    "ssim": 0.9964,
+    "jaccard": 0.9753,
+    "ssim": 0.9969,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13161,8 +13161,8 @@
     "a11y_text": 0.8876
   },
   "scraped/slovak_eu_law_compatibility_statement": {
-    "jaccard": 0.9737,
-    "ssim": 0.992,
+    "jaccard": 0.9754,
+    "ssim": 0.993,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13171,8 +13171,8 @@
     "a11y_text": 1.0
   },
   "scraped/slovak_fuel_pricing_report": {
-    "jaccard": 0.9271,
-    "ssim": 0.9749,
+    "jaccard": 0.9462,
+    "ssim": 0.9839,
     "text_boundary": 1.0,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -13181,8 +13181,8 @@
     "a11y_text": 1.0
   },
   "scraped/slovak_misdemeanor_amendment": {
-    "jaccard": 0.8606,
-    "ssim": 0.9525,
+    "jaccard": 0.8893,
+    "ssim": 0.9711,
     "text_boundary": 1.0,
     "convert_ms": 13.2,
     "ua_fail": 2,
@@ -13192,8 +13192,8 @@
     "a11y_text": 1.0
   },
   "scraped/slovak_pedagogical_practice_agreement": {
-    "jaccard": 0.2763,
-    "ssim": 0.9739,
+    "jaccard": 0.2789,
+    "ssim": 0.98,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13202,8 +13202,8 @@
     "a11y_text": 1.0
   },
   "scraped/slovak_phd_mathematical_analysis_plan": {
-    "jaccard": 0.9568,
-    "ssim": 0.9827,
+    "jaccard": 0.9575,
+    "ssim": 0.9829,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13212,8 +13212,8 @@
     "a11y_text": 0.9819
   },
   "scraped/slovak_public_procurement_purchase_contract": {
-    "jaccard": 0.8808,
-    "ssim": 0.944,
+    "jaccard": 0.9181,
+    "ssim": 0.9653,
     "text_boundary": 0.9914,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -13232,8 +13232,8 @@
     "a11y_text": 1.0
   },
   "scraped/spanish_constitutional_court_1985": {
-    "jaccard": 0.9797,
-    "ssim": 0.991,
+    "jaccard": 0.9882,
+    "ssim": 0.9957,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13242,8 +13242,8 @@
     "a11y_text": 1.0
   },
   "scraped/spanish_constitutional_ruling": {
-    "jaccard": 0.9813,
-    "ssim": 0.9926,
+    "jaccard": 0.9881,
+    "ssim": 0.9961,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13273,8 +13273,8 @@
     "a11y_text": 0.8932
   },
   "scraped/stiavnicke_bane_assembly_minutes": {
-    "jaccard": 0.958,
-    "ssim": 0.9811,
+    "jaccard": 0.9624,
+    "ssim": 0.9845,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13283,8 +13283,8 @@
     "a11y_text": 1.0
   },
   "scraped/strategi_pengembangan_information_center_resort": {
-    "jaccard": 0.936,
-    "ssim": 0.9748,
+    "jaccard": 0.9414,
+    "ssim": 0.978,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13293,8 +13293,8 @@
     "a11y_text": 0.992
   },
   "scraped/streamnet_steering_committee_meeting": {
-    "jaccard": 0.9843,
-    "ssim": 0.9963,
+    "jaccard": 0.9892,
+    "ssim": 0.9981,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13313,8 +13313,8 @@
     "a11y_text": 1.0
   },
   "scraped/sungurlare_school_lunch_tender_list": {
-    "jaccard": 0.9334,
-    "ssim": 0.9833,
+    "jaccard": 0.9339,
+    "ssim": 0.9836,
     "text_boundary": 0.9931,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -13333,8 +13333,8 @@
     "a11y_text": 1.0
   },
   "scraped/swedish_family_economic_security_bill": {
-    "jaccard": 0.8869,
-    "ssim": 0.9441,
+    "jaccard": 0.89,
+    "ssim": 0.9457,
     "text_boundary": 0.9906,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13343,8 +13343,8 @@
     "a11y_text": 0.9251
   },
   "scraped/swedish_window_chain_motor_datasheet": {
-    "jaccard": 0.9396,
-    "ssim": 0.9948,
+    "jaccard": 0.9416,
+    "ssim": 0.9956,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13353,8 +13353,8 @@
     "a11y_text": 1.0
   },
   "scraped/swiss_materials_extraction_zone_guidance": {
-    "jaccard": 0.6207,
-    "ssim": 0.8252,
+    "jaccard": 0.6249,
+    "ssim": 0.8276,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13363,8 +13363,8 @@
     "a11y_text": 0.9487
   },
   "scraped/syzran_district_charter_amendments_2017": {
-    "jaccard": 0.9775,
-    "ssim": 0.9915,
+    "jaccard": 0.9781,
+    "ssim": 0.9922,
     "text_boundary": 0.9758,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13443,8 +13443,8 @@
     "a11y_text": 1.0
   },
   "scraped/traditional_skills_job_form": {
-    "jaccard": 0.7421,
-    "ssim": 0.9148,
+    "jaccard": 0.743,
+    "ssim": 0.9153,
     "text_boundary": 1.0,
     "convert_ms": 22.0,
     "ua_fail": 2,
@@ -13454,8 +13454,8 @@
     "a11y_text": 1.0
   },
   "scraped/transition_to_work_deed": {
-    "jaccard": 0.9293,
-    "ssim": 0.9679,
+    "jaccard": 0.9305,
+    "ssim": 0.9686,
     "text_boundary": 0.9136,
     "convert_ms": 493.0,
     "ua_fail": 2,
@@ -13465,8 +13465,8 @@
     "a11y_text": 0.8991
   },
   "scraped/trnava_disabled_housing_application": {
-    "jaccard": 0.8877,
-    "ssim": 0.9564,
+    "jaccard": 0.9001,
+    "ssim": 0.9654,
     "text_boundary": 0.9923,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13527,8 +13527,8 @@
     "a11y_text": 1.0
   },
   "scraped/turzovka_council_school_resolution": {
-    "jaccard": 0.928,
-    "ssim": 0.9743,
+    "jaccard": 0.9406,
+    "ssim": 0.9802,
     "text_boundary": 1.0,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -13537,8 +13537,8 @@
     "a11y_text": 1.0
   },
   "scraped/uk_commercial_lease_template": {
-    "jaccard": 0.9163,
-    "ssim": 0.9761,
+    "jaccard": 0.9171,
+    "ssim": 0.9764,
     "text_boundary": 0.9934,
     "convert_ms": 326.3,
     "ua_fail": 0,
@@ -13548,8 +13548,8 @@
     "a11y_text": 0.7725
   },
   "scraped/ukraine_humanitarian_aid": {
-    "jaccard": 0.9515,
-    "ssim": 0.9773,
+    "jaccard": 0.9683,
+    "ssim": 0.9862,
     "text_boundary": 1.0,
     "convert_ms": 12.9,
     "ua_fail": 2,
@@ -13559,8 +13559,8 @@
     "a11y_text": 1.0
   },
   "scraped/ukrainian_municipal_heating_resolution": {
-    "jaccard": 0.9403,
-    "ssim": 0.983,
+    "jaccard": 0.9423,
+    "ssim": 0.9842,
     "text_boundary": 0.9818,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13569,8 +13569,8 @@
     "a11y_text": 1.0
   },
   "scraped/usaf_sub_system_hazards_analysis_example": {
-    "jaccard": 0.9014,
-    "ssim": 0.9672,
+    "jaccard": 0.902,
+    "ssim": 0.9675,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -13579,8 +13579,8 @@
     "a11y_text": 1.0
   },
   "scraped/usep_handbook": {
-    "jaccard": 0.9787,
-    "ssim": 0.9894,
+    "jaccard": 0.9819,
+    "ssim": 0.992,
     "text_boundary": 1.0,
     "convert_ms": 38.6,
     "ua_fail": 3,
@@ -13600,8 +13600,8 @@
     "a11y_text": 1.0
   },
   "scraped/vaccines_history_chapter": {
-    "jaccard": 0.9785,
-    "ssim": 0.9967,
+    "jaccard": 0.9786,
+    "ssim": 0.9968,
     "text_boundary": 1.0,
     "convert_ms": 23.3,
     "ua_fail": 2,
@@ -13611,8 +13611,8 @@
     "a11y_text": 1.0
   },
   "scraped/victorian_universal_design_policy": {
-    "jaccard": 0.8526,
-    "ssim": 0.9133,
+    "jaccard": 0.8558,
+    "ssim": 0.9154,
     "text_boundary": 0.9938,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -13621,8 +13621,8 @@
     "a11y_text": 0.8763
   },
   "scraped/vietnamese_surveying_mapping_norms": {
-    "jaccard": 0.9138,
-    "ssim": 0.9717,
+    "jaccard": 0.9513,
+    "ssim": 0.988,
     "text_boundary": 0.9477,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13641,8 +13641,8 @@
     "a11y_text": 1.0
   },
   "scraped/wa_child_services_regulations": {
-    "jaccard": 0.8799,
-    "ssim": 0.9534,
+    "jaccard": 0.8869,
+    "ssim": 0.9565,
     "text_boundary": 0.9894,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13651,8 +13651,8 @@
     "a11y_text": 0.949
   },
   "scraped/wa_local_government_regulations": {
-    "jaccard": 0.877,
-    "ssim": 0.9246,
+    "jaccard": 0.8852,
+    "ssim": 0.9281,
     "text_boundary": 0.9948,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13692,8 +13692,8 @@
     "a11y_text": 1.0
   },
   "scraped/western_australia_foi_act": {
-    "jaccard": 0.9643,
-    "ssim": 0.9916,
+    "jaccard": 0.9713,
+    "ssim": 0.9944,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13702,8 +13702,8 @@
     "a11y_text": 0.9703
   },
   "scraped/western_australia_mooring_regulations": {
-    "jaccard": 0.9718,
-    "ssim": 0.9926,
+    "jaccard": 0.9781,
+    "ssim": 0.9953,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13712,8 +13712,8 @@
     "a11y_text": 1.0
   },
   "scraped/western_australia_owner_drivers_act": {
-    "jaccard": 0.9732,
-    "ssim": 0.9927,
+    "jaccard": 0.9784,
+    "ssim": 0.9949,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13742,8 +13742,8 @@
     "a11y_text": 1.0
   },
   "scraped/wisconsin_union_recertification_plan": {
-    "jaccard": 0.9699,
-    "ssim": 0.9922,
+    "jaccard": 0.9707,
+    "ssim": 0.9931,
     "text_boundary": 0.9851,
     "ua_fail": 2,
     "a11y_missing": 0,
