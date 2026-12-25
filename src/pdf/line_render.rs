@@ -697,12 +697,17 @@ fn device_grid(
                     && entries
                         .get(pc.pdf_font.as_str())
                         .is_some_and(|e| e.kern_pairs.is_some());
-                seq.extend((0..n).map(|_| GridGlyph {
-                    advance: sw,
-                    apart: stretch,
-                    shaped,
-                    font_size: pc.font_size,
-                    run_start: false,
+                seq.extend((0..n).map(|_| {
+                    GridGlyph {
+                        advance: sw,
+                        apart: stretch,
+                        pen_width: entries
+                            .get(pc.pdf_font.as_str())
+                            .map_or(0.0, |e| e.pen_width_1000(' ') * pc.text_scale / 100.0),
+                        shaped,
+                        font_size: pc.font_size,
+                        run_start: false,
+                    }
                 }));
                 pc.pdf_font != chunk.pdf_font
                     || pc.font_size != size
@@ -730,6 +735,7 @@ fn device_grid(
             GridGlyph {
                 advance: advance + extra,
                 apart: extra + chunk.char_spacing + if shaped { 0.0 } else { kern },
+                pen_width: entry.pen_width_1000(ch) * chunk.text_scale / 100.0,
                 shaped,
                 font_size: size,
                 run_start: (j == 0 && new_run)

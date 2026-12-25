@@ -21,6 +21,9 @@ pub(super) struct GridGlyph {
     /// device advance: a justified space's share of the line's slack, letter
     /// spacing, a kerning pair's adjustment on the plain path (probes 2, 4, 5).
     pub apart: f32,
+    /// The width the PDF's font dictionary gives the glyph, in thousandths of
+    /// the font size: what the writer's pen moves by.
+    pub pen_width: f32,
     /// From kerned text set with `enableOpenTypeFeatures`, which Word lays
     /// out through its shaping path: that one rounds the whole advance,
     /// kerning included, half-up (probe 4).
@@ -115,7 +118,7 @@ pub(super) fn drawn_positions(
             // Word's do: 11 px for W = 278 at 10pt stays, 29 for 722 moves.
             let prev = &glyphs[k - 1];
             let unit = prev.font_size as f64 / 1000.0;
-            let w = ((prev.advance - prev.apart) as f64 / unit).round();
+            let w = prev.pen_width as f64;
             strayed += (w * unit) as f32 - (step as f64 / PX_PER_PT) as f32;
             let adj = if strayed.abs() < 0.003 * prev.font_size {
                 0.0
@@ -160,6 +163,7 @@ pub(super) fn leader_slots(advance: f32, start_px: i64, end_px: i64) -> (i64, Ra
     let pitch = device_advance(&GridGlyph {
         advance,
         apart: 0.0,
+        pen_width: 0.0,
         shaped: false,
         font_size: 0.0,
         run_start: false,
@@ -181,6 +185,7 @@ mod tests {
             .map(|&advance| GridGlyph {
                 advance,
                 apart: 0.0,
+                pen_width: (advance * 1000.0 / size).round(),
                 shaped: false,
                 font_size: size,
                 run_start: false,
@@ -220,6 +225,7 @@ mod tests {
         let space = GridGlyph {
             advance: (11.113 + 11.47) / 4.0,
             apart: 11.47 / 4.0,
+            pen_width: 278.0,
             shaped: false,
             font_size: 10.0,
             run_start: false,
@@ -233,6 +239,7 @@ mod tests {
         let mut e = GridGlyph {
             advance: 21.463 / 4.0,
             apart: 0.0,
+            pen_width: 488.0,
             shaped: false,
             font_size: 11.0,
             run_start: false,
