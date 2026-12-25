@@ -1327,6 +1327,37 @@ fn merge_compatible_runs(runs: Vec<Run>) -> Vec<Run> {
     result
 }
 
+/// Word hands its writer a run's text `piece` UTF-16 units at a time, and
+/// each piece becomes a text matrix: 256 units from compatibilityMode 15
+/// (run-borders' one-run paragraphs start one at characters 256, 512, 768
+/// and 1024 of the run, wherever the lines break), 512 before it
+/// (spanish_constitutional_court_1985: 512, 1024, 1536, 2048) and none there
+/// in a document with `w:themeFontLang@eastAsia` (0 for no pieces). The count
+/// starts again where Word keeps runs apart (`Run::source_breaks`), and at
+/// the first full line below a float, which is not modelled
+/// (paragraph-offset-frame-immediate-long).
+fn break_into_writer_pieces(run: &mut Run, piece: usize) {
+    // Bytes, so never fewer than the units.
+    if piece == 0 || run.text.len() <= piece {
+        return;
+    }
+    let mut source = std::mem::take(&mut run.source_breaks)
+        .into_iter()
+        .peekable();
+    let mut units = 0;
+    for (at, ch) in run.text.char_indices() {
+        let mut starts = units >= piece;
+        while source.next_if(|&b| b <= at).is_some() {
+            starts = at > 0;
+        }
+        if starts {
+            run.source_breaks.push(at);
+            units = 0;
+        }
+        units += ch.len_utf16();
+    }
+}
+
 /// A paragraph's alignment, when it sets one: its display math's own, else
 /// `w:jc`, else its style's.
 pub(super) fn paragraph_alignment(
@@ -2094,6 +2125,9 @@ pub(super) fn parse_runs<R: Read + Seek>(
         // followed by a paragraph holding only the break).
         (has_content || column_break_at).then_some(at)
     });
+    let piece = ctx.styles.defaults.writer_piece;
+    runs.iter_mut()
+        .for_each(|run| break_into_writer_pieces(run, piece));
     // After merging: Word splits words over runs that look alike (rsid), and
     // a letter's form depends on its neighbours.
     // ponytail: no joining across runs that differ (a bold letter in a word)
@@ -2285,6 +2319,25 @@ mod tests {
         };
         let text: String = p.runs.iter().map(|r| r.text.as_str()).collect();
         assert_eq!(text, "Part 1 non-\u{FEFF}disclosure");
+    }
+
+    #[test]
+    fn a_long_run_breaks_every_256_characters() {
+        let piece = |text: String, rsid| Run {
+            text,
+            rsid,
+            ..Run::default()
+        };
+        // 300 + 300 characters in two source runs, the first with a two-unit
+        // character at 255: its pieces are 257 units long at most.
+        let first = format!("{}\u{1F600}{}", "a".repeat(255), "b".repeat(43));
+        let mut runs = merge_compatible_runs(vec![piece(first, 1), piece("c".repeat(300), 2)]);
+        assert_eq!(runs.len(), 1);
+        break_into_writer_pieces(&mut runs[0], 256);
+        assert_eq!(runs[0].source_breaks, [259, 302, 302 + 256]);
+        let mut short = piece("a".repeat(256), 1);
+        break_into_writer_pieces(&mut short, 256);
+        assert!(short.source_breaks.is_empty());
     }
 
     #[test]

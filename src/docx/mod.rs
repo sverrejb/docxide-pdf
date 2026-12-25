@@ -1137,6 +1137,12 @@ fn parse_zip<R: Read + std::io::Seek>(
     styles.defaults.no_html_auto_spacing = settings.no_html_auto_spacing;
     styles.defaults.no_indent_as_num_tab = settings.no_indent_as_num_tab;
     styles.defaults.frames_default_to_text = settings.compat_mode < 15;
+    styles.defaults.writer_piece = match settings.compat_mode {
+        15.. => 256,
+        // No older document with an East Asian theme language has a piece.
+        _ if settings.east_asia_lang.is_some() => 0,
+        _ => 512,
+    };
     styles.defaults.ligatures_allowed = settings.open_type_features;
     let mut numbering = parse_numbering(zip);
     numbering.css_highlights = theme.css_highlights;

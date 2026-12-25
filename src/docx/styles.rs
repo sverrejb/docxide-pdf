@@ -50,6 +50,9 @@ pub(super) struct StyleDefaults {
     /// Before compatibilityMode 15 a wrapping frame without `w:vAnchor` is
     /// anchored to its paragraph (`parse_frame_props`).
     pub(super) frames_default_to_text: bool,
+    /// The characters of a run Word writes as one text matrix
+    /// (`runs::break_into_writer_pieces`).
+    pub(super) writer_piece: usize,
     pub(super) font_size: f32,
     pub(super) font_name: String,
     pub(super) east_asia_font: Option<String>,
