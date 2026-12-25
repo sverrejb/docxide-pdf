@@ -1450,6 +1450,19 @@ pub(super) fn render_header_footer(
                             anchor_top(false),
                             sheet,
                         );
+                        // Aligned pairs of horizontal header rules share a 600 dpi grid.
+                        let paired = connector.height.abs() < 0.001
+                            && para.connectors.iter().any(|other| {
+                                other.height.abs() < 0.001
+                                    && other.h_position == connector.h_position
+                                    && other.h_relative_from == connector.h_relative_from
+                                    && other.v_position != connector.v_position
+                            });
+                        let y = if paired {
+                            sp.page_height - ((sp.page_height - y) / 0.12).round() * 0.12
+                        } else {
+                            y
+                        };
                         super::positioning::render_connector(connector, content, x, y);
                     }
                 };

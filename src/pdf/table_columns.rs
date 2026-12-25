@@ -515,7 +515,9 @@ fn cell_min_content_width(
         // still expose extra text area there.
         let inset = if table.fixed_layout {
             h_pad + para.indent_left.min(0.0) + para.indent_right.min(0.0)
-        } else if first_line {
+        } else if first_line || (table.col_widths.len() > 1 && !table.grid_inferred) {
+            // A saved multi-column grid redistributes spare width. Reserve the
+            // first line before a neighbour takes that space.
             h_pad + para.indent_left + para.indent_right + para.indent_first_line.max(0.0)
         } else {
             h_pad + para.indent_left + para.indent_right
@@ -1366,6 +1368,20 @@ mod tests {
             panic!("table")
         };
         table
+    }
+
+    #[test]
+    fn saved_columns_reserve_the_first_line_before_redistribution() {
+        let fonts = HashMap::from([("TestFont".into(), FontEntry::stub())]);
+        let mut table = indented_cell(
+            r#"<w:tblW w:w="0" w:type="auto"/>"#,
+            946,
+            r#"<w:ind w:firstLine="400"/>"#,
+        );
+        table.col_widths.push(80.0);
+        assert_eq!(min_floor_widths(&table, &fonts)[0], 44.0);
+        table.grid_inferred = true;
+        assert_eq!(min_floor_widths(&table, &fonts)[0], 24.0);
     }
 
     #[test]

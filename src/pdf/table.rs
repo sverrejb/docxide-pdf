@@ -666,6 +666,22 @@ fn cell_tagger<'a>(
     })
 }
 
+// A thin fixed-grid line already participates in the body row height. Redrawing
+// it at a page break must not also move the entire row down half a line.
+fn page_top_inset(row: &TableRow, table: &Table) -> f32 {
+    let band = row
+        .cells
+        .iter()
+        .map(|c| c.borders.page_top.band())
+        .fold(0.0, f32::max);
+    let half = super::table_layout::row_half_bands(row).0;
+    if table.fixed_layout && !row.is_header && band <= 0.5 && (band - 2.0 * half).abs() < 0.001 {
+        0.0
+    } else {
+        band - half
+    }
+}
+
 /// vAlign shift of a cell in a split row's first fragment. Word aligns what
 /// the cell draws there within that fragment (a cut cell by its fitted lines,
 /// a finished one as in an unsplit row) and starts every continuation at the
@@ -871,12 +887,7 @@ fn render_table_rows(
     {
         let page_top = (opens_page && ri == rows.start).then_some(*cursor_y);
         if let Some(top) = page_top {
-            let band = row
-                .cells
-                .iter()
-                .map(|c| c.borders.page_top.band())
-                .fold(0.0, f32::max);
-            *cursor_y = top - (band - super::table_layout::row_half_bands(row).0);
+            *cursor_y = top - page_top_inset(row, table);
         }
         let row_h = layout.height;
         let row_top = *cursor_y;
@@ -1086,7 +1097,7 @@ fn render_nested_table(
             ),
             RowPiece::Partial { row, starts, ends } => {
                 render_partial_row(
-                    &table.rows[row],
+                    table,
                     &row_layouts[row],
                     col_widths,
                     table_left,
@@ -1171,7 +1182,7 @@ fn settle_row_bottoms(pb: &mut super::PageBuilder, ctx: &RenderContext) {
 }
 
 fn render_table_row(
-    row: &TableRow,
+    table: &Table,
     layout: &RowLayout,
     col_widths: &[f32],
     table_left: f32,
@@ -1180,6 +1191,7 @@ fn render_table_row(
     row_idx: usize,
     merge_spans: &HashMap<(usize, usize), f32>,
 ) {
+    let row = &table.rows[row_idx];
     settle_row_bottoms(pb, ctx);
     note_cell_bookmarks(row, pb);
     // A row that starts a page its table breaks across opens it with the
@@ -1192,12 +1204,7 @@ fn render_table_row(
         && !pb.table_row_above.is_some_and(|(p, _, _)| p == page))
     .then_some(pb.slot_top);
     if let Some(top) = page_top {
-        let band = row
-            .cells
-            .iter()
-            .map(|c| c.borders.page_top.band())
-            .fold(0.0, f32::max);
-        pb.slot_top = top - (band - super::table_layout::row_half_bands(row).0);
+        pb.slot_top = top - page_top_inset(row, table);
     }
     let header_gap = repeated_header_gap(pb, row, ctx, false);
     pb.slot_top -= header_gap;
@@ -1496,7 +1503,7 @@ fn render_vertical_cjk_cell(
 /// with the cell's bottom border drawn there, and the continuation on the
 /// next page starts with the cell's top border again.
 fn render_partial_row(
-    row: &TableRow,
+    table: &Table,
     layout: &RowLayout,
     col_widths: &[f32],
     table_left: f32,
@@ -1515,15 +1522,11 @@ fn render_partial_row(
     floor: f32,
     edges: PageEdges,
 ) -> Vec<RowBottom> {
+    let row = &table.rows[row_idx];
     // A chunk that starts a page opens it with the table's top border, the
     // whole band inside the row, as a whole row does.
     if let Some(top) = edges.page_top {
-        let band = row
-            .cells
-            .iter()
-            .map(|c| c.borders.page_top.band())
-            .fold(0.0, f32::max);
-        *cursor_y = top - (band - super::table_layout::row_half_bands(row).0);
+        *cursor_y = top - page_top_inset(row, table);
     }
     let bottom_half_band = super::table_layout::row_half_bands(row).1;
     let row_top = *cursor_y;
@@ -1738,7 +1741,7 @@ fn render_header_rows(
     pb.repeating_header = true;
     for hi in 0..header_count {
         render_table_row(
-            &table.rows[hi],
+            table,
             &row_layouts[hi],
             col_widths,
             table_left,
@@ -2168,7 +2171,7 @@ pub(super) fn render_table(
                 header_gap,
             };
             let bottoms = render_partial_row(
-                row,
+                table,
                 layout,
                 &col_widths,
                 table_x.get(),
@@ -2513,7 +2516,7 @@ pub(super) fn render_table(
                 );
             } else {
                 render_table_row(
-                    row,
+                    table,
                     layout,
                     &col_widths,
                     table_x.get(),
@@ -2525,7 +2528,7 @@ pub(super) fn render_table(
             }
         } else {
             render_table_row(
-                row,
+                table,
                 layout,
                 &col_widths,
                 table_x.get(),
@@ -2941,6 +2944,33 @@ mod floating_nested_visibility_tests {
             (vcm.left, vcm.right, vcm.top, vcm.bottom),
             (2.0, 1.0, 3.5, 4.5)
         );
+    }
+
+    #[test]
+    fn a_repeated_thin_rule_does_not_add_a_second_half_band() {
+        let xml = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+            <w:body><w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl></w:body></w:document>"#;
+        let mut doc = crate::docx::parse_document_xml(xml);
+        let crate::model::Block::Table(mut table) = doc.sections[0].blocks.remove(0) else {
+            panic!("expected a table")
+        };
+        let thin = crate::model::CellBorder::visible(None, 0.5, crate::model::BorderStyle::Single);
+        table.rows[0].cells[0].borders.top = thin;
+        table.rows[0].cells[0].borders.page_top = thin;
+        let inset = |t: &Table| page_top_inset(&t.rows[0], t);
+        table.fixed_layout = true;
+        for indent in [-2.0, 0.0, 4.0] {
+            table.table_indent = indent;
+            assert_eq!(inset(&table), 0.0);
+        }
+        table.fixed_layout = false;
+        assert_eq!(inset(&table), 0.25);
+        table.fixed_layout = true;
+        table.rows[0].is_header = true;
+        assert_eq!(inset(&table), 0.25);
+        table.rows[0].is_header = false;
+        table.rows[0].cells[0].borders.page_top.width = 1.5;
+        assert_eq!(inset(&table), 1.25);
     }
 
     #[test]
