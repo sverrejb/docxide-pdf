@@ -569,6 +569,7 @@ fn device_grid(
     line: &TextLine,
     entries: &FastMap<&str, &FontEntry>,
     chunk_abs_x: &dyn Fn(usize, &WordChunk) -> f32,
+    char_extras: &dyn Fn(usize, &WordChunk) -> Option<Vec<f32>>,
     line_start: (f32, f32),
     column_left: f32,
     page_width: f32,
@@ -618,7 +619,7 @@ fn device_grid(
     // (chunk, its first glyph in `seq`)
     let mut members: Vec<(usize, usize)> = Vec::new();
     let mut x0 = 0.0;
-    // The previous chunk when it is in `seq`, and its x.
+    // The previous chunk when it is in `seq`, and where it ends.
     let mut prev: Option<(usize, f32)> = None;
     // Underlined spaces since `prev`: text-less chunks, the same glyphs to Word.
     let mut bridged = 0;
@@ -649,30 +650,44 @@ fn device_grid(
         // layout, the same for every space between them.
         // A note's reference mark is set at its exact place, whatever the text
         // before it lost to the grid (case18, slovak_fuel_pricing_report).
-        let joined = prev.filter(|_| chunk.note().is_none()).and_then(|(p, px)| {
-            let pc = &line.chunks[p];
-            let natural = chunk.x_offset - pc.x_offset - pc.width;
-            let gap = x - px - pc.width;
-            if gap.abs() < 0.01 {
-                return Some((0, 0.0, 0.0));
-            }
-            let n = if bridged > 0 {
-                bridged
-            } else {
-                chunk.preceding_spaces
-            };
-            let sw = natural / n as f32;
-            let stretch = (gap - natural) / n as f32;
-            let plain = [entry.space_width(size)].into_iter().chain(
-                entries
-                    .get(pc.pdf_font.as_str())
-                    .map(|e| e.space_width(pc.font_size)),
-            );
-            let spacing = [0.0, chunk.char_spacing, pc.char_spacing];
-            plain
-                .flat_map(|w| spacing.map(|cs| (w, cs)))
-                .find(|&(w, cs)| (w + cs - sw).abs() < 0.01)
-                .map(|(_, cs)| (n, sw + stretch, cs + stretch))
+        let joined = prev
+            .filter(|_| chunk.note().is_none())
+            .and_then(|(p, end)| {
+                let pc = &line.chunks[p];
+                let natural = chunk.x_offset - pc.x_offset - pc.width;
+                let gap = x - end;
+                if gap.abs() < 0.01 {
+                    return Some((0, 0.0, 0.0));
+                }
+                let n = if bridged > 0 {
+                    bridged
+                } else {
+                    chunk.preceding_spaces
+                };
+                let sw = natural / n as f32;
+                let stretch = (gap - natural) / n as f32;
+                let plain = [entry.space_width(size)].into_iter().chain(
+                    entries
+                        .get(pc.pdf_font.as_str())
+                        .map(|e| e.space_width(pc.font_size)),
+                );
+                let spacing = [0.0, chunk.char_spacing, pc.char_spacing];
+                plain
+                    .flat_map(|w| spacing.map(|cs| (w, cs)))
+                    .find(|&(w, cs)| (w + cs - sw).abs() < 0.01)
+                    .map(|(_, cs)| (n, sw + stretch, cs + stretch))
+            });
+        // The gap Word leaves between Latin and East Asian text belongs to
+        // the glyph before it.
+        let ea = crate::docx::is_east_asian_char;
+        let joined = joined.or_else(|| {
+            let (p, end) = prev.filter(|_| chunk.note().is_none())?;
+            let gap = x - end;
+            let beside = line.chunks[p].text.ends_with(ea) || chunk.text.starts_with(ea);
+            let last = seq.last_mut().filter(|_| beside && gap.abs() < size)?;
+            last.advance += gap;
+            last.apart += gap;
+            Some((0, 0.0, 0.0))
         });
         bridged = 0;
         let new_run = match (joined, prev) {
@@ -704,19 +719,27 @@ fn device_grid(
         members.push((i, seq.len()));
         let shaped = line.shaped_kerning && chunk.kern && entry.kern_pairs.is_some();
         let glyphs = chunk.text.chars().zip(&advances).enumerate();
+        let extras = char_extras(i, chunk);
+        let widened: f32 = extras.iter().flatten().sum();
+        let mut missing = false;
         seq.extend(glyphs.map(|(j, (ch, &(advance, kern)))| {
+            let extra = extras.as_ref().map_or(0.0, |e| e[j]);
+            let was_missing = std::mem::replace(&mut missing, entry.missing_chars.contains(&ch));
             let spaced = j == 0 && !matches!(joined, Some((0, ..)));
             let beside_dash = (is_dash(ch) || is_dash(before)) && (ch != before || spaced);
             before = ch;
             GridGlyph {
-                advance,
-                apart: chunk.char_spacing + if shaped { 0.0 } else { kern },
+                advance: advance + extra,
+                apart: extra + chunk.char_spacing + if shaped { 0.0 } else { kern },
                 shaped,
                 font_size: size,
-                run_start: (j == 0 && new_run) || beside_dash || chunk.source_starts.contains(&j),
+                run_start: (j == 0 && new_run)
+                    || (j > 0 && missing != was_missing)
+                    || beside_dash
+                    || chunk.source_starts.contains(&j),
             }
         }));
-        prev = Some((i, x));
+        prev = Some((i, x + chunk.width + widened));
     }
     flush(line, x0, &mut seq, &mut members, &mut out);
     out
@@ -774,11 +797,6 @@ fn grid_eligible(chunk: &WordChunk, entry: &FontEntry, advances: &mut Vec<(f32, 
         && chunk.checkbox.is_none()
         && chunk.inline_image_name.is_none()
         && !chunk.rtl
-        && chunk.text_scale == 100.0
-        && chunk.text.chars().all(|c| {
-            (c < '\u{2E80}' || crate::fonts::is_ligature_stand_in(c))
-                && !entry.missing_chars.contains(&c)
-        })
         && (exact - chunk.width).abs() < 0.01
 }
 
@@ -1643,9 +1661,7 @@ pub(super) fn render_paragraph_lines(
             .iter()
             .any(|c| c.inline_image_name.is_none() && (!c.text.is_empty() || c.underline));
 
-        // Only lines like the probes': left to right, no East Asian text,
-        // justified by widening the spaces only.
-        // The rest keep exact positions until each gets its own probe.
+        // Right-to-left lines keep exact positions until they get a probe.
         // A line wholly beside a float is drawn on the device grid too, from
         // the pixel nearest the float's edge (Word probes: beside drop caps
         // 37.15, 31.80 and 28.35pt wide the lines start 37.25, 31.75 and
@@ -1655,14 +1671,20 @@ pub(super) fn render_paragraph_lines(
         // positions; no probe has one.
         let plain_line = line.draw_order.is_empty()
             && !line.rtl_paragraph
-            && (line.right_region.is_none() || beside_float)
-            && mixed.is_none()
-            && !is_char_justified;
+            && (line.right_region.is_none() || beside_float);
+        let char_extras_at = |idx: usize, chunk: &WordChunk| match &mixed {
+            Some(m) => m.char_extras(idx, &chunk.text),
+            None if is_char_justified && idx >= jf && chunk.leader.is_none() => {
+                Some(vec![justify_tc; chunk.text.chars().count()])
+            }
+            None => None,
+        };
         let grid = if plain_line {
             device_grid(
                 line,
                 &pdf_name_to_entry,
                 &chunk_abs_x,
+                &char_extras_at,
                 line_start,
                 column_left,
                 page_width,
@@ -1966,7 +1988,7 @@ pub(super) fn render_paragraph_lines(
                 // Scaled glyphs at their measured advances: Word's land 0.15pt
                 // from these on average in char-scale-widths and 0.20pt in a
                 // justified Calibri 85% document, 0.17 and 0.22pt from Tz's nominal
-                // ones; the device grid model fits the first, not the second.
+                // ones. Only for lines off the device grid.
                 let scaled_xs: Option<Vec<f32>> = primary_entry
                     .filter(|_| grid_xs.is_none() && chunk.text_scale != 100.0 && !chunk.rtl_glyphs)
                     .map(|e| {
@@ -2016,7 +2038,7 @@ pub(super) fn render_paragraph_lines(
                             face,
                             &chunk.text[i..i + ch.len_utf8()],
                             x,
-                            face.char_width_1000(ch) + tc,
+                            face.pen_width_1000(ch) + tc,
                         )
                     };
                     glyphs.clear();
@@ -2909,7 +2931,7 @@ mod tests {
         };
         let gaps = spaces_before_each(&line.chunks);
         let x = |i: usize, c: &WordChunk| 72.0 + c.x_offset + gaps[i] as f32 * stretch;
-        let grid = device_grid(&line, &entries, &x, (72.0, 72.0), 72.0, 612.0);
+        let grid = device_grid(&line, &entries, &x, &|_, _| None, (72.0, 72.0), 72.0, 612.0);
         (0..line.chunks.len())
             .map(|i| grid.get(i).unwrap_or_default().to_vec())
             .collect()
@@ -2966,6 +2988,20 @@ mod tests {
         let start = |note| grid_starts(vec![before.clone(), mark(note)], 0.0)[1][0];
         assert!(start(None) < start(Some(1)));
         assert_eq!(start(Some(1)), writer_text_x(quarter_pt(122.3), 612.0));
+    }
+
+    #[test]
+    fn east_asian_text_keeps_the_grid_past_a_latin_gap() {
+        // The 2.5pt Word leaves between the scripts widens the glyph before
+        // it: the chunk after goes on in whole pixels from there.
+        let latin = word("ab", 0.0);
+        let end = latin.width;
+        let xs = grid_starts(vec![latin, word("国国", end + 2.5)], 0.0);
+        let step = xs[1][0] - xs[0][1] - (xs[0][1] - xs[0][0]);
+        assert!((step - 2.5).abs() < 0.13, "{xs:?}");
+        // As wide a gap between Latin words is no such gap: a new start.
+        let xs = grid_starts(vec![word("ab", 0.0), word("cd", end + 2.6)], 0.0);
+        assert_eq!(xs[1][0], writer_text_x(quarter_pt(72.0 + end + 2.6), 612.0));
     }
 
     #[test]
