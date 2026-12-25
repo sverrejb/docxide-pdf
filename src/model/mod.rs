@@ -983,7 +983,9 @@ pub struct Run {
     /// began. Word keeps such runs apart and its PDF writer restarts its glyph
     /// positions at each (`pdf::glyph_grid`), so drawing needs them after the merge.
     pub source_breaks: Vec<usize>,
-    /// The `w:rsidR` and `w:rsidRPr` of the source run (of its last part once merged).
+    /// The `w:rsidR` and `w:rsidRPr` of the source run (of its last part once
+    /// merged), mixed with the field it is in: all that keeps text apart in
+    /// Word's writer without showing.
     pub rsid: u64,
     pub font_size: f32,
     pub font_name: String,

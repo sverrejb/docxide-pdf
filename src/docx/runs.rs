@@ -1505,6 +1505,9 @@ pub(super) fn parse_runs<R: Read + Seek>(
     let mut has_column_break = false;
     let mut has_clear_break = false;
     let mut field_stack: Vec<FieldFrame> = std::mem::take(&mut ctx.fields.frames);
+    // Field begins and ends so far: Word's writer starts a text matrix at each
+    // (`Run::rsid`).
+    let mut field_edges = 0u64;
     for frame in &mut field_stack {
         frame.carried = true;
     }
@@ -1562,6 +1565,8 @@ pub(super) fn parse_runs<R: Read + Seek>(
             let v = run_node.attribute((WML_NS, *a));
             acc << 32 | v.and_then(|v| u32::from_str_radix(v, 16).ok()).unwrap_or(0) as u64
         });
+        let field = field_edges ^ simple.map_or(0, |fs| (fs.id().get() as u64) << 32);
+        fmt.rsid ^= field.wrapping_mul(0x9E37_79B9_7F4A_7C15);
         // Only a blank result: Word lays out a filled-in one like any text.
         fmt.form_field = fields_visible(&field_stack)
             && field_stack
@@ -1648,6 +1653,7 @@ pub(super) fn parse_runs<R: Read + Seek>(
             match child.tag_name().name() {
                 "fldChar" => match child.attribute((WML_NS, "fldCharType")) {
                     Some("begin") => {
+                        field_edges += 1;
                         // A field is visible content unless the innermost open
                         // field is still in its instruction region — in which
                         // case this is a field argument and never displays.
@@ -1667,6 +1673,7 @@ pub(super) fn parse_runs<R: Read + Seek>(
                         }
                     }
                     Some("end") => {
+                        field_edges += 1;
                         let Some(mut f) = field_stack.pop() else {
                             continue;
                         };
@@ -2278,6 +2285,28 @@ mod tests {
         };
         let text: String = p.runs.iter().map(|r| r.text.as_str()).collect();
         assert_eq!(text, "Part 1 non-\u{FEFF}disclosure");
+    }
+
+    #[test]
+    fn a_fields_result_is_kept_apart_from_the_text_around_it() {
+        // "[" + DOCPROPERTY result + "]" in one formatting: one run to lay
+        // out, three texts to Word's writer (bush_fires_act_comparison).
+        let doc = crate::docx::parse_document_xml(concat!(
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>"#,
+            r#"<w:r><w:t>[</w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> DOCPROPERTY x </w:instrText></w:r>"#,
+            r#"<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>06 Sep</w:t></w:r><w:r><w:t xml:space="preserve"> 2014</w:t></w:r>"#,
+            r#"<w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:t>]</w:t></w:r>"#,
+            r#"</w:p><w:sectPr/></w:body></w:document>"#
+        ));
+        let crate::model::Block::Paragraph(p) = &doc.sections[0].blocks[0] else {
+            panic!("expected a paragraph");
+        };
+        let runs: Vec<(&str, &[usize])> = p
+            .runs
+            .iter()
+            .map(|r| (r.text.as_str(), r.source_breaks.as_slice()))
+            .collect();
+        assert_eq!(runs, [("[06 Sep 2014]", &[1, 12][..])]);
     }
 
     #[test]
