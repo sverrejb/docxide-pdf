@@ -106,28 +106,31 @@ pub(super) fn drawn_positions(
     let steps = std::iter::once(0).chain(device_steps(x0, glyphs));
     let mut device = (start as f64 * PX_PER_PT).round() as i64;
     let mut pen = 0.0f64;
-    // Points the font's widths have strayed from the device since the last move.
-    let mut strayed = 0.0f32;
+    // Ems the font's widths and the device have advanced since the last move.
+    let (mut by_widths, mut by_device) = (0.0f32, 0.0f32);
     let steps = glyphs.iter().zip(steps).enumerate();
     steps.map(move |(k, (g, step))| {
         device += step;
         if k == 0 || g.run_start {
             pen = writer_text_x((device as f64 / PX_PER_PT) as f32, page_width) as f64;
-            strayed = 0.0;
+            (by_widths, by_device) = (0.0, 0.0);
         } else {
             // The writer's TJ moves are whole units, made once the strayed
             // distance reaches 3 of them, half added and the fraction cut
-            // (96% of 224000 moves in the references). Single precision points decide the ties as
-            // Word's do: 11 px for W = 278 at 10pt stays, 29 for 722 moves.
+            // (96% of 224000 moves in the references). Two sums of single precision ems
+            // decide a tie at 3 as Word does (98.6% of 17680 in the references):
+            // at 10pt W = 278 on 11 px stays, but moves after W = 500 on 20.
             let prev = &glyphs[k - 1];
             let unit = prev.font_size as f64 / 1000.0;
             let w = prev.pen_width as f64;
-            strayed += (w * unit) as f32 - (step as f64 / PX_PER_PT) as f32;
-            let adj = if strayed.abs() < 0.003 * prev.font_size {
+            by_widths += (w / 1000.0) as f32;
+            by_device += (step as f64 / PX_PER_PT) as f32 / prev.font_size;
+            let strayed = by_widths - by_device;
+            let adj = if strayed.abs() < 0.003 {
                 0.0
             } else {
-                let units = std::mem::take(&mut strayed) as f64 / unit;
-                (units + 0.5).trunc()
+                (by_widths, by_device) = (0.0, 0.0);
+                (strayed as f64 * 1000.0 + 0.5).trunc()
             };
             pen += (w - adj) * unit;
         }
@@ -196,6 +199,19 @@ mod tests {
                 run_start: false,
             })
             .collect()
+    }
+
+    #[test]
+    fn a_tie_at_three_units_depends_on_the_glyphs_before() {
+        // Arial 10: a space strays 3 units from its 11 px and stays, unless a
+        // digit's exact 20 px came before.
+        let widths = |w: &[f32]| {
+            let g = run(&w.iter().map(|w| w / 100.0).collect::<Vec<_>>(), 10.0);
+            let x: Vec<f32> = drawn_positions(0.0, 0.0, 612.0, &g).collect();
+            ((x[w.len() - 1] - x[w.len() - 2]) * 100.0).round()
+        };
+        assert_eq!(widths(&[278.0, 500.0]), 278.0);
+        assert_eq!(widths(&[500.0, 278.0, 500.0]), 275.0);
     }
 
     #[test]
