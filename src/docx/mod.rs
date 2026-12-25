@@ -1139,7 +1139,8 @@ fn parse_zip<R: Read + std::io::Seek>(
     styles.defaults.frames_default_to_text = settings.compat_mode < 15;
     styles.defaults.writer_piece = match settings.compat_mode {
         15.. => 256,
-        // No older document with an East Asian theme language has a piece.
+        // An older document with an East Asian theme language splits its
+        // runs elsewhere (`runs::break_into_writer_pieces`).
         _ if settings.east_asia_lang.is_some() => 0,
         _ => 512,
     };

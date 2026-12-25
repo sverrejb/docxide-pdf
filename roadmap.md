@@ -787,12 +787,32 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 - dutch_government_budget_letter: a borderless one-row table ~2pt short;
   an old +0.5pt/row fudge used to hide part of it.
-- **Text matrices Word starts inside a run** (2026-12-23): dashes are done; a
-  run switching between WinAnsi and CID encoding (Vietnamese "M|ức") and some
-  other punctuation and digits ("[", "“") also begin one, and our glyphs drift
-  on instead (vietnamese_surveying_mapping_norms, bush_fires_act_comparison).
-  Right-to-left words: only 3% of starts exact. `tools/glyph_x_diff.py`
-  measures it: 80.0% of starts exact, 66% past 450pt.
+- **Text matrices Word starts inside a run** (2026-12-25): `tools/glyph_x_diff.py`
+  has 88.0% of starts exact (76% past 450pt), mean glyph distance 0.018pt. Open:
+  - The 256/512-character writer pieces count again from the first full line
+    below a float (paragraph-offset-frame-immediate-long: Word splits at
+    165 + 256, ours at 256; case40 the same with 512). Whether a page or column
+    break restarts it too is unprobed. Needs each chunk's offset in its run at
+    layout time (`break_into_writer_pieces` works on the parsed run).
+  - Below compat 15 a document with `w:themeFontLang@eastAsia` (the
+    python-docx template) does not split at its runs' multiples of 512
+    (2 of 27 long runs); probe 4 saw its splits near multiples of 490
+    document characters. Ours writes no pieces there.
+  - Curly quotes, "[", "]" and ";" stand alone in uk_commercial_lease_template
+    (’ 85%) and ” in western_australia_mooring_regulations (94%). Not the East
+    Asian slot rule of the Vietnamese letters: with quotes in it 65 fixtures
+    moved away from Word.
+  - A run with a real border (run-borders, kartaly_council_amendments_2021):
+    the text after it starts one pixel right of ours; only `w:bdr@frame` is
+    modelled (word by word).
+  - Whether a tab inside a `w:r` restarts the piece count (ours does: the tab
+    splits the run), and where an unshaped font without a `kern` table gets
+    its pairs (ours keeps GPOS), are unprobed.
+  - `theme::resolve_east_asia_font` leaves `eastAsiaTheme="minorHAnsi"`
+    unresolved for drawing; `east_asia_slot` exists beside it only for the
+    Vietnamese rule and goes when that resolves every slot.
+  - Right-to-left words: 2% of starts exact, cause unknown. East Asian text
+    after another glyph: 58%.
 - **Autofit column widths 0.6-3 device pixels off** (2026-12-23), so later
   columns' text is too: autofit-saved-grid-absolute-plain-address (Word 5848
   twips, ours 5851.55), autofit-pct-unsized-overflow,

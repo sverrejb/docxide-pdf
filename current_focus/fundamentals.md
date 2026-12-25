@@ -237,6 +237,21 @@ or incomplete:
   `source_break` where it changes (arizona p4: explicit `cs="Calibri"` next to
   an inherited Arial); `noProof` and `szCs` are not parsed.
 
+- **Where else the writer starts a `Tm`** (2026-12-25, from the fixtures'
+  references with `tools/glyph_x_diff.py`, no probes): after a no-break
+  space (no glyph is drawn for it); at a field's result and after it; every
+  125 glyphs, spaces included; at every 256th UTF-16 unit of a run from
+  compat 15 and every 512th before it, which is what probe 4's "~490
+  characters" were (the python-docx template, compat 14 with an East Asian
+  theme language, splits elsewhere and gets none); around each letter of
+  U+1EA0–1EFF where `w:rFonts` names another East Asian font than the Latin
+  one; at each word of a run with `w:bdr@frame`. The piece count starts again
+  at the first full line below a float (open, see roadmap.md).
+- **Kerning source** (2026-12-25): unshaped text (below compat 15,
+  `enableOpenTypeFeatures` off) is kerned from the font's `kern` table alone;
+  GPOS pairs belong to shaped text. Aptos's tables differ ("es", "ll", "ss"
+  only in GPOS), which was 20% of the suite's glyph distance.
+
 Pooled in-run error against the references (`aggb.py`, glyphs anchored at
 Word's run starts): exact advances 0.146 pt, device grid 0.112, device grid
 plus writer 0.066; better than exact in every face/size bucket.

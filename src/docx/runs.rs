@@ -1376,8 +1376,10 @@ fn break_at_slot_candidates(run: &mut Run) {
 /// each piece becomes a text matrix: 256 units from compatibilityMode 15
 /// (run-borders' one-run paragraphs start one at characters 256, 512, 768
 /// and 1024 of the run, wherever the lines break), 512 before it
-/// (spanish_constitutional_court_1985: 512, 1024, 1536, 2048) and none there
-/// in a document with `w:themeFontLang@eastAsia` (0 for no pieces). The count
+/// (spanish_constitutional_court_1985: 512, 1024, 1536, 2048). There a
+/// document with `w:themeFontLang@eastAsia` splits elsewhere (2 of 27 long
+/// runs at a multiple of 512; probe 4 of `current_focus/fundamentals.md` saw
+/// them near multiples of 490 document characters), so it gets none (0). The count
 /// starts again where Word keeps runs apart (`Run::source_breaks`), and at
 /// the first full line below a float, which is not modelled
 /// (paragraph-offset-frame-immediate-long).
