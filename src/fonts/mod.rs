@@ -355,10 +355,20 @@ impl FontEntry {
     }
 
     fn lookup_width(&self, ch: char) -> f32 {
-        self.space_advances_1000
+        let width = self
+            .space_advances_1000
             .get(&ch)
             .copied()
-            .unwrap_or_else(|| self.glyph_width_1000(ch))
+            .unwrap_or_else(|| self.glyph_width_1000(ch));
+        // Word's emboldened glyphs are one font unit wider: 1/256 em in MS
+        // Mincho, MS Gothic, SimHei and HGMaruGothicM, nothing to see in Calibri
+        // Light's 2048 (japanese_interlibrary_loan, wenzhou_job_application_form).
+        match self.avg_char_width {
+            Some((units, _)) if self.synthetic_bold && width > 0.0 => {
+                width + 1000.0 / f32::from(units)
+            }
+            _ => width,
+        }
     }
 
     /// The width of the glyph `ch` draws, as the PDF's font dictionary holds it.
@@ -661,6 +671,21 @@ pub(crate) type FontFiles = RefCell<HashMap<Vec<u8>, Ref>>;
 mod tests {
 
     use super::*;
+
+    #[test]
+    fn emboldened_glyphs_are_one_font_unit_wider() {
+        let entry = |synthetic_bold| FontEntry {
+            synthetic_bold,
+            avg_char_width: Some((256, 128)),
+            char_widths_1000: Some([('国', 1000.0), ('\u{300}', 0.0)].into_iter().collect()),
+            ..FontEntry::stub()
+        };
+        assert_eq!(entry(false).char_width_1000('国'), 1000.0);
+        assert_eq!(entry(true).char_width_1000('国'), 1003.90625);
+        assert_eq!(entry(true).char_width_1000('\u{300}'), 0.0);
+        // The PDF's font dictionary keeps the font's own width.
+        assert_eq!(entry(true).pen_width_1000('国'), 1000.0);
+    }
 
     #[test]
     fn ascii_widths_match_primary_and_fallback_lookups() {
