@@ -807,7 +807,9 @@ Open queue from the large-corpus and focus-fixture rounds:
   pixels, we round each glyph's exact place, so about 24% of starts are off.
 - Five references are desktop exports, on a 0.24pt grid (toc-placeholder,
   toc-section-page-labels, toc-table-cell-targets, toc-table-cell-target-moved,
-  toc-table-of-figures-style), as are eight vml-group-nested*: re-export online.
+  toc-table-of-figures-style), as are eight vml-group-nested*. Word online does
+  not update the toc-* documents' fields (the page says "Update field in
+  Word."), so re-exporting those needs the entries built into the docx first.
 
 - **Column rules Word's grid misses** (2026-12-08): `rule_x_on_grid` puts
   84% of suite vertical rules within 0.03pt of Word's. Still off by a grid
