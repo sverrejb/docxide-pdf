@@ -3,10 +3,11 @@
 //!
 //! Layout keeps the exact font advances; only drawing moves. Word places each
 //! glyph on a 288 dpi device grid (1 px = 0.25pt) following the exact advances
-//! accumulated over the line, then its PDF writer rounds every advance to
-//! whole thousandths of an em with a bias that loses part of a unit per glyph,
-//! restarting at each run's text matrix. Together they leave a run's last
-//! words up to ~0.3pt left of their exact places.
+//! accumulated over the line, then its PDF writer moves the pen back to that
+//! grid only once the glyph widths have strayed 3 thousandths of an em from
+//! it, and forgets the rest of a unit it rounds off, restarting at each run's
+//! text matrix. Together they leave a run's last words up to ~0.5pt off
+//! their exact places.
 
 use std::ops::Range;
 
@@ -99,26 +100,28 @@ pub(super) fn drawn_positions(
     let steps = std::iter::once(0).chain(device_steps(x0, glyphs));
     let mut device = (start as f64 * PX_PER_PT).round() as i64;
     let mut pen = 0.0f64;
+    // Points the font's widths have strayed from the device since the last move.
+    let mut strayed = 0.0f32;
     let steps = glyphs.iter().zip(steps).enumerate();
     steps.map(move |(k, (g, step))| {
         device += step;
         if k == 0 || g.run_start {
             pen = writer_text_x((device as f64 / PX_PER_PT) as f32, page_width) as f64;
+            strayed = 0.0;
         } else {
-            // The writer's TJ moves are whole units; for the advance before
-            // this glyph it writes W − adj with adj rounded half away from
-            // zero, one more when the device advance exceeds W.
+            // The writer's TJ moves are whole units, made once the strayed
+            // distance reaches 3 of them, half added and the fraction cut
+            // (96% of 224000 moves in the references). Single precision points decide the ties as
+            // Word's do: 11 px for W = 278 at 10pt stays, 29 for 722 moves.
             let prev = &glyphs[k - 1];
             let unit = prev.font_size as f64 / 1000.0;
             let w = ((prev.advance - prev.apart) as f64 / unit).round();
-            let d = step as f64 / PX_PER_PT / unit;
-            let gap = w - d;
-            let adj = if gap.abs() < 0.5 {
+            strayed += (w * unit) as f32 - (step as f64 / PX_PER_PT) as f32;
+            let adj = if strayed.abs() < 0.003 * prev.font_size {
                 0.0
-            } else if gap > 0.0 {
-                gap.round()
             } else {
-                gap.round() + 1.0
+                let units = std::mem::take(&mut strayed) as f64 / unit;
+                (units + 0.5).trunc()
             };
             pen += (w - adj) * unit;
         }
@@ -240,14 +243,20 @@ mod tests {
     }
 
     #[test]
-    fn writer_loses_a_fraction_of_a_unit_per_glyph() {
-        // 21 px = 437.5 units against W = 444: the writer moves 7 back and
-        // draws 437, half a unit short of the device advance.
-        let w = 443.848 * 12.0 / 1000.0;
-        let g = run(&[w; 3], 12.0);
+    fn writer_moves_once_three_units_astray() {
+        // Arial 14 "_" is 556 units, its 31 px 553.6: Word moves 5 back every
+        // second glyph (buffalo_main_street_site_inspection).
+        let g = run(&[556.0 * 0.014; 5], 14.0);
+        let drawn: Vec<_> = drawn_positions(72.0, 72.0, 612.0, &g[..5]).collect();
+        let moves: Vec<_> = drawn
+            .windows(2)
+            .map(|d| (556.0 - (d[1] - d[0]) / 0.014).round())
+            .collect();
+        assert_eq!(moves, [0.0, 5.0, 0.0, 5.0]);
+        // A move right loses a unit: 9 px at 10pt are 900 units for 894.
+        let g = run(&[8.94, 8.94], 10.0);
         let drawn: Vec<_> = drawn_positions(72.0, 72.0, 612.0, &g).collect();
-        assert!((drawn[0] - 72.025).abs() < 1e-4);
-        assert!((drawn[1] - (72.025 + 0.437 * 12.0)).abs() < 1e-4);
+        assert!((drawn[1] - drawn[0] - 8.99).abs() < 1e-3);
     }
 
     #[test]
