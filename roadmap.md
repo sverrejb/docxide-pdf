@@ -24,11 +24,8 @@ main checkout: gap-midpoint, pull-free, pull-scale, hang):**
   `device_steps` on our exact advances with twip cuts reproduces tokyo p5
   y≈521 ("人、公立…", 0.88 → 0.90, 9.50pt marks plus 10.74 catch-ups on 国
   and 立) with no misses, and costume p2 y≈555 with one (the bump on 息 lands
-  one glyph early: the "（" lead's side). Blocker: the lines are justified
-  (`MixedJustify`) and `device_grid` skips mixed lines and East Asian
-  text; Word's justified CJK stretch is gridded too (10.74 / 10.99). Needs
-  MixedJustify's stretch fed as `apart`, and an East Asian line-start rule
-  (the Latin one puts tokyo's centred lines 0.1pt right of Word). Rounding
+  one glyph early: the "（" lead's side). `device_grid` takes
+  these lines since 2026-12-25; the twip cuts are what is left. Rounding
   each cut alone and shifting what follows over-cuts on many-mark lines
   (costume −0.2, medical −0.3, tokyo −0.3); don't ship that. The middle dot
   gives half its cut on each side in Word (tokyo p3 "携・": 1.25 + 1.25);
@@ -758,10 +755,9 @@ Open queue from the large-corpus and focus-fixture rounds:
   item 5). Courier → Courier New is Windows' substitute, unverified for Mac
   Word.
 - **Online glyph positioning** (`src/pdf/glyph_grid.rs`,
-  `current_focus/fundamentals.md` §2, probes 1–5). Left exact: RTL, East
-  Asian text, text scaling, fallback glyphs, centred and right-aligned
-  starts. Regressions from the 2026-10-30 merge still below their pre-merge
-  score (Jaccard points): case142 (−1). The 12 Quartz-produced references (case63/64,
+  `current_focus/fundamentals.md` §2, probes 1–5). Left exact: RTL.
+  Regressions from the 2026-10-30 merge still below their pre-merge score
+  (Jaccard points): case142 (−1). The 12 Quartz-produced references (case63/64,
   door_air_cooling_unit_spec, missing_font_substitution, 8 vml-*) lose up to
   9.6: they place glyphs at exact positions; best-effort, not tuned for.
 
@@ -803,7 +799,14 @@ Open queue from the large-corpus and focus-fixture rounds:
   Arial 11pt "g" 24.464 → 24; Calibri 11pt "w" 31.46 → 31, "A" 25.476 → 25,
   "C" 23.45 → 24). Behind the drops of hyphen-opening-guillemet-wide, case112
   and svg-pictures. Neither the fonts' hdmx tables nor FreeType's hinted
-  advances give these widths; a table would be per-glyph constants.
+  advances give these widths; a table would be per-glyph constants. Nearly
+  all sit below the size the font's LTSH table calls linear.
+- **Spaces of a justified mixed line** (tabbed_cjk_justify): Word widens each
+  space by 2pt at 12pt whether the East Asian gaps get 0.1 or 0.3pt;
+  `MixedJustify` gives the gap's share plus 1/9 em, 1.25-1.5pt here.
+- **The writer's 3-unit tie** (`glyph_grid::drawn_positions`): 4% of its moves
+  still differ, about 40% of them glyphs exactly 3 units astray at 10pt, and
+  croatian_grant_guidelines follows plain rounding from the first unit.
 - **Autofit column widths 0.6-3 device pixels off** (2026-12-23), so later
   columns' text is too: autofit-saved-grid-absolute-plain-address (Word 5848
   twips, ours 5851.55), autofit-pct-unsized-overflow, table-style-centered,
