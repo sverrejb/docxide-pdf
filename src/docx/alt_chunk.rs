@@ -761,7 +761,8 @@ fn convert_table(
         table_indent: 0.0,
         table_indent_explicit: false,
         // Word's HTML import writes each table's cell margins as tblCellMar.
-        has_table_style: true,
+        has_default_table_style: true,
+        unstyled_margins: false,
         cell_margins,
         position: None,
         alignment: TableAlignment::default(),

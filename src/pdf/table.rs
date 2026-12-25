@@ -1783,9 +1783,7 @@ pub(super) fn word2013_span(table: &Table, width: f32, compat_mode: u32) -> Span
     }
     Span {
         size: width,
-        before: table
-            .first_cell()
-            .map_or(0.0, |c| c.borders.left.band() / 2.0),
+        before: table.left_band() / 2.0,
         after: if table.position.is_some() {
             table.float_past_edge()
         } else {
@@ -1829,14 +1827,14 @@ fn aligned_table_left(
         // the edge sits one cell margin further out, even for an explicit
         // tblInd of 0 (chinese_costume). Word 2013+ (compat 15) never outdents:
         // the border sits at the margin and the text inside it. Nor does any
-        // layout outdent a table with neither a style nor a tblInd, even with
+        // layout outdent a table with neither a default style nor a tblInd, even with
         // its own tblCellMar (Word probes on section-mark-after-table-inline-
         // compat14: adding tblInd 0 moves the text from 77.5 to the margin;
         // case131's second column at the margin + 300pt + its 0.5pt margin).
         TableAlignment::Left if compat_mode >= 15 => area_left + table.table_indent + span.before,
         // Before compat 15 the left border is centred on the indent (table
         // probe 6: a 1.5pt band spans 71.25–72.75 from a 72pt margin).
-        TableAlignment::Left if !(table.has_table_style || table.table_indent_explicit) => {
+        TableAlignment::Left if !(table.has_default_table_style || table.table_indent_explicit) => {
             area_left + table.table_indent
         }
         TableAlignment::Left => area_left + table.table_indent - table.first_cell_left_margin(),
@@ -1851,11 +1849,11 @@ fn aligned_table_left(
 
 /// How far off its first-page place Word's online export sets a table that has
 /// neither a table style nor cell margins, a left border `band` wide, and
-/// starts after the document's first page (probes 2026-12-25: 0.25-6pt bands on 8 pages, compat 14 and 15;
-/// one that moves there from the first page keeps its place, and so do
-/// floating and styled tables). The border grid then sits a whole number of
-/// half points in, and before Word 2013 the table is outdented by its band
-/// and side margin.
+/// starts after the document's first page (probes 2026-12-25: 0.25-6pt bands
+/// on 8 pages, compat 14 and 15; one that moves there from the first page keeps
+/// its place, and so do floating and styled tables). The border grid then sits
+/// a whole number of half points in, and before Word 2013 the table is
+/// outdented by its band and side margin.
 // ponytail: aligned and indented tables unprobed; 0.25pt and 2.25pt bands
 // come out half a pixel off.
 fn later_page_shift(band: f32, compat_mode: u32) -> f32 {
@@ -2026,12 +2024,10 @@ pub(super) fn render_table(
     } else {
         let mut left = aligned_table_left(table, area, total_w, ctx.compat_mode);
         if !pb.all_contents.is_empty()
-            && !table.has_table_style
-            && table.cell_margins.left == UNSTYLED_SIDE_MARGIN
+            && table.unstyled_margins
             && table.alignment == TableAlignment::Left
         {
-            let band = table.first_cell().map_or(0.0, |c| c.borders.left.band());
-            left += later_page_shift(band, ctx.compat_mode);
+            left += later_page_shift(table.left_band(), ctx.compat_mode);
         }
         (left, None, (0.0, 0.0))
     };

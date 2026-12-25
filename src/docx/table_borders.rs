@@ -326,9 +326,11 @@ mod border_conflict_tests {
             (0.5, 0.5)
         );
         assert_eq!(left(Some(named_style), ""), (0.5, 0.5));
+        // A style of the table's own brings no margins at all (Word probe
+        // 2026-12-25, with and without borders in the style).
         assert_eq!(
             left(Some(named_style), r#"<w:tblStyle w:val="Plain"/>"#),
-            (0.5, 0.5)
+            (0.0, 0.0)
         );
         assert_eq!(left(Some(default_style), ""), (5.4, 5.4));
         assert_eq!(

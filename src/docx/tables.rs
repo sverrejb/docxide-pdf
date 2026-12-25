@@ -279,12 +279,13 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
     // table's own: table-style-centered's "Centered" style, without
     // tblCellMar in a document without a default table style, gets none at
     // all (its first column is as wide as "Table").
+    let unstyled_margins = !word_default_margins && tbl_style.is_none();
     let default_side = if word_default_margins {
         5.4
-    } else if tbl_style.is_some() {
-        0.0
-    } else {
+    } else if unstyled_margins {
         UNSTYLED_SIDE_MARGIN
+    } else {
+        0.0
     };
     let side = |i: usize, a: &str, b: &str, default: f32| {
         own_mar
@@ -1014,8 +1015,9 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
         rows,
         table_indent,
         table_indent_explicit,
-        has_table_style: tbl_style.is_some() || ctx.styles.has_default_table_style,
+        has_default_table_style: ctx.styles.has_default_table_style,
         cell_margins,
+        unstyled_margins,
         position: table_position,
         alignment,
         fixed_layout,

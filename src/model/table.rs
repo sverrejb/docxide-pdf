@@ -202,10 +202,13 @@ pub struct Table {
     pub rows: Vec<TableRow>,
     pub table_indent: f32,
     pub table_indent_explicit: bool,
-    /// The table has a table style (its own `w:tblStyle` or the document's
-    /// default table style).
-    pub has_table_style: bool,
+    /// The document has a default table style; the table's own style does not
+    /// stand in for it (Word probe 2026-12-25: a "Plain" style alone neither
+    /// brings margins nor outdents the table).
+    pub has_default_table_style: bool,
     pub cell_margins: CellMargins,
+    /// Neither a table style nor its own `w:tblCellMar`: `UNSTYLED_SIDE_MARGIN`.
+    pub unstyled_margins: bool,
     pub position: Option<TablePosition>,
     pub alignment: TableAlignment,
     pub fixed_layout: bool,
@@ -252,11 +255,7 @@ impl Table {
     /// (Word probes 2026-12-21, autofit-nested-unsized-columns and its
     /// compat-14 sibling: 0.5pt and 3pt borders, styled or not).
     pub fn outer_bands_inside(&self) -> f32 {
-        let left = self.first_cell().map_or(0.0, |c| c.borders.left.band());
-        let right = self
-            .last_cell_of_first_row()
-            .map_or(0.0, |c| c.borders.right.band());
-        -(left + right) / 2.0
+        -(self.left_band() + self.right_band()) / 2.0
     }
 
     /// How far an AutoFit table may reach past the text area before Word
@@ -270,7 +269,7 @@ impl Table {
         if compat_mode >= 15 {
             return self.outer_bands_inside();
         }
-        let outdent = if self.has_table_style || self.table_indent_explicit {
+        let outdent = if self.has_default_table_style || self.table_indent_explicit {
             self.first_cell_left_margin()
         } else {
             0.0
@@ -335,6 +334,10 @@ impl Table {
     pub fn float_past_edge(&self) -> f32 {
         let band = self.right_band();
         if band > 0.0 { band / 2.0 } else { 0.75 }
+    }
+
+    pub fn left_band(&self) -> f32 {
+        self.first_cell().map_or(0.0, |c| c.borders.left.band())
     }
 
     pub fn right_band(&self) -> f32 {
