@@ -359,7 +359,7 @@ pub(super) fn embed_truetype(
         }
         let bytes: Vec<u8> = mapping.into_iter().flat_map(u16::to_be_bytes).collect();
         let reference = alloc();
-        pdf.stream(reference, &crate::compression::zlib(&bytes, 9))
+        pdf.stream(reference, &crate::compression::zlib(&bytes, 6))
             .filter(Filter::FlateDecode);
         reference
     });

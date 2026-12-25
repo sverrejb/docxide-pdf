@@ -487,7 +487,7 @@ pub(super) fn assemble_pdf_pages(
             combined.push(b'\n');
             super::tagging::wrap_artifact(&mut combined, &pane_raw, false);
         }
-        let compressed = crate::compression::zlib(&combined, 9);
+        let compressed = crate::compression::zlib(&combined, 6);
         pdf.stream(content_ids[i], &compressed)
             .filter(Filter::FlateDecode);
         if recording {
