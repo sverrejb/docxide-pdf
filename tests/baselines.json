@@ -100,8 +100,8 @@
     "a11y_text": 1.0
   },
   "cases/autofit-nested-unsized-columns": {
-    "jaccard": 0.8,
-    "ssim": 0.8726,
+    "jaccard": 0.797,
+    "ssim": 0.8681,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -360,8 +360,8 @@
     "a11y_text": 1.0
   },
   "cases/bahnschrift-heading-metrics": {
-    "jaccard": 0.6074,
-    "ssim": 0.6936,
+    "jaccard": 0.604,
+    "ssim": 0.6921,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -532,7 +532,7 @@
     "a11y_text": 1.0
   },
   "cases/case11": {
-    "jaccard": 0.9982,
+    "jaccard": 0.9983,
     "ssim": 0.9999,
     "text_boundary": 1.0,
     "convert_ms": 13.4,
@@ -633,8 +633,8 @@
     "a11y_text": 1.0
   },
   "cases/case119": {
-    "jaccard": 0.9878,
-    "ssim": 0.9941,
+    "jaccard": 0.9867,
+    "ssim": 0.9971,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -2192,8 +2192,8 @@
     "a11y_text": 1.0
   },
   "cases/case6": {
-    "jaccard": 0.9688,
-    "ssim": 0.9948,
+    "jaccard": 0.9772,
+    "ssim": 0.9987,
     "text_boundary": 1.0,
     "convert_ms": 15.3,
     "ua_fail": 2,
@@ -2233,8 +2233,8 @@
     "a11y_text": 1.0
   },
   "cases/case63": {
-    "jaccard": 0.5113,
-    "ssim": 0.738,
+    "jaccard": 0.5076,
+    "ssim": 0.7355,
     "text_boundary": 0.6667,
     "ua_fail": 2,
     "a11y_missing": 0
@@ -4562,8 +4562,8 @@
     "a11y_text": 1.0
   },
   "cases/field-result-formatting": {
-    "jaccard": 0.8496,
-    "ssim": 0.9633,
+    "jaccard": 0.8475,
+    "ssim": 0.9617,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -4672,8 +4672,8 @@
     "a11y_text": 1.0
   },
   "cases/floating-table-line-reach": {
-    "jaccard": 0.9492,
-    "ssim": 0.9845,
+    "jaccard": 0.9548,
+    "ssim": 0.9837,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9909,7 +9909,7 @@
     "a11y_text": 1.0
   },
   "cases/text-box-table-linked": {
-    "jaccard": 0.988,
+    "jaccard": 0.9874,
     "ssim": 0.9986,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -10199,8 +10199,8 @@
     "a11y_text": 0.0909
   },
   "cases/toc-table-cell-targets": {
-    "jaccard": 0.864,
-    "ssim": 0.9641,
+    "jaccard": 0.8508,
+    "ssim": 0.9559,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 2,
@@ -10209,8 +10209,8 @@
     "a11y_text": 0.1527
   },
   "cases/toc-table-of-figures-style": {
-    "jaccard": 0.8242,
-    "ssim": 0.9478,
+    "jaccard": 0.8216,
+    "ssim": 0.9467,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 29,
