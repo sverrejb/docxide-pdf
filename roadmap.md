@@ -803,6 +803,12 @@ Open queue from the large-corpus and focus-fixture rounds:
   Word's (529 against 530 px).
 - **Double-bordered rules of polish_ministry_accessibility_report** end 2 px
   before or after Word's.
+- **field-result-formatting** (2026-12-25): its text starts are exact but the
+  glyphs after them moved from 0.063 to 0.065pt off Word with the second
+  stretch round; not explained.
+- **Nested percentage-width tables** (`apply_nested_pct_width`): whether Word
+  keeps their outer border bands inside the share, as it does for others from
+  compat 15, is unprobed.
 - **Equation glyphs after the first**: Word adds up box widths rounded to
   pixels, we round each glyph's exact place, so about 24% of starts are off.
 - Five references are desktop exports, on a 0.24pt grid (toc-placeholder,
