@@ -28,6 +28,8 @@ pub(super) struct GridGlyph {
     /// out through its shaping path: that one rounds the whole advance,
     /// kerning included, half-up (probe 4).
     pub shaped: bool,
+    /// The device width in pixels its hinting gives it (`FontEntry::hinted_px`).
+    pub hinted: Option<u8>,
     pub font_size: f32,
     /// Word's writer starts a new text matrix here (a new run).
     pub run_start: bool,
@@ -40,7 +42,7 @@ const CHUNK_PX: f64 = 1023.5;
 
 /// A glyph's own device advance rounds up from 0.46 px, not 0.5: over the
 /// fixture references 236/512 px goes up and 235/512 down in every face and
-/// size (bar a few hinted glyphs), which halves the wrong advances.
+/// size (bar the hinted glyphs of `FontEntry::hinted_px`), which halves the wrong advances.
 const ROUND_UP_FROM: f64 = 0.46;
 
 /// A glyph's device advance (px): its own width rounded up from 0.46 px plus
@@ -50,7 +52,8 @@ fn device_advance(g: &GridGlyph) -> i64 {
     let own = (g.advance - g.apart) as f64 * PX_PER_PT;
     let apart = (g.apart as f64 * PX_PER_PT).round() as i64;
     let up_from = if g.shaped { 0.5 } else { ROUND_UP_FROM };
-    own.floor() as i64 + i64::from(own.fract() >= up_from) + apart
+    let rounded = own.floor() as i64 + i64::from(own.fract() >= up_from);
+    g.hinted.map_or(rounded, i64::from) + apart
 }
 
 /// Device advances (px) of all glyphs but the last, the first one's exact
@@ -165,6 +168,7 @@ pub(super) fn leader_slots(advance: f32, start_px: i64, end_px: i64) -> (i64, Ra
         apart: 0.0,
         pen_width: 0.0,
         shaped: false,
+        hinted: None,
         font_size: 0.0,
         run_start: false,
     });
@@ -187,6 +191,7 @@ mod tests {
                 apart: 0.0,
                 pen_width: (advance * 1000.0 / size).round(),
                 shaped: false,
+                hinted: None,
                 font_size: size,
                 run_start: false,
             })
@@ -227,10 +232,20 @@ mod tests {
             apart: 11.47 / 4.0,
             pen_width: 278.0,
             shaped: false,
+            hinted: None,
             font_size: 10.0,
             run_start: false,
         };
         assert_eq!(device_advance(&space), 22);
+    }
+
+    #[test]
+    fn a_hinted_glyph_draws_its_own_width() {
+        // Arial 11 "g": 24.47 px is 24, where "a" of the same width is 25.
+        let mut g = run(&[24.47 / 4.0], 11.0).remove(0);
+        assert_eq!(device_advance(&g), 25);
+        g.hinted = Some(24);
+        assert_eq!(device_advance(&g), 24);
     }
 
     #[test]
@@ -241,6 +256,7 @@ mod tests {
             apart: 0.0,
             pen_width: 488.0,
             shaped: false,
+            hinted: None,
             font_size: 11.0,
             run_start: false,
         };

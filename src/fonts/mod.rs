@@ -3,6 +3,7 @@ pub(crate) mod composition;
 mod discovery;
 mod embed;
 mod encoding;
+mod hinted_widths;
 pub(crate) mod memory;
 pub(crate) mod missing;
 mod resolve;
@@ -52,6 +53,8 @@ pub(crate) struct FontMetrics {
     pub(crate) east_asian: bool,
     /// See `FontEntry::avg_char_width`.
     pub(crate) avg_char_width: Option<(u16, u16)>,
+    /// See `FontEntry::hinted_widths`.
+    pub(crate) hinted_widths: &'static [hinted_widths::HintedSize],
     pub(crate) char_to_gid: FastMap<char, u16>,
     /// See `FontEntry::notdef_codes`.
     pub(crate) notdef_codes: FastMap<char, u16>,
@@ -142,6 +145,8 @@ pub(crate) struct FontEntry {
     pub(crate) avg_char_width: Option<(u16, u16)>,
     /// The same for each character a fallback face draws, that face's.
     pub(crate) fallback_avg_char_width: FastMap<char, Option<(u16, u16)>>,
+    /// The face's glyphs whose hinting moves their device width, by size.
+    pub(crate) hinted_widths: &'static [hinted_widths::HintedSize],
     pub(crate) char_to_gid: Option<FastMap<char, u16>>,
     /// The code of each character no face has, which draws this face's
     /// .notdef as Word does without writing code 0 (`embed::embed_truetype`).
@@ -232,6 +237,7 @@ impl FontEntry {
             strikeout: None,
             east_asian: false,
             avg_char_width: None,
+            hinted_widths: &[],
             fallback_avg_char_width: Default::default(),
             plain_ascender_ratio: None,
             leading_ratio: None,
@@ -393,6 +399,17 @@ impl FontEntry {
         } else {
             width
         }
+    }
+
+    /// `ch`'s device width in 288 dpi pixels at `size` points, where its
+    /// hinting moves that off the scaled width (`tools/hinted_widths.py`).
+    pub(crate) fn hinted_px(&self, ch: char, size: f32) -> Option<u8> {
+        // 14.03pt text is hinted as 14pt.
+        let at_size =
+            |(ppem, _): &&hinted_widths::HintedSize| (size * 4.0 - f32::from(*ppem)).abs() < 0.15;
+        let (_, glyphs) = self.hinted_widths.iter().find(at_size)?;
+        let (_, px) = glyphs.iter().find(|(c, _)| *c == ch)?;
+        (!self.missing_chars.contains(&ch)).then_some(*px)
     }
 
     /// Encode text for a PDF show operator: glyph IDs when this font carries a

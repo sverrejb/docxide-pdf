@@ -519,6 +519,7 @@ pub(super) fn embed_truetype(
             .and_then(|os2| Some(i16::from_be_bytes([*os2.get(2)?, *os2.get(3)?])))
             .filter(|&w| w > 0)
             .map(|w| (face.units_per_em(), w as u16)),
+        hinted_widths: super::hinted_widths::of_face(&face),
         plain_ascender_ratio: lm.plain_ascender_ratio,
         leading_ratio: lm.leading_ratio,
         // A top-aligned line's lowered run drops into the external leading

@@ -856,6 +856,7 @@ pub(crate) fn register_font(
             strikeout: r.metrics.strikeout,
             east_asian: r.metrics.east_asian,
             avg_char_width: r.metrics.avg_char_width,
+            hinted_widths: r.metrics.hinted_widths,
             plain_ascender_ratio: Some(r.metrics.plain_ascender_ratio),
             leading_ratio: Some(r.metrics.leading_ratio),
             drop_slack_ratio: Some(r.metrics.drop_slack_ratio),

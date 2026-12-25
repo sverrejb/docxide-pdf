@@ -705,6 +705,7 @@ fn device_grid(
                             .get(pc.pdf_font.as_str())
                             .map_or(0.0, |e| e.pen_width_1000(' ') * pc.text_scale / 100.0),
                         shaped,
+                        hinted: None,
                         font_size: pc.font_size,
                         run_start: false,
                     }
@@ -737,6 +738,9 @@ fn device_grid(
                 apart: extra + chunk.char_spacing + if shaped { 0.0 } else { kern },
                 pen_width: entry.pen_width_1000(ch) * chunk.text_scale / 100.0,
                 shaped,
+                hinted: (!shaped && chunk.text_scale == 100.0)
+                    .then(|| entry.hinted_px(ch, size))
+                    .flatten(),
                 font_size: size,
                 run_start: (j == 0 && new_run)
                     || (j > 0 && missing != was_missing)
