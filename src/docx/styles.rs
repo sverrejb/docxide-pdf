@@ -63,9 +63,8 @@ pub(super) struct StyleDefaults {
     /// `w14:ligatures` with standard ligatures on.
     pub(super) ligatures: bool,
     pub(super) number_forms: crate::model::NumberForms,
-    /// Whether Word draws `w14:ligatures` at all: in Word 2013+ layout
-    /// (compatibilityMode 15) or with `enableOpenTypeFeatures`, not in modes
-    /// 12 and 14 alone nor without a settings part (Word online probes
+    /// Whether Word draws `w14:ligatures` at all: with
+    /// `DocumentSettings::open_type_features` only (Word online probes
     /// 2026-12-03: Calibri "fi ti" draws its liga glyphs only then).
     pub(super) ligatures_allowed: bool,
     /// fontTable fonts whose `w:sig` declares no Latin-1 code page

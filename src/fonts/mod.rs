@@ -401,15 +401,14 @@ impl FontEntry {
         }
     }
 
-    /// `ch`'s device width in 288 dpi pixels at `size` points, where its
-    /// hinting moves that off the scaled width (`tools/hinted_widths.py`).
-    pub(crate) fn hinted_px(&self, ch: char, size: f32) -> Option<u8> {
+    /// The characters whose device width at `size` points their hinting moves
+    /// off the scaled one, with it in 288 dpi pixels (`tools/hinted_widths.py`).
+    pub(crate) fn hinted_at(&self, size: f32) -> &'static [(char, u8)] {
         // 14.03pt text is hinted as 14pt.
-        let at_size =
-            |(ppem, _): &&hinted_widths::HintedSize| (size * 4.0 - f32::from(*ppem)).abs() < 0.15;
-        let (_, glyphs) = self.hinted_widths.iter().find(at_size)?;
-        let (_, px) = glyphs.iter().find(|(c, _)| *c == ch)?;
-        (!self.missing_chars.contains(&ch)).then_some(*px)
+        self.hinted_widths
+            .iter()
+            .find(|(ppem, _)| (size * 4.0 - f32::from(*ppem)).abs() < 0.15)
+            .map_or(&[], |(_, glyphs)| glyphs)
     }
 
     /// Encode text for a PDF show operator: glyph IDs when this font carries a

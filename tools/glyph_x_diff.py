@@ -18,25 +18,34 @@ ROOT = Path(__file__).resolve().parent.parent
 HIT = 0.006
 SHARDS = 8
 BANDS = [0, 75, 150, 300, 450, 1e9]
-TAG = re.compile(r'<(page|fill_text|stroke_text|clip_text|ignore_text|g) ([^>]*)>')
+TAG = re.compile(r'<(page|fill_text|stroke_text|clip_text|ignore_text|span|g) ([^>]*)>')
 ATTR = re.compile(r'(\w+)="([^"]*)"')
+
+
+def trace(pdf):
+    """(tag, attributes) of the pages, texts and glyphs mutool draws."""
+    xml = subprocess.run(['mutool', 'draw', '-F', 'trace', '-o', '-', str(pdf)],
+                         capture_output=True).stdout.decode('utf-8', 'replace')
+    return ((kind, dict(ATTR.findall(attrs))) for kind, attrs in TAG.findall(xml))
+
+
+def is_quartz(pdf):
+    info = subprocess.run(['mutool', 'show', str(pdf), 'trailer/Info'], capture_output=True).stdout
+    return b'Quartz' in info
 
 
 def pages(pdf):
     """[(width, [(char, x, y, starts a text block)])] of each page."""
     out = []
-    xml = subprocess.run(['mutool', 'draw', '-F', 'trace', '-o', '-', str(pdf)],
-                         capture_output=True).stdout.decode('utf-8', 'replace')
-    for kind, attrs in TAG.findall(xml):
-        a = dict(ATTR.findall(attrs))
+    for kind, a in trace(pdf):
         if kind == 'page':
             box = [float(v) for v in a['mediabox'].split()]
             out.append((box[2] - box[0], []))
-        elif kind != 'g':
+        elif kind not in ('g', 'span'):
             ctm = [float(v) for v in a['transform'].split()]
             first = kind != 'ignore_text'
             upright = abs(ctm[1]) < 1e-6 and abs(ctm[2]) < 1e-6
-        elif upright:
+        elif kind == 'g' and upright:
             x, y = float(a['x']), float(a['y'])
             ch = a.get('unicode', '')
             out[-1][1].append((ch, ctm[0] * x + ctm[4], ctm[3] * y + ctm[5], first))
@@ -55,8 +64,7 @@ def lattice(x, width):
 
 def case_rows(args):
     name, ref, gen = args
-    info = subprocess.run(['mutool', 'show', ref, 'trailer/Info'], capture_output=True).stdout
-    if b'Quartz' in info:
+    if is_quartz(ref):
         return name, None
     starts, glyphs = [], []
     for (width, theirs), (_, ours) in zip(pages(ref), pages(gen)):

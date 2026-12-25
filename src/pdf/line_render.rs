@@ -726,6 +726,11 @@ fn device_grid(
         let glyphs = chunk.text.chars().zip(&advances).enumerate();
         let extras = char_extras(i, chunk);
         let widened: f32 = extras.iter().flatten().sum();
+        let hinted = if !shaped && chunk.text_scale == 100.0 {
+            entry.hinted_at(size)
+        } else {
+            &[]
+        };
         let mut missing = false;
         seq.extend(glyphs.map(|(j, (ch, &(advance, kern)))| {
             let extra = extras.as_ref().map_or(0.0, |e| e[j]);
@@ -738,9 +743,10 @@ fn device_grid(
                 apart: extra + chunk.char_spacing + if shaped { 0.0 } else { kern },
                 pen_width: entry.pen_width_1000(ch) * chunk.text_scale / 100.0,
                 shaped,
-                hinted: (!shaped && chunk.text_scale == 100.0)
-                    .then(|| entry.hinted_px(ch, size))
-                    .flatten(),
+                hinted: hinted
+                    .iter()
+                    .find(|(c, _)| *c == ch && !missing)
+                    .map(|(_, px)| *px),
                 font_size: size,
                 run_start: (j == 0 && new_run)
                     || (j > 0 && missing != was_missing)

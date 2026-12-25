@@ -14,16 +14,16 @@ as an hdmx table does, this lists the result: every glyph two or more fixtures
 agree on, eight times or more and 75% of the time (kerned text, which Word
 shapes, rounds its widths unhinted).
 """
-import argparse, collections, html, itertools, re, subprocess
+import argparse, collections, html, itertools
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from glyph_x_diff import is_quartz, trace
+
 ROOT = Path(__file__).resolve().parent.parent
 TABLE = ROOT / 'src/fonts/hinted_widths.rs'
-TAG = re.compile(r'<(page|fill_text|stroke_text|clip_text|ignore_text|span|g) ([^>]*)>')
 # mutool cuts long names off.
 FULL_NAMES = {'TimesNewRomanPS-BoldItal': 'TimesNewRomanPS-BoldItalicMT'}
-ATTR = re.compile(r'(\w+)="([^"]*)"')
 
 
 def plain(w):
@@ -33,15 +33,13 @@ def plain(w):
 
 def widths(pdf):
     """{(face, px per em, char, plain width): {text around it: device width}}"""
-    run = lambda *a: subprocess.run(['mutool', *a], capture_output=True).stdout
     found = collections.defaultdict(dict)
-    if b'Quartz' in run('show', str(pdf), 'trailer/Info'):
+    if is_quartz(pdf):
         return found
     prev = face = start = None
     size = scale = dx = dy = 0
     page, text = 612, ''
-    for kind, attrs in TAG.findall(run('draw', '-F', 'trace', '-o', '-', str(pdf)).decode('utf-8', 'replace')):
-        a = dict(ATTR.findall(attrs))
+    for kind, a in trace(pdf):
         if kind == 'g':
             if not size or 'adv' not in a:
                 prev = None
@@ -136,13 +134,9 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--check', type=Path, metavar='DIR')
     args = p.parse_args()
+    rows = table(read(sorted(ROOT.glob('tests/fixtures/*/*/reference.pdf'))))
     if args.check:
-        odd, face = {}, None
-        for line in TABLE.read_text('utf-8').splitlines():
-            if m := re.match(r'    \("(.*)", &\[', line):
-                face = m[1][:24]
-            elif m := re.match(r'        \((\d+), &\[', line):
-                odd |= {(face, int(m[1]), c): int(w) for c, w in re.findall(r"\('\\?(.)', (\d+)\)", line)}
+        odd = {row[:3]: row[3] for row in rows}
         tally = collections.Counter()
         for (face, ppem, ch, px), places in (i for d in read(sorted(args.check.rglob('*.pdf'))) for i in d.items()):
             c = collections.Counter(places.values())
@@ -152,7 +146,6 @@ def main():
                 tally['neither'] += sum(c.values()) - c[px] - c[w]
         print(dict(tally))
         return
-    rows = table(read(sorted(ROOT.glob('tests/fixtures/*/*/reference.pdf'))))
     TABLE.write_text(rust(rows), 'utf-8')
     print(len(rows), 'glyph sizes in', TABLE.relative_to(ROOT))
 

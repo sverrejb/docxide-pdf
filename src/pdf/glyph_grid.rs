@@ -28,7 +28,7 @@ pub(super) struct GridGlyph {
     /// out through its shaping path: that one rounds the whole advance,
     /// kerning included, half-up (probe 4).
     pub shaped: bool,
-    /// The device width in pixels its hinting gives it (`FontEntry::hinted_px`).
+    /// The device width in pixels its hinting gives it (`FontEntry::hinted_at`).
     pub hinted: Option<u8>,
     pub font_size: f32,
     /// Word's writer starts a new text matrix here (a new run).
@@ -42,7 +42,8 @@ const CHUNK_PX: f64 = 1023.5;
 
 /// A glyph's own device advance rounds up from 0.46 px, not 0.5: over the
 /// fixture references 236/512 px goes up and 235/512 down in every face and
-/// size (bar the hinted glyphs of `FontEntry::hinted_px`), which halves the wrong advances.
+/// size (bar the glyphs of `FontEntry::hinted_at`), which halves the wrong
+/// advances.
 const ROUND_UP_FROM: f64 = 0.46;
 
 /// A glyph's device advance (px): its own width rounded up from 0.46 px plus
