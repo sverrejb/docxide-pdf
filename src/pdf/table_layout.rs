@@ -278,7 +278,7 @@ fn registration_table_extent(table: &Table, cell_text_w: f32, ctx: &RenderContex
         ctx.fonts,
         Some(cell_text_w),
         None,
-        table.nested_autofit_overhang(),
+        table.outer_bands_inside(),
     );
     apply_nested_pct_width(table, &mut widths, cell_text_w);
     let strip = cell_text_w - x - table.float_reach(&widths, ctx.compat_mode) - pos.left_from_text;
@@ -1370,7 +1370,7 @@ pub(super) fn compute_row_layouts(
                                     ctx.fonts,
                                     Some(cell_text_w),
                                     None,
-                                    nested_table.nested_autofit_overhang(),
+                                    nested_table.outer_bands_inside(),
                                 );
                                 apply_nested_pct_width(nested_table, &mut nested_cw, cell_text_w);
                                 let nested_layouts =

@@ -21,8 +21,10 @@ pub(super) fn cell_span_width(col_widths: &[f32], grid_col: usize, span: usize) 
 /// target); `None` for a table without a percentage width.
 fn pct_target(table: &Table, available_w: f32, compat_mode: u32) -> Option<f32> {
     let pct = table.width_pct?;
+    // Word 2013+ keeps the outer border bands inside that width
+    // (text-box-table-widths' 100% and 60% tables, italian_project_proposal).
     let basis = if compat_mode >= 15 {
-        available_w
+        available_w + table.outer_bands_inside()
     } else {
         available_w + table.first_cell_left_margin() + table.last_cell_right_margin()
     };
