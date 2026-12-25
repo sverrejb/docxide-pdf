@@ -792,29 +792,17 @@ Open queue from the large-corpus and focus-fixture rounds:
   other punctuation and digits ("[", "“") also begin one, and our glyphs drift
   on instead (vietnamese_surveying_mapping_norms, bush_fires_act_comparison).
   Right-to-left words: only 3% of starts exact. `tools/glyph_x_diff.py`
-  measures it: 78.5% of starts exact, 98% up to x = 75pt, 59-64% past 300pt.
-- **Glyphs with a device advance of their own** (2026-12-23): about 165
-  glyph/size pairs are always one pixel off the 0.46 rounding rule in Word
-  (Times New Roman 12pt "G" 34.656 → 34, "F" 26.688 → 26, 10pt "T" 24.44 → 25;
-  Arial 11pt "g" 24.464 → 24; Calibri 11pt "w" 31.46 → 31, "A" 25.476 → 25,
-  "C" 23.45 → 24). Behind the drops of hyphen-opening-guillemet-wide, case112
-  and svg-pictures. Neither the fonts' hdmx tables nor FreeType's hinted
-  advances give these widths; a table would be per-glyph constants. Nearly
-  all sit below the size the font's LTSH table calls linear.
-- **Spaces of a justified mixed line** (tabbed_cjk_justify): Word widens each
-  space by 2pt at 12pt whether the East Asian gaps get 0.1 or 0.3pt;
-  `MixedJustify` gives the gap's share plus 1/9 em, 1.25-1.5pt here.
-- **The writer's 3-unit tie** (`glyph_grid::drawn_positions`): 4% of its moves
-  still differ, about 40% of them glyphs exactly 3 units astray at 10pt, and
-  croatian_grant_guidelines follows plain rounding from the first unit.
+  measures it: 80.0% of starts exact, 66% past 450pt.
 - **Autofit column widths 0.6-3 device pixels off** (2026-12-23), so later
   columns' text is too: autofit-saved-grid-absolute-plain-address (Word 5848
-  twips, ours 5851.55), autofit-pct-unsized-overflow, table-style-centered,
-  erasmus_plus, federal_procurement_terms, italian_project_proposal,
+  twips, ours 5851.55), autofit-pct-unsized-overflow,
+  autofit-nested-unsized-columns, erasmus_plus, federal_procurement_terms,
   japanese_rirekisho, maine_criminal_history_record. No rounding of our widths
   gives Word's.
-- **Right-aligned table in a text box** (text-box-table-widths, one sample):
-  Word does not move it by its right border's half band; we do (0.25pt left).
+- **Right-aligned table in an outlined text box**: ours starts one pixel off
+  Word's (529 against 530 px).
+- **Double-bordered rules of polish_ministry_accessibility_report** end 2 px
+  before or after Word's.
 - **Equation glyphs after the first**: Word adds up box widths rounded to
   pixels, we round each glyph's exact place, so about 24% of starts are off.
 - Five references are desktop exports, on a 0.24pt grid (toc-placeholder,
