@@ -737,6 +737,7 @@ fn device_grid(
             let was_missing = std::mem::replace(&mut missing, entry.missing_chars.contains(&ch));
             let spaced = j == 0 && !matches!(joined, Some((0, ..)));
             let beside_dash = (is_dash(ch) || is_dash(before)) && (ch != before || spaced);
+            let after_nbsp = before == NBSP && ch != NBSP;
             before = ch;
             GridGlyph {
                 advance: advance + extra,
@@ -751,6 +752,7 @@ fn device_grid(
                 run_start: (j == 0 && new_run)
                     || (j > 0 && missing != was_missing)
                     || beside_dash
+                    || after_nbsp
                     || chunk.source_starts.contains(&j),
             }
         }));
@@ -766,6 +768,9 @@ fn device_grid(
 fn is_dash(ch: char) -> bool {
     matches!(ch, '-' | '\u{2013}' | '\u{2014}')
 }
+
+/// Word draws no glyph for a no-break space and starts a text matrix after it.
+const NBSP: char = '\u{a0}';
 
 /// Each leader chunk's glyph x positions (`glyph_grid::leader_positions`).
 /// Both ends of the tab are where Word's device pen stands (example:
@@ -3033,6 +3038,15 @@ mod tests {
         // second dash follows the first.
         assert!(on_grid(xs[0]) && on_grid(xs[2]) && on_grid(xs[4]), "{xs:?}");
         assert!(is_dash('\u{2013}') && !is_dash('\u{2011}'));
+    }
+
+    #[test]
+    fn text_after_a_no_break_space_starts_a_text_matrix() {
+        let start = |x: f32| writer_text_x(quarter_pt(x * 611.75 / 612.0), 612.0);
+        let glued = &grid_starts(vec![word("a", 0.0), word("abcdefgh\u{a0}ij", 400.0)], 0.0)[1];
+        let plain = &grid_starts(vec![word("a", 0.0), word("abcdefgh.ij", 400.0)], 0.0)[1];
+        assert!((glued[9] - start(glued[9])).abs() < 1e-3, "{glued:?}");
+        assert!((plain[9] - start(plain[9])).abs() > 1e-3, "{plain:?}");
     }
 
     #[test]
