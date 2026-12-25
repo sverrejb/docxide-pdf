@@ -1501,6 +1501,42 @@ All are meant to keep output identical unless the entry says otherwise.
   targets land elsewhere than the pre-pass estimated renders twice:
   carbon_farming_initiative_rule 0.19 -> 0.30 s, uk_commercial_lease_template
   0.20 -> 0.31 s (release CLI, best of 3). A closer pre-pass estimate skips it.
+  The pass that is thrown away still embeds every font, compresses every
+  page and packs the object streams (`pdf/mod.rs` `render`): 23 fixtures
+  render twice and take a quarter of the suite's conversion time, and that
+  write-out is about 19% of theirs. Splitting `render_pass` into layout and
+  write-out would drop it; only body page fields are known beforehand to
+  need the second pass.
+- Stream compression is still about a quarter of conversion time (profile
+  2026-12-25, in-process over all fixtures; every stream is at level 6).
+  zlib-rs, already linked through `zip`, at level 6: 13% less time in
+  total for 1.5% more bytes. A picture's Flate size decides between Flate
+  and JPEG (`word_prefers_jpeg`), and student_seizure_information_sheet and
+  arabic_uae_food_security came out 40% smaller with it, so pictures need
+  the visual suite; page, object and font streams decide nothing. Page
+  streams are independent and could go through `parallel_map`;
+  `compression::level()` is per thread, so workers need the level passed.
+- Lossless pictures compress on the main thread (`zlib_until` in
+  `images.rs` `encode_rgb`) while JPEG jobs have four workers: a quarter of
+  the time of picture-heavy documents (learning_cultures_dissertation,
+  brazilian_logistics_study).
+- `FontSource::read` reads the whole font file for every font in every pass:
+  4% of conversion time and the peak heap of small documents
+  (polish_building_procurement_spec, a 25 KB docx, holds one 23 MB file).
+  `discovery.rs` already maps font files with memmap2.
+- The font index scan runs once per process, so every CLI run pays it: 13 ms
+  with a warm cache against a median conversion of 0.84 ms. It rewrites the
+  cache file even when nothing changed, lists every directory although its
+  mtime matched, and keys the cache by the path as given and replaces it:
+  each worktree reaches `fonts/` through its own symlink, so worktrees evict
+  each other and the next run parses 379 font files again.
+- Zip parts are read into empty buffers (`read_zip_text`, `read_zip_bytes`):
+  document.xml grows by doubling, six reallocations up to 10.8 MB in
+  vietnamese_surveying_mapping_norms. The entry's size is known.
+- `update_styleref_from_para` joins the text of every styled paragraph and
+  inserts it into two maps whether or not the document has a STYLEREF field
+  (1.5% of long text documents); `seen_fonts` is a SipHash map of `String`
+  keys looked up per run.
 
 ## Test harness and tooling
 
