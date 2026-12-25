@@ -625,6 +625,8 @@ fn device_grid(
     let mut bridged = 0;
     // The last glyph that is not a space.
     let mut before = ' ';
+    // Glyphs, spaces too, since the last text matrix began.
+    let mut in_matrix = 0;
     for (i, chunk) in line.chunks.iter().enumerate() {
         if chunk.word_space_bridge
             && let Some(e) = entries.get(chunk.pdf_font.as_str())
@@ -697,6 +699,7 @@ fn device_grid(
                     && entries
                         .get(pc.pdf_font.as_str())
                         .is_some_and(|e| e.kern_pairs.is_some());
+                in_matrix += n;
                 seq.extend((0..n).map(|_| {
                     GridGlyph {
                         advance: sw,
@@ -739,6 +742,13 @@ fn device_grid(
             let beside_dash = (is_dash(ch) || is_dash(before)) && (ch != before || spaced);
             let after_nbsp = before == NBSP && ch != NBSP;
             before = ch;
+            let run_start = (j == 0 && new_run)
+                || (j > 0 && missing != was_missing)
+                || beside_dash
+                || after_nbsp
+                || in_matrix >= MATRIX_GLYPHS
+                || chunk.source_starts.contains(&j);
+            in_matrix = if run_start { 1 } else { in_matrix + 1 };
             GridGlyph {
                 advance: advance + extra,
                 apart: extra + chunk.char_spacing + if shaped { 0.0 } else { kern },
@@ -749,11 +759,7 @@ fn device_grid(
                     .find(|(c, _)| *c == ch && !missing)
                     .map(|(_, px)| *px),
                 font_size: size,
-                run_start: (j == 0 && new_run)
-                    || (j > 0 && missing != was_missing)
-                    || beside_dash
-                    || after_nbsp
-                    || chunk.source_starts.contains(&j),
+                run_start,
             }
         }));
         prev = Some((i, x + chunk.width + widened));
@@ -771,6 +777,12 @@ fn is_dash(ch: char) -> bool {
 
 /// Word draws no glyph for a no-break space and starts a text matrix after it.
 const NBSP: char = '\u{a0}';
+
+/// The glyphs, spaces included, Word's writer puts in one text matrix: the
+/// next one begins another, and a space that would be it is left out
+/// (run-borders and renewable_dispatch_committee_agenda, whose 8pt lines of
+/// 135 to 146 glyphs break after 125 some 80 times and never later).
+const MATRIX_GLYPHS: usize = 125;
 
 /// Each leader chunk's glyph x positions (`glyph_grid::leader_positions`).
 /// Both ends of the tab are where Word's device pen stands (example:
@@ -3038,6 +3050,23 @@ mod tests {
         // second dash follows the first.
         assert!(on_grid(xs[0]) && on_grid(xs[2]) && on_grid(xs[4]), "{xs:?}");
         assert!(is_dash('\u{2013}') && !is_dash('\u{2011}'));
+    }
+
+    #[test]
+    fn a_text_matrix_holds_125_glyphs() {
+        let start = |x: f32| writer_text_x(quarter_pt(x * 611.75 / 612.0), 612.0);
+        let off = |xs: &[f32], k: usize| (xs[k] - start(xs[k])).abs();
+        // 124 letters, a space and 9 letters: the space is the 125th glyph.
+        let long = word(&"i".repeat(124), 0.0);
+        let space = FontEntry::stub().space_width(10.0);
+        let next = word("iiiiiiiii", long.width + space);
+        let xs = &grid_starts(vec![long, next], 0.0)[1];
+        assert!(off(xs, 0) < 1e-3, "{xs:?}");
+        // One long word: its 126th letter starts over, stretched from its
+        // own place and not from the line's start.
+        let xs = &grid_starts(vec![word(&"i".repeat(130), 0.0)], 0.0)[0];
+        assert!(off(xs, 125) < 1e-3, "{xs:?}");
+        assert!(xs[125] - xs[124] > xs[124] - xs[123] + 0.1, "{xs:?}");
     }
 
     #[test]
