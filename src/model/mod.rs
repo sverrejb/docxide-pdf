@@ -979,14 +979,16 @@ impl NumberForms {
 #[derive(Clone)]
 pub struct Run {
     pub text: String,
-    /// Byte offsets in `text` where a merged source run with another `rsid`
+    /// Byte offsets in `text` where a merged source run with another `source_key`
     /// began. Word keeps such runs apart and its PDF writer restarts its glyph
     /// positions at each (`pdf::glyph_grid`), so drawing needs them after the merge.
+    /// Also around a letter kept apart (`ambiguous_apart`) and where a writer
+    /// piece begins (`docx::runs::break_into_writer_pieces`).
     pub source_breaks: Vec<usize>,
-    /// The `w:rsidR` and `w:rsidRPr` of the source run (of its last part once
-    /// merged), mixed with the field it is in: all that keeps text apart in
-    /// Word's writer without showing.
-    pub rsid: u64,
+    /// What keeps text apart in Word's writer without showing: the `w:rsidR`
+    /// and `w:rsidRPr` of the source run (of its last part once merged), and
+    /// the field it is in.
+    pub source_key: (u64, u64),
     pub font_size: f32,
     pub font_name: String,
     pub east_asia_font_name: Option<String>,
@@ -1240,7 +1242,7 @@ impl Default for Run {
         Self {
             text: String::new(),
             source_breaks: Vec::new(),
-            rsid: 0,
+            source_key: (0, 0),
             font_size: 0.0,
             font_name: String::new(),
             east_asia_font_name: None,

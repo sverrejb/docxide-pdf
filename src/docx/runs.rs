@@ -1327,10 +1327,10 @@ fn merge_compatible_runs(runs: Vec<Run>) -> Vec<Run> {
             let base = prev.text.len();
             // Word also keeps runs apart whose complex-script font differs, though
             // Latin text draws alike in both (probe 4, current_focus/fundamentals.md).
-            if prev.rsid != run.rsid || prev_cs_font != cs_font {
+            if prev.source_key != run.source_key || prev_cs_font != cs_font {
                 prev.source_breaks.push(base);
             }
-            prev.rsid = run.rsid;
+            prev.source_key = run.source_key;
             prev.source_breaks
                 .extend(run.source_breaks.iter().map(|b| base + b));
             prev.text.push_str(&run.text);
@@ -1582,7 +1582,7 @@ pub(super) fn parse_runs<R: Read + Seek>(
     let mut has_clear_break = false;
     let mut field_stack: Vec<FieldFrame> = std::mem::take(&mut ctx.fields.frames);
     // Field begins and ends so far: Word's writer starts a text matrix at each
-    // (`Run::rsid`).
+    // (`Run::source_key`).
     let mut field_edges = 0u64;
     for frame in &mut field_stack {
         frame.carried = true;
@@ -1637,12 +1637,12 @@ pub(super) fn parse_runs<R: Read + Seek>(
         };
 
         let mut fmt = defaults.resolve_run_format(rpr, char_style, char_style_id_str, ctx.theme);
-        fmt.rsid = ["rsidR", "rsidRPr"].iter().fold(0, |acc, a| {
+        let rsid = ["rsidR", "rsidRPr"].iter().fold(0, |acc, a| {
             let v = run_node.attribute((WML_NS, *a));
             acc << 32 | v.and_then(|v| u32::from_str_radix(v, 16).ok()).unwrap_or(0) as u64
         });
-        let field = field_edges ^ simple.map_or(0, |fs| (fs.id().get() as u64) << 32);
-        fmt.rsid ^= field.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let field = field_edges | simple.map_or(0, |fs| (fs.id().get() as u64) << 32);
+        fmt.source_key = (rsid, field);
         // Only a blank result: Word lays out a filled-in one like any text.
         fmt.form_field = fields_visible(&field_stack)
             && field_stack
@@ -2413,7 +2413,7 @@ mod tests {
     fn a_long_run_breaks_every_256_characters() {
         let piece = |text: String, rsid| Run {
             text,
-            rsid,
+            source_key: (rsid, 0),
             ..Run::default()
         };
         // 300 + 300 characters in two source runs, the first with a two-unit
@@ -2762,7 +2762,7 @@ mod tests {
     #[test]
     fn merge_compatible_runs_keeps_rsid_boundaries() {
         let with_rsid = |text: &str, rsid| Run {
-            rsid,
+            source_key: (rsid, 0),
             ..run(text, None, None)
         };
         let runs = vec![

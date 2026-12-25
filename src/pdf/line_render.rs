@@ -3038,12 +3038,14 @@ mod tests {
         assert_eq!(xs[1][0], writer_text_x(quarter_pt(72.0 + end + 2.6), 612.0));
     }
 
+    /// `x` is where a text matrix starts on a Letter page.
+    fn on_grid(x: f32) -> bool {
+        let device = quarter_pt(x * 611.75 / 612.0);
+        (writer_text_x(device, 612.0) - x).abs() < 1e-3
+    }
+
     #[test]
     fn a_dash_is_a_text_matrix_of_its_own() {
-        let on_grid = |x: f32| {
-            let device = quarter_pt(x * 611.75 / 612.0);
-            (writer_text_x(device, 612.0) - x).abs() < 1e-3
-        };
         let far = 400.0;
         let xs = &grid_starts(vec![word("a", 0.0), word("ab--cd", far)], 0.0)[1];
         // The first dash and the letter after the last start on the grid; the
@@ -3054,28 +3056,25 @@ mod tests {
 
     #[test]
     fn a_text_matrix_holds_125_glyphs() {
-        let start = |x: f32| writer_text_x(quarter_pt(x * 611.75 / 612.0), 612.0);
-        let off = |xs: &[f32], k: usize| (xs[k] - start(xs[k])).abs();
         // 124 letters, a space and 9 letters: the space is the 125th glyph.
         let long = word(&"i".repeat(124), 0.0);
         let space = FontEntry::stub().space_width(10.0);
         let next = word("iiiiiiiii", long.width + space);
         let xs = &grid_starts(vec![long, next], 0.0)[1];
-        assert!(off(xs, 0) < 1e-3, "{xs:?}");
+        assert!(on_grid(xs[0]), "{xs:?}");
         // One long word: its 126th letter starts over, stretched from its
         // own place and not from the line's start.
         let xs = &grid_starts(vec![word(&"i".repeat(130), 0.0)], 0.0)[0];
-        assert!(off(xs, 125) < 1e-3, "{xs:?}");
+        assert!(on_grid(xs[125]), "{xs:?}");
         assert!(xs[125] - xs[124] > xs[124] - xs[123] + 0.1, "{xs:?}");
     }
 
     #[test]
     fn text_after_a_no_break_space_starts_a_text_matrix() {
-        let start = |x: f32| writer_text_x(quarter_pt(x * 611.75 / 612.0), 612.0);
         let glued = &grid_starts(vec![word("a", 0.0), word("abcdefgh\u{a0}ij", 400.0)], 0.0)[1];
         let plain = &grid_starts(vec![word("a", 0.0), word("abcdefgh.ij", 400.0)], 0.0)[1];
-        assert!((glued[9] - start(glued[9])).abs() < 1e-3, "{glued:?}");
-        assert!((plain[9] - start(plain[9])).abs() > 1e-3, "{plain:?}");
+        assert!(on_grid(glued[9]), "{glued:?}");
+        assert!(!on_grid(plain[9]), "{plain:?}");
     }
 
     #[test]

@@ -336,7 +336,8 @@ pub(super) fn resolve_east_asia_font(
     theme: &ThemeFonts,
 ) -> Option<String> {
     // ponytail: East Asian slots only; eastAsiaTheme="minorHAnsi" (997 runs in
-    // the corpus) still falls through to w:eastAsia
+    // the corpus) still falls through to w:eastAsia. `east_asia_slot_from_node`
+    // and the fields it fills go when this resolves every slot.
     let from_theme = east_asia_theme
         .filter(|t| t.ends_with("EastAsia"))
         .and_then(|t| theme.slot(t))
