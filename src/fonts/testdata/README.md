@@ -17,6 +17,9 @@ All widths use 1000 units/em.
 Latin and default scripts, and `kern` pairs k + t and k + ti (−20). Built
 with fontTools' FontBuilder and feaLib; 1000 units/em.
 
+`kern-and-gpos.ttf` is `liga.ttf` with a `kern` table added that holds the
+one pair f + i (−30), which its GPOS lacks.
+
 # Synthetic composition font
 
 `compose.ttf` has rectangles for o (advance 500), c (450), the precomposed

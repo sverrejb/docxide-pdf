@@ -22,6 +22,10 @@ pub(crate) struct FontContext<'a> {
     pub(crate) font_table: &'a FontTable,
     pub(crate) used_chars: &'a FastSet<char>,
     pub(crate) word_text: bool,
+    /// The document's text is shaped (`DocumentSettings::open_type_features`):
+    /// its kerning pairs come from GPOS too. Other text is kerned by GDI,
+    /// which reads the `kern` table alone.
+    pub(crate) shaped: bool,
     /// Glyphs to embed by original id, with the character each reads as
     /// (math's script-size alternates and stretched variants have none).
     pub(crate) extra_glyphs: Option<&'a BTreeMap<u16, char>>,
@@ -983,6 +987,7 @@ mod tests {
             font_table: &FontTable::new(),
             used_chars: &chars,
             word_text: true,
+            shaped: true,
             extra_glyphs: None,
             ligature_text: "",
             figure_text: &[],
@@ -1155,6 +1160,7 @@ mod tests {
                 font_table: &table,
                 used_chars: &chars,
                 word_text: true,
+                shaped: true,
                 extra_glyphs: None,
                 ligature_text: "",
                 figure_text: &[],
@@ -1261,6 +1267,7 @@ mod tests {
                 font_table: &FontTable::default(),
                 used_chars: &chars,
                 word_text: true,
+                shaped: true,
                 ligature_text: "",
                 figure_text: &[],
                 composition_text: "",

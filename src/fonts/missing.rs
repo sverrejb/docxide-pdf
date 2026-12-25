@@ -62,6 +62,7 @@ mod tests {
             font_table: &FontTable::new(),
             used_chars: &FastSet::default(),
             word_text: true,
+            shaped: true,
             extra_glyphs: None,
             ligature_text: "",
             figure_text: &[],

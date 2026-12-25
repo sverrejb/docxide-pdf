@@ -283,7 +283,6 @@ pub(super) fn embed_truetype(
         *id = code(*id);
     }
 
-    let mut kern_pairs = FastMap::default();
     let char_gids: Vec<(ttf_parser::GlyphId, u16)> = char_to_gid
         .iter()
         .filter_map(|(&ch, &cid)| {
@@ -299,8 +298,7 @@ pub(super) fn embed_truetype(
         })
         .collect();
 
-    extract_kern_pairs(&face, &char_gids, &to_1000, &mut kern_pairs);
-    extract_gpos_pairs(&face, &char_gids, &to_1000, &mut kern_pairs);
+    let kern_pairs = kern_pairs(&face, &char_gids, &to_1000, ctx.shaped);
     let mark_anchors = extract_mark_anchors(&face, char_to_gid.keys().copied(), &to_1000);
 
     if !kern_pairs.is_empty() {
@@ -891,6 +889,25 @@ fn standard_ligatures(
     out
 }
 
+/// The kerning of each pair of `char_gids`, per 1000 em. Text Word does not
+/// shape is kerned by GDI, which reads the `kern` table alone: Aptos's has no
+/// "es", "ll" or "ss", pairs its GPOS holds, and Word's unshaped lines run
+/// that much wider (learning_cultures_dissertation and 20 more fixtures).
+/// A font without the table keeps its GPOS pairs: no reference tells.
+fn kern_pairs(
+    face: &Face,
+    char_gids: &[(ttf_parser::GlyphId, u16)],
+    to_1000: &impl Fn(f32) -> f32,
+    shaped: bool,
+) -> FastMap<(u16, u16), f32> {
+    let mut pairs = FastMap::default();
+    extract_kern_pairs(face, char_gids, to_1000, &mut pairs);
+    if shaped || pairs.is_empty() {
+        extract_gpos_pairs(face, char_gids, to_1000, &mut pairs);
+    }
+    pairs
+}
+
 fn extract_kern_pairs(
     face: &Face,
     char_gids: &[(ttf_parser::GlyphId, u16)],
@@ -1218,6 +1235,7 @@ mod tests {
                 font_table: &Default::default(),
                 used_chars: &chars.chars().collect(),
                 word_text: true,
+                shaped: true,
                 extra_glyphs: None,
                 ligature_text,
                 figure_text,
@@ -1350,6 +1368,28 @@ mod tests {
         // "ffi" wins over "ff" and "fi"; those never occur, so stay out.
         assert_eq!(ligature(&m, "ffi").2, 780.0);
         assert_eq!(m.ligatures[&'f'].len(), 1);
+    }
+
+    #[test]
+    fn unshaped_text_kerns_by_the_kern_table_alone() {
+        let pairs = |data: &[u8], shaped| {
+            let face = Face::parse(data, 0).unwrap();
+            let gids: Vec<_> = "fikt"
+                .chars()
+                .map(|c| (face.glyph_index(c).unwrap(), c as u16))
+                .collect();
+            let mut found: Vec<_> = kern_pairs(&face, &gids, &|v| v, shaped)
+                .into_iter()
+                .map(|((l, r), k)| (l as u8 as char, r as u8 as char, k))
+                .collect();
+            found.sort_by_key(|&(l, r, _)| (l, r));
+            found
+        };
+        // f + i in the kern table, k + t in GPOS.
+        let both = include_bytes!("testdata/kern-and-gpos.ttf");
+        assert_eq!(pairs(both, false), [('f', 'i', -30.0)]);
+        assert_eq!(pairs(both, true), [('f', 'i', -30.0), ('k', 't', -20.0)]);
+        assert_eq!(pairs(LIGA, false), [('k', 't', -20.0)]);
     }
 
     #[test]

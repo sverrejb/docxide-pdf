@@ -574,6 +574,7 @@ pub(super) fn collect_and_register_fonts(
         font_table: &doc.font_table,
         used_chars: &no_chars,
         word_text: false,
+        shaped: doc.open_type_features,
         extra_glyphs: None,
         ligature_text: "",
         figure_text: &[],
