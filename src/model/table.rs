@@ -193,6 +193,10 @@ pub enum TableAlignment {
     Right,
 }
 
+/// The side margin (pt) of a cell whose table has neither a table style nor
+/// its own `w:tblCellMar`.
+pub const UNSTYLED_SIDE_MARGIN: f32 = 0.5;
+
 pub struct Table {
     pub col_widths: Vec<f32>,
     pub rows: Vec<TableRow>,

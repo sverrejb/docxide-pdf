@@ -6,7 +6,7 @@ use pdf_writer::{Name, Str};
 use crate::fonts::FontEntry;
 use crate::model::{
     Alignment, Block, CellMargins, CellVAlign, HorizontalPosition, Paragraph, SectionProperties,
-    Span, Table, TableAlignment, TableRow, TextDirection, VMerge,
+    Span, Table, TableAlignment, TableRow, TextDirection, UNSTYLED_SIDE_MARGIN, VMerge,
 };
 
 use super::cell_draw::{
@@ -1849,6 +1849,28 @@ fn aligned_table_left(
     }
 }
 
+/// How far off its first-page place Word's online export sets a table that has
+/// neither a table style nor cell margins, a left border `band` wide, and
+/// starts after the document's first page (probes 2026-12-25: 0.25-6pt bands on 8 pages, compat 14 and 15;
+/// one that moves there from the first page keeps its place, and so do
+/// floating and styled tables). The border grid then sits a whole number of
+/// half points in, and before Word 2013 the table is outdented by its band
+/// and side margin.
+// ponytail: aligned and indented tables unprobed; 0.25pt and 2.25pt bands
+// come out half a pixel off.
+fn later_page_shift(band: f32, compat_mode: u32) -> f32 {
+    let grid = match band {
+        0.0 => 0.0,
+        b if b < 1.0 => b - UNSTYLED_SIDE_MARGIN,
+        b => b.round() / 2.0,
+    };
+    if compat_mode >= 15 {
+        grid - band / 2.0
+    } else {
+        grid - band - UNSTYLED_SIDE_MARGIN.max(band / 2.0)
+    }
+}
+
 /// The column widths a body table renders with: AutoFit and percentage
 /// widths resolved against the page or newspaper column.
 pub(super) fn resolved_col_widths(
@@ -2002,7 +2024,15 @@ pub(super) fn render_table(
         pb.slot_top = fp.y;
         (fp.x, saved, (fp.top_from_text, fp.bottom_from_text))
     } else {
-        let left = aligned_table_left(table, area, total_w, ctx.compat_mode);
+        let mut left = aligned_table_left(table, area, total_w, ctx.compat_mode);
+        if !pb.all_contents.is_empty()
+            && !table.has_table_style
+            && table.cell_margins.left == UNSTYLED_SIDE_MARGIN
+            && table.alignment == TableAlignment::Left
+        {
+            let band = table.first_cell().map_or(0.0, |c| c.borders.left.band());
+            left += later_page_shift(band, ctx.compat_mode);
+        }
         (left, None, (0.0, 0.0))
     };
     if let Some(fp) = &override_pos {
@@ -2939,6 +2969,13 @@ fn move_cell_comment_anchors(ctx: &RenderContext, page: &mut Vec<(u32, f32, f32,
 #[cfg(test)]
 mod floating_nested_visibility_tests {
     use super::*;
+
+    #[test]
+    fn unstyled_tables_shift_after_the_first_page() {
+        let shifts = |compat| [0.0, 0.5, 1.0, 1.5, 3.0, 4.5].map(|b| later_page_shift(b, compat));
+        assert_eq!(shifts(15), [0.0, -0.25, 0.0, 0.25, 0.0, 0.25]);
+        assert_eq!(shifts(14), [-0.5, -1.0, -1.0, -1.25, -3.0, -4.25]);
+    }
 
     #[test]
     fn a_hoisted_table_stops_at_the_page_edge() {

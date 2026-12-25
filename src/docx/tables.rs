@@ -3,7 +3,7 @@ use std::io::{Read, Seek};
 use crate::model::{
     Alignment, Block, CellBorder, CellBorders, CellMargins, CellVAlign, FitText, HatchPattern,
     HorizontalPosition, LineSpacing, Paragraph, Run, Table, TableAlignment, TableCell,
-    TablePosition, TableRow, TextDirection, VMerge,
+    TablePosition, TableRow, TextDirection, UNSTYLED_SIDE_MARGIN, VMerge,
 };
 
 use super::numbering::{ListCounters, parse_list_info};
@@ -277,8 +277,15 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
     // default table style brings the 5.4pt back).
     // It is the document's default table style that brings it, not the
     // table's own: table-style-centered's "Centered" style, without
-    // tblCellMar in a document without a default table style, gets 0.5pt.
-    let default_side = if word_default_margins { 5.4 } else { 0.5 };
+    // tblCellMar in a document without a default table style, gets none at
+    // all (its first column is as wide as "Table").
+    let default_side = if word_default_margins {
+        5.4
+    } else if tbl_style.is_some() {
+        0.0
+    } else {
+        UNSTYLED_SIDE_MARGIN
+    };
     let side = |i: usize, a: &str, b: &str, default: f32| {
         own_mar
             .and_then(|mar| margin_twips(mar, a, b))
