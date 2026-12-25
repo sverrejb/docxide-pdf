@@ -288,6 +288,7 @@ struct ParagraphRunDefaults {
     latinless_fonts: std::sync::Arc<HashMap<String, String>>,
     position: Option<f32>,
     east_asia_font: Option<String>,
+    east_asia_slot: Option<String>,
     cs_font: Option<String>,
     text_outline: Option<TextOutline>,
     text_fill: Option<TextFill>,
@@ -382,6 +383,7 @@ impl ParagraphRunDefaults {
             latinless_fonts: defaults.latinless_fonts.clone(),
             position: run.and_then(|r| r.position).or(defaults.position),
             east_asia_font: style_or_clone(|r| r.east_asia_font.as_ref(), &defaults.east_asia_font),
+            east_asia_slot: style_or_clone(|r| r.east_asia_slot.as_ref(), &defaults.east_asia_slot),
             cs_font: style_or_clone(|r| r.cs_font.as_ref(), &defaults.cs_font),
             text_outline: run.and_then(|r| r.text_outline.clone()),
             text_fill: run.and_then(|r| r.text_fill.clone()),
@@ -477,10 +479,17 @@ impl ParagraphRunDefaults {
             .get(&font_name)
             .filter(|_| complex.applies())
             .map(|stand_in| format!("{latin_font};{font_name};{stand_in}"));
+        let ambiguous_apart = own
+            .east_asia_slot
+            .as_ref()
+            .or_else(|| char_style.and_then(|cs| cs.east_asia_slot.as_ref()))
+            .or(self.east_asia_slot.as_ref())
+            .is_some_and(|slot| *slot != font_name);
         Run {
             font_size,
             latin_font_name,
             font_name,
+            ambiguous_apart,
             east_asia_font_name: own
                 .east_asia_font
                 .or_else(|| char_style.and_then(|cs| cs.east_asia_font.clone()))
@@ -1263,6 +1272,7 @@ fn merge_compatible_runs(runs: Vec<Run>) -> Vec<Run> {
                 && prev.form_field == run.form_field
                 && prev.font_name == run.font_name
                 && prev.east_asia_font_name == run.east_asia_font_name
+                && prev.ambiguous_apart == run.ambiguous_apart
                 // The hint only tells the ambiguous characters apart; merging
                 // across it otherwise keeps autoSpaceDE gaps at run boundaries.
                 && (prev.east_asia_hint == run.east_asia_hint
@@ -1325,6 +1335,36 @@ fn merge_compatible_runs(runs: Vec<Run>) -> Vec<Run> {
         prev_cs_font = cs_font;
     }
     result
+}
+
+/// Letters Word looks the font up for apart from those around them: the
+/// Vietnamese ones of Latin Extended Additional. Where the run's East Asian
+/// font is another than its Latin one each stays a text of its own to the
+/// writer, drawn in the Latin font all the same
+/// (vietnamese_surveying_mapping_norms: "Ph|ạ|m vi đi|ề|u" in its runs with
+/// the theme's East Asian font, whole lines where `w:eastAsia` names Times
+/// New Roman too; 6100 text starts). Curly quotes do not: with them 65
+/// fixtures moved away from Word.
+fn is_slot_candidate(ch: char) -> bool {
+    matches!(ch as u32, 0x1EA0..=0x1EFF)
+}
+
+fn break_at_slot_candidates(run: &mut Run) {
+    if !run.ambiguous_apart || !run.text.chars().any(is_slot_candidate) {
+        return;
+    }
+    let mut breaks = std::mem::take(&mut run.source_breaks);
+    let mut before = false;
+    for (at, ch) in run.text.char_indices() {
+        let candidate = is_slot_candidate(ch);
+        if at > 0 && (candidate || before) {
+            breaks.push(at);
+        }
+        before = candidate;
+    }
+    breaks.sort_unstable();
+    breaks.dedup();
+    run.source_breaks = breaks;
 }
 
 /// Word hands its writer a run's text `piece` UTF-16 units at a time, and
@@ -2126,8 +2166,10 @@ pub(super) fn parse_runs<R: Read + Seek>(
         (has_content || column_break_at).then_some(at)
     });
     let piece = ctx.styles.defaults.writer_piece;
-    runs.iter_mut()
-        .for_each(|run| break_into_writer_pieces(run, piece));
+    for run in &mut runs {
+        break_at_slot_candidates(run);
+        break_into_writer_pieces(run, piece);
+    }
     // After merging: Word splits words over runs that look alike (rsid), and
     // a letter's form depends on its neighbours.
     // ponytail: no joining across runs that differ (a bold letter in a word)
@@ -2319,6 +2361,28 @@ mod tests {
         };
         let text: String = p.runs.iter().map(|r| r.text.as_str()).collect();
         assert_eq!(text, "Part 1 non-\u{FEFF}disclosure");
+    }
+
+    #[test]
+    fn vietnamese_letters_stand_apart_where_the_east_asian_font_differs() {
+        let mut run = Run {
+            text: "Phạm vi điều".into(),
+            ambiguous_apart: true,
+            ..Run::default()
+        };
+        break_at_slot_candidates(&mut run);
+        let pieces: Vec<&str> = std::iter::once(0)
+            .chain(run.source_breaks.iter().copied())
+            .zip(run.source_breaks.iter().copied().chain([run.text.len()]))
+            .map(|(a, b)| &run.text[a..b])
+            .collect();
+        assert_eq!(pieces, ["Ph", "ạ", "m vi đi", "ề", "u"]);
+        let mut one_font = Run {
+            text: "Phạm".into(),
+            ..Run::default()
+        };
+        break_at_slot_candidates(&mut one_font);
+        assert!(one_font.source_breaks.is_empty());
     }
 
     #[test]

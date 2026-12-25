@@ -345,6 +345,21 @@ pub(super) fn resolve_east_asia_font(
     from_theme.or_else(|| east_asia.filter(|s| !s.is_empty()).map(|s| s.to_string()))
 }
 
+/// The font `w:rFonts` names for the East Asian slot, whichever theme font
+/// it points at: what Word compares with the Latin font to keep ambiguous
+/// characters apart (`runs::break_at_slot_candidates`), not what draws them.
+pub(super) fn east_asia_slot_from_node(
+    rfonts: roxmltree::Node,
+    theme: &ThemeFonts,
+) -> Option<String> {
+    rfonts
+        .attribute((WML_NS, "eastAsiaTheme"))
+        .and_then(|t| theme.slot(t))
+        .or_else(|| rfonts.attribute((WML_NS, "eastAsia")))
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
 pub(super) fn resolve_east_asia_font_from_node(
     rfonts: roxmltree::Node,
     theme: &ThemeFonts,

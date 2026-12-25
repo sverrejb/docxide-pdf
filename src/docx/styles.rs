@@ -56,6 +56,7 @@ pub(super) struct StyleDefaults {
     pub(super) font_size: f32,
     pub(super) font_name: String,
     pub(super) east_asia_font: Option<String>,
+    pub(super) east_asia_slot: Option<String>,
     pub(super) cs_font: Option<String>,
     pub(super) space_before: f32,
     pub(super) space_after: f32,
@@ -165,6 +166,8 @@ pub(super) struct RunProps {
     pub(super) font_size: Option<f32>,
     pub(super) font_name: Option<String>,
     pub(super) east_asia_font: Option<String>,
+    /// See `theme::east_asia_slot_from_node`.
+    pub(super) east_asia_slot: Option<String>,
     /// `w:rFonts@hint="eastAsia"`: the ambiguous characters (curly quotes,
     /// dashes, …) are East Asian text, drawn full-width and spaced like
     /// ideographs.
@@ -258,6 +261,7 @@ pub(super) fn parse_run_props(rpr: roxmltree::Node, theme: &ThemeFonts) -> RunPr
         font_size: parse_font_size(rpr),
         font_name: rfonts.and_then(|rf| resolve_font_from_node_opt(rf, theme)),
         east_asia_font: rfonts.and_then(|rf| resolve_east_asia_font_from_node(rf, theme)),
+        east_asia_slot: rfonts.and_then(|rf| super::theme::east_asia_slot_from_node(rf, theme)),
         east_asia_hint: rfonts
             .and_then(|rf| rf.attribute((WML_NS, "hint")))
             .map(|hint| hint == "eastAsia"),
@@ -317,6 +321,7 @@ impl RunProps {
             font_size,
             font_name,
             east_asia_font,
+            east_asia_slot,
             east_asia_hint,
             cs_font,
             bold,
@@ -723,6 +728,7 @@ pub(super) fn parse_styles<R: Read + Seek>(
             // New Roman with the theme part present or removed).
             defaults.font_name = r.font_name.unwrap_or_else(|| "Times New Roman".into());
             defaults.east_asia_font = r.east_asia_font;
+            defaults.east_asia_slot = r.east_asia_slot;
             defaults.cs_font = r.cs_font;
             defaults.kern_threshold = r.kern_threshold;
             defaults.ligatures = r.ligatures.unwrap_or(false);

@@ -993,6 +993,10 @@ pub struct Run {
     /// `w:rFonts@hint="eastAsia"`: curly quotes, dashes and other ambiguous
     /// characters count as East Asian text (no autoSpaceDE gap, compressible).
     pub east_asia_hint: bool,
+    /// The East Asian font `w:rFonts` names is another than the Latin one:
+    /// Word's writer keeps each character that could take it apart
+    /// (`docx::runs::break_at_slot_candidates`).
+    pub ambiguous_apart: bool,
     /// `w:rFonts@cs`: the font for complex-script letters (Arabic, Hebrew, Thai, …).
     pub cs_font_name: Option<String>,
     /// A complex-script run's Latin font, for its Latin letters and digits,
@@ -1235,6 +1239,7 @@ impl Default for Run {
             font_name: String::new(),
             east_asia_font_name: None,
             east_asia_hint: false,
+            ambiguous_apart: false,
             cs_font_name: None,
             latin_font_name: None,
             bold: false,
