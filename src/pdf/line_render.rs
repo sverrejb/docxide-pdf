@@ -672,23 +672,22 @@ fn device_grid(
                         .map(|e| e.space_width(pc.font_size)),
                 );
                 let spacing = [0.0, chunk.char_spacing, pc.char_spacing];
-                plain
+                let spaces = plain
                     .flat_map(|w| spacing.map(|cs| (w, cs)))
                     .find(|&(w, cs)| (w + cs - sw).abs() < 0.01)
-                    .map(|(_, cs)| (n, sw + stretch, cs + stretch))
+                    .map(|(_, cs)| (n, sw + stretch, cs + stretch));
+                // The gap Word leaves between Latin and East Asian text belongs
+                // to the glyph before it.
+                let ea = crate::docx::is_east_asian_char;
+                let scripts_meet = pc.text.ends_with(ea) || chunk.text.starts_with(ea);
+                if spaces.is_none() && scripts_meet && gap.abs() < size {
+                    let last = seq.last_mut()?;
+                    last.advance += gap;
+                    last.apart += gap;
+                    return Some((0, 0.0, 0.0));
+                }
+                spaces
             });
-        // The gap Word leaves between Latin and East Asian text belongs to
-        // the glyph before it.
-        let ea = crate::docx::is_east_asian_char;
-        let joined = joined.or_else(|| {
-            let (p, end) = prev.filter(|_| chunk.note().is_none())?;
-            let gap = x - end;
-            let beside = line.chunks[p].text.ends_with(ea) || chunk.text.starts_with(ea);
-            let last = seq.last_mut().filter(|_| beside && gap.abs() < size)?;
-            last.advance += gap;
-            last.apart += gap;
-            Some((0, 0.0, 0.0))
-        });
         bridged = 0;
         let new_run = match (joined, prev) {
             (Some((n, sw, stretch)), Some((p, _))) => {
@@ -1672,6 +1671,7 @@ pub(super) fn render_paragraph_lines(
         let plain_line = line.draw_order.is_empty()
             && !line.rtl_paragraph
             && (line.right_region.is_none() || beside_float);
+        // What justification adds after each character of a chunk.
         let char_extras_at = |idx: usize, chunk: &WordChunk| match &mixed {
             Some(m) => m.char_extras(idx, &chunk.text),
             None if is_char_justified && idx >= jf && chunk.leader.is_none() => {
@@ -1981,9 +1981,6 @@ pub(super) fn render_paragraph_lines(
                     _ => (text_x, cy),
                 };
 
-                let char_extras = mixed
-                    .as_ref()
-                    .and_then(|m| m.char_extras(chunk_idx, &chunk.text));
                 let grid_xs = leader_xs.or_else(|| grid.get(chunk_idx));
                 // Scaled glyphs at their measured advances: Word's land 0.15pt
                 // from these on average in char-scale-widths and 0.20pt in a
@@ -1993,12 +1990,12 @@ pub(super) fn render_paragraph_lines(
                     .filter(|_| grid_xs.is_none() && chunk.text_scale != 100.0 && !chunk.rtl_glyphs)
                     .map(|e| {
                         let mut gx = fx;
+                        let extras = char_extras_at(chunk_idx, chunk);
                         glyph_advances(chunk, e)
                             .enumerate()
                             .map(|(i, (advance, _))| {
                                 let x = gx;
-                                let extra = char_extras.as_ref().map_or(0.0, |ex| ex[i]);
-                                gx += advance + if spreads { justify_tc } else { 0.0 } + extra;
+                                gx += advance + extras.as_ref().map_or(0.0, |ex| ex[i]);
                                 x
                             })
                             .collect()
@@ -2053,7 +2050,10 @@ pub(super) fn render_paragraph_lines(
                         ),
                     }
                     GlyphDraw::Placed(entry, &glyphs)
-                } else if let Some(extras) = char_extras {
+                } else if let Some(extras) = mixed
+                    .as_ref()
+                    .and_then(|m| m.char_extras(chunk_idx, &chunk.text))
+                {
                     GlyphDraw::Extras(extras)
                 } else if let Some(entry) = primary_entry.filter(|_| chunk.rtl_glyphs) {
                     GlyphDraw::Rtl(entry)
