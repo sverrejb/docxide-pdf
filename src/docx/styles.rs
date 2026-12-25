@@ -194,6 +194,8 @@ pub(super) struct RunProps {
     /// `w:fill="auto"` as "no color," not as a clearing override.
     pub(super) shading: Option<[u8; 3]>,
     pub(super) border: Option<crate::model::ParagraphBorder>,
+    /// See `Run::words_apart`.
+    pub(super) words_apart: Option<bool>,
     pub(super) char_spacing: Option<f32>,
     pub(super) kern_threshold: Option<f32>,
     /// `w14:ligatures`: whether its value includes standard ligatures.
@@ -284,6 +286,8 @@ pub(super) fn parse_run_props(rpr: roxmltree::Node, theme: &ThemeFonts) -> RunPr
             .and_then(|n| highlight_color(n, theme.css_highlights)),
         shading: parse_run_shd(rpr),
         border: wml(rpr, "bdr").and_then(parse_one_border),
+        words_apart: wml(rpr, "bdr")
+            .map(|b| b.attribute((WML_NS, "frame")).is_some_and(parse_on_off)),
         char_spacing: parse_char_spacing(rpr),
         kern_threshold: parse_kern(rpr),
         ligatures: parse_ligatures(rpr),
@@ -341,6 +345,7 @@ impl RunProps {
             highlight,
             shading,
             border,
+            words_apart,
             char_spacing,
             kern_threshold,
             ligatures,

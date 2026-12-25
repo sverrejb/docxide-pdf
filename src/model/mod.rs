@@ -1031,6 +1031,12 @@ pub struct Run {
     /// (which is `w:highlight` — predefined named colors). Both can coexist.
     pub shading: Option<[u8; 3]>,
     pub border: Option<ParagraphBorder>,
+    /// `w:bdr@frame`: Word's writer starts a text matrix at each word of the
+    /// run, whatever the border, even none ("Journal|of|Labor|Economics" in
+    /// learning_cultures_dissertation, every justified line of
+    /// indonesian_benchmarking_guide). A border without it does not: keyed on
+    /// `val` or on any `w:bdr`, two or three fixtures moved away from Word.
+    pub words_apart: bool,
     pub is_tab: bool,
     /// `Some(alignment)` marks this tab as a positional tab (`w:ptab`): it is
     /// resolved against the margin box with its own alignment rather than the
@@ -1261,6 +1267,7 @@ impl Default for Run {
             highlight: None,
             shading: None,
             border: None,
+            words_apart: false,
             is_tab: false,
             ptab_alignment: None,
             is_line_break: false,

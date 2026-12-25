@@ -1532,7 +1532,7 @@ fn source_starts(run: &Run, word: &str) -> Vec<usize> {
     }
     let at = word.as_ptr() as usize - text.as_ptr() as usize;
     let lead = text[..at].iter().rev().take_while(|&&b| b == b' ').count();
-    let mut starts: Vec<usize> = std::iter::once(0)
+    let mut starts: Vec<usize> = std::iter::once(if run.words_apart { at } else { 0 })
         .chain(run.source_breaks.iter().copied())
         .filter(|&b| b + lead >= at && b < at + word.len())
         // A run's text rewritten after the merge leaves stale offsets.
@@ -6132,6 +6132,17 @@ mod tests {
         let mut run = make_run(12.0, VertAlign::Superscript, false);
         run.position = -3.0;
         assert!((vert_y_offset(&run) - (12.0 * 0.35 - 3.0)).abs() < 0.01);
+    }
+
+    #[test]
+    fn every_word_of_a_words_apart_run_is_a_source_start() {
+        let mut run = Run {
+            text: "one two".into(),
+            ..Run::default()
+        };
+        assert!(source_starts(&run, &run.text[4..]).is_empty());
+        run.words_apart = true;
+        assert_eq!(source_starts(&run, &run.text[4..]), [0]);
     }
 
     #[test]

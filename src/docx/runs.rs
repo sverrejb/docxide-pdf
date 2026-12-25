@@ -587,6 +587,10 @@ impl ParagraphRunDefaults {
             border: own
                 .border
                 .or_else(|| char_style.and_then(|cs| cs.border.clone())),
+            words_apart: own
+                .words_apart
+                .or_else(|| char_style.and_then(|cs| cs.words_apart))
+                .unwrap_or(false),
             kern_threshold: own
                 .kern_threshold
                 .or_else(|| char_style.and_then(|cs| cs.kern_threshold))
@@ -1298,6 +1302,7 @@ fn merge_compatible_runs(runs: Vec<Run>) -> Vec<Run> {
                 && prev.highlight == run.highlight
                 && prev.shading == run.shading
                 && prev.border == run.border
+                && prev.words_apart == run.words_apart
                 && prev.vertical_align == run.vertical_align
                 && prev.kern_threshold == run.kern_threshold
                 && prev.position == run.position
@@ -2383,6 +2388,25 @@ mod tests {
         };
         break_at_slot_candidates(&mut one_font);
         assert!(one_font.source_breaks.is_empty());
+    }
+
+    #[test]
+    fn a_framed_run_border_sets_its_words_apart() {
+        let doc = crate::docx::parse_document_xml(concat!(
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>"#,
+            r#"<w:r><w:rPr><w:bdr w:val="none" w:sz="0" w:space="0" w:color="auto" w:frame="1"/></w:rPr><w:t>a b</w:t></w:r>"#,
+            r#"<w:r><w:rPr><w:bdr w:val="none" w:sz="0" w:space="0" w:color="auto"/></w:rPr><w:t>c d</w:t></w:r>"#,
+            r#"</w:p><w:sectPr/></w:body></w:document>"#
+        ));
+        let crate::model::Block::Paragraph(p) = &doc.sections[0].blocks[0] else {
+            panic!("expected a paragraph");
+        };
+        let apart: Vec<(&str, bool)> = p
+            .runs
+            .iter()
+            .map(|r| (r.text.as_str(), r.words_apart))
+            .collect();
+        assert_eq!(apart, [("a b", true), ("c d", false)]);
     }
 
     #[test]
