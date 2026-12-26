@@ -1256,6 +1256,9 @@ Each needs a Word online probe first (corpus refs are print exports); rules in
 3. 𝑥₁ at 12pt sits 0.25pt left of Word with its 1's top-left kern.
 4. Sized-run path (runs unlike their m:ctrlPr): decided zone-wide, ssty off
    for every glyph; probe fractions, limits and mixed ctrlPr sizes.
+5. case221's "[matrix],  a/b/c": Word sets the fraction 23.25pt after the
+   comma at 11pt, ours 6.7; probe rows in `current_focus/office-math.md`.
+6. `m:smallFrac` on with a nested display fraction: unmeasured.
 
 ## Accessibility
 
@@ -1282,6 +1285,29 @@ Backlog:
 
 ## Other features
 
+- `ADVANCE`: `\d` is measured (wa_building_regulations: whole points, the
+  field's line only, the line as much deeper, the marks size the line).
+  `\u`, `\l`, `\r`, `\x` move the pen by the same reading and `\y` is not
+  read. Probe, one field per row before "text more text" in a 12pt
+  paragraph and once mid-line: `\u 6`, `\l 20`, `\r 20`, `\x 100` (indented
+  paragraph too), `\y 300`, `\d 5.4` / `5.5` / `5.6` (truncation or rounding).
+- EMF: a dual EMF/EMF+ picture (Visio previews) is drawn from its EMF
+  records; Word's text in vietnamese_pspice's diagrams is 1.6% larger and
+  set at natural advances (8.50pt against our 8.36 with the record's dx),
+  0.65pt higher, which reads like the EMF+ DrawString records.
+- Leads from the 2026-12-26 hunt, none worked on:
+  leadership_employee_performance_study p4, table rows under the first data
+  row sit 1.0–1.25pt high (rows 12.5 / 16.0 / 10.5 in Word against 11.5 /
+  15.95 / 10.25; 2.25pt borders, a vMerged first column, a superscript
+  row); wa_building_regulations pp. 10–21, the body starts 0.5pt high where
+  a three-line running head pushes it down (130.80 in Word, ours 130.29),
+  and p52's form table runs one row over the page; french_sexual_health p2,
+  the first list item beside a wrapTight picture sits 4.25pt high.
+- Contextual spacing: the paragraph above dropping its space after also
+  drops the next one's space before (vietnamese_pspice p4, on → off). The
+  mirror case is unmeasured: probe two same-style paragraphs, the upper
+  with `contextualSpacing` off and the lower on, with and without
+  `doNotUseHTMLParagraphAutoSpacing`.
 - Field codes: SEQ fields in text boxes, headers and footers keep their cache
   (`resolve_seq_fields` walks body paragraphs only). TOC regeneration
   ignores `\p` separators, `\b` scopes and TC fields, and indents a contents

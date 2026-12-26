@@ -28,6 +28,10 @@ fixtures `cases/math-*` (each with its `generate.py`): `math-wrap-right`,
   `display` when its parent is `m:oMathPara`), and `m:mathPr` →
   `model::MathSettings`. A zone becomes one `Run` with `math: Some(zone)`; its
   `text` is the linear form (extraction, fallback), `formula` the spoken /Alt.
+- The math font is the installed family; a copy the docx embeds is used
+  only when the family is missing (it is a subset: vietnamese_pspice's
+  embedded Cambria Math has no bold alphabet, and Word draws 𝐈 = 𝐈𝐋 − …
+  from the installed font).
 - `pdf/fonts.rs::register_math_font`: before any font is embedded, every zone
   is laid out (`math::layout`) and the math font is embedded with the glyphs
   the boxes draw, by glyph id (`FontContext::extra_glyphs`; script alternates
@@ -157,8 +161,21 @@ fixtures `cases/math-*` (each with its `generate.py`): `math-wrap-right`,
   its text, from the margin (`mp33_runsize` row H, one row). Only the
   alignment follows: the zone still lays out, wraps and keeps lines as
   display math.
-- A typed space in a math run is the spacing: nothing is added beside it
-  (the zone ", " is comma + 0.22em space).
+- A typed space in a math run is width only: the atoms either side of it
+  are classed and spaced as neighbours and the space comes on top. At 14pt
+  (polish_equation_systems_lesson): "2 ∙3" has the dot 6.25pt after the 2
+  (3.08 space + 3.11 medium) and 3.04 before the 3; "11 ≠ -2" 6.99 / 7.04
+  around ≠ (space + thick); "= -2" a unary minus 7.07 after the =. A space
+  with nothing after it stands alone (the zone ", " is comma + 0.22em space).
+- A large operator typed into a run (∑, ∏, ∫ … as a character, not an
+  `m:nary`) is an ordinary character: "n∑xy" and "(∑x)" set tight
+  (leadership_employee_performance_study; only ∑ measured, the rest of
+  Unicode's large-operator class follows it).
+- `m:smallFrac` ("reduce size of nested fractions in display equations")
+  leaves a display fraction's own parts at text size with the display
+  shifts (leadership: 12pt parts, 9.0 up / 10.75 down over a radical); the
+  fraction nested inside drops a script level (the nested half is the
+  setting's meaning, not yet measured).
 - An empty function argument is spaced like an inner atom (sin⬚ then 𝑐 a
   thin space further, `mp25_empty`); an empty script base acts as a lone
   glyph, so □²'s 2 rises by SuperscriptShiftUp (`mp24_empty`).
@@ -267,6 +284,13 @@ fixtures `cases/math-*` (each with its `generate.py`): `math-wrap-right`,
 
 ## Open
 
+- `cases/case221`'s display zone "[matrix],  a/b/c" (comma, two typed
+  spaces, a nested fraction): Word puts the fraction 23.25pt after the comma
+  at 11pt, ours 6.7 (comma + two 2.42pt spaces + a thin space). Not the
+  space width (polish's four spaces before "gdzie" are 4 × 3.08pt). Probe,
+  display, one row each: ", a/b", ",  a/b", ",  x", "x  a/b", ";  a/b".
+- `m:smallFrac` on with a fraction inside a display fraction: sizes and
+  shifts unmeasured (probe: a/b over c, smallFrac on and off, 12 and 24pt).
 - Radicals inline over tall contents (b, H, 1, ℓ, x+1): Word's surd sits
   0.3–0.6pt lower than the half-surplus rule at every size from 10 to 72pt
   (an absolute offset, not a fraction of the em; the drop limit shows the
