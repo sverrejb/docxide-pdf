@@ -48,7 +48,8 @@ Python helpers in `tools/` (each has a docstring):
   `corpus_view.py` (external docx+pdf corpora), `score_external.py` (whole
   neurotic_docx_bench corpus, one row per document, worst Jaccard first),
   `glyph_x_diff.py` (glyph x against Word, all fixtures), `rule_x_diff.py`
-  (vertical rule x against Word, all fixtures), `hinted_widths.py`
+  (vertical rule x against Word, all fixtures), `baseline_y_diff.py`
+  (baseline y against Word, all fixtures), `hinted_widths.py`
   (regenerates `src/fonts/hinted_widths.rs` from the references).
 
 ## Planning documents
