@@ -1898,7 +1898,7 @@ pub(super) fn render_header_footer(
                     RenderOpts {
                         line_geometry: hdr_line_geom.as_deref(),
                         effects_band: Some(effects_band),
-                        page_width: sp.page_width,
+                        page_width: ctx.page_width.get(),
                         line_grid: Some(super::layout::LineGrid::new(
                             sp.page_height,
                             cursor_y - baseline_y,
@@ -2040,7 +2040,7 @@ fn render_hf_frame_paragraph(
         gradient_specs,
         change_bars,
         RenderOpts {
-            page_width: sp.page_width,
+            page_width: ctx.page_width.get(),
             ..Default::default()
         },
     );

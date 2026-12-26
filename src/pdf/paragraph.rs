@@ -1327,7 +1327,7 @@ pub(super) fn render_paragraph_block(
                 picture_clip: None,
                 effects_band: band,
                 line_grid: grid,
-                page_width: sp.page_width,
+                page_width: ctx.page_width.get(),
             },
         );
     };
@@ -2237,7 +2237,7 @@ pub(super) fn render_paragraph_block(
                     label_x,
                     label_y,
                     font_size,
-                    sp.page_width,
+                    ctx.page_width.get(),
                 )
             });
 
@@ -3377,7 +3377,7 @@ pub(super) fn render_paragraph_block(
                 label_x,
                 label_y,
                 font_size,
-                sp.page_width,
+                ctx.page_width.get(),
             )
         });
 
@@ -3507,7 +3507,7 @@ pub(super) fn render_paragraph_block(
             &mut state.pb.content,
             0.0,
             mark_baseline,
-            sp.page_width,
+            ctx.page_width.get(),
             || None,
             &fonts,
             None,

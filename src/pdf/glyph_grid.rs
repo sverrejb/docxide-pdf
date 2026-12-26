@@ -50,11 +50,14 @@ const ROUND_UP_FROM: f64 = 0.46;
 /// `apart` rounded half-up on its own (Arial 10 justified space: 11.11 +
 /// 11.47 px draws 22 px, not 23; probe 2).
 fn device_advance(g: &GridGlyph) -> i64 {
-    let own = (g.advance - g.apart) as f64 * PX_PER_PT;
+    let own = own_px((g.advance - g.apart) as f64 * PX_PER_PT, g.shaped);
     let apart = (g.apart as f64 * PX_PER_PT).round() as i64;
-    let up_from = if g.shaped { 0.5 } else { ROUND_UP_FROM };
-    let rounded = own.floor() as i64 + i64::from(own.fract() >= up_from);
-    g.hinted.map_or(rounded, i64::from) + apart
+    g.hinted.map_or(own, i64::from) + apart
+}
+
+fn own_px(px: f64, shaped: bool) -> i64 {
+    let up_from = if shaped { 0.5 } else { ROUND_UP_FROM };
+    px.floor() as i64 + i64::from(px.fract() >= up_from)
 }
 
 /// Device advances (px) of all glyphs but the last, the first one's exact
@@ -167,15 +170,7 @@ pub(super) fn leader_positions(
 /// The device pitch of a leader's glyphs and the slots of the page they fill
 /// (see `leader_positions`).
 pub(super) fn leader_slots(advance: f32, start_px: i64, end_px: i64) -> (i64, Range<i64>) {
-    let pitch = device_advance(&GridGlyph {
-        advance,
-        apart: 0.0,
-        pen_width: 0.0,
-        shaped: false,
-        hinted: None,
-        font_size: 0.0,
-        run_start: false,
-    });
+    let pitch = own_px(advance as f64 * PX_PER_PT, false);
     if pitch <= 0 {
         return (pitch, 0..0);
     }

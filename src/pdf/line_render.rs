@@ -619,8 +619,8 @@ fn device_grid(
     // (chunk, its first glyph in `seq`)
     let mut members: Vec<(usize, usize)> = Vec::new();
     let mut x0 = 0.0;
-    // The previous chunk when it is in `seq`, and where it ends.
-    let mut prev: Option<(usize, f32)> = None;
+    // The previous chunk when it is in `seq`, where it ends, and its font.
+    let mut prev: Option<(usize, f32, &FontEntry)> = None;
     // Underlined spaces since `prev`: text-less chunks, the same glyphs to Word.
     let mut bridged = 0;
     // The last glyph that is not a space.
@@ -654,7 +654,7 @@ fn device_grid(
         // before it lost to the grid (case18, slovak_fuel_pricing_report).
         let joined = prev
             .filter(|_| chunk.note().is_none())
-            .and_then(|(p, end)| {
+            .and_then(|(p, end, pe)| {
                 let pc = &line.chunks[p];
                 let natural = chunk.x_offset - pc.x_offset - pc.width;
                 let gap = x - end;
@@ -668,13 +668,10 @@ fn device_grid(
                 };
                 let sw = natural / n as f32;
                 let stretch = (gap - natural) / n as f32;
-                let plain = [entry.space_width(size)].into_iter().chain(
-                    entries
-                        .get(pc.pdf_font.as_str())
-                        .map(|e| e.space_width(pc.font_size)),
-                );
+                let plain = [entry.space_width(size), pe.space_width(pc.font_size)];
                 let spacing = [0.0, chunk.char_spacing, pc.char_spacing];
                 let spaces = plain
+                    .into_iter()
                     .flat_map(|w| spacing.map(|cs| (w, cs)))
                     .find(|&(w, cs)| (w + cs - sw).abs() < 0.01)
                     .map(|(_, cs)| (n, sw + stretch, cs + stretch));
@@ -692,26 +689,19 @@ fn device_grid(
             });
         bridged = 0;
         let new_run = match (joined, prev) {
-            (Some((n, sw, stretch)), Some((p, _))) => {
+            (Some((n, sw, stretch)), Some((p, _, pe))) => {
                 let pc = &line.chunks[p];
-                let shaped = line.shaped_kerning
-                    && pc.kern
-                    && entries
-                        .get(pc.pdf_font.as_str())
-                        .is_some_and(|e| e.kern_pairs.is_some());
+                let shaped = line.shaped_kerning && pc.kern && pe.kern_pairs.is_some();
+                let pen_width = pe.pen_width_1000(' ') * pc.text_scale / 100.0;
                 in_matrix += n;
-                seq.extend((0..n).map(|_| {
-                    GridGlyph {
-                        advance: sw,
-                        apart: stretch,
-                        pen_width: entries
-                            .get(pc.pdf_font.as_str())
-                            .map_or(0.0, |e| e.pen_width_1000(' ') * pc.text_scale / 100.0),
-                        shaped,
-                        hinted: None,
-                        font_size: pc.font_size,
-                        run_start: false,
-                    }
+                seq.extend((0..n).map(|_| GridGlyph {
+                    advance: sw,
+                    apart: stretch,
+                    pen_width,
+                    shaped,
+                    hinted: None,
+                    font_size: pc.font_size,
+                    run_start: false,
                 }));
                 pc.pdf_font != chunk.pdf_font
                     || pc.font_size != size
@@ -762,7 +752,7 @@ fn device_grid(
                 run_start,
             }
         }));
-        prev = Some((i, x + chunk.width + widened));
+        prev = Some((i, x + chunk.width + widened, entry));
     }
     flush(line, x0, &mut seq, &mut members, &mut out);
     out
@@ -1706,9 +1696,10 @@ pub(super) fn render_paragraph_lines(
             && !line.rtl_paragraph
             && (line.right_region.is_none() || beside_float);
         // What justification adds after each character of a chunk.
+        let spreads_at = |idx: usize, chunk: &WordChunk| idx >= jf && chunk.leader.is_none();
         let char_extras_at = |idx: usize, chunk: &WordChunk| match &mixed {
             Some(m) => m.char_extras(idx, &chunk.text),
-            None if is_char_justified && idx >= jf && chunk.leader.is_none() => {
+            None if is_char_justified && spreads_at(idx, chunk) => {
                 Some(vec![justify_tc; chunk.text.chars().count()])
             }
             None => None,
@@ -1880,7 +1871,7 @@ pub(super) fn render_paragraph_lines(
                     cur_synthetic_bold = chunk.synthetic_bold;
                 }
 
-                let spreads = chunk_idx >= jf && chunk.leader.is_none();
+                let spreads = spreads_at(chunk_idx, chunk);
                 let effective_cs = chunk.char_spacing + if spreads { justify_tc } else { 0.0 };
                 if effective_cs != cur_char_spacing {
                     run.flush(content);
@@ -2199,8 +2190,10 @@ pub(super) fn render_paragraph_lines(
                         }
                         let unit = chunk.font_size * chunk.text_scale / 100_000.0;
                         run.advance_to((start_x - run.origin.0) / unit, chunk.font_size);
-                        let show = |run: &mut TjRun, adjust: f32, text: &str| {
-                            let advance = text.chars().map(|c| entry.pen_width_1000(c) + tc).sum();
+                        let pen = |text: &str| -> f32 {
+                            text.chars().map(|c| entry.pen_width_1000(c) + tc).sum()
+                        };
+                        let show = |run: &mut TjRun, adjust: f32, text: &str, advance: f32| {
                             run.adjust(adjust);
                             run.show(advance, |open| entry.encode_into(text, open));
                         };
@@ -2208,20 +2201,20 @@ pub(super) fn render_paragraph_lines(
                         // `show_kerned` make.
                         match &draw {
                             GlyphDraw::Placed(_, glyphs) => {
-                                let mut pen = 0.0;
+                                let mut at = 0.0;
                                 for &(_, text, x, advance) in glyphs.iter() {
-                                    show(&mut run, placed_move(&mut pen, x, advance), text);
+                                    show(&mut run, placed_move(&mut at, x, advance), text, advance);
                                 }
                             }
                             GlyphDraw::Kerned(_) => {
                                 for (ch, adjust) in kern_moves(entry, &chunk.text) {
-                                    show(&mut run, adjust, ch);
+                                    show(&mut run, adjust, ch, pen(ch));
                                 }
                             }
-                            _ => show(&mut run, 0.0, &chunk.text),
+                            _ => show(&mut run, 0.0, &chunk.text, pen(&chunk.text)),
                         }
                         if boundary_space {
-                            show(&mut run, 0.0, " ");
+                            show(&mut run, 0.0, " ", pen(" "));
                         }
                     }
                 } else {
