@@ -310,7 +310,7 @@ fn with_phys(mut png: Vec<u8>, (x, y): (f32, f32)) -> Vec<u8> {
     png
 }
 
-fn encode_png(img: image::DynamicImage) -> Option<Vec<u8>> {
+pub(super) fn encode_png(img: image::DynamicImage) -> Option<Vec<u8>> {
     let mut png = Vec::new();
     img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
         .ok()?;

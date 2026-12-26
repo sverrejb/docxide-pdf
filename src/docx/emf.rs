@@ -7,7 +7,7 @@
 //!
 //! Binary layout reference: [MS-EMF].
 
-use super::wmf::{le_i16, le_i32, le_u32};
+use super::wmf::{le_i16, le_i32, le_u16, le_u32};
 
 const EMF_MAGIC: [u8; 4] = [0x20, 0x45, 0x4D, 0x46]; // " EMF"
 
@@ -205,7 +205,123 @@ pub(crate) fn emf_to_raster(data: &[u8]) -> Option<Vec<u8>> {
         }
         !vector
     });
-    if vector { None } else { bmp }
+    if vector {
+        None
+    } else {
+        bmp.or_else(|| emf_plus_bitmap(data))
+    }
+}
+
+/// An EMF that only carries EMF+ records ([MS-EMFPLUS]), in comment records,
+/// and draws one bitmap with them: that bitmap as a PNG (or the PNG or JPEG
+/// it embeds). Word draws it; a reader of the plain records sees an empty
+/// picture, as saudi_valuers_board_candidacy_form's footer band was.
+// ponytail: like the DIB above, stretched over the picture frame whatever
+// DrawImage's rectangles say; EMF+ vector drawing is not translated.
+fn emf_plus_bitmap(data: &[u8]) -> Option<Vec<u8>> {
+    const OBJECT: u16 = 0x4008;
+    const IMAGE: u16 = 5;
+    let mut images: std::collections::HashMap<u8, Vec<u8>> = Default::default();
+    // The object ids a continued object is still being read for.
+    let mut open = std::collections::HashSet::new();
+    let mut drawn = None;
+    let mut other_drawing = false;
+    for_each_raw_record(data, |rec_type, payload| {
+        // EMR_COMMENT: its data size, then the data, EMF+ records after "EMF+".
+        let Some(records) = (rec_type == 70 && payload.get(4..8) == Some(b"EMF+".as_slice()))
+            .then(|| le_u32(payload, 0))
+            .flatten()
+            .and_then(|len| payload.get(8..4 + len as usize))
+        else {
+            return true;
+        };
+        let mut i = 0;
+        while let (Some(kind), Some(flags), Some(size), Some(data_size)) = (
+            le_u16(records, i),
+            le_u16(records, i + 2),
+            le_u32(records, i + 4),
+            le_u32(records, i + 8),
+        ) {
+            let Some(body) = records.get(i + 12..i + 12 + data_size as usize) else {
+                break;
+            };
+            let id = flags as u8;
+            match kind {
+                OBJECT if (flags >> 8) & 0x7f == IMAGE => {
+                    // A large object comes in parts: all but the last flagged
+                    // as continued and starting with the object's total size.
+                    let continued = flags & 0x8000 != 0;
+                    let part = body
+                        .get(if continued { 4 } else { 0 }..)
+                        .unwrap_or_default();
+                    let image = images.entry(id).or_default();
+                    let goes_on = if continued {
+                        !open.insert(id)
+                    } else {
+                        open.remove(&id)
+                    };
+                    if !goes_on {
+                        image.clear();
+                    }
+                    image.extend_from_slice(part);
+                }
+                // DrawImage, DrawImagePoints.
+                0x401A | 0x401B if drawn.is_none() => drawn = Some(id),
+                // The Fill* and Draw* records, DrawDriverString.
+                0x400A..=0x401C | 0x4036 => other_drawing = true,
+                _ => {}
+            }
+            if size < 12 {
+                break;
+            }
+            i += size as usize;
+        }
+        !other_drawing
+    });
+    let image = images.remove(&drawn.filter(|_| !other_drawing)?)?;
+    // EmfPlusImage: version, type (1: bitmap), then EmfPlusBitmap: width,
+    // height, stride, pixel format, type (0: pixels, 1: an image file).
+    if le_u32(&image, 4)? != 1 {
+        return None;
+    }
+    let (width, height) = (le_i32(&image, 8)?, le_i32(&image, 12)?);
+    let (stride, format) = (le_i32(&image, 16)?, le_u32(&image, 20)?);
+    let pixels = image.get(28..)?;
+    if le_u32(&image, 24)? == 1 {
+        return match image::guess_format(pixels).ok()? {
+            image::ImageFormat::Png | image::ImageFormat::Jpeg => Some(pixels.to_vec()),
+            _ => super::media::encode_png(image::load_from_memory(pixels).ok()?),
+        };
+    }
+    // PixelFormat32bppRGB, 32bppARGB, 32bppPARGB and 24bppRGB; blue first.
+    let (bytes, alpha, premultiplied) = match format {
+        0x0002_2009 => (4, false, false),
+        0x0026_200A => (4, true, false),
+        0x000E_200B => (4, true, true),
+        0x0002_1808 => (3, false, false),
+        _ => return None,
+    };
+    let (w, h) = (usize::try_from(width).ok()?, usize::try_from(height).ok()?);
+    let stride = usize::try_from(stride).ok()?;
+    if w == 0 || h == 0 || stride < w * bytes || pixels.len() < stride * (h - 1) + w * bytes {
+        return None;
+    }
+    let mut rgba = Vec::with_capacity(w * h * 4);
+    for row in pixels.chunks(stride).take(h) {
+        for px in row[..w * bytes].chunks_exact(bytes) {
+            let a = if alpha { px[3] } else { 255 };
+            let straight = |c: u8| {
+                if premultiplied && a > 0 {
+                    (u32::from(c) * 255 / u32::from(a)).min(255) as u8
+                } else {
+                    c
+                }
+            };
+            rgba.extend([straight(px[2]), straight(px[1]), straight(px[0]), a]);
+        }
+    }
+    let img = image::RgbaImage::from_raw(width as u32, height as u32, rgba)?;
+    super::media::encode_png(img.into())
 }
 
 /// Records that paint vector geometry: polygon primitives, shapes, LINETO,
@@ -714,6 +830,74 @@ mod tests {
         mixed.extend_from_slice(&8u32.to_le_bytes());
         assert!(emf_to_raster(&mixed).is_none());
         assert!(emf_to_raster(&data[..108]).is_none());
+    }
+
+    /// An EMF+ only metafile like saudi_valuers_board_candidacy_form's
+    /// footer band: Header, an image Object holding premultiplied pixels,
+    /// DrawImage, EndOfFile, all in one comment record.
+    #[test]
+    fn emf_plus_bitmap_becomes_png() {
+        let record = |kind: u16, flags: u16, body: &[u8]| {
+            let mut r = kind.to_le_bytes().to_vec();
+            r.extend(flags.to_le_bytes());
+            r.extend((12 + body.len() as u32).to_le_bytes());
+            r.extend((body.len() as u32).to_le_bytes());
+            r.extend(body);
+            r
+        };
+        let mut image = Vec::new();
+        for v in [0xDBC0_1002u32, 1] {
+            image.extend(v.to_le_bytes()); // version, bitmap
+        }
+        for v in [2i32, 1, 8] {
+            image.extend(v.to_le_bytes()); // width, height, stride
+        }
+        for v in [0x000E_200Bu32, 0] {
+            image.extend(v.to_le_bytes()); // 32bppPARGB, pixels
+        }
+        // Opaque #1B4680, then half-transparent pure red (premultiplied 0x80).
+        image.extend([0x80, 0x46, 0x1B, 0xFF, 0x00, 0x00, 0x80, 0x80]);
+        let emf_of = |object: &[u8], extra_plus: &[u8], extra_gdi: &[u8]| {
+            let mut plus = b"EMF+".to_vec();
+            plus.extend(record(0x4001, 0, &[0; 16]));
+            plus.extend(object);
+            plus.extend(record(0x401A, 1, &[0; 40]));
+            plus.extend(extra_plus);
+            plus.extend(record(0x4002, 0, &[]));
+            let mut data = vec![0u8; 108];
+            data[0..4].copy_from_slice(&1u32.to_le_bytes());
+            data[4..8].copy_from_slice(&108u32.to_le_bytes());
+            data[40..44].copy_from_slice(&EMF_MAGIC);
+            data.extend(70u32.to_le_bytes());
+            data.extend((12 + plus.len() as u32).to_le_bytes());
+            data.extend((plus.len() as u32).to_le_bytes());
+            data.extend(&plus);
+            data.extend(extra_gdi);
+            for v in [14u32, 20, 0, 0, 20] {
+                data.extend(v.to_le_bytes()); // EMR_EOF
+            }
+            data
+        };
+        let whole = record(0x4008, 0x0501, &image);
+        let emf = |extra_plus: &[u8], extra_gdi: &[u8]| emf_of(&whole, extra_plus, extra_gdi);
+        // The same object in two parts, the first continued.
+        let mut first = (image.len() as u32).to_le_bytes().to_vec();
+        first.extend(&image[..20]);
+        let mut parts = record(0x4008, 0x8501, &first);
+        parts.extend(record(0x4008, 0x0501, &image[20..]));
+        for data in [emf(&[], &[]), emf_of(&parts, &[], &[])] {
+            let png = emf_to_raster(&data).expect("an EMF+ bitmap converts");
+            let img = image::load_from_memory(&png).unwrap().to_rgba8();
+            assert_eq!(img.dimensions(), (2, 1));
+            assert_eq!(img.get_pixel(0, 0).0, [0x1B, 0x46, 0x80, 0xFF]);
+            assert_eq!(img.get_pixel(1, 0).0, [0xFF, 0x00, 0x00, 0x80]);
+        }
+        // EMF+ vector drawing (FillRects) or plain vector records keep it off
+        // the raster path.
+        assert!(emf_to_raster(&emf(&record(0x400A, 0, &[0; 8]), &[])).is_none());
+        let mut fill_path = 62u32.to_le_bytes().to_vec();
+        fill_path.extend(8u32.to_le_bytes());
+        assert!(emf_to_raster(&emf(&[], &fill_path)).is_none());
     }
 
     #[test]
