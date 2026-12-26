@@ -569,11 +569,14 @@ pub(crate) fn font_file(
     embedded: &EmbeddedFonts,
     font_index: &FontIndex,
 ) -> Option<(Vec<u8>, u32)> {
-    if let Some(data) = embedded.get(&(name.to_lowercase(), false, false)) {
-        return Some((data.to_vec(), 0));
+    // As for text (`resolve::resolve_font`): the installed family wins. A
+    // document's own copy is a subset of what its author typed, and Word
+    // draws bold and script math alphabets that copy never held.
+    if let Some((source, index, ..)) = font_index.find_font_file(name, false, false) {
+        return Some((source.read()?.into_owned(), index));
     }
-    let (source, index, ..) = font_index.find_font_file(name, false, false)?;
-    Some((source.read()?.into_owned(), index))
+    let data = embedded.get(&(name.to_lowercase(), false, false))?;
+    Some((data.to_vec(), 0))
 }
 
 pub(crate) fn primary_font_name(name: &str) -> &str {
@@ -688,6 +691,23 @@ pub(crate) type FontFiles = RefCell<HashMap<Vec<u8>, Ref>>;
 mod tests {
 
     use super::*;
+
+    #[test]
+    fn an_installed_math_font_wins_over_the_documents_subset() {
+        let index = discovery::test_index();
+        let subset = std::sync::Arc::new(b"subset".to_vec());
+        let embedded: EmbeddedFonts = [
+            (("cambria math".to_string(), false, false), subset.clone()),
+            (("no such family".to_string(), false, false), subset.clone()),
+        ]
+        .into();
+        if index.find_font_file("Cambria Math", false, false).is_some() {
+            let (data, _) = font_file("Cambria Math", &embedded, index).unwrap();
+            assert_ne!(data, *subset);
+        }
+        let (data, face) = font_file("No Such Family", &embedded, index).unwrap();
+        assert_eq!((data, face), (subset.to_vec(), 0));
+    }
 
     #[test]
     fn emboldened_glyphs_are_one_font_unit_wider() {
