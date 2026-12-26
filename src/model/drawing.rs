@@ -252,6 +252,10 @@ pub struct CustomGeometry {
     pub adjust_defaults: Vec<(String, i64)>,
     pub guides: Vec<CustomGuideDef>,
     pub paths: Vec<CustomPathDef>,
+    /// The text rectangle's left, top, right and bottom (guide names or
+    /// numbers) in the first path's coordinate space: a VML shape type's
+    /// `textboxrect`.
+    pub text_rect: Option<[String; 4]>,
 }
 
 pub type CustomGuideDef = crate::geometry::GuideDef<String>;

@@ -122,10 +122,15 @@ pub fn evaluate_custom(
         .map(|p| frame.path(p.commands.iter(), (p.w, p.h), p.fill, p.stroke))
         .collect();
 
-    EvaluatedShape {
-        paths,
-        text_rect: None,
-    }
+    let text_rect = custom.text_rect.as_ref().map(|sides| {
+        let space = custom.paths.first();
+        let sx = w / space.and_then(|p| p.w).unwrap_or(frame.wi) as f64;
+        let sy = h / space.and_then(|p| p.h).unwrap_or(frame.hi) as f64;
+        let [l, t, r, b] = sides.each_ref().map(|s| frame.env.resolve(s) as f64);
+        (l * sx, h - b * sy, (r - l) * sx, (b - t) * sy)
+    });
+
+    EvaluatedShape { paths, text_rect }
 }
 
 #[cfg(test)]

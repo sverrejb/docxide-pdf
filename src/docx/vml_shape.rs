@@ -420,6 +420,13 @@ pub(super) fn vml_shape_textbox<R: Read + std::io::Seek>(
         stroke_compound: vml_compound(shape),
         behind_doc,
         z_index,
+        shape_type: vml_shapetype_geometry(shape).map_or_else(ShapeGeometry::default, |custom| {
+            ShapeGeometry {
+                preset: None,
+                adjustments: Vec::new(),
+                custom: Some(custom),
+            }
+        }),
         fill: parse_vml_textbox_fill(shape),
         picture_fill: vml_frame_fill_image(shape, ctx, width, height),
         margin_left: inset[0],
@@ -448,6 +455,9 @@ fn vml_inset(textbox: roxmltree::Node) -> [f32; 4] {
 /// as one custom-geometry path. VML path commands: m/l/c absolute, t/r/v
 /// relative, x close, e end, nf/ns no fill/stroke; a missing value is 0 and
 /// extra values repeat the command. None for the arc and quadrant commands.
+/// A value may name a formula (`@n`) or an adjustment (`#n`) of the shape's
+/// type: it becomes the guide `vml_shapetype_geometry` defines, in absolute
+/// commands of a path without an origin only.
 pub(super) fn parse_vml_path(
     path: &str,
     origin: (f32, f32),
@@ -456,15 +466,10 @@ pub(super) fn parse_vml_path(
     use crate::model::{CustomPathCommand as C, CustomPathDef};
     let bytes = path.as_bytes();
     let mut i = 0;
-    let (mut cx, mut cy) = (0.0f32, 0.0f32);
+    // None after a point a guide places: a relative command cannot follow it.
+    let mut current = Some((0.0f32, 0.0f32));
     let (mut fill, mut stroke) = (true, true);
     let mut commands = Vec::new();
-    let pt = |x: f32, y: f32| {
-        (
-            (x - origin.0).round().to_string(),
-            (y - origin.1).round().to_string(),
-        )
-    };
     while i < bytes.len() {
         let c = bytes[i];
         if !c.is_ascii_alphabetic() {
@@ -500,47 +505,60 @@ pub(super) fn parse_vml_path(
             "c" | "v" => 6,
             _ => return None,
         };
-        let params: Vec<f32> = if raw.trim().is_empty() {
+        // A reference starts a value of its own without a comma ("m@28@0").
+        let mut values = String::with_capacity(raw.len() + 8);
+        for ch in raw.chars() {
+            if matches!(ch, '@' | '#') && !values.is_empty() && !values.ends_with(',') {
+                values.push(',');
+            }
+            values.push(ch);
+        }
+        let params: Vec<&str> = if values.trim().is_empty() {
             Vec::new()
         } else {
-            raw.split(',')
-                .map(|s| s.trim().parse().unwrap_or(0.0))
-                .collect()
+            values.split(',').map(str::trim).collect()
         };
         let rel = matches!(cmd, "t" | "r" | "v");
         for p in params.chunks(arity) {
-            let at = |k: usize| p.get(k).copied().unwrap_or(0.0);
-            let (bx, by) = if rel { (cx, cy) } else { (0.0, 0.0) };
-            let (x, y) = (bx + at(arity - 2), by + at(arity - 1));
+            let (bx, by) = if rel { current? } else { (0.0, 0.0) };
+            // The value as the path names it, and its number when it has one.
+            let coord = |k: usize, base: f32, origin: f32| {
+                let token = p.get(k).copied().unwrap_or("");
+                match vml_guide_name(token) {
+                    Some(guide) => (!rel && origin == 0.0).then_some((guide, None)),
+                    None => {
+                        let v = base + token.parse::<f32>().unwrap_or(0.0);
+                        Some(((v - origin).round().to_string(), Some(v)))
+                    }
+                }
+            };
+            let (x, x_at) = coord(arity - 2, bx, origin.0)?;
+            let (y, y_at) = coord(arity - 1, by, origin.1)?;
             match cmd {
-                "m" | "t" => {
-                    let (x, y) = pt(x, y);
-                    commands.push(C::MoveTo { x, y });
-                }
-                "l" | "r" => {
-                    let (x, y) = pt(x, y);
-                    commands.push(C::LineTo { x, y });
-                }
+                "m" | "t" => commands.push(C::MoveTo { x, y }),
+                "l" | "r" => commands.push(C::LineTo { x, y }),
                 _ => {
-                    let (x1, y1) = pt(bx + at(0), by + at(1));
-                    let (x2, y2) = pt(bx + at(2), by + at(3));
-                    let (x3, y3) = pt(x, y);
+                    let (x1, _) = coord(0, bx, origin.0)?;
+                    let (y1, _) = coord(1, by, origin.1)?;
+                    let (x2, _) = coord(2, bx, origin.0)?;
+                    let (y2, _) = coord(3, by, origin.1)?;
                     commands.push(C::CubicBezTo {
                         x1,
                         y1,
                         x2,
                         y2,
-                        x3,
-                        y3,
+                        x3: x,
+                        y3: y,
                     });
                 }
             }
-            (cx, cy) = (x, y);
+            current = x_at.zip(y_at);
         }
     }
     (!commands.is_empty()).then(|| crate::model::CustomGeometry {
         adjust_defaults: Vec::new(),
         guides: Vec::new(),
+        text_rect: None,
         paths: vec![CustomPathDef {
             commands,
             w: Some(size.0.round() as i64),
@@ -553,6 +571,120 @@ pub(super) fn parse_vml_path(
             stroke,
         }],
     })
+}
+
+/// The guide a path or formula value refers to: `@n` is the type's formula
+/// `n`, `#n` the shape's adjustment `n`.
+fn vml_guide_name(token: &str) -> Option<String> {
+    let (prefix, n) = match token.as_bytes().first()? {
+        b'@' => ("vf", &token[1..]),
+        b'#' => ("vadj", &token[1..]),
+        _ => return None,
+    };
+    n.parse::<u32>().ok().map(|n| format!("{prefix}{n}"))
+}
+
+/// One `v:f eqn` as the guide `vf<index>`. VML's sum, prod, mid and if are
+/// DrawingML's `+-`, `*/`, `+/ … 2` and `?:`; None for the trigonometric
+/// formulas, whose angles are in other units.
+fn vml_formula(index: usize, eqn: &str, size: (f32, f32)) -> Option<crate::model::CustomGuideDef> {
+    use crate::geometry::FormulaOp as Op;
+    let mut parts = eqn.split_whitespace();
+    let op = parts.next()?;
+    let mut operand = || match parts.next() {
+        None => Some(String::new()),
+        Some("width") => Some((size.0.round() as i64).to_string()),
+        Some("height") => Some((size.1.round() as i64).to_string()),
+        Some(t) => vml_guide_name(t).or_else(|| t.parse::<i64>().ok().map(|n| n.to_string())),
+    };
+    let (x, y, z) = (operand()?, operand()?, operand()?);
+    let (op, z) = match op {
+        "val" => (Op::Val, z),
+        "sum" => (Op::AddSub, z),
+        "prod" => (Op::MulDiv, if z.is_empty() { "1".into() } else { z }),
+        "mid" => (Op::AddDiv, "2".into()),
+        "abs" => (Op::Abs, z),
+        "min" => (Op::Min, z),
+        "max" => (Op::Max, z),
+        "if" => (Op::IfElse, z),
+        "sqrt" => (Op::Sqrt, z),
+        "mod" => (Op::Mod, z),
+        _ => return None,
+    };
+    Some(crate::model::CustomGuideDef {
+        name: format!("vf{index}"),
+        op,
+        x,
+        y,
+        z,
+    })
+}
+
+/// The path of Word's text box type (`o:spt` 202) and of every other type
+/// that is just its box.
+const VML_BOX_PATH: &str = "m,l,21600r21600,l21600,xe";
+
+/// The geometry a VML shape takes from its `v:shapetype`: the type's `path`
+/// (or the shape's own) with the type's `v:formulas` as guides, the shape's
+/// `adj` values over the type's, and the type's `textboxrect` around the
+/// text. toporec_death_register_2014's title is a wave (`o:spt` 64,
+/// adj 2809): Word's PDF draws the type's two curves, control points at
+/// 41/9 and -23/9 of the adjustment, where DrawingML's wave preset has
+/// 13/3 and -7/3. None for a type that is its plain box, and for paths and
+/// formulas with arcs or trigonometry.
+pub(super) fn vml_shapetype_geometry(
+    shape: roxmltree::Node,
+) -> Option<crate::model::CustomGeometry> {
+    let id = shape.attribute("type")?.strip_prefix('#')?;
+    let shapetype = shape
+        .document()
+        .descendants()
+        .find(|n| n.has_tag_name((VML_NS, "shapetype")) && n.attribute("id") == Some(id))?;
+    let path = shape.attribute("path").or(shapetype.attribute("path"))?;
+    if path == VML_BOX_PATH {
+        return None;
+    }
+    let own = |name: &str| shape.attribute(name).or(shapetype.attribute(name));
+    let pair = |name: &str| {
+        let (x, y) = own(name)?.split_once(',')?;
+        Some((x.trim().parse::<f32>().ok()?, y.trim().parse::<f32>().ok()?))
+    };
+    let size = pair("coordsize").unwrap_or((1000.0, 1000.0));
+    let mut geometry = parse_vml_path(path, pair("coordorigin").unwrap_or((0.0, 0.0)), size)?;
+
+    let adj = |n: roxmltree::Node| -> Vec<Option<i64>> {
+        n.attribute("adj")
+            .map(|a| a.split(',').map(|v| v.trim().parse().ok()).collect())
+            .unwrap_or_default()
+    };
+    let (own_adj, type_adj) = (adj(shape), adj(shapetype));
+    geometry.adjust_defaults = (0..own_adj.len().max(type_adj.len()))
+        .filter_map(|i| {
+            let value = own_adj.get(i).copied().flatten();
+            let value = value.or_else(|| type_adj.get(i).copied().flatten())?;
+            Some((format!("vadj{i}"), value))
+        })
+        .collect();
+    geometry.guides = shapetype
+        .children()
+        .filter(|n| n.has_tag_name((VML_NS, "formulas")))
+        .flat_map(|f| f.children().filter(|n| n.has_tag_name((VML_NS, "f"))))
+        .enumerate()
+        .map(|(i, f)| vml_formula(i, f.attribute("eqn")?, size))
+        .collect::<Option<_>>()?;
+    geometry.text_rect = shapetype
+        .children()
+        .find(|n| n.has_tag_name((VML_NS, "path")))
+        .and_then(|p| p.attribute("textboxrect"))
+        .and_then(|rects| rects.split(';').next())
+        .and_then(|rect| {
+            let sides: Vec<String> = rect
+                .split(',')
+                .map(|t| vml_guide_name(t.trim()).unwrap_or_else(|| t.trim().to_string()))
+                .collect();
+            <[String; 4]>::try_from(sides).ok()
+        });
+    Some(geometry)
 }
 
 pub(super) fn collect_textboxes_from_paragraph<R: Read + std::io::Seek>(
@@ -616,6 +748,63 @@ pub(super) fn collect_textboxes_from_paragraph<R: Read + std::io::Seek>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_vml_shape_draws_its_shapetypes_path() {
+        // Word's wave type (o:spt 64) as toporec_death_register_2014 has it.
+        let pict = |shape: &str| {
+            format!(
+                r##"<w:pict xmlns:w="{WML_NS}" xmlns:v="{VML_NS}"><v:shapetype id="_x0000_t64" coordsize="21600,21600" adj="2809,10800" path="m@28@0c@27@1@26@3@25@0l@21@4c@22@5@23@6@24@4xe"><v:formulas><v:f eqn="val #0"/><v:f eqn="prod @0 41 9"/><v:f eqn="prod @0 23 9"/><v:f eqn="sum 0 0 @2"/><v:f eqn="sum 21600 0 #0"/><v:f eqn="sum 21600 0 @1"/><v:f eqn="sum 21600 0 @3"/><v:f eqn="sum #1 0 10800"/><v:f eqn="sum 21600 0 #1"/><v:f eqn="prod @8 2 3"/><v:f eqn="prod @8 4 3"/><v:f eqn="prod @8 2 1"/><v:f eqn="sum 21600 0 @9"/><v:f eqn="sum 21600 0 @10"/><v:f eqn="sum 21600 0 @11"/><v:f eqn="prod #1 2 3"/><v:f eqn="prod #1 4 3"/><v:f eqn="prod #1 2 1"/><v:f eqn="sum 21600 0 @15"/><v:f eqn="sum 21600 0 @16"/><v:f eqn="sum 21600 0 @17"/><v:f eqn="if @7 @14 0"/><v:f eqn="if @7 @13 @15"/><v:f eqn="if @7 @12 @16"/><v:f eqn="if @7 21600 @17"/><v:f eqn="if @7 0 @20"/><v:f eqn="if @7 @9 @19"/><v:f eqn="if @7 @10 @18"/><v:f eqn="if @7 @11 21600"/><v:f eqn="sum @24 0 @21"/><v:f eqn="sum @4 0 @0"/><v:f eqn="max @21 @25"/><v:f eqn="min @24 @28"/><v:f eqn="prod @0 2 1"/><v:f eqn="sum 21600 0 @33"/><v:f eqn="mid @26 @27"/><v:f eqn="mid @24 @28"/><v:f eqn="mid @22 @23"/><v:f eqn="mid @21 @25"/></v:formulas><v:path textboxrect="@31,@33,@32,@34"/></v:shapetype><v:shapetype id="_x0000_t202" coordsize="21600,21600" path="m,l,21600r21600,l21600,xe"/>{shape}</w:pict>"##
+            )
+        };
+        let geometry = |shape: &str| {
+            let xml = pict(shape);
+            let doc = roxmltree::Document::parse(&xml).unwrap();
+            vml_shapetype_geometry(doc.root_element().last_element_child().unwrap())
+        };
+        let wave = geometry(r##"<v:shape type="#_x0000_t64"/>"##).unwrap();
+        let shape = crate::geometry::evaluate_custom(&wave, 542.3, 57.95, &[]);
+        let near = |a: f64, b: f64| (a - b).abs() < 0.01;
+        // Word's PDF: the top edge from the right end, 7.54pt under the box
+        // top, with control points 34.33pt under and 19.26pt over it.
+        use crate::geometry::ResolvedCommand as R;
+        let R::MoveTo(x, y) = shape.paths[0].commands[0] else {
+            panic!()
+        };
+        assert!(near(x, 542.3) && near(57.95 - y, 7.536), "{x} {y}");
+        let R::CubicTo { y1, y2, x, .. } = shape.paths[0].commands[1] else {
+            panic!()
+        };
+        assert!(near(57.95 - y1, 34.33) && near(57.95 - y2, -19.26) && near(x, 0.0));
+        // The text sits between twice the adjustment from the top and bottom.
+        let (l, b, w, h) = shape.text_rect.unwrap();
+        assert!(near(l, 0.0) && near(w, 542.3) && near(b, 15.07) && near(h, 27.81));
+        // The shape's own adj replaces the type's.
+        let flat = geometry(r##"<v:shape type="#_x0000_t64" adj="0"/>"##).unwrap();
+        assert_eq!(flat.adjust_defaults[0], ("vadj0".to_string(), 0));
+        assert_eq!(flat.adjust_defaults[1], ("vadj1".to_string(), 10800));
+        // A text box type is its box: no custom geometry.
+        assert!(geometry(r##"<v:shape type="#_x0000_t202"/>"##).is_none());
+        assert!(geometry(r##"<v:shape type="#_x0000_t999"/>"##).is_none());
+    }
+
+    #[test]
+    fn vml_formulas_without_a_drawingml_counterpart_are_refused() {
+        let f = |eqn| vml_formula(3, eqn, (21600.0, 21600.0));
+        let g = f("prod @0 41 9").unwrap();
+        assert_eq!(
+            (g.name.as_str(), g.x.as_str(), g.y.as_str(), g.z.as_str()),
+            ("vf3", "vf0", "41", "9")
+        );
+        assert_eq!(g.op, crate::geometry::FormulaOp::MulDiv);
+        let g = f("mid #1 width").unwrap();
+        assert_eq!(
+            (g.x.as_str(), g.y.as_str(), g.z.as_str()),
+            ("vadj1", "21600", "2")
+        );
+        assert!(f("sin @0 @1").is_none());
+        assert!(f("sum @0 pixelLineWidth 0").is_none());
+    }
 
     #[test]
     fn vml_path_reads_relative_runs_and_glued_commands() {

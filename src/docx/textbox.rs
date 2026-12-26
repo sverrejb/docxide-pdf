@@ -230,6 +230,7 @@ fn parse_custom_geometry(cust_geom: roxmltree::Node) -> Option<CustomGeometry> {
         adjust_defaults,
         guides,
         paths,
+        text_rect: None,
     })
 }
 
