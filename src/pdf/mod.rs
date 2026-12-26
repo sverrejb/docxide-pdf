@@ -638,10 +638,15 @@ fn styleref_insert(
     for name in std::iter::once(id).chain(style_id_to_name.get(id).map(String::as_str)) {
         for (form, value) in para.styleref_values(text) {
             let key = crate::model::styleref_key(name, form);
+            // The field's result has an ordinary space where the styled text
+            // has a no-break one: wa_building_regulations' running head
+            // breaks "… for building approval / certificates" at the
+            // heading's U+00A0, pages 10 to 21.
+            let value = value.replace('\u{a0}', " ");
             if !page_first.contains_key(&key) {
-                page_first.insert(key.clone(), value.to_string());
+                page_first.insert(key.clone(), value.clone());
             }
-            running.insert(key, value.to_string());
+            running.insert(key, value);
         }
     }
 }
@@ -2544,6 +2549,23 @@ fn render_pass(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn styleref_result_breaks_at_the_headings_no_break_space() {
+        let (mut running, mut page_first) = (HashMap::new(), HashMap::new());
+        let para = Paragraph::default();
+        styleref_insert(
+            &mut running,
+            &mut page_first,
+            "CharPartText",
+            &para,
+            "building approval\u{a0}certificates",
+            &HashMap::new(),
+        );
+        let key = crate::model::styleref_key("CharPartText", crate::model::StyleRefForm::Text);
+        assert_eq!(running[&key], "building approval certificates");
+        assert_eq!(page_first[&key], "building approval certificates");
+    }
 
     #[test]
     fn exact_lines_fit_by_their_whole_box() {
