@@ -1840,7 +1840,13 @@ fn aligned_table_left(
         TableAlignment::Left if !(table.has_default_table_style || table.table_indent_explicit) => {
             area_left + table.table_indent
         }
-        TableAlignment::Left => area_left + table.table_indent - table.first_cell_left_margin(),
+        TableAlignment::Left => {
+            // A cell margin narrower than half its border gives way to it, in
+            // whole twips: vietnamese_surveying_mapping_norms' 0.25pt rules
+            // on cells without margins start 3 twips left of the indent.
+            let half_band = (table.left_band() * 10.0 - 1e-3).ceil() / 20.0;
+            area_left + table.table_indent - table.first_cell_left_margin().max(half_band)
+        }
     };
     // A right-to-left table starts at the right margin, its offset mirrored.
     if table.bidi_visual && matches!(table.alignment, TableAlignment::Left) {
@@ -3045,6 +3051,23 @@ mod floating_nested_visibility_tests {
             offset(CellVAlign::Bottom, &long, &CellCursor::at(0, 4)),
             10.0
         );
+    }
+
+    #[test]
+    fn a_border_wider_than_the_cell_margin_outdents_the_table() {
+        let left = |margin: u32| {
+            let xml = format!(
+                r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblW w:w="2000" w:type="dxa"/><w:tblInd w:w="0" w:type="dxa"/><w:tblBorders><w:left w:val="single" w:sz="2" w:space="0" w:color="auto"/></w:tblBorders><w:tblCellMar><w:left w:w="{margin}" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:sectPr/></w:body></w:document>"#
+            );
+            let doc = crate::docx::parse_document_xml(&xml);
+            let crate::model::Block::Table(table) = &doc.sections[0].blocks[0] else {
+                panic!("table");
+            };
+            aligned_table_left(table, (72.0, 468.0), 100.0, 14)
+        };
+        // Half the 0.25pt band is 2.5 twips: 3 whole ones.
+        assert!((left(0) - 71.85).abs() < 1e-3, "{}", left(0));
+        assert!((left(108) - 66.6).abs() < 1e-3, "{}", left(108));
     }
 
     #[test]
