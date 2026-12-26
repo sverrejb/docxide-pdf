@@ -451,9 +451,9 @@
     "a11y_text": 1.0
   },
   "cases/case10": {
-    "jaccard": 0.9735,
-    "ssim": 0.9963,
-    "text_boundary": 0.9688,
+    "jaccard": 0.984,
+    "ssim": 0.9972,
+    "text_boundary": 1.0,
     "convert_ms": 10.2,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -1298,7 +1298,7 @@
     "a11y_text": 1.0
   },
   "cases/case18": {
-    "jaccard": 0.8793,
+    "jaccard": 0.8801,
     "ssim": 0.9849,
     "text_boundary": 1.0,
     "convert_ms": 8.4,
@@ -2337,7 +2337,7 @@
     "a11y_text": 1.0
   },
   "cases/case74": {
-    "jaccard": 0.8869,
+    "jaccard": 0.8887,
     "ssim": 0.9866,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -2347,8 +2347,8 @@
     "a11y_text": 1.0
   },
   "cases/case75": {
-    "jaccard": 0.8768,
-    "ssim": 0.973,
+    "jaccard": 0.8773,
+    "ssim": 0.9731,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -2357,7 +2357,7 @@
     "a11y_text": 1.0
   },
   "cases/case76": {
-    "jaccard": 0.9021,
+    "jaccard": 0.9049,
     "ssim": 0.9861,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -2428,8 +2428,8 @@
     "a11y_text": 1.0
   },
   "cases/case82": {
-    "jaccard": 0.9415,
-    "ssim": 0.998,
+    "jaccard": 0.9421,
+    "ssim": 0.9981,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -4712,7 +4712,7 @@
     "a11y_text": 0.9541
   },
   "cases/frame-clip-page-break": {
-    "jaccard": 0.8766,
+    "jaccard": 0.8796,
     "ssim": 0.9826,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -11277,8 +11277,8 @@
     "a11y_text": 1.0
   },
   "scraped/belgian_youth_program_certificate": {
-    "jaccard": 0.8884,
-    "ssim": 0.9638,
+    "jaccard": 0.8887,
+    "ssim": 0.9639,
     "text_boundary": 1.0,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -11317,7 +11317,7 @@
     "a11y_text": 0.9972
   },
   "scraped/brazilian_logistics_study": {
-    "jaccard": 0.9173,
+    "jaccard": 0.9174,
     "ssim": 0.9725,
     "text_boundary": 0.9939,
     "convert_ms": 744.0,
@@ -11328,7 +11328,7 @@
     "a11y_text": 0.9928
   },
   "scraped/budapest_zuglo_rakos_stream_proposal": {
-    "jaccard": 0.9527,
+    "jaccard": 0.9528,
     "ssim": 0.9821,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -11460,8 +11460,8 @@
     "a11y_text": 1.0
   },
   "scraped/chiseldon_parish_planning_agenda": {
-    "jaccard": 0.9727,
-    "ssim": 0.9948,
+    "jaccard": 0.9733,
+    "ssim": 0.9949,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11521,7 +11521,7 @@
     "a11y_text": 1.0
   },
   "scraped/covid_insomnia_mental_health": {
-    "jaccard": 0.6856,
+    "jaccard": 0.6857,
     "ssim": 0.7671,
     "text_boundary": 0.6165,
     "ua_fail": 2,
@@ -11531,7 +11531,7 @@
     "a11y_text": 0.9895
   },
   "scraped/croatian_grant_guidelines": {
-    "jaccard": 0.9476,
+    "jaccard": 0.9477,
     "ssim": 0.9823,
     "text_boundary": 0.9992,
     "convert_ms": 270.5,
@@ -11542,7 +11542,7 @@
     "a11y_text": 0.921
   },
   "scraped/croatian_military_burial_request": {
-    "jaccard": 0.9721,
+    "jaccard": 0.9722,
     "ssim": 0.9895,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -11675,7 +11675,7 @@
     "a11y_text": 0.9446
   },
   "scraped/czech_municipal_grant_form": {
-    "jaccard": 0.9307,
+    "jaccard": 0.9306,
     "ssim": 0.9757,
     "text_boundary": 0.9808,
     "convert_ms": 34.9,
@@ -11717,8 +11717,8 @@
     "a11y_text": 1.0
   },
   "scraped/czech_wastewater_discharge_permit": {
-    "jaccard": 0.9422,
-    "ssim": 0.9784,
+    "jaccard": 0.9437,
+    "ssim": 0.9785,
     "text_boundary": 0.9878,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11896,7 +11896,7 @@
     "a11y_text": 1.0
   },
   "scraped/environmental_law_clinic_china": {
-    "jaccard": 0.9339,
+    "jaccard": 0.9361,
     "ssim": 0.988,
     "text_boundary": 0.9877,
     "ua_fail": 2,
@@ -11906,7 +11906,7 @@
     "a11y_text": 0.9917
   },
   "scraped/erasmus_plus_staff_mobility_agreement": {
-    "jaccard": 0.8813,
+    "jaccard": 0.8811,
     "ssim": 0.9536,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -11968,8 +11968,8 @@
     "a11y_text": 0.9805
   },
   "scraped/florida_fast_progress_parent_letter": {
-    "jaccard": 0.9585,
-    "ssim": 0.9976,
+    "jaccard": 0.9586,
+    "ssim": 0.9977,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11998,7 +11998,7 @@
     "a11y_text": 1.0
   },
   "scraped/geneva_waste_facility_permit_request": {
-    "jaccard": 0.8303,
+    "jaccard": 0.8304,
     "ssim": 0.939,
     "text_boundary": 0.9561,
     "ua_fail": 2,
@@ -12141,7 +12141,7 @@
     "a11y_text": 0.9811
   },
   "scraped/isla_language_lesson_plan": {
-    "jaccard": 0.9564,
+    "jaccard": 0.9563,
     "ssim": 0.991,
     "text_boundary": 0.9848,
     "ua_fail": 3,
@@ -12366,8 +12366,8 @@
     "a11y_text": 1.0
   },
   "scraped/lithuanian_excise_tax_amendment": {
-    "jaccard": 0.9514,
-    "ssim": 0.9862,
+    "jaccard": 0.9525,
+    "ssim": 0.9863,
     "text_boundary": 0.9643,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12417,7 +12417,7 @@
     "a11y_text": 1.0
   },
   "scraped/lithuanian_value_added_tax_amendment": {
-    "jaccard": 0.9465,
+    "jaccard": 0.9466,
     "ssim": 0.989,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -12448,7 +12448,7 @@
     "a11y_text": 1.0
   },
   "scraped/massachusetts_community_sanitation": {
-    "jaccard": 0.9828,
+    "jaccard": 0.9834,
     "ssim": 0.9974,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -12458,7 +12458,7 @@
     "a11y_text": 1.0
   },
   "scraped/master_thesis_learning_agreement": {
-    "jaccard": 0.9479,
+    "jaccard": 0.948,
     "ssim": 0.9628,
     "text_boundary": 0.9773,
     "ua_fail": 2,
@@ -12580,7 +12580,7 @@
     "a11y_text": 1.0
   },
   "scraped/pendulum_mechanics_oscillation_lab": {
-    "jaccard": 0.8662,
+    "jaccard": 0.8669,
     "ssim": 0.966,
     "text_boundary": 0.9167,
     "ua_fail": 3,
@@ -12692,7 +12692,7 @@
     "a11y_text": 0.9628
   },
   "scraped/polish_contract_personnel_list_form": {
-    "jaccard": 0.9047,
+    "jaccard": 0.9277,
     "ssim": 0.9806,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -12713,7 +12713,7 @@
     "a11y_text": 1.0
   },
   "scraped/polish_council_session_notice": {
-    "jaccard": 0.9913,
+    "jaccard": 0.9925,
     "ssim": 0.9976,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -13262,7 +13262,7 @@
     "a11y_text": 1.0
   },
   "scraped/stem_partnerships_guide": {
-    "jaccard": 0.9189,
+    "jaccard": 0.919,
     "ssim": 0.9774,
     "text_boundary": 0.9821,
     "convert_ms": 32.2,
@@ -13283,7 +13283,7 @@
     "a11y_text": 1.0
   },
   "scraped/strategi_pengembangan_information_center_resort": {
-    "jaccard": 0.9414,
+    "jaccard": 0.9415,
     "ssim": 0.978,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -13293,7 +13293,7 @@
     "a11y_text": 0.992
   },
   "scraped/streamnet_steering_committee_meeting": {
-    "jaccard": 0.9892,
+    "jaccard": 0.9893,
     "ssim": 0.9981,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -13651,7 +13651,7 @@
     "a11y_text": 0.949
   },
   "scraped/wa_local_government_regulations": {
-    "jaccard": 0.8852,
+    "jaccard": 0.8853,
     "ssim": 0.9281,
     "text_boundary": 0.9948,
     "ua_fail": 2,
@@ -13672,8 +13672,8 @@
     "a11y_text": 1.0
   },
   "scraped/welsh_palliative_care_abstract_form": {
-    "jaccard": 0.9517,
-    "ssim": 0.9763,
+    "jaccard": 0.9522,
+    "ssim": 0.9766,
     "text_boundary": 0.8736,
     "ua_fail": 4,
     "a11y_missing": 0,
@@ -13692,7 +13692,7 @@
     "a11y_text": 1.0
   },
   "scraped/western_australia_foi_act": {
-    "jaccard": 0.9713,
+    "jaccard": 0.9714,
     "ssim": 0.9944,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -13722,8 +13722,8 @@
     "a11y_text": 0.9358
   },
   "scraped/who_prescribing_patterns_table": {
-    "jaccard": 0.9547,
-    "ssim": 0.9898,
+    "jaccard": 0.9556,
+    "ssim": 0.9899,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13742,7 +13742,7 @@
     "a11y_text": 1.0
   },
   "scraped/wisconsin_union_recertification_plan": {
-    "jaccard": 0.9707,
+    "jaccard": 0.9711,
     "ssim": 0.9931,
     "text_boundary": 0.9851,
     "ua_fail": 2,
@@ -13762,7 +13762,7 @@
     "a11y_text": 1.0
   },
   "scraped/zimbabwe_broadcasting_corporation_judgment": {
-    "jaccard": 0.9749,
+    "jaccard": 0.9751,
     "ssim": 0.9881,
     "text_boundary": 1.0,
     "ua_fail": 0,
@@ -13772,7 +13772,7 @@
     "a11y_text": 1.0
   },
   "scraped/zimbabwe_gold_mining_judgment": {
-    "jaccard": 0.8641,
+    "jaccard": 0.8644,
     "ssim": 0.9074,
     "text_boundary": 1.0,
     "ua_fail": 0,
