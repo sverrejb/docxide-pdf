@@ -813,6 +813,13 @@ Open queue from the large-corpus and focus-fixture rounds:
     Vietnamese rule and goes when that resolves every slot.
   - Right-to-left words: 2% of starts exact, cause unknown. East Asian text
     after another glyph: 58%.
+  - Fixtures whose glyphs moved away from Word with the writer pieces, not
+    traced one by one (mean glyph distance, pt): irish_school_enrollment_form
+    0.002 to 0.007, czech_council_resolutions_2023 0.037 to 0.041,
+    french_sexual_health_youth_strategy 0.015 to 0.018,
+    lithuanian_railway_transport_code 0.036 to 0.038, polish_tender_declaration
+    0.071 to 0.073, super_editor_dropcaps 0.025 to 0.027. Each is a place where
+    Word's pieces fall elsewhere than a run's multiples of 256 or 512.
 - **Autofit column widths 0.6-3 device pixels off** (2026-12-23), so later
   columns' text is too: autofit-saved-grid-absolute-plain-address (Word 5848
   twips, ours 5851.55), autofit-pct-unsized-overflow,
@@ -826,6 +833,13 @@ Open queue from the large-corpus and focus-fixture rounds:
 - **field-result-formatting** (2026-12-25): its text starts are exact but the
   glyphs after them moved from 0.063 to 0.065pt off Word with the second
   stretch round; not explained.
+- **Lower than before the glyph rounds** (baselines of 2026-12-22), cause not
+  traced: japanese_land_development_sign_form (Jaccard 73.0 to 69.4),
+  math-eqarr-scripts (51.2 to 49.8), taiwan_image_exhibition_product_form
+  (84.1 to 83.2), deleted-cell-opens-markup-pane@markup (25.8 to 25.5). Check
+  glyph x with `tools/glyph_x_diff.py` first: closer means the metric is
+  noisy, further means a rule is missing. The two autofit fixtures above and
+  the references that are not online exports account for the other drops.
 - **Nested percentage-width tables** (`apply_nested_pct_width`): whether Word
   keeps their outer border bands inside the share, as it does for others from
   compat 15, is unprobed.
