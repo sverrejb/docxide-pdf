@@ -10,8 +10,8 @@ use crate::model::{
 };
 
 use super::cell_draw::{
-    beside_float_geometry, cell_label_alignment_offset, clip_fixed_cell_pictures, draw_border,
-    draw_cell_borders, draw_cell_float, draw_cell_label, draw_cell_paragraph_bottom,
+    RuleGrid, beside_float_geometry, cell_label_alignment_offset, clip_fixed_cell_pictures,
+    draw_border, draw_cell_borders, draw_cell_float, draw_cell_label, draw_cell_paragraph_bottom,
     draw_cell_paragraph_shading, draw_cell_shading, left_is_neighbours_right,
     render_cell_inline_image, render_simple_textbox, valign_offset,
 };
@@ -35,7 +35,7 @@ use super::table_split::{
     partial_cell_height, partial_row_height, row_pieces, skip_finished_row,
 };
 use super::tagging::{CellTagger, TableTags, Tags};
-use super::{CellGuard, RenderContext};
+use super::{CellGuard, RenderContext, TableOrigin};
 
 /// The page's behind-text layer when a table draws into the body: its cells'
 /// behind-text drawings go there instead of in place.
@@ -980,8 +980,8 @@ fn reborrow<'a>(
 
 /// Makes `x` the table origin until dropped: a nested, header or text box
 /// table draws in the middle of an outer table, whose rules follow after.
-fn table_origin<'a>(ctx: &'a RenderContext, x: f32) -> CellGuard<'a> {
-    CellGuard::set(&ctx.table_origin_x, x)
+fn table_origin<'a>(ctx: &'a RenderContext, table: &Table, x: f32) -> CellGuard<'a, TableOrigin> {
+    CellGuard::set(&ctx.table_origin_x, (x, table.bidi_visual))
 }
 
 /// Makes a centred or right-aligned `table` its own origin, until dropped: in
@@ -990,17 +990,21 @@ fn table_origin<'a>(ctx: &'a RenderContext, x: f32) -> CellGuard<'a> {
 /// and a centring offset of 160.6 put the edge at 274, not 113 + 161 less the
 /// half pixel the outer bands differ by; usaf_sub_system_hazards_analysis:
 /// 230.4 + 4.1 is 235, not 230 + 4). Before it the offset counts from the area.
-fn own_origin<'a>(ctx: &'a RenderContext, table: &Table, left: f32) -> Option<CellGuard<'a>> {
+fn own_origin<'a>(
+    ctx: &'a RenderContext,
+    table: &Table,
+    left: f32,
+) -> Option<CellGuard<'a, TableOrigin>> {
     use crate::model::HorizontalPosition as H;
     let aligned = match &table.position {
         Some(p) => matches!(p.h_position, H::AlignCenter | H::AlignRight),
         None => table.alignment != TableAlignment::Left,
     };
-    (aligned && ctx.compat_mode >= 15).then(|| table_origin(ctx, left))
+    (aligned && ctx.compat_mode >= 15).then(|| table_origin(ctx, table, left))
 }
 
 /// What `draw_border` puts rules on the grid with: the page and the table origin.
-fn rule_grid(ctx: &RenderContext) -> (f32, f32, f32) {
+fn rule_grid(ctx: &RenderContext) -> RuleGrid {
     (
         ctx.page_width.get(),
         ctx.page_height.get(),
@@ -1081,7 +1085,7 @@ fn render_nested_table(
         }
         TableAlignment::Left => available_x + table.table_indent + x_offset - edge_shift,
     };
-    let _origin = table_origin(ctx, available_x);
+    let _origin = table_origin(ctx, table, available_x);
     let _own = own_origin(ctx, table, table_left);
 
     let merge_spans = compute_merge_spans(table, row_layouts);
@@ -1955,7 +1959,7 @@ pub(super) fn render_table(
     // The table's column (the page's text area in one column): where it
     // aligns and where its footnotes go.
     let area = column_bounds.unwrap_or((sp.margin_left, sp.text_width()));
-    let _origin = table_origin(ctx, area_origin(table, area.0));
+    let _origin = table_origin(ctx, table, area_origin(table, area.0));
 
     let preceding_float_zone = table
         .position
@@ -2791,7 +2795,7 @@ pub(super) fn render_header_footer_table(
     is_header: bool,
 ) {
     let col_widths = hf_col_widths(table, ctx, sp.text_width());
-    let _origin = table_origin(ctx, area_origin(table, sp.margin_left));
+    let _origin = table_origin(ctx, table, area_origin(table, sp.margin_left));
     let row_layouts = compute_row_layouts(table, &col_widths, ctx, Some(hf_sub));
     // A floating table sits at its own position and leaves the header's flow
     // alone (french_sexual: the logo paragraph after it starts at the header top).
@@ -2930,7 +2934,7 @@ impl<'t> TextboxTable<'t> {
     ) {
         let total_w: f32 = self.col_widths.iter().sum();
         let left = aligned_table_left(self.table, area, total_w, ctx.compat_mode);
-        let _origin = table_origin(ctx, area.0);
+        let _origin = table_origin(ctx, self.table, area.0);
         let _own = own_origin(ctx, self.table, left);
         let merge_spans = compute_merge_spans(self.table, &self.rows);
         *cursor_y -= outer_band(self.table.rows.first(), true) / 2.0;

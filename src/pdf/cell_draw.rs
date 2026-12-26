@@ -14,11 +14,15 @@ use super::layout::LinkAnnotation;
 use super::table_layout::{CellFloatingImageLayout, CellParagraphLayout, HfSubstitution};
 use super::tagging::CellTagger;
 
+/// What puts a table's rules on Word's grid: the page's width and top, and
+/// the table's origin.
+pub(super) type RuleGrid = (f32, f32, super::TableOrigin);
+
 // ponytail: `page`'s height ignores w:vAlign's shift of the page body.
 pub(super) fn draw_border(
     content: &mut Content,
     border: &CellBorder,
-    (page_width, page_top, origin): (f32, f32, f32),
+    (page_width, page_top, origin): RuleGrid,
     x1: f32,
     y1: f32,
     x2: f32,
@@ -101,7 +105,7 @@ pub(super) fn left_is_neighbours_right(
 pub(super) fn draw_cell_borders(
     content: &mut Content,
     borders: &crate::model::CellBorders,
-    page: (f32, f32, f32),
+    page: RuleGrid,
     bx: f32,
     top: f32,
     bottom: f32,

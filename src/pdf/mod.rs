@@ -226,7 +226,7 @@ pub(super) struct RenderContext<'a> {
     pub(super) page_width: std::cell::Cell<f32>,
     /// The left edge of the area the table being drawn is laid out in: Word
     /// puts its column rules on the grid relative to it (`rule_x_on_grid`).
-    pub(super) table_origin_x: std::cell::Cell<f32>,
+    pub(super) table_origin_x: std::cell::Cell<TableOrigin>,
     /// Comment anchors of table-cell text, which the cell renderers reach
     /// through `ctx` only; the body table code moves them onto the page.
     pub(super) cell_comment_anchors: std::cell::RefCell<Vec<(u32, f32, f32, f32)>>,
@@ -236,19 +236,23 @@ pub(super) struct RenderContext<'a> {
 }
 
 /// Puts a `Cell`'s old value back when dropped.
-struct CellGuard<'a>(&'a std::cell::Cell<f32>, f32);
+struct CellGuard<'a, T: Copy = f32>(&'a std::cell::Cell<T>, T);
 
-impl<'a> CellGuard<'a> {
-    fn set(cell: &'a std::cell::Cell<f32>, value: f32) -> Self {
+impl<'a, T: Copy> CellGuard<'a, T> {
+    fn set(cell: &'a std::cell::Cell<T>, value: T) -> Self {
         Self(cell, cell.replace(value))
     }
 }
 
-impl Drop for CellGuard<'_> {
+impl<T: Copy> Drop for CellGuard<'_, T> {
     fn drop(&mut self) {
         self.0.set(self.1);
     }
 }
+
+/// The x Word puts on its grid for the table being drawn, and whether the
+/// table's columns run right to left (`layout::rule_x_on_grid`).
+type TableOrigin = (f32, bool);
 
 impl RenderContext<'_> {
     /// For drawing in a turned frame, until dropped: its x is not the page's,
