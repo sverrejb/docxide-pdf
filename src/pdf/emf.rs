@@ -135,12 +135,10 @@ impl Mapper {
         let (w, h) = self.size();
         [(1.0 / w) as f32, 0.0, 0.0, (1.0 / h) as f32, 0.0, 0.0]
     }
-
-    /// One device pixel: GDI's width for a zero-width pen.
-    fn pixel(&self) -> f32 {
-        1.0
-    }
 }
+
+/// One device pixel: GDI's width for a zero-width pen.
+const PIXEL: f32 = 1.0;
 
 /// The XFORM that applies `first`, then `then` (XFORMs act on row vectors).
 fn xform_concat(first: &[f64; 6], then: &[f64; 6]) -> [f64; 6] {
@@ -266,10 +264,8 @@ impl Translator<'_> {
             SetWorldTransform(m) => state.world = *m,
             ModifyWorldTransform(m, mode) => {
                 state.world = match mode {
-                    WorldTransformMode::Identity => IDENTITY_XFORM,
                     WorldTransformMode::LeftMultiply => xform_concat(m, &state.world),
                     WorldTransformMode::RightMultiply => xform_concat(&state.world, m),
-                    WorldTransformMode::Set => *m,
                 }
             }
             SetTextColor(c) => state.text_color = lum_color(*c),
@@ -356,18 +352,14 @@ impl Translator<'_> {
                 self.line_to(&pts);
             }
             PolyBezierTo16(pts) => {
+                let pts: Vec<_> = pts.iter().map(|p| (p.0 as i32, p.1 as i32)).collect();
                 let open = !state.in_path;
                 if open {
                     self.start_at_current();
                 }
-                let state = &mut self.state;
-                for triple in pts.chunks_exact(3) {
-                    let m = |p: (i16, i16)| self.mapper.map(state, p.0 as i32, p.1 as i32);
-                    let (c1x, c1y) = m(triple[0]);
-                    let (c2x, c2y) = m(triple[1]);
-                    let (ex, ey) = m(triple[2]);
-                    self.content.cubic_to(c1x, c1y, c2x, c2y, ex, ey);
-                    state.current_pt = (triple[2].0 as i32, triple[2].1 as i32);
+                self.curves(&pts);
+                if let Some(&end) = pts[..pts.len() - pts.len() % 3].last() {
+                    self.state.current_pt = end;
                 }
                 if open {
                     self.stroke();
@@ -402,14 +394,8 @@ impl Translator<'_> {
                 };
                 let (u, v) = self.mapper.map(state, x0, y0);
                 self.content.move_to(u, v);
-                for triple in rest.chunks_exact(3) {
-                    let m = |p: (i32, i32)| self.mapper.map(state, p.0, p.1);
-                    let (c1x, c1y) = m(triple[0]);
-                    let (c2x, c2y) = m(triple[1]);
-                    let (ex, ey) = m(triple[2]);
-                    self.content.cubic_to(c1x, c1y, c2x, c2y, ex, ey);
-                }
-                if !state.in_path {
+                self.curves(rest);
+                if !self.state.in_path {
                     self.stroke();
                 }
             }
@@ -484,6 +470,17 @@ impl Translator<'_> {
         }
     }
 
+    /// Cubic segments from the path's last point, three points each.
+    fn curves(&mut self, pts: &[(i32, i32)]) {
+        for triple in pts.chunks_exact(3) {
+            let m = |p: (i32, i32)| self.mapper.map(&self.state, p.0, p.1);
+            let (c1x, c1y) = m(triple[0]);
+            let (c2x, c2y) = m(triple[1]);
+            let (ex, ey) = m(triple[2]);
+            self.content.cubic_to(c1x, c1y, c2x, c2y, ex, ey);
+        }
+    }
+
     fn start_at_current(&mut self) {
         let (cx, cy) = self.state.current_pt;
         let (u, v) = self.mapper.map(&self.state, cx, cy);
@@ -535,7 +532,7 @@ impl Translator<'_> {
         let w = if pen.width > 0 {
             stroke_width_in_form(&self.state, &self.mapper, pen.width)
         } else {
-            self.mapper.pixel()
+            PIXEL
         };
         self.content.set_line_width(w);
         let style = pen.shape.map_or(PLAIN_LINE, |(cap, join)| {

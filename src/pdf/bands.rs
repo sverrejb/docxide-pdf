@@ -328,10 +328,7 @@ fn break_line_misses_page(
     if !para.runs.is_empty() {
         return false;
     }
-    let (mut font_size, mut lhr, _) = tallest_glyph_run_metrics(&para.runs, ctx.fonts);
-    if lhr.is_none() {
-        (font_size, lhr) = unsized_line_metrics(para, font_size, ctx.fonts);
-    }
+    let (font_size, lhr) = unsized_line_metrics(para, 12.0, ctx.fonts);
     let ls = para.line_spacing.unwrap_or(ctx.doc_line_spacing);
     state.pb.slot_top - resolve_line_h(ls, font_size, lhr) < sp.margin_bottom
 }

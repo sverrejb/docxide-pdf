@@ -330,6 +330,21 @@ impl PageBuilder {
             (!self.more_float_zones.is_empty()).then(|| self.more_float_zones.remove(0));
     }
 
+    /// The cursor moved down past floats: the zones that end above it go,
+    /// `float_zone` handing over to the next one still beside the cursor.
+    pub(super) fn retire_passed_float_zones(&mut self) {
+        let cursor = self.slot_top;
+        if self
+            .float_zone
+            .as_ref()
+            .is_some_and(|z| z.bottom_y >= cursor)
+        {
+            self.next_float_zone();
+        } else {
+            self.more_float_zones.retain(|z| z.bottom_y < cursor);
+        }
+    }
+
     /// The wrapping floats a paragraph just placed become the page's zones,
     /// its last one first.
     ///

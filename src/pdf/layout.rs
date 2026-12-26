@@ -3,7 +3,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
 use crate::fast_hash::FastMap;
-use crate::fonts::{FontEntry, drawn_char_count, font_key_buf, is_non_drawing_format_char};
+use crate::fonts::{
+    FontEntry, drawn_char_count, font_key_buf, is_non_drawing_format_char, pdf_font_name,
+};
 use crate::model::{
     Alignment, FormCheckbox, ParagraphBorder, Run, TabAlignment, TabStop, TextFill, TextOutline,
     TextShadow, VertAlign,
@@ -2721,9 +2723,7 @@ pub(super) fn build_paragraph_lines(
         // follows it on the line. The vertical move waits until the lines
         // are known (`apply_field_advances`).
         if let Some(advance) = run.advance {
-            let font = seen_fonts
-                .get(font_key_buf(run, &mut key_buf))
-                .map_or_else(String::new, |e| e.pdf_name.clone());
+            let font = pdf_font_name(run, seen_fonts, &mut key_buf);
             let mut mark = WordChunk::blank(font, run.font_size, current_x + pending_space_w, 0.0);
             mark.advance = Some(advance);
             current_chunks.push(mark);
@@ -2767,9 +2767,7 @@ pub(super) fn build_paragraph_lines(
                                 proposed_x2,
                                 img,
                                 effect_inline_names.get(&run_idx).cloned(),
-                                seen_fonts
-                                    .get(font_key_buf(run, &mut key_buf))
-                                    .map_or_else(String::new, |e| e.pdf_name.clone()),
+                                pdf_font_name(run, seen_fonts, &mut key_buf),
                             ));
                             current_x = img_w;
                             continue;
@@ -2808,9 +2806,7 @@ pub(super) fn build_paragraph_lines(
                     current_x,
                     img,
                     effect_inline_names.get(&run_idx).cloned(),
-                    seen_fonts
-                        .get(font_key_buf(run, &mut key_buf))
-                        .map_or_else(String::new, |e| e.pdf_name.clone()),
+                    pdf_font_name(run, seen_fonts, &mut key_buf),
                 ));
                 current_x += img_w;
                 word_start = current_chunks.len();
@@ -3773,7 +3769,9 @@ pub(super) fn build_paragraph_lines(
             }
         }
     }
-    apply_field_advances(&mut lines);
+    if runs.iter().any(|r| r.advance.is_some()) {
+        apply_field_advances(&mut lines);
+    }
     finish_lines(&mut lines, &cjk);
     lines
 }
@@ -4566,9 +4564,7 @@ pub(super) fn build_tabbed_line(
                         state.current_x,
                         img,
                         effect_inline_names.get(&seg_indices[local_idx]).cloned(),
-                        seen_fonts
-                            .get(font_key_buf(run, &mut key_buf))
-                            .map_or_else(String::new, |e| e.pdf_name.clone()),
+                        pdf_font_name(run, seen_fonts, &mut key_buf),
                     ));
                     state.current_x += img_w;
                 }

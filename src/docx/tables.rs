@@ -472,6 +472,10 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
     let table_spacing = cell_spacing(tbl_pr).unwrap_or(0.0);
     let mut row_spacing = Vec::with_capacity(num_rows);
     let mut rows = Vec::new();
+    let table_complex = style_chain()
+        .fold(super::styles::TableComplexRun::default(), |own, style| {
+            own.or(&style.base_complex)
+        });
     for (ri, tr) in tbl_rows.iter().enumerate() {
         let tr_pr = wml(*tr, "trPr");
         row_spacing.push(cell_spacing(tr_pr).unwrap_or(table_spacing));
@@ -735,9 +739,7 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
             // Region over table style over the styles it is based on. A nested
             // table's cells take their own table's, so the outer one is put
             // back when the cell is done.
-            let cell_complex = style_chain().fold(cond.complex.clone(), |own, style| {
-                own.or(&style.base_complex)
-            });
+            let cell_complex = cond.complex.clone().or(&table_complex);
             let outer_complex = ctx.cell_complex.replace(cell_complex);
             for n in &block_nodes {
                 if n.has_tag_name((WML_NS, "p")) {
@@ -764,24 +766,23 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
                         // A complex-script run reads the style's cs font,
                         // szCs, bCs and iCs, which it has from
                         // `ctx.cell_complex`; the Latin ones are not its.
-                        let latin = !run.complex_script;
-                        if let Some(tfs) = eff_tbl_font_size
-                            && run.font_size_from_default
-                            && latin
-                        {
-                            run.font_size = tfs;
-                        }
-                        if let Some(tfn) = eff_tbl_font_name
-                            && run.font_name_from_default
-                            && latin
-                        {
-                            run.font_name = tfn.to_string();
-                        }
-                        if eff_tbl_bold == Some(true) && !run.bold_is_direct && latin {
-                            run.bold = true;
-                        }
-                        if eff_tbl_italic == Some(true) && !run.italic_is_direct && latin {
-                            run.italic = true;
+                        if !run.complex_script {
+                            if let Some(tfs) = eff_tbl_font_size
+                                && run.font_size_from_default
+                            {
+                                run.font_size = tfs;
+                            }
+                            if let Some(tfn) = eff_tbl_font_name
+                                && run.font_name_from_default
+                            {
+                                run.font_name = tfn.to_string();
+                            }
+                            if eff_tbl_bold == Some(true) && !run.bold_is_direct {
+                                run.bold = true;
+                            }
+                            if eff_tbl_italic == Some(true) && !run.italic_is_direct {
+                                run.italic = true;
+                            }
                         }
                         if let Some(cc) = cond.color
                             && run.color.is_none()

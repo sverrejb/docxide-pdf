@@ -80,7 +80,7 @@ use header_footer::{
 pub(super) use helpers::resolve_line_h;
 use helpers::{
     align_offset, auto_ascent_scale, between_space, border_box_indents, bottom_border,
-    collect_paras, draw_horizontal_rule, horizontal_border_ext, joins_border_group,
+    collect_paras, draw_horizontal_rule, horizontal_border_ext, joins_border_group, line_indents,
     side_border_outsets, spacing_leading, text_align_offset,
 };
 use images::{EffectXObjs, EmbeddedImages, embed_all_images};
@@ -844,13 +844,8 @@ fn lines_that_fit(
         // must fit (vietnamese_pspice p2: a 114.75pt diagram and its caption
         // line go to the next page from 19pt of room, where the caption's
         // own text height would have fitted).
-        let picture_line = line_max_image_h(line) > para_metrics.0;
-        let own_h = line_fit_height(
-            whole_lines || picture_line || fn_acc > 0.0,
-            line.pitch,
-            advance - line.gap_after,
-            text_h,
-        );
+        let whole = whole_lines || fn_acc > 0.0 || line_max_image_h(line) > para_metrics.0;
+        let own_h = line_fit_height(whole, line.pitch, advance - line.gap_after, text_h);
         if above + own_h > room - fn_acc {
             break;
         }

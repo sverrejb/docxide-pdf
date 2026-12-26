@@ -219,7 +219,7 @@ pub(super) struct RunProps {
 /// Complex-script formatting (`w:szCs`, `w:bCs`, `w:iCs`) and the two run
 /// flags that switch a run over to it (`w:rtl`, `w:cs`). Inherited like the
 /// other run properties, field by field.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 pub(super) struct ComplexProps {
     pub(super) size: Option<f32>,
     pub(super) bold: Option<bool>,
@@ -412,13 +412,7 @@ impl TableComplexRun {
     }
 
     fn is_empty(&self) -> bool {
-        let p = self.props;
-        self.font.is_none()
-            && p.size.is_none()
-            && p.bold.is_none()
-            && p.italic.is_none()
-            && p.rtl.is_none()
-            && p.cs.is_none()
+        self.font.is_none() && self.props == ComplexProps::default()
     }
 }
 

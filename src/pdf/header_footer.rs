@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use super::canvas::Content;
 
 use crate::model::{
-    Alignment, Block, Document, FrameProperties, HRelativeFrom, HeaderFooter, LineSpacing,
-    Paragraph, Run, SectionProperties, TextAnchor, VRelativeFrom, VerticalPosition, WrapType,
+    Alignment, Block, Document, FrameProperties, HeaderFooter, LineSpacing, Paragraph, Run,
+    SectionProperties, TextAnchor, VRelativeFrom, VerticalPosition, WrapType,
 };
 
 use super::color::stroke_border;
@@ -85,10 +85,7 @@ impl HfTableBand {
             zones
                 .iter()
                 .filter(|z| sp.page_height - z.top < line.1 && sp.page_height - z.bottom > line.0)
-                .map(|z| {
-                    let (left, right) = z.sides(sp.page_height - line.0, sp.page_height - line.1);
-                    (left - z.dist_left, right + z.dist_right)
-                }),
+                .map(|z| z.text_edges(sp.page_height - line.0, sp.page_height - line.1)),
         );
         taken.sort_by(|a, b| a.0.total_cmp(&b.0));
         let column_right = sp.margin_left + sp.text_width();
@@ -593,7 +590,8 @@ fn measure_header_height(
                             .iter()
                             .filter(|z| top > z.bottom && bottom < z.top)
                             .all(|z| {
-                                let (left, right) = z.side_room(sp, z.top, z.bottom);
+                                let (left, right) =
+                                    HfFloatZone::side_room(sp, z.text_edges(z.top, z.bottom));
                                 left < MIN_WRAP_ROOM || right < MIN_WRAP_ROOM
                             })
                     })
@@ -1066,13 +1064,19 @@ impl HfFloatZone {
             .unwrap_or((self.left, self.right))
     }
 
-    /// The room text between `y_hi` and `y_lo` has on its left and right in
-    /// the margins' column.
-    fn side_room(&self, sp: &SectionProperties, y_hi: f32, y_lo: f32) -> (f32, f32) {
+    /// Where text may end on the left and start again on the right between
+    /// `y_hi` and `y_lo`: the sides with their text distances.
+    fn text_edges(&self, y_hi: f32, y_lo: f32) -> (f32, f32) {
         let (left, right) = self.sides(y_hi, y_lo);
+        (left - self.dist_left, right + self.dist_right)
+    }
+
+    /// The room text has on the left and right of `edges` (from
+    /// `text_edges`) in the margins' column.
+    fn side_room(sp: &SectionProperties, (left, right): (f32, f32)) -> (f32, f32) {
         (
-            (left - self.dist_left) - sp.margin_left,
-            sp.margin_left + sp.text_width() - (right + self.dist_right),
+            left - sp.margin_left,
+            sp.margin_left + sp.text_width() - right,
         )
     }
 }
@@ -1212,12 +1216,12 @@ fn hf_line_geometry(
         for z in zones {
             if y_hi > z.bottom && y_lo < z.top {
                 hit = true;
-                let (space_left, space_right) = z.side_room(sp, y_hi, y_lo);
-                let (z_left, z_right) = z.sides(y_hi, y_lo);
+                let (z_left, z_right) = z.text_edges(y_hi, y_lo);
+                let (space_left, space_right) = HfFloatZone::side_room(sp, (z_left, z_right));
                 if space_right >= space_left && space_right >= MIN_WRAP_ROOM {
-                    left = left.max(z_right + z.dist_right);
+                    left = left.max(z_right);
                 } else if space_left >= MIN_WRAP_ROOM {
-                    right = right.min(z_left - z.dist_left);
+                    right = right.min(z_left);
                 }
             }
         }
@@ -2011,14 +2015,16 @@ fn render_hf_frame_paragraph(
     // frame's left edge. Without a width we fall back to aligning the
     // text itself (legacy behaviour).
     let frame_x = if fp.width > 0.0 {
-        let (origin, area_width) = match fp.h_relative_from {
-            HRelativeFrom::Page => (0.0, sp.page_width),
-            _ => (sp.margin_left, text_width),
-        };
-        fp.h_position
-            .on_page(sheet)
-            .place(origin, area_width, fp.width.into())
-            + para.indent_left
+        resolve_h_position(
+            fp.h_relative_from,
+            &fp.h_position,
+            fp.width.into(),
+            sp,
+            sp.margin_left,
+            text_width,
+            text_width,
+            sheet,
+        ) + para.indent_left
     } else {
         resolve_h_position(
             fp.h_relative_from,

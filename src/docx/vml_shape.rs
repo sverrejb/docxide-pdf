@@ -149,17 +149,32 @@ fn vml_spt(shape: roxmltree::Node) -> Option<u32> {
         })
 }
 
+/// The DrawingML preset a `v:rect`, `v:oval` or `v:roundrect` element draws.
+pub(super) fn vml_element_preset(name: &str) -> Option<&'static str> {
+    match name {
+        "rect" => Some("rect"),
+        "roundrect" => Some("roundRect"),
+        "oval" => Some("ellipse"),
+        _ => None,
+    }
+}
+
+/// A VML element that is a shape of its own: `v:shape` or one of the
+/// elements `vml_element_preset` names.
+pub(super) fn is_vml_shape_element(node: roxmltree::Node) -> bool {
+    node.tag_name().namespace() == Some(VML_NS)
+        && matches!(
+            node.tag_name().name(),
+            "shape" | "rect" | "oval" | "roundrect"
+        )
+}
+
 /// Build a paragraph-less stroked textbox for a VML preset shape that has no
 /// textbox/textpath (e.g. a curly brace). Returns None for unrecognized presets
 /// so such shapes remain dropped rather than rendered as a stray rectangle.
 fn parse_vml_geometry_shape(shape: roxmltree::Node) -> Option<Textbox> {
     // A plain v:rect / v:oval / v:roundrect names its geometry by element.
-    let element_preset = match shape.tag_name().name() {
-        "rect" => Some("rect"),
-        "roundrect" => Some("roundRect"),
-        "oval" => Some("ellipse"),
-        _ => None,
-    };
+    let element_preset = vml_element_preset(shape.tag_name().name());
     let spt_preset = vml_shape_preset(shape);
     let preset = spt_preset.or(element_preset)?;
 

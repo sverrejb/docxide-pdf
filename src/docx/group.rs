@@ -564,12 +564,7 @@ fn walk_vml_group<R: Read + Seek>(
         for child in node.children().filter(|n| n.is_element()) {
             walk_vml_group(child, t, base, depth + 1, ctx, out);
         }
-    } else if node.tag_name().namespace() == Some(VML_NS)
-        && matches!(
-            node.tag_name().name(),
-            "shape" | "rect" | "oval" | "roundrect"
-        )
-    {
+    } else if super::vml_shape::is_vml_shape_element(node) {
         let (x, y) = parent.apply(x, y);
         let (w, h) = parent.scale(w, h);
         if let Some(mut conn) = parse_vml_line(node) {
@@ -627,20 +622,30 @@ fn vml_path_shape(node: roxmltree::Node) -> Option<Textbox> {
         })
         .flatten()
         .map(crate::model::ShapeFill::Solid);
+    let shape_type = crate::model::ShapeGeometry {
+        preset: None,
+        adjustments: Vec::new(),
+        custom: Some(custom),
+    };
+    Some(vml_stroked_shape(node, shape_type, fill))
+}
+
+/// A text-less shape of `shape_type` and `fill` with `node`'s VML stroke.
+fn vml_stroked_shape(
+    node: roxmltree::Node,
+    shape_type: crate::model::ShapeGeometry,
+    fill: Option<crate::model::ShapeFill>,
+) -> Textbox {
     let stroked = !vml_off(node.attribute("stroked"));
     let (stroke_color, stroke_width) = super::vml_shape::vml_stroke(node);
-    Some(Textbox {
-        shape_type: crate::model::ShapeGeometry {
-            preset: None,
-            adjustments: Vec::new(),
-            custom: Some(custom),
-        },
+    Textbox {
+        shape_type,
         fill,
         stroke_color: stroked.then_some(stroke_color),
         stroke_width: if stroked { stroke_width } else { 0.0 },
         stroke_compound: super::vml_shape::vml_compound(node),
         ..Textbox::default()
-    })
+    }
 }
 
 /// A `v:rect`, `v:oval` or `v:roundrect` group member without text or a
@@ -650,33 +655,21 @@ fn vml_path_shape(node: roxmltree::Node) -> Option<Textbox> {
 /// that names no fill colour: Word's PDF fills a white ellipse right after
 /// the picture.
 fn vml_element_shape(node: roxmltree::Node) -> Option<Textbox> {
-    let (preset, adjustments) = match node.tag_name().name() {
-        "rect" => ("rect", Vec::new()),
-        "oval" => ("ellipse", Vec::new()),
-        "roundrect" => (
-            "roundRect",
-            vec![("adj".to_string(), vml_arcsize(node.attribute("arcsize")))],
-        ),
-        _ => return None,
+    let name = node.tag_name().name();
+    let preset = super::vml_shape::vml_element_preset(name)?;
+    let adjustments = if name == "roundrect" {
+        vec![("adj".to_string(), vml_arcsize(node.attribute("arcsize")))]
+    } else {
+        Vec::new()
+    };
+    let shape_type = crate::model::ShapeGeometry {
+        preset: Some(preset.to_string()),
+        adjustments,
+        custom: None,
     };
     let fill = super::vml_shape::parse_vml_textbox_fill(node);
-    let stroked = !vml_off(node.attribute("stroked"));
-    if fill.is_none() && !stroked {
-        return None;
-    }
-    let (stroke_color, stroke_width) = super::vml_shape::vml_stroke(node);
-    Some(Textbox {
-        shape_type: crate::model::ShapeGeometry {
-            preset: Some(preset.to_string()),
-            adjustments,
-            custom: None,
-        },
-        fill,
-        stroke_color: stroked.then_some(stroke_color),
-        stroke_width: if stroked { stroke_width } else { 0.0 },
-        stroke_compound: super::vml_shape::vml_compound(node),
-        ..Textbox::default()
-    })
+    let shape = vml_stroked_shape(node, shape_type, fill);
+    (shape.fill.is_some() || shape.stroke_color.is_some()).then_some(shape)
 }
 
 /// `v:roundrect@arcsize` as a roundRect `adj`: the corner radius as a share

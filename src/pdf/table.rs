@@ -709,6 +709,19 @@ fn render_cell_box(
         if let Some(t) = tagger {
             t.empty_para(content);
         }
+    } else if stacks_upright(cell) {
+        render_vertical_cjk_cell(
+            content,
+            cell_layout,
+            cell,
+            cell_x,
+            row_top,
+            effective_h,
+            col_w,
+            &cell_layout.cm,
+            ctx,
+            tagger,
+        );
     } else if cell_layout.text_direction != TextDirection::LrTb {
         render_turned_cell(
             content,
@@ -1324,48 +1337,32 @@ fn render_table_row(
             effective_h,
         );
 
-        let has_content = cell_has_visible_content(&cell_layout.items);
-        if has_content && stacks_upright(cell) {
-            render_vertical_cjk_cell(
-                &mut pb.content,
-                cell_layout,
-                cell,
-                cell_x,
-                row_top,
-                effective_h,
-                col_w,
-                &cell_layout.cm,
-                ctx,
-                tagger,
-            );
+        // Repeated header rows are untagged artifacts: no link annotations.
+        let mut no_links = Vec::new();
+        let links = if tagger.is_some() {
+            &mut pb.links
         } else {
-            // Repeated header rows are untagged artifacts: no link annotations.
-            let mut no_links = Vec::new();
-            let links = if tagger.is_some() {
-                &mut pb.links
-            } else {
-                &mut no_links
-            };
-            render_cell_box(
-                &mut pb.content,
-                cell,
-                cell_layout,
-                cell_x,
-                row_top,
-                effective_h,
-                col_w,
-                ctx,
-                &mut pb.gradient_specs,
-                &mut pb.change_bars,
-                links,
-                tagger,
-                None,
-                Some(&mut pb.behind_shapes),
-                row.height_exact,
-            );
-            if has_content {
-                move_cell_comment_anchors(ctx, &mut pb.comment_anchors);
-            }
+            &mut no_links
+        };
+        render_cell_box(
+            &mut pb.content,
+            cell,
+            cell_layout,
+            cell_x,
+            row_top,
+            effective_h,
+            col_w,
+            ctx,
+            &mut pb.gradient_specs,
+            &mut pb.change_bars,
+            links,
+            tagger,
+            None,
+            Some(&mut pb.behind_shapes),
+            row.height_exact,
+        );
+        if cell_has_visible_content(&cell_layout.items) {
+            move_cell_comment_anchors(ctx, &mut pb.comment_anchors);
         }
     }
 
@@ -2140,11 +2137,7 @@ pub(super) fn render_table(
         );
         if top < pb.slot_top {
             pb.slot_top = top;
-            if pb.float_zone.as_ref().is_some_and(|z| z.bottom_y >= top) {
-                pb.next_float_zone();
-            } else {
-                pb.more_float_zones.retain(|z| z.bottom_y < top);
-            }
+            pb.retire_passed_float_zones();
         }
     }
     pb.slot_top -= outer_band(table.rows.first(), true) / 2.0;

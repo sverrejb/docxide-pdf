@@ -598,6 +598,18 @@ pub(crate) fn font_key_buf<'a>(run: &Run, buf: &'a mut String) -> &'a str {
     buf.as_str()
 }
 
+/// The PDF resource name of the run's font among `fonts`, empty when it is
+/// not registered; `buf` as for `font_key_buf`.
+pub(crate) fn pdf_font_name(
+    run: &Run,
+    fonts: &HashMap<String, FontEntry>,
+    buf: &mut String,
+) -> String {
+    fonts
+        .get(font_key_buf(run, buf))
+        .map_or_else(String::new, |e| e.pdf_name.clone())
+}
+
 fn push_font_key(buf: &mut String, font_name: &str, bold: bool, italic: bool) {
     buf.push_str(primary_font_name(font_name));
     match (bold, italic) {

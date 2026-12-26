@@ -277,11 +277,17 @@ pub(super) fn border_bands(
 /// indent or the first line when that hangs further out, to the end indent
 /// (paragraph-border-indents).
 pub(super) fn border_box_indents(p: &Paragraph) -> (f32, f32) {
-    let hang = (p.indent_first_line - p.indent_hanging).min(0.0);
-    if p.bidi {
-        (p.indent_left, p.indent_right + hang)
+    line_indents(p, (p.indent_first_line - p.indent_hanging).min(0.0))
+}
+
+/// The indents left and right of a paragraph's line that starts `first`
+/// from the start indent: a right-to-left paragraph starts at the right, so
+/// the first line gives way there.
+pub(super) fn line_indents(para: &Paragraph, first: f32) -> (f32, f32) {
+    if para.bidi {
+        (para.indent_left, para.indent_right + first)
     } else {
-        (p.indent_left + hang, p.indent_right)
+        (para.indent_left + first, para.indent_right)
     }
 }
 
@@ -411,6 +417,36 @@ pub(super) fn shading_outsets(borders: &crate::model::ParagraphBorders) -> (f32,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// open_european_social_science_journal's chart: a centred w:bidi
+    /// picture paragraph with a 19.85pt first-line indent, 390.57pt wide in a
+    /// 512.75pt column from 56.7. Word draws it at x 107.85: centred in the
+    /// column less the indent on the right.
+    #[test]
+    fn a_right_to_left_picture_line_is_indented_from_the_right() {
+        let para = |bidi| Paragraph {
+            bidi,
+            indent_left: 5.0,
+            indent_right: 7.0,
+            ..Paragraph::default()
+        };
+        assert_eq!(line_indents(&para(false), 19.85), (24.85, 7.0));
+        assert_eq!(line_indents(&para(true), 19.85), (5.0, 26.85));
+        let (start, end) = line_indents(
+            &Paragraph {
+                bidi: true,
+                ..Paragraph::default()
+            },
+            19.85,
+        );
+        let x = 56.7
+            + start
+            + align_offset(
+                crate::model::Alignment::Center,
+                512.75 - start - end - 390.57,
+            );
+        assert!((x - 107.85_f32).abs() < 0.03);
+    }
 
     #[test]
     fn contextual_spacing_above_drops_the_next_space_before() {

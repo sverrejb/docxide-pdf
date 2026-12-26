@@ -81,12 +81,10 @@ pub(crate) enum PenJoin {
 /// ModifyWorldTransformMode, [MS-EMF] 2.1.24.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum WorldTransformMode {
-    Identity,
     /// The record's XFORM applies before the current transform.
     LeftMultiply,
     /// The record's XFORM applies after the current transform.
     RightMultiply,
-    Set,
 }
 
 /// A subset of EMF records — the ones the translator can render. Other record
@@ -420,10 +418,10 @@ fn decode(rec_type: u32, payload: &[u8]) -> EmfRecord {
             .map_or(Skip, PolyBezier),
         35 => decode_xform(payload).map_or(Skip, SetWorldTransform),
         36 => match (decode_xform(payload), u32_at(24)) {
-            (_, Some(1)) => ModifyWorldTransform(IDENTITY_XFORM, WorldTransformMode::Identity),
+            (_, Some(1)) => SetWorldTransform(IDENTITY_XFORM),
             (Some(m), Some(2)) => ModifyWorldTransform(m, WorldTransformMode::LeftMultiply),
             (Some(m), Some(3)) => ModifyWorldTransform(m, WorldTransformMode::RightMultiply),
-            (Some(m), Some(4)) => ModifyWorldTransform(m, WorldTransformMode::Set),
+            (Some(m), Some(4)) => SetWorldTransform(m),
             _ => Skip,
         },
         3 | 4 | 86 | 87 => decode_poly(payload, false, matches!(rec_type, 86 | 87))

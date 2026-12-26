@@ -123,15 +123,23 @@ fn pct_width_of_margin(anchor: roxmltree::Node) -> Option<f32> {
 pub(super) fn anchor_z_order(anchor: roxmltree::Node, wrapping_in_front: bool) -> (bool, u32) {
     let in_front = wrapping_in_front && parse_wrap_type(anchor).0 != WrapType::None;
     (
-        !in_front
-            && anchor
-                .attribute("behindDoc")
-                .is_some_and(super::parse_on_off),
-        anchor
-            .attribute("relativeHeight")
-            .and_then(|v| v.parse::<u32>().ok())
-            .unwrap_or(0),
+        !in_front && behind_doc_attr(anchor),
+        relative_height(anchor),
     )
+}
+
+/// `wp:anchor@behindDoc` as written, whatever the wrapping.
+fn behind_doc_attr(anchor: roxmltree::Node) -> bool {
+    anchor
+        .attribute("behindDoc")
+        .is_some_and(super::parse_on_off)
+}
+
+fn relative_height(anchor: roxmltree::Node) -> u32 {
+    anchor
+        .attribute("relativeHeight")
+        .and_then(|v| v.parse::<u32>().ok())
+        .unwrap_or(0)
 }
 
 /// An inline `wps` shape filled with a picture and holding no text: a picture
@@ -768,7 +776,7 @@ fn parse_placed_drawing<R: Read + Seek>(
                     wrap_text,
                     wrap_polygon,
                     behind_doc,
-                    behind_doc_attr: anchor_z_order(container, false).0,
+                    behind_doc_attr: behind_doc_attr(container),
                     dist_top,
                     dist_bottom,
                     dist_left,
@@ -797,7 +805,7 @@ fn parse_placed_drawing<R: Read + Seek>(
                         v_position,
                         v_relative_from,
                         width: display_w,
-                        z_index: anchor_z_order(container, false).1,
+                        z_index: relative_height(container),
                     });
                 }
                 return Some(RunDrawingResult::SmartArt(diagram));

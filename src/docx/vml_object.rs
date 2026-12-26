@@ -297,10 +297,8 @@ fn object_is_absolute(obj: roxmltree::Node) -> bool {
 }
 
 fn first_vml_shape<'a, 'i>(obj: roxmltree::Node<'a, 'i>) -> Option<roxmltree::Node<'a, 'i>> {
-    obj.children().find(|n| {
-        n.tag_name().namespace() == Some(VML_NS)
-            && matches!(n.tag_name().name(), "rect" | "shape" | "oval" | "roundrect")
-    })
+    obj.children()
+        .find(|n| super::vml_shape::is_vml_shape_element(*n))
 }
 
 fn object_dimensions(obj: roxmltree::Node) -> Option<(f32, f32)> {

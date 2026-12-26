@@ -547,20 +547,21 @@ pub(super) fn is_text_empty(runs: &[Run]) -> bool {
 /// How far the line's tallest inline picture stands above the baseline: its
 /// height, more or less the run's `w:position`.
 pub(super) fn line_max_image_h(line: &TextLine) -> f32 {
-    line.chunks
-        .iter()
-        .filter(|c| c.inline_image_name.is_some())
-        .map(|c| c.inline_image_height + c.raise)
-        .fold(0.0f32, f32::max)
+    line_image_extents(line).0
 }
 
-/// How far the line's lowered pictures hang below the baseline.
-fn line_max_image_drop(line: &TextLine) -> f32 {
+/// `line_max_image_h` and how far the line's lowered pictures hang below
+/// the baseline.
+fn line_image_extents(line: &TextLine) -> (f32, f32) {
     line.chunks
         .iter()
         .filter(|c| c.inline_image_name.is_some())
-        .map(|c| -c.raise)
-        .fold(0.0f32, f32::max)
+        .fold((0.0f32, 0.0f32), |(above, below), c| {
+            (
+                above.max(c.inline_image_height + c.raise),
+                below.max(-c.raise),
+            )
+        })
 }
 
 /// The tallest inline picture among `runs` above its baseline, wrap
@@ -829,11 +830,10 @@ pub(super) fn line_own_advance(
     (ascent, descent): (f32, f32),
 ) -> f32 {
     let line_pitch = line.pitch.unwrap_or(line_pitch);
-    let img_h = line_max_image_h(line);
     // A lowered picture's foot is the line's descent when it hangs below
     // the text's (wa_building_regulations p27: the line after a picture
     // lowered 10pt in 10pt Times New Roman starts 10pt under its baseline).
-    let drop = line_max_image_drop(line);
+    let (img_h, drop) = line_image_extents(line);
     let own = if (img_h > ascent || drop > descent) && line.ref_line.is_none() {
         line_pitch.max(img_h.max(ascent) + descent.max(drop))
     } else {
