@@ -3238,8 +3238,8 @@ pub(super) fn render_paragraph_block(
             } else {
                 0.0
             };
-            let start = para.indent_left + first;
-            let room = col_w - start - para.indent_right - box_w;
+            let (start, end) = picture_line_indents(para, first);
+            let room = col_w - start - end - box_w;
             let box_x = col_x + start + align_offset(para.alignment, room.max(0.0));
             let x = box_x + (box_w - img.trimmed_width - img.display_width) / 2.0 + img.effect_left;
             let y_bottom = box_bottom + (box_h - img.display_height) / 2.0;
@@ -3696,9 +3696,50 @@ fn hanging_lead(line_h: f32, text_h: f32, grid_snapped: bool) -> f32 {
     if grid_snapped { lead / 2.0 } else { lead }
 }
 
+/// The indents left and right of a picture paragraph's line, `first` being
+/// its first-line indent: a right-to-left paragraph starts at the right, so
+/// the first line gives way there.
+fn picture_line_indents(para: &Paragraph, first: f32) -> (f32, f32) {
+    if para.bidi {
+        (para.indent_left, para.indent_right + first)
+    } else {
+        (para.indent_left + first, para.indent_right)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// open_european_social_science_journal's chart: a centred w:bidi
+    /// picture paragraph with a 19.85pt first-line indent, 390.57pt wide in a
+    /// 512.75pt column from 56.7. Word draws it at x 107.85: centred in the
+    /// column less the indent on the right.
+    #[test]
+    fn a_right_to_left_picture_line_is_indented_from_the_right() {
+        let para = |bidi| Paragraph {
+            bidi,
+            indent_left: 5.0,
+            indent_right: 7.0,
+            ..Paragraph::default()
+        };
+        assert_eq!(picture_line_indents(&para(false), 19.85), (24.85, 7.0));
+        assert_eq!(picture_line_indents(&para(true), 19.85), (5.0, 26.85));
+        let (start, end) = picture_line_indents(
+            &Paragraph {
+                bidi: true,
+                ..Paragraph::default()
+            },
+            19.85,
+        );
+        let x = 56.7
+            + start
+            + align_offset(
+                crate::model::Alignment::Center,
+                512.75 - start - end - 390.57,
+            );
+        assert!((x - 107.85_f32).abs() < 0.03);
+    }
 
     #[test]
     fn a_grid_line_hangs_only_the_padding_below_its_text() {
