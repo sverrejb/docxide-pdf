@@ -454,6 +454,7 @@ fn read_media_part<R: Read + Seek>(
         lum: None,
         recolor: None,
         alpha: None,
+        clr_change: None,
     })
 }
 

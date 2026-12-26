@@ -73,6 +73,7 @@ struct ImageKey {
     lum: Option<(u32, u32)>,
     recolor: Option<([u8; 3], [u8; 3])>,
     alpha: Option<u32>,
+    clr_change: Option<crate::model::ClrChange>,
 }
 
 // Keep encoded pixels, never PDF object IDs. Every output owns its references.
@@ -130,6 +131,7 @@ impl ImageKey {
             lum: img.lum.map(|(b, c)| (b.to_bits(), c.to_bits())),
             recolor: img.recolor,
             alpha: img.alpha.map(f32::to_bits),
+            clr_change: img.clr_change,
         }
     }
 }
@@ -237,6 +239,24 @@ pub(super) fn apply_lum(samples: &mut [u8], bright: f32, contrast: f32) {
     for s in samples {
         *s = lut[*s as usize];
     }
+}
+
+/// `a:clrChange` on a picture's own pixels, before any resampling: the ones
+/// equal to `from` become `to`. okay_not_okay_mental_health_flyer keys the
+/// white of a 119-px QR code to transparent; Word's PDF holds it at 104 px
+/// with an SMask that is 0 where the source was FFFFFF all around and partial
+/// along the modules' edges, and opaque over the source's FCFCFC.
+fn apply_clr_change(
+    img: image::DynamicImage,
+    change: crate::model::ClrChange,
+) -> image::DynamicImage {
+    let mut rgba = img.into_rgba8();
+    for p in rgba.pixels_mut() {
+        if p.0[..3] == change.from[..3] && (!change.use_alpha || p.0[3] == change.from[3]) {
+            p.0 = change.to;
+        }
+    }
+    image::DynamicImage::ImageRgba8(rgba)
 }
 
 /// A picture's `lum` and `recolor` on packed RGB samples: the duotone maps
@@ -630,7 +650,8 @@ fn reencode_jpeg(
         None => decoded,
     };
     let mut rgb = resized.into_rgb8();
-    // ponytail: a JPEG's alphaModFix is not applied.
+    // ponytail: a JPEG's alphaModFix is not applied, nor its clrChange (its
+    // pixels rarely hold one exact colour).
     apply_blip_colors(img, &mut rgb);
     let bytes = encode_jpeg(&rgb)?;
     log::debug!(
@@ -861,6 +882,7 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
                 let untouched = target.is_none()
                     && !img.recolored()
                     && img.alpha.is_none()
+                    && img.clr_change.is_none()
                     && img.soft_edge.is_none();
                 if let Some(p) = untouched.then(|| palette_png(&img.data)).flatten() {
                     // The palette goes in its own Flate stream, as in Word's
@@ -942,6 +964,10 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
                 };
 
                 let bilevel = stored_one_bit(&img.data) && is_bilevel(&decoded);
+                let decoded = match img.clr_change {
+                    Some(change) => apply_clr_change(decoded, change),
+                    None => decoded,
+                };
                 let decoded = if let Some((tw, th)) = target {
                     log::debug!(
                         "Downscaling PNG/BMP {}x{} -> {}x{}",
@@ -1878,6 +1904,35 @@ mod tests {
         let items: Vec<u32> = (0..37).collect();
         let squares = parallel_map(&items, |x| x * x);
         assert_eq!(squares, items.iter().map(|x| x * x).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_colour_change_takes_only_the_exact_source_colour() {
+        let src = image::RgbImage::from_fn(3, 1, |x, _| match x {
+            0 => image::Rgb([255, 255, 255]),
+            1 => image::Rgb([252, 252, 252]),
+            _ => image::Rgb([17, 17, 17]),
+        });
+        let change = crate::model::ClrChange {
+            from: [255; 4],
+            to: [255, 255, 255, 0],
+            use_alpha: true,
+        };
+        let keyed =
+            super::apply_clr_change(image::DynamicImage::ImageRgb8(src), change).into_rgba8();
+        let alphas: Vec<u8> = keyed.pixels().map(|p| p.0[3]).collect();
+        assert_eq!(alphas, [0, 255, 255]);
+        // With useA a pixel that is already translucent is another colour.
+        let translucent = image::RgbaImage::from_pixel(1, 1, image::Rgba([255, 255, 255, 128]));
+        let translucent = image::DynamicImage::ImageRgba8(translucent);
+        let kept = super::apply_clr_change(translucent.clone(), change).into_rgba8();
+        assert_eq!(kept.get_pixel(0, 0).0[3], 128);
+        let any_alpha = crate::model::ClrChange {
+            use_alpha: false,
+            ..change
+        };
+        let gone = super::apply_clr_change(translucent, any_alpha).into_rgba8();
+        assert_eq!(gone.get_pixel(0, 0).0[3], 0);
     }
 
     #[test]

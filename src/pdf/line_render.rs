@@ -2783,6 +2783,7 @@ mod tests {
             src_rect: None,
             lum: None,
             recolor: None,
+            clr_change: None,
             alpha: None,
         }
     }

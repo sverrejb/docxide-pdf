@@ -235,7 +235,7 @@ fn apply_pic_props(img: &mut EmbeddedImage, container: roxmltree::Node, theme: &
 
 /// The `a:blip` adjustments under `container`: `a:srcRect` crop, brightness
 /// and contrast, recolouring and transparency.
-fn apply_blip_props(img: &mut EmbeddedImage, container: roxmltree::Node) {
+pub(super) fn apply_blip_props(img: &mut EmbeddedImage, container: roxmltree::Node) {
     img.src_rect = parse_src_rect(container);
     img.lum = parse_lum(container);
     let blip = find_blip(container);
@@ -244,6 +244,26 @@ fn apply_blip_props(img: &mut EmbeddedImage, container: roxmltree::Node) {
         .and_then(|b| dml(b, "alphaModFix"))
         .and_then(|a| frac_attr(a, "amt"))
         .filter(|&amt| amt < 1.0);
+    img.clr_change = blip.and_then(parse_clr_change);
+}
+
+/// `a:clrChange` with both colours in sRGB, each with its `a:alpha`.
+/// ponytail: a change from or to a scheme or preset colour is not applied.
+fn parse_clr_change(blip: roxmltree::Node) -> Option<crate::model::ClrChange> {
+    let change = dml(blip, "clrChange")?;
+    let rgba = |name: &str| {
+        let srgb = dml(dml(change, name)?, "srgbClr")?;
+        let [r, g, b] = srgb.attribute("val").and_then(parse_hex_color)?;
+        let alpha = dml(srgb, "alpha")
+            .and_then(|a| frac_attr(a, "val"))
+            .unwrap_or(1.0);
+        Some([r, g, b, (alpha.clamp(0.0, 1.0) * 255.0).round() as u8])
+    };
+    Some(crate::model::ClrChange {
+        from: rgba("clrFrom")?,
+        to: rgba("clrTo")?,
+        use_alpha: change.attribute("useA").is_none_or(parse_on_off),
+    })
 }
 
 /// `a:grayscl` (black to white), or an `a:duotone` of two sRGB colours.
@@ -951,6 +971,32 @@ pub(super) fn compute_drawing_info<R: Read + Seek>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clr_change_reads_both_colours_with_their_alpha() {
+        let change = |attrs: &str, to: &str| {
+            let xml = format!(
+                r#"<a:blip xmlns:a="{DML_NS}"><a:clrChange{attrs}><a:clrFrom><a:srgbClr val="FFFFFF"/></a:clrFrom><a:clrTo>{to}</a:clrTo></a:clrChange></a:blip>"#
+            );
+            let doc = roxmltree::Document::parse(&xml).unwrap();
+            parse_clr_change(doc.root_element())
+        };
+        let keyed = change(
+            "",
+            r#"<a:srgbClr val="FFFFFF"><a:alpha val="0"/></a:srgbClr>"#,
+        )
+        .unwrap();
+        assert_eq!(
+            (keyed.from, keyed.to, keyed.use_alpha),
+            ([255; 4], [255, 255, 255, 0], true)
+        );
+        let recoloured = change(r#" useA="0""#, r#"<a:srgbClr val="102030"/>"#).unwrap();
+        assert_eq!(
+            (recoloured.to, recoloured.use_alpha),
+            ([16, 32, 48, 255], false)
+        );
+        assert!(change("", r#"<a:schemeClr val="bg1"/>"#).is_none());
+    }
 
     #[test]
     fn behind_doc_holds_for_a_wrapping_float_only_before_compat_15() {

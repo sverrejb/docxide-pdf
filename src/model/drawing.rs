@@ -66,10 +66,22 @@ pub struct EmbeddedImage {
     /// `a:alphaModFix` below 1: the picture's opacity. Word bakes it into an
     /// SMask, as we do.
     pub alpha: Option<f32>,
+    /// `a:clrChange` on the blip: the source pixels of one colour take
+    /// another, usually a transparent one ("Set Transparent Color").
+    pub clr_change: Option<ClrChange>,
     /// In-plane rotation in degrees, clockwise (OOXML convention). Sourced from
     /// `a:xfrm @rot` or a 3D scene camera `a:scene3d/a:camera/a:rot @rev`.
     /// Applied as a rotation about the picture's center at render time.
     pub rotation_deg: f32,
+}
+
+/// `a:clrChange`: pixels equal to `from` (RGBA; its alpha counts only with
+/// `use_alpha`, the `useA` default) become `to`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ClrChange {
+    pub from: [u8; 4],
+    pub to: [u8; 4],
+    pub use_alpha: bool,
 }
 
 impl EmbeddedImage {
