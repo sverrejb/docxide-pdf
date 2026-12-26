@@ -840,8 +840,13 @@ fn lines_that_fit(
     for (line, fn_extra) in lines.iter().zip(fn_extra) {
         fn_acc += fn_extra;
         let advance = layout::inline_line_advance(line, line_h, para_metrics);
+        // A picture standing above the text is the line's box: all of it
+        // must fit (vietnamese_pspice p2: a 114.75pt diagram and its caption
+        // line go to the next page from 19pt of room, where the caption's
+        // own text height would have fitted).
+        let picture_line = line_max_image_h(line) > para_metrics.0;
         let own_h = line_fit_height(
-            whole_lines || fn_acc > 0.0,
+            whole_lines || picture_line || fn_acc > 0.0,
             line.pitch,
             advance - line.gap_after,
             text_h,
@@ -2549,6 +2554,27 @@ fn render_pass(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_line_must_fit_whole() {
+        let mut picture = layout::WordChunk::blank("F1".to_string(), 9.0, 0.0, 235.5);
+        picture.inline_image_name = Some("Im1".to_string());
+        picture.inline_image_height = 114.75;
+        let lines = [
+            TextLine {
+                chunks: vec![picture],
+                ..TextLine::default()
+            },
+            TextLine::default(),
+        ];
+        let fit =
+            |room: f32| lines_that_fit(&lines, &[0.0, 0.0], room, false, 10.35, 10.35, (8.0, 2.0));
+        // 114.75 of picture and 2.0 of descent, then a 10.35pt text line.
+        assert_eq!(fit(19.3), 0);
+        assert_eq!(fit(116.0), 0);
+        assert_eq!(fit(117.0), 1);
+        assert_eq!(fit(127.5), 2);
+    }
 
     #[test]
     fn styleref_result_breaks_at_the_headings_no_break_space() {
