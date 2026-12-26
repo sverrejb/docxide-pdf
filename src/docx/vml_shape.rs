@@ -645,10 +645,7 @@ pub(super) fn vml_shapetype_geometry(
         return None;
     }
     let own = |name: &str| shape.attribute(name).or(shapetype.attribute(name));
-    let pair = |name: &str| {
-        let (x, y) = own(name)?.split_once(',')?;
-        Some((x.trim().parse::<f32>().ok()?, y.trim().parse::<f32>().ok()?))
-    };
+    let pair = |name: &str| own(name).and_then(super::group::pair);
     let size = pair("coordsize").unwrap_or((1000.0, 1000.0));
     let mut geometry = parse_vml_path(path, pair("coordorigin").unwrap_or((0.0, 0.0)), size)?;
 

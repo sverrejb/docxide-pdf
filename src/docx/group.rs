@@ -695,9 +695,20 @@ fn vml_arcsize(value: Option<&str>) -> i64 {
     (share.clamp(0.0, 1.0) * 50_000.0).round() as i64
 }
 
-fn pair(value: &str) -> Option<(f32, f32)> {
-    let (x, y) = value.split_once(',')?;
-    Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+/// A VML vector ("x,y"); a component left out is 0, an empty value no
+/// vector at all. toporec_death_register_2014's group has
+/// `coordorigin="273"` and Word draws its picture at `left:273` on the
+/// group's left edge (x 15.35pt).
+pub(super) fn pair(value: &str) -> Option<(f32, f32)> {
+    if value.trim().is_empty() {
+        return None;
+    }
+    let (x, y) = value.split_once(',').unwrap_or((value, ""));
+    let component = |s: &str| match s.trim() {
+        "" => Some(0.0),
+        s => s.parse().ok(),
+    };
+    Some((component(x)?, component(y)?))
 }
 
 #[cfg(test)]
@@ -735,6 +746,15 @@ mod tests {
         assert!(shape(r#"<v:line/>"#).is_none());
         let round = shape(r#"<v:roundrect arcsize="0.5"/>"#).unwrap();
         assert_eq!(round.shape_type.adjustments, [("adj".to_string(), 25_000)]);
+    }
+
+    #[test]
+    fn a_vml_vector_component_left_out_is_zero() {
+        assert_eq!(pair("273"), Some((273.0, 0.0)));
+        assert_eq!(pair(",5"), Some((0.0, 5.0)));
+        assert_eq!(pair("16440,11850"), Some((16440.0, 11850.0)));
+        assert_eq!(pair("a,1"), None);
+        assert_eq!(pair(""), None);
     }
 
     #[test]
