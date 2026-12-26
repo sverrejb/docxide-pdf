@@ -1005,6 +1005,15 @@ fn area_origin(table: &Table, area_left: f32) -> f32 {
     }
 }
 
+/// The left grid line of a left-aligned nested `table` whose host cell's text
+/// starts at `text_left`: its left border band is inside the cell in every
+/// compatibility mode, the band's outer edge on the text start
+/// (autofit-cell-widths-nested: a 0.5pt rule on pixels 287-288 of a cell
+/// whose text starts at 287; its compat-14 sibling alike).
+fn nested_left(table: &Table, text_left: f32) -> f32 {
+    text_left + table.table_indent + table.left_band() / 2.0
+}
+
 /// Draw `chunk` of a nested table (all of it, or one page's piece of a row
 /// split) from the cell layout's own `(col_widths, rows)`.
 fn render_nested_table(
@@ -1066,7 +1075,7 @@ fn render_nested_table(
         TableAlignment::Right => {
             HorizontalPosition::AlignRight.place(available_x, available_w, span)
         }
-        TableAlignment::Left => available_x + table.table_indent + x_offset - edge_shift,
+        TableAlignment::Left => nested_left(table, available_x + x_offset - edge_shift),
     };
     let _origin = table_origin(ctx, table, available_x);
     let _own = own_origin(ctx, table, table_left);
@@ -3051,6 +3060,16 @@ mod floating_nested_visibility_tests {
             offset(CellVAlign::Bottom, &long, &CellCursor::at(0, 4)),
             10.0
         );
+    }
+
+    #[test]
+    fn a_nested_tables_left_band_is_inside_its_cell() {
+        let xml = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblW w:w="2000" w:type="dxa"/><w:tblBorders><w:left w:val="single" w:sz="4" w:space="0" w:color="auto"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:sectPr/></w:body></w:document>"#;
+        let doc = crate::docx::parse_document_xml(xml);
+        let crate::model::Block::Table(table) = &doc.sections[0].blocks[0] else {
+            panic!("table");
+        };
+        assert_eq!(nested_left(table, 71.75), 72.0);
     }
 
     #[test]
