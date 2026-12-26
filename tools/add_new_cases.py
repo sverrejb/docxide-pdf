@@ -217,6 +217,7 @@ def main() -> None:
     # Download more than needed since some will be filtered out
     candidates: list[tuple[str, Path]] = []  # (hash, path)
     target = args.count * 3  # over-fetch to account for filtering
+    failed_in_a_row = 0
 
     for h in available:
         if len(candidates) >= target:
@@ -230,7 +231,14 @@ def main() -> None:
                 capture_output=True,
             )
             if result.returncode != 0:
+                # A rate-limited site (HTTP 429) fails every request: without this the
+                # loop would ask for every remaining hash in the manifest.
+                failed_in_a_row += 1
+                if failed_in_a_row >= 5:
+                    log.warning("5 downloads failed in a row, stopping (rate limited?)")
+                    break
                 continue
+            failed_in_a_row = 0
 
         size = dest.stat().st_size
         if size < args.min_size or size > args.max_size:
