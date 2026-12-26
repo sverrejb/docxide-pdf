@@ -2633,6 +2633,25 @@ mod tests {
     }
 
     #[test]
+    fn a_break_line_before_text_never_leaves_a_blank_page() {
+        let exact = r#"<w:pPr><w:spacing w:before="0" w:after="0" w:line="500" w:lineRule="exact"/></w:pPr>"#;
+        // 25 exact 25pt lines leave 23pt of a 648pt body, less than the 25pt
+        // line the break would need if its paragraph ended there.
+        let lines = (0..25)
+            .map(|i| format!("<w:p>{exact}<w:r><w:t>Line {i}</w:t></w:r></w:p>"))
+            .collect::<String>();
+        let xml = format!(
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{lines}<w:p>{exact}<w:r><w:br w:type="page"/></w:r><w:r><w:t>After</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>"#
+        );
+        let mut doc = crate::docx::parse_document_xml(&xml);
+        let pages = render_pass(&mut doc, None, &[], None, &ConvertOptions::default(), None)
+            .unwrap()
+            .1
+            .total;
+        assert_eq!(pages, 2);
+    }
+
+    #[test]
     fn footnote_space_is_charged_to_the_line_holding_the_reference() {
         let line_refs = vec![vec![], vec![4, 5], vec![], vec![6]];
         let tracked = HashSet::from([4]);

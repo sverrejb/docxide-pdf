@@ -318,6 +318,16 @@ fn break_line_misses_page(
     if !para.page_break_before_explicit {
         return false;
     }
+    // With text after the break the first line holds the break alone and has
+    // nothing to fit: only a paragraph that ends at its break shares that
+    // line with its mark. okay_not_okay_mental_health_flyer breaks to its
+    // heading from a page with 0.01pt left and Word leaves no blank page;
+    // nor does it in the corpus documents of this shape (2.6pt left under a
+    // 27.6pt line, 6.2pt under 14.1pt), while break-only paragraphs with
+    // 5.7pt and 10.3pt left do get one.
+    if !para.runs.is_empty() {
+        return false;
+    }
     let (mut font_size, mut lhr, _) = tallest_glyph_run_metrics(&para.runs, ctx.fonts);
     if lhr.is_none() {
         (font_size, lhr) = unsized_line_metrics(para, font_size, ctx.fonts);
