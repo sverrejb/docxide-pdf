@@ -176,9 +176,6 @@ pub(crate) struct FontEntry {
     pub(crate) synthetic_bold: bool,
     /// The face found has no italic: Word shears it (`pdf::layout`).
     pub(crate) synthetic_italic: bool,
-    /// True when the requested font was missing and a metric-changing fallback
-    /// (CJK/family/standard-14) was used — altName/alias mappings don't count.
-    pub(crate) is_substituted: bool,
     /// CJK chars requested but not present in this font (need fallback rendering).
     pub(crate) missing_chars: FastSet<char>,
     /// Set when text was encoded with a character the font lacks, which draws
@@ -212,7 +209,6 @@ impl FontEntry {
     pub(crate) fn stub() -> Self {
         FontEntry {
             widths_1000: vec![500.0; 224],
-            is_substituted: false,
             ..Self::unresolved("F1".into(), Ref::new(1), FastSet::default())
         }
     }
@@ -255,7 +251,6 @@ impl FontEntry {
             figures: Vec::new(),
             synthetic_bold: false,
             synthetic_italic: false,
-            is_substituted: true,
             missing_chars,
             drew_notdef: Default::default(),
             font_source: None,

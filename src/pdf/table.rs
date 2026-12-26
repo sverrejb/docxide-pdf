@@ -72,23 +72,6 @@ fn cell_content_h_for_valign(items: &[CellContentItem]) -> f32 {
     // used for vertical alignment, so bottom/center-aligned cells position correctly.
     if let Some(CellContentItem::Paragraph(last_para)) = items.last() {
         h += last_para.space_after;
-        // Baselines sit at a fixed font_size below each line's top, so a font
-        // whose line height exceeds font_size + descent leaves its extra
-        // leading dangling below the ink of the last line. Only compensate
-        // when the font is a metric-changing fallback (e.g. a CJK substitute
-        // with a large lineGap): there the dangling leading is our artifact,
-        // whereas with the document's real font the full line box matches
-        // Word's own centering. A grid-snapped line's box is the grid's, not
-        // the font's (taiwanese_university's substituted 標楷體 labels centre
-        // in two 18pt cells).
-        if last_para.font_substituted
-            && !last_para.line_grid.is_some_and(|g| g.snapped)
-            && (!last_para.lines.is_empty()
-                || (last_para.content_height <= 0.0 && !last_para.paragraph_mark_vanish))
-        {
-            let ink_bottom = last_para.font_size * (1.0 + last_para.descender_ratio);
-            h -= (last_para.line_h - ink_bottom).max(0.0);
-        }
     }
     h.max(floating_extent)
 }
@@ -3059,33 +3042,17 @@ mod floating_nested_visibility_tests {
     }
 
     #[test]
-    fn grid_snapped_substituted_line_keeps_its_box_for_valign() {
-        // taiwanese_university: a substituted 12pt face in a 36pt grid line
-        // centres in the whole box; unsnapped, its dangling leading goes.
-        let para = |snapped| {
-            let grid = super::super::layout::LineGrid {
-                snapped,
-                ..super::super::layout::LineGrid::new(
-                    0.0,
-                    22.8,
-                    crate::model::LineSpacing::AtLeast(7.0),
-                    36.0,
-                    15.0,
-                    0.0,
-                    0.0,
-                )
-            };
-            vec![CellContentItem::Paragraph(CellParagraphLayout {
-                line_h: 36.0,
-                font_size: 12.0,
-                descender_ratio: 0.25,
-                font_substituted: true,
-                line_grid: Some(grid),
-                ..Default::default()
-            })]
-        };
-        let snapped = cell_content_h_for_valign(&para(true));
-        assert!(cell_content_h_for_valign(&para(false)) < snapped - 20.0);
+    fn the_last_line_keeps_its_whole_box_for_valign() {
+        // taiwan_image_exhibition_product_form: a 14pt line that 1.67 line
+        // spacing makes 40pt high fills its centred cell and stays at the
+        // top, in the face Word too substitutes for the missing 標楷體.
+        let items = vec![CellContentItem::Paragraph(CellParagraphLayout {
+            line_h: 40.0,
+            font_size: 14.0,
+            ..Default::default()
+        })];
+        let content_h = cell_content_h_for_valign(&items);
+        assert_eq!(valign_offset(CellVAlign::Center, 40.0, content_h), 0.0);
     }
 
     #[test]

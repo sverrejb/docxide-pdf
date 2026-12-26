@@ -92,10 +92,8 @@ pub(super) struct CellParagraphLayout {
     /// Picture-line ascent; exact spacing keeps the fixed baseline and pitch.
     pub(super) image_line_ascent: f32,
     pub(super) clip_inline_pictures: bool,
-    pub(super) descender_ratio: f32,
     /// What a picture line hangs below its picture (`picture_line_bottom`).
     pub(super) picture_descent: f32,
-    pub(super) font_substituted: bool,
     pub(super) alignment: Alignment,
     pub(super) space_before: f32,
     /// Collapsed spacing less the previous page's already consumed after gap.
@@ -914,13 +912,6 @@ pub(super) fn compute_row_layouts(
                                 } else {
                                     font_size * ascender_ratio
                                 };
-                                // An exact line's box is the paragraph's, not the
-                                // substitute's: Word centres it whole (fresh-document
-                                // probe 2026-12-10: three exact 30pt lines in the
-                                // missing 仿宋_GB2312 centre as in SimSun;
-                                // ningbo_tech_center's declaration box).
-                                let font_substituted = metric_font.is_some_and(|e| e.is_substituted)
-                                    && !exact_spacing;
 
                                 // Compute extra left indent from left-aligned
                                 // wrapSquare/Tight floating images so text wraps
@@ -1263,11 +1254,9 @@ pub(super) fn compute_row_layouts(
                                     // in the body (japanese_hr's 9pt lines sit
                                     // 2.9pt into a 17.5pt cell).
                                     ascender_ratio: first_ascent / font_size,
-                                    descender_ratio,
                                     picture_descent,
                                     image_line_ascent,
                                     clip_inline_pictures: exact_spacing,
-                                    font_substituted,
                                     alignment: para.alignment,
                                     space_before,
                                     continuation_space_before: super::own_space_before(space_before, prev_space_after),

@@ -688,7 +688,6 @@ pub(crate) fn register_font(
     // slot: an empty Korean paragraph's mark font still resolves to Batang.
     let needs_cjk = script != CjkScript::Unknown || has_cjk_chars(ctx.used_chars);
     let serif = table_entry.is_some_and(|e| e.family == FontFamily::Roman);
-    let substituted = std::cell::Cell::new(false);
     // List order, not glyph coverage: Word substitutes the whole run by script and
     // family and rescues single missing glyphs per character (`rescue_fonts`).
     let try_list =
@@ -697,7 +696,6 @@ pub(crate) fn register_font(
                 log::debug!("Trying {label} \"{name}\" for \"{primary}\"");
                 let m = tc(name)?;
                 log::info!("Font substitution: {primary} → {label} \"{name}\"");
-                substituted.set(true);
                 Some(m)
             })
         };
@@ -822,7 +820,6 @@ pub(crate) fn register_font(
             };
             let m = try_candidate(fallback)?;
             log::info!("Font substitution: {primary} → family {family:?} fallback \"{fallback}\"");
-            substituted.set(true);
             Some(m)
         })
         // A real font before the standard-14 Helvetica, which is neither
@@ -881,7 +878,6 @@ pub(crate) fn register_font(
             compositions: r.metrics.compositions,
             synthetic_bold: r.synthetic_bold,
             synthetic_italic: r.synthetic_italic,
-            is_substituted: substituted.get(),
             font_source: r.font_source,
             face_index: r.face_index,
             gid_remap: r.metrics.gid_remap,
