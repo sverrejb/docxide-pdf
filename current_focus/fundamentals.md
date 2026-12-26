@@ -382,8 +382,23 @@ font). Measure with `tools/baseline_y_diff.py`.
   box: top (ascent + external leading) of the nominal size minus the ascent
   of the script size, and descent minus descent. Each height is whole device
   pixels first, then half points with halves up, then subtracted.
-- Open: the four ClearType faces that follow hhea metrics, East Asian faces
-  (roadmap "Script rise").
+- Open: East Asian faces (roadmap "Script rise").
+
+### The line box of a face (2026-12-26)
+
+Probes `tests/output/fundamentals/first_baseline/` (`mk3.py`: 265 font names,
+36pt at a page top; the fonts Word embeds keep their OS/2 and hhea tables, so
+`mutool extract` gives the metrics of Word's own builds).
+
+- Word lays a Latin face out by its hhea ascender and descender with the hhea
+  line gap above the ascent. Most faces have the same box as usWinAscent and
+  usWinDescent; of the 28 that do not, 25 follow hhea.
+- Calibri, Calibri Light and Palatino Linotype asked for by name keep the win
+  box. The same Calibri standing in for a missing font through the
+  fontTable's altName has the hhea box.
+- 30 of 129 local files differ from Word's builds, all in hhea only (builds
+  made for the Mac); there the win box is the better guess of Word's hhea.
+- Open questions in roadmap "Line box: hhea or win".
 
 ## 3. Queue after probe 1
 

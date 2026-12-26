@@ -1341,30 +1341,43 @@ Backlog:
 
 - **Script rise** (2026-12-26, probes `tests/output/fundamentals/script_rise/`:
   49 fonts at 8 to 36pt, `pdf::layout::script_shift`). Still off Word's:
-  - Candara, Constantia, Corbel and Consolas. Word places their scripts by
-    the hhea ascender and descender with the line gap above (all 16 sizes of
-    Candara and Constantia fit), where Calibri and Calibri Light, built the
-    same way, follow the win box. Nothing in the fonts Word embeds separates
-    them (same OS/2 version, fsSelection, win 1950/550). Their line pitch is
-    off too: Corbel's is 0.25pt under ours at 9 to 28pt.
   - East Asian faces: Yu Gothic, MS Gothic, Meiryo and Malgun Gothic match at
     no size (rises of 0.4 of the size where the box rule gives less or more).
   - The drop under Word's own script size: Arial Black 12pt 2.0 and 36pt 5.0,
     ours 1.5 and 4.5.
   - Half-point misses left: Verdana 10, 16 and 18pt, Times New Roman 36pt,
-    Arial 14pt, and one or two subscript sizes of Cambria, Georgia and
-    Courier New.
+    Arial 14pt, Consolas 9.5, 11 and 16pt, and one or two subscript sizes of
+    Cambria, Georgia and Courier New.
   - A superscript list label (`docx/numbering.rs`) still rises 0.35 per em.
   - Bahnschrift, drawn as Calibri, gets Word's own 0.6 size and rises of
     neither face (3.5, 4, 5.5, 8.5, 12.5 at 10 to 36pt).
-- **Baselines a pixel off** (`tools/baseline_y_diff.py`, 2026-12-26): 2,554 of
-  107,115. Whole pages shifted 0.25pt from their first line: the first page
+- **Line box: hhea or win** (2026-12-26, probes
+  `tests/output/fundamentals/first_baseline/`, 265 font names at a page top,
+  `fonts::embed::latin_box`). Open:
+  - Why Calibri, Calibri Light and Palatino Linotype keep the win box when
+    asked for by name is unknown: nothing in the fonts Word embeds separates
+    Calibri from Constantia. Only these three of 28 differing faces do, so
+    another name may turn up.
+  - A missing font Word maps by itself: Bosch Office Sans (fontTable entry,
+    no altName) is drawn in Calibri with the win box; Braggadocio and Lucida
+    Blackletter, with no fontTable entry in the probe, in Calibri with the
+    hhea box. We keep the win box for every such fallback.
+    brazilian_logistics_study gains 38 exact baselines with hhea there.
+  - USE_TYPO faces with a line gap have it above the ascent too (Gabriola
+    36pt: baseline 49.75pt under the top, ours 25pt higher; Grandview 7pt).
+  - Local builds that differ from the ones Word embeds, so lines stay off
+    whatever the rule: Sylfaen (ours hhea 2062/635/0, Word's 1510/576/611),
+    Elephant, Bell MT, Mongolian Baiti, Goudy Old Style, Latha, Tunga,
+    Gautami, Cordia New, Stencil. Fetch the Windows builds.
+- **Baselines a pixel off** (`tools/baseline_y_diff.py`, 2026-12-26): 2,098 of
+  107,122. Whole pages shifted 0.25pt from their first line: the first page
   of a section that starts with a frame or a table
   (frame-not-beside-height p2, section-first-page-table-moves p2),
   primary_care_safeguarding_annual_review p2, p5 and p6 (pages opening with a
-  heading; p3 and p4 are exact), scottish_fundraising_awards_campaign p2,
-  double-underline (Calibri Bold 22pt, all 11 lines), and
-  go_math_grade4_guide (445 of 527 lines).
+  heading; p3 and p4 are exact) and scottish_fundraising_awards_campaign p2.
+  Most lines off: uk_commercial_lease_template (219), case13 (190),
+  environmental_law_clinic_china (124), arizona_physical_education_standards
+  (112).
 - A CJK-capable default East Asian font (`docx::is_cjk_face`) is known by
   name, fontTable charset, or as Arial Unicode MS by name; Word reads the face's
   own code pages (Arial Unicode MS counts with no fontTable entry). Read OS/2
