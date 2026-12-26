@@ -421,7 +421,10 @@ mod tests {
         assert_eq!(effective_space_before(&off, Some(&on)), 0.0);
         // Two that switch it off, or a neighbour of another style, keep it.
         assert_eq!(effective_space_before(&off, Some(&off)), 3.0);
-        assert_eq!(effective_space_before(&off, Some(&para(true, "Caption"))), 3.0);
+        assert_eq!(
+            effective_space_before(&off, Some(&para(true, "Caption"))),
+            3.0
+        );
         assert_eq!(effective_space_before(&off, None), 3.0);
     }
 
