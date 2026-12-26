@@ -367,6 +367,24 @@ of `pdf/table.rs`):
 
 Open cases are in roadmap.md under "Column rules Word's grid misses".
 
+### Raised and lowered runs (2026-12-26)
+
+Probes `tests/output/fundamentals/script_rise/` (`mk.py`: 19 fonts × 16 sizes;
+`mk2.py`: base and script size varied apart, 30 more fonts, another default
+font). Measure with `tools/baseline_y_diff.py`.
+
+- The shift depends on the script run alone (its font and its nominal size),
+  never on the text beside it or the line it is in.
+- Word takes the font's OS/2 script size and offsets unless the superscript
+  offset, in half points, is under a quarter of the size (floored to a half
+  point) or reaches the ascent. Then it uses its own: 0.6 of the size, 0.4 up.
+- The offset is rounded to half points and capped by the run's own full-size
+  box: top (ascent + external leading) of the nominal size minus the ascent
+  of the script size, and descent minus descent. Each height is whole device
+  pixels first, then half points with halves up, then subtracted.
+- Open: the four ClearType faces that follow hhea metrics, East Asian faces
+  (roadmap "Script rise").
+
 ## 3. Queue after probe 1
 
 1. Text scaling (`w:w`) on the grid.
