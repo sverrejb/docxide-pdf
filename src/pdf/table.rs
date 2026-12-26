@@ -171,7 +171,11 @@ fn render_cell_content(
     // The cell's box (x, y, w, h): Word clips its inline pictures' effects to
     // the cell rather than to their paragraph (`line_render::effects_band`).
     cell_box: Option<(f32, f32, f32, f32)>,
+    // The row's height is exact: what the cell's text and nested tables draw
+    // past its box is cut off (`exact_row_clip`).
+    exact_row: bool,
 ) {
+    let exact_row_clip = cell_box.filter(|_| exact_row);
     let mut cursor_y = cursor_y_start;
     let mut reanchor_shift = 0.0;
     let sheet = cell_sheet(&tagger, hf_sub, ctx);
@@ -318,9 +322,10 @@ fn render_cell_content(
                 }
 
                 if whole {
+                    let (clip_y, clip_h) = exact_row_clip.map_or((0.0, page_h), |b| (b.1, b.3));
                     content.save_state();
                     content
-                        .rect(cell_x, 0.0, col_w, page_h)
+                        .rect(cell_x, clip_y, col_w, clip_h)
                         .clip_nonzero()
                         .end_path();
                 }
@@ -454,6 +459,10 @@ fn render_cell_content(
                         };
                         cursor_y -= gap;
                     }
+                    if let Some((x, y, w, h)) = exact_row_clip {
+                        content.save_state();
+                        content.rect(x, y, w, h).clip_nonzero().end_path();
+                    }
                     render_nested_table(
                         table,
                         content,
@@ -477,6 +486,9 @@ fn render_cell_content(
                         behind.as_deref_mut(),
                         floor,
                     );
+                    if exact_row_clip.is_some() {
+                        content.restore_state();
+                    }
                     if floating_offset.is_some() {
                         cursor_y = saved_y;
                     } else if chunk.l1.is_none() && chunk.to.is_empty() {
@@ -691,6 +703,7 @@ fn render_cell_box(
     tagger: Option<CellTagger<'_>>,
     hf_sub: Option<&HfSubstitution>,
     behind: BehindLayer<'_>,
+    exact_row: bool,
 ) {
     if !cell_has_visible_content(&cell_layout.items) {
         if let Some(t) = tagger {
@@ -738,6 +751,7 @@ fn render_cell_box(
             f32::NEG_INFINITY,
             true,
             Some((cell_x, row_top - effective_h, col_w, effective_h)),
+            exact_row,
         );
     }
 }
@@ -816,6 +830,7 @@ fn render_bottom_to_top_cell(
         f32::NEG_INFINITY,
         true,
         None,
+        false,
     );
     ctx.cell_comment_anchors.borrow_mut().truncate(anchors);
     content.restore_state();
@@ -908,6 +923,7 @@ fn render_table_rows(
                 tagger,
                 hf_sub,
                 behind.as_deref_mut(),
+                row.height_exact,
             );
         }
 
@@ -1313,6 +1329,7 @@ fn render_table_row(
                 tagger,
                 None,
                 Some(&mut pb.behind_shapes),
+                row.height_exact,
             );
             if has_content {
                 move_cell_comment_anchors(ctx, &mut pb.comment_anchors);
@@ -1627,6 +1644,7 @@ fn render_partial_row(
                 floor + cell_layout.cm.bottom - v_offset,
                 false,
                 Some((cell_x, row_top - row_h, col_w, row_h)),
+                false,
             );
         } else if let Some(t) = tagger.filter(|_| *start == CELL_START) {
             t.empty_para(content);
@@ -3007,6 +3025,47 @@ mod floating_nested_visibility_tests {
         assert_eq!(hoisted_top(813.55, -530.55, 841.9), 841.9);
         assert_eq!(hoisted_top(500.0, -100.0, 841.9), 600.0);
         assert_eq!(hoisted_top(500.0, 20.0, 841.9), 500.0);
+    }
+
+    #[test]
+    fn an_exact_row_cuts_off_what_its_cells_draw_past_it() {
+        // A 20pt row holding a nested table of two 20pt rows: with an exact
+        // height the row stays 20pt and its cell is clipped to that; an
+        // at-least row grows and clips nothing vertically.
+        let clip_heights = |rule: &str| {
+            let nested_row = r#"<w:tr><w:trPr><w:trHeight w:val="400"/></w:trPr><w:tc><w:p><w:r><w:t>In</w:t></w:r></w:p></w:tc></w:tr>"#;
+            let xml = format!(
+                r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:hRule="{rule}" w:val="400"/></w:trPr><w:tc><w:tbl><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>{nested_row}{nested_row}</w:tbl><w:p/></w:tc></w:tr></w:tbl><w:p/><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>"#
+            );
+            let mut doc = crate::docx::parse_document_xml(&xml);
+            let options = crate::ConvertOptions::default();
+            let pdf = super::super::render_pass(&mut doc, None, &[], None, &options, None)
+                .unwrap()
+                .0;
+            let mut heights = Vec::new();
+            let mut rest = &pdf[..];
+            while let Some(at) = rest.windows(7).position(|w| w == b"stream\n") {
+                rest = &rest[at + 7..];
+                let end = rest
+                    .windows(9)
+                    .position(|w| w == b"endstream")
+                    .unwrap_or(rest.len());
+                if let Ok(data) = miniz_oxide::inflate::decompress_to_vec_zlib(&rest[..end]) {
+                    let text = String::from_utf8_lossy(&data).into_owned();
+                    let ops: Vec<&str> = text.split_ascii_whitespace().collect();
+                    for i in 5..ops.len() {
+                        if ops[i] == "W" && ops[i - 1] == "re" {
+                            heights.push(ops[i - 2].parse::<f32>().unwrap());
+                        }
+                    }
+                }
+            }
+            heights
+        };
+        let exact = clip_heights("exact");
+        assert!(exact.contains(&20.0), "{exact:?}");
+        let at_least = clip_heights("atLeast");
+        assert!(!at_least.contains(&20.0), "{at_least:?}");
     }
 
     #[test]
