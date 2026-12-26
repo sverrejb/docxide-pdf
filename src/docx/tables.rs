@@ -126,6 +126,7 @@ struct CondFormat {
     color: Option<[u8; 3]>,
     font_size: Option<f32>,
     font_name: Option<String>,
+    complex: super::styles::TableComplexRun,
 }
 
 impl CondFormat {
@@ -153,6 +154,7 @@ impl CondFormat {
         self.color = cond.color.map(|c| c.unwrap_or([0, 0, 0])).or(self.color);
         self.font_size = cond.font_size.or(self.font_size);
         self.font_name = cond.font_name.clone().or(self.font_name.take());
+        self.complex = cond.complex.clone().or(&self.complex);
     }
 }
 
@@ -730,6 +732,13 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
             let mut cell_blocks: Vec<Block> = Vec::new();
             let block_nodes = collect_block_nodes(tc, ctx.revisions.markup);
             ctx.fields = Default::default();
+            // Region over table style over the styles it is based on. A nested
+            // table's cells take their own table's, so the outer one is put
+            // back when the cell is done.
+            let cell_complex = style_chain().fold(cond.complex.clone(), |own, style| {
+                own.or(&style.base_complex)
+            });
+            let outer_complex = ctx.cell_complex.replace(cell_complex);
             for n in &block_nodes {
                 if n.has_tag_name((WML_NS, "p")) {
                     let p = *n;
@@ -752,20 +761,26 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
                     let mut has_text = false;
                     let mut has_inline_images = false;
                     for run in &mut runs {
+                        // A complex-script run reads the style's cs font,
+                        // szCs, bCs and iCs, which it has from
+                        // `ctx.cell_complex`; the Latin ones are not its.
+                        let latin = !run.complex_script;
                         if let Some(tfs) = eff_tbl_font_size
                             && run.font_size_from_default
+                            && latin
                         {
                             run.font_size = tfs;
                         }
                         if let Some(tfn) = eff_tbl_font_name
                             && run.font_name_from_default
+                            && latin
                         {
                             run.font_name = tfn.to_string();
                         }
-                        if eff_tbl_bold == Some(true) && !run.bold_is_direct {
+                        if eff_tbl_bold == Some(true) && !run.bold_is_direct && latin {
                             run.bold = true;
                         }
-                        if eff_tbl_italic == Some(true) && !run.italic_is_direct {
+                        if eff_tbl_italic == Some(true) && !run.italic_is_direct && latin {
                             run.italic = true;
                         }
                         if let Some(cc) = cond.color
@@ -963,6 +978,7 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
                     cell_blocks.push(Block::Table(nested));
                 }
             }
+            ctx.cell_complex = outer_complex;
             if tc_pr.and_then(|pr| wml_bool(pr, "tcFitText")) == Some(true) {
                 fit_cell_text(&mut cell_blocks);
             }
@@ -1096,6 +1112,58 @@ mod tests {
         assert_eq!(stops(&format!("<w:bidi/>{hanging}"), ""), [49.0]);
         assert!(stops(r#"<w:ind w:left="980"/>"#, "").is_empty());
         assert!(stops(hanging, "<w:doNotUseIndentAsNumberingTabStop/>").is_empty());
+    }
+
+    /// open_european_social_science_journal: a table style with
+    /// `rFonts ascii="Calibri" cs="Arial"` and `w:rtl` cell runs naming no
+    /// font. Word draws them in Arial (13.8pt lines: rows 28.0 and 14.25pt
+    /// apart), the digit rows in Calibri.
+    #[test]
+    fn complex_script_cell_runs_take_the_table_styles_cs_properties() {
+        let styles = format!(
+            r#"<w:styles xmlns:w="{WML_NS}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="David"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="table" w:styleId="B"><w:rPr><w:szCs w:val="28"/></w:rPr></w:style><w:style w:type="table" w:styleId="T"><w:basedOn w:val="B"/><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Arial"/></w:rPr><w:tblStylePr w:type="firstRow"><w:rPr><w:rFonts w:cs="Tahoma"/><w:bCs/></w:rPr></w:tblStylePr></w:style></w:styles>"#
+        );
+        let para = |rpr: &str| {
+            format!(
+                r#"<w:p><w:r><w:rPr>{rpr}<w:rtl/></w:rPr><w:t>&#x633;&#x646;&#x629;</w:t></w:r><w:r><w:t>x</w:t></w:r></w:p>"#
+            )
+        };
+        let row = |rpr: &str| format!("<w:tr><w:tc>{}</w:tc></w:tr>", para(rpr));
+        let document = format!(
+            r#"<w:document xmlns:w="{WML_NS}"><w:body><w:tbl><w:tblPr><w:tblStyle w:val="T"/><w:tblLook w:firstRow="1"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>{}{}{}</w:tbl>{}<w:sectPr/></w:body></w:document>"#,
+            row(""),
+            row(""),
+            row(r#"<w:rFonts w:cs="Miriam"/><w:szCs w:val="40"/>"#),
+            para(""),
+        );
+        let doc = crate::docx::parse_parts(&[
+            ("word/document.xml", document.as_str()),
+            ("word/styles.xml", styles.as_str()),
+        ]);
+        let runs = |block: &Block| {
+            let Block::Paragraph(p) = block else {
+                panic!("expected a paragraph");
+            };
+            p.runs
+                .iter()
+                .map(|r| (r.font_name.clone(), r.font_size, r.bold))
+                .collect::<Vec<_>>()
+        };
+        let Block::Table(t) = &doc.sections[0].blocks[0] else {
+            panic!("expected a table");
+        };
+        let cell = |row: usize| runs(&t.rows[row].cells[0].content[0]);
+        let latin = ("Calibri".to_string(), 11.0, false);
+        assert_eq!(cell(0), [("Tahoma".to_string(), 14.0, true), latin.clone()]);
+        assert_eq!(cell(1), [("Arial".to_string(), 14.0, false), latin.clone()]);
+        assert_eq!(cell(2), [("Miriam".to_string(), 20.0, false), latin]);
+        assert_eq!(
+            runs(&doc.sections[0].blocks[1]),
+            [
+                ("David".to_string(), 11.0, false),
+                ("Times New Roman".to_string(), 11.0, false)
+            ]
+        );
     }
 
     #[test]

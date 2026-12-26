@@ -110,6 +110,9 @@ pub(in crate::docx) struct ParseContext<'a, R: std::io::Read + std::io::Seek> {
     pub(in crate::docx) text_width: f32,
     /// Parsing a text box's story (`images::parse_run_drawing`).
     pub(in crate::docx) in_text_box: bool,
+    /// The complex-script run formatting the table style gives the cell being
+    /// parsed: between the paragraph style and docDefaults.
+    pub(in crate::docx) cell_complex: Option<styles::TableComplexRun>,
 }
 
 #[derive(Default)]
@@ -1235,6 +1238,7 @@ fn parse_zip<R: Read + std::io::Seek>(
         line_unit: line_units.first().copied().unwrap_or(12.0),
         text_width: text_widths.first().copied().unwrap_or(0.0),
         in_text_box: false,
+        cell_complex: None,
     };
 
     let mut sections: Vec<Section> = Vec::new();

@@ -386,6 +386,42 @@ pub(super) fn parse_table_borders_def(bdr_node: roxmltree::Node) -> TableBorders
     }
 }
 
+/// A table style's complex-script run formatting, whole or for one region:
+/// `w:rFonts@cs` with `w:szCs`, `w:bCs`, `w:iCs`. A `w:rtl` or `w:cs` run in
+/// a cell inherits these where a plain run inherits the Latin ones.
+#[derive(Clone, Default)]
+pub(in crate::docx) struct TableComplexRun {
+    pub(super) font: Option<String>,
+    pub(super) props: ComplexProps,
+}
+
+impl TableComplexRun {
+    fn parse(rpr: roxmltree::Node, theme: &ThemeFonts) -> Self {
+        Self {
+            font: wml(rpr, "rFonts").and_then(|rf| resolve_cs_font_from_node(rf, theme)),
+            props: ComplexProps::parse(rpr),
+        }
+    }
+
+    /// Each property from `self`, else from `fallback`.
+    pub(super) fn or(self, fallback: &Self) -> Self {
+        Self {
+            font: self.font.or_else(|| fallback.font.clone()),
+            props: self.props.or(fallback.props),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        let p = self.props;
+        self.font.is_none()
+            && p.size.is_none()
+            && p.bold.is_none()
+            && p.italic.is_none()
+            && p.rtl.is_none()
+            && p.cs.is_none()
+    }
+}
+
 /// Conditional formatting for a specific table region (e.g. firstRow, band1Horz).
 pub(super) struct TableConditionalFormat {
     pub(super) borders: Option<TableBordersDef>,
@@ -395,6 +431,7 @@ pub(super) struct TableConditionalFormat {
     pub(super) color: Option<Option<[u8; 3]>>,
     pub(super) font_size: Option<f32>,
     pub(super) font_name: Option<String>,
+    pub(super) complex: TableComplexRun,
 }
 
 /// Full table style definition including conditional overrides.
@@ -404,6 +441,7 @@ pub(super) struct TableStyleDef {
     pub(super) base_font_name: Option<String>,
     pub(super) base_bold: Option<bool>,
     pub(super) base_italic: Option<bool>,
+    pub(super) base_complex: TableComplexRun,
     /// Conditional overrides keyed by type: "firstRow", "lastRow", "firstCol",
     /// "lastCol", "band1Horz", "band2Horz", "band1Vert", "band2Vert",
     /// "nwCell", "neCell", "swCell", "seCell"
@@ -982,6 +1020,9 @@ pub(super) fn parse_styles<R: Read + Seek>(
                 let base_font_name = base_rpr.and_then(rfonts_ascii_name);
                 let base_bold = base_rpr.and_then(|rpr| wml_bool(rpr, "b"));
                 let base_italic = base_rpr.and_then(|rpr| wml_bool(rpr, "i"));
+                let base_complex = base_rpr
+                    .map(|rpr| TableComplexRun::parse(rpr, theme))
+                    .unwrap_or_default();
 
                 let cell_mar = wml(style_node, "tblPr").and_then(|pr| wml(pr, "tblCellMar"));
                 let side =
@@ -1017,7 +1058,11 @@ pub(super) fn parse_styles<R: Read + Seek>(
                         .and_then(parse_text_color);
                     let cond_font_size = cond_rpr.and_then(parse_font_size);
                     let cond_font_name = cond_rpr.and_then(rfonts_ascii_name);
+                    let cond_complex = cond_rpr
+                        .map(|rpr| TableComplexRun::parse(rpr, theme))
+                        .unwrap_or_default();
                     if cond_borders.is_some()
+                        || !cond_complex.is_empty()
                         || cond_shading.is_some()
                         || cond_bold.is_some()
                         || cond_color.is_some()
@@ -1035,6 +1080,7 @@ pub(super) fn parse_styles<R: Read + Seek>(
                                 color: cond_color,
                                 font_size: cond_font_size,
                                 font_name: cond_font_name,
+                                complex: cond_complex,
                             },
                         );
                     }
@@ -1048,6 +1094,7 @@ pub(super) fn parse_styles<R: Read + Seek>(
                         base_font_name,
                         base_bold,
                         base_italic,
+                        base_complex,
                         conditionals,
                         cell_margins,
                         jc: wml(style_node, "tblPr").and_then(super::tables::table_jc),

@@ -317,6 +317,7 @@ fn resolve_hf<R: Read + Seek>(
         line_unit: ctx.line_unit,
         text_width: 0.0,
         in_text_box: false,
+        cell_complex: None,
     };
     parse_header_footer_xml(&xml_text, &mut hf_ctx)
 }

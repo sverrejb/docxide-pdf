@@ -15,7 +15,7 @@ use super::field_code::{
 };
 use super::images::{RunDrawingResult, parse_run_drawing};
 use super::styles::{
-    ComplexProps, ParagraphStyle, RunProps, StyleDefaults, ThemeFonts, half_points, parse_run_props,
+    ComplexProps, ParagraphStyle, RunProps, ThemeFonts, half_points, parse_run_props,
 };
 use super::vml_object::{is_vml_picture, parse_object_floating_image, parse_object_inline_image};
 use super::vml_shape::{parse_connector_from_vml, parse_textbox_from_vml};
@@ -313,7 +313,7 @@ pub(super) fn paragraph_mark_run<R: Read + Seek>(
     let char_style = rpr
         .and_then(|rpr| wml_attr(rpr, "rStyle"))
         .and_then(|id| ctx.styles.character_styles.get(id));
-    let defaults = ParagraphRunDefaults::from_style(para_style, &ctx.styles.defaults);
+    let defaults = ParagraphRunDefaults::from_style(para_style, ctx);
     let mark = defaults.resolve_run_format(rpr, char_style, None, ctx.theme);
     // A w:rtl mark is complex-script text like any run; the mark of a
     // right-to-left paragraph without one keeps its Latin font but takes the
@@ -323,7 +323,7 @@ pub(super) fn paragraph_mark_run<R: Read + Seek>(
     if mark.rtl || !super::paragraph::paragraph_bidi(ppr, para_style, ctx) {
         return mark;
     }
-    let mut cs_defaults = ParagraphRunDefaults::from_style(para_style, &ctx.styles.defaults);
+    let mut cs_defaults = ParagraphRunDefaults::from_style(para_style, ctx);
     cs_defaults.complex.rtl = Some(true);
     let cs = cs_defaults.resolve_run_format(rpr, char_style, None, ctx.theme);
     Run {
@@ -333,7 +333,13 @@ pub(super) fn paragraph_mark_run<R: Read + Seek>(
 }
 
 impl ParagraphRunDefaults {
-    fn from_style(para_style: Option<&ParagraphStyle>, defaults: &StyleDefaults) -> Self {
+    fn from_style<R: Read + Seek>(
+        para_style: Option<&ParagraphStyle>,
+        ctx: &ParseContext<'_, R>,
+    ) -> Self {
+        let defaults = &ctx.styles.defaults;
+        // A text box anchored in a cell is not the cell's text.
+        let cell = ctx.cell_complex.as_ref().filter(|_| !ctx.in_text_box);
         let run = para_style.map(|s| &s.run);
         let para_font_size = run.and_then(|r| r.font_size);
         let para_font_name = run.and_then(|r| r.font_name.as_deref());
@@ -368,7 +374,10 @@ impl ParagraphRunDefaults {
             lang: style_or_clone(|r| r.lang.as_ref(), &defaults.lang),
             lang_east_asia: style_or_clone(|r| r.lang_east_asia.as_ref(), &defaults.lang_east_asia),
             lang_bidi: style_or_clone(|r| r.lang_bidi.as_ref(), &defaults.lang_bidi),
-            complex: run.map_or(defaults.complex, |r| r.complex.or(defaults.complex)),
+            complex: run
+                .map_or(ComplexProps::default(), |r| r.complex)
+                .or(cell.map_or(ComplexProps::default(), |c| c.props))
+                .or(defaults.complex),
             kern_threshold: run
                 .and_then(|r| r.kern_threshold)
                 .or(defaults.kern_threshold),
@@ -386,7 +395,11 @@ impl ParagraphRunDefaults {
             position: run.and_then(|r| r.position).or(defaults.position),
             east_asia_font: style_or_clone(|r| r.east_asia_font.as_ref(), &defaults.east_asia_font),
             east_asia_slot: style_or_clone(|r| r.east_asia_slot.as_ref(), &defaults.east_asia_slot),
-            cs_font: style_or_clone(|r| r.cs_font.as_ref(), &defaults.cs_font),
+            cs_font: run
+                .and_then(|r| r.cs_font.as_ref())
+                .or(cell.and_then(|c| c.font.as_ref()))
+                .or(defaults.cs_font.as_ref())
+                .cloned(),
             text_outline: run.and_then(|r| r.text_outline.clone()),
             text_fill: run.and_then(|r| r.text_fill.clone()),
             text_shadow: run.and_then(|r| r.text_shadow.clone()),
@@ -506,6 +519,7 @@ impl ParagraphRunDefaults {
             bold,
             italic,
             rtl: complex.rtl == Some(true),
+            complex_script: complex.applies(),
             // Decide underline from the w:val attribute, not the mere presence
             // of <w:u>. Word treats a bare <w:u> with no val (e.g.
             // <w:u w:color="000000"/>) as "no underline applied" and inherits,
@@ -1527,7 +1541,7 @@ pub(super) fn parse_runs<R: Read + Seek>(
 ) -> ParsedRuns {
     let ppr = wml(para_node, "pPr");
     let (_, para_style) = ctx.styles.paragraph_style_of(ppr);
-    let defaults = ParagraphRunDefaults::from_style(para_style, &ctx.styles.defaults);
+    let defaults = ParagraphRunDefaults::from_style(para_style, ctx);
 
     let mut run_nodes: Vec<RunNode> = Vec::new();
     let mut active_comments: Vec<u32> = ctx

@@ -1135,6 +1135,9 @@ pub struct Run {
     /// `w:rtl`: weak and neutral characters read right to left (bidi
     /// ordering); the run is already formatted with its cs properties.
     pub rtl: bool,
+    /// `w:rtl` or `w:cs`: the run is formatted with its complex-script
+    /// properties (cs font, szCs, bCs, iCs), its Latin ones unread.
+    pub complex_script: bool,
     /// The Office Math zone's spoken form, shared by the zone's runs: the
     /// /Alt of the Formula they are tagged as. None when it says nothing.
     pub formula: Option<std::sync::Arc<str>>,
@@ -1343,6 +1346,7 @@ impl Default for Run {
             comment_ids: Vec::new(),
             comment_anchor_ids: Vec::new(),
             rtl: false,
+            complex_script: false,
             formula: None,
             checkbox: None,
             math: None,

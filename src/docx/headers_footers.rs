@@ -118,6 +118,7 @@ fn parse_notes<R: Read + Seek>(
         line_unit: 12.0,
         text_width: 0.0,
         in_text_box: false,
+        cell_complex: None,
     };
     let mut lists = ListCounters::default();
 
