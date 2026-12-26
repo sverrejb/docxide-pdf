@@ -5,6 +5,27 @@ Open work only. Finished rounds, their rules and evidence live in git history
 
 ## Open fixture leads
 
+**Hunt round 2026-12-26:**
+- saudi_valuers_board_candidacy_form (77.6 J, 73.5 SSIM, below the SSIM
+  threshold): every Sakkal Majalla line is 2–6% wider than Word's, see
+  RTL / BiDi; its picture bullets are not drawn.
+- vietnamese_pspice_solar_module_paper (68.8 J): pages 1, 2 and 5 are
+  64–72% and were not looked at; the Visio EMF text is 1.6% small (Pictures).
+- pupil_digital_leader_role_poster (84.2 J): picture bullets (Pictures).
+- french_sexual_health_youth_strategy p2: the first list item beside a
+  wrapTight picture sits 4.25pt high (baseline 27.25pt under the heading's
+  in Word, 23.0 in ours; later items step alike). The `w:position` picture
+  rule stopped hiding 3pt of it.
+- Queue (`downloads/untracked-queue`, 69 cases): russian_resume_template_columns
+  is a hit over quota (whole page about 3pt high at SSIM 99.5; we embed
+  Helvetica Neue where Word online uses Arial and Sylfaen). Four queued
+  cases have no reference because Word timed out on them at 120 s.
+- A nested table anchored to the page (`tblpX`, wider than its cell) starts
+  at the host cell's inner edge in Word (toporec, 429.65) and at the text
+  start in ours (434.9); mostly hidden by the exact row's clip. Probe:
+  `horzAnchor="page"`, `tblpX` 0 / 36pt / 178pt, narrower and wider than
+  the host cell.
+
 **Hunt follow-up 2026-12-12 (probes in downloads/hunt-probes-2026-12-10/ of the
 main checkout: gap-midpoint, pull-free, pull-scale, hang):**
 - tokyo_startup p8–p10 (20–60 J): the scoring table's rows split across pages
@@ -1261,6 +1282,25 @@ Open queue from the large-corpus and focus-fixture rounds:
   type), secondary axes; see `current_focus/3d_charts.md`.
 - WordArt level 5: VML gradient/pattern fills, VML shadow, shapetype →
   prstTxWarp mapping.
+- Picture bullets (`w:numPicBullet` / `w:lvlPicBulletId`) are not drawn
+  (pupil_digital_leader_role_poster, saudi_valuers_board_candidacy_form).
+  One online measurement: a 15×15px GIF (11.25pt in its VML) is drawn
+  18×18pt beside a 20pt paragraph mark, bottom on the baseline, left at the
+  number position. That cannot tell 0.9 × size from a scale of the natural
+  size. Probe: a square 15×15px and a 30×15px bullet; paragraph marks at 10,
+  12, 20 and 36pt; level `rPr` with `w:sz` 20 against none; Calibri against
+  Arial.
+- VML text boxes with a shape type: types whose formulas use arcs or
+  trigonometry stay rectangles; the wave title of toporec_death_register_2014
+  sets its text 2.0pt below Word's (Word's clip starts 17.08pt under the box
+  top, the type's textboxrect plus the default inset gives 19.05). Probe: a
+  wave with `adj` 0 / 2809 / 4459, `v:textbox inset="0,0,0,0"` against the
+  default.
+- `a:clrChange` is applied to PNG and BMP pixels only (a JPEG keeps its
+  colours, like its alphaModFix), and scheme colours are not read.
+- From compat 15 a wrapping `behindDoc` float is stacked in front of the
+  text; VML shapes with a negative z-index and a wrap are not covered (no
+  reference shows one).
 
 ## RTL / BiDi
 
@@ -1348,11 +1388,20 @@ Backlog:
   a three-line running head pushes it down (130.80 in Word, ours 130.29),
   and p52's form table runs one row over the page; french_sexual_health p2,
   the first list item beside a wrapTight picture sits 4.25pt high.
-- Contextual spacing: the paragraph above dropping its space after also
-  drops the next one's space before (vietnamese_pspice p4, on → off). The
-  mirror case is unmeasured: probe two same-style paragraphs, the upper
-  with `contextualSpacing` off and the lower on, with and without
-  `doNotUseHTMLParagraphAutoSpacing`.
+- Contextual spacing: below compat 15 the paragraph above dropping its space
+  after also drops the next one's space before (vietnamese_pspice p4, compat
+  12, on → off). Two compat-15 documents keep it (radiographer_interventional
+  p4, okay_not_okay p1), so the rule is gated on the mode; compat 14 follows
+  12 unmeasured, and the mode may stand in for something else (in the
+  compat-12 pair the upper paragraph's setting comes from the shared style).
+  Probe: two same-style paragraphs, upper on / lower off and the mirror, the
+  setting once on the style and once direct, in compat 12, 14 and 15, with
+  and without `doNotUseHTMLParagraphAutoSpacing`.
+- A paragraph that is only a page break, before compat 15: four Quartz
+  corpus documents in compat 12/14 get no blank page where we make one
+  (6.2–14.3pt of room under 11.5–14.7pt lines); two in compat 15/16 do get
+  one. Probe: a break-only paragraph after text leaving 2, 8 and 11pt under
+  an 11pt Arial line, compat 14 against 15.
 - Field codes: SEQ fields in text boxes, headers and footers keep their cache
   (`resolve_seq_fields` walks body paragraphs only). TOC regeneration
   ignores `\p` separators, `\b` scopes and TC fields, and indents a contents
@@ -1420,8 +1469,8 @@ Backlog:
     Arial 14pt, Consolas 9.5, 11 and 16pt, and one or two subscript sizes of
     Cambria, Georgia and Courier New.
   - A superscript list label (`docx/numbering.rs`) still rises 0.35 per em.
-  - Bahnschrift, drawn as Calibri, gets Word's own 0.6 size and rises of
-    neither face (3.5, 4, 5.5, 8.5, 12.5 at 10 to 36pt).
+  - Bahnschrift gets Word's own 0.6 size and rises of neither face (3.5, 4,
+    5.5, 8.5, 12.5 at 10 to 36pt).
 - **Line box: hhea or win** (2026-12-26, probes
   `tests/output/fundamentals/first_baseline/`, 265 font names at a page top,
   `fonts::embed::latin_box`). Open:
@@ -1488,10 +1537,15 @@ Backlog:
 - ※ ‥ ‧ ‵ in a Latin run come from MS Gothic in Word, the East Asian slot
   rather than a fallback; we rescue them from Segoe UI Symbol
   (`SYMBOL_FALLBACK_FONTS` order; U+2027 is not in the hint list).
-- Bahnschrift, by name or as a missing font's altName, is measured with
-  fitted metrics and drawn in Calibri like Word online (fixture
-  bahnschrift-heading-metrics). Open from the same probes (kit in
-  `.worktrees/issue-148/tests/output/swiss-probes/`, online export):
+- Bahnschrift: Word online draws it as 1-bit glyph bitmaps over invisible
+  Calibri text (which is why its PDFs list Calibri), with Bahnschrift's
+  advances. We draw an installed static face (Light, SemiBold, Rounded and
+  Rounded Bold are in the font mirror) and fall back to Calibri on fitted
+  Bahnschrift line metrics otherwise. Plain "Bahnschrift" and its bold have
+  no static face, so bahnschrift-heading-metrics still draws Calibri: the
+  variable font's instances would have to be made. Open from the earlier
+  probes (kit in `.worktrees/issue-148/tests/output/swiss-probes/`, online
+  export):
   - The constants (`BAHNSCHRIFT_ASCENT` 0.9965, `BAHNSCHRIFT_LINE_H` 1.2004)
     are fitted from the PDFs, not read from the font. Office's cloud copy of
     Bahnschrift Light (`~/Library/Group
@@ -1499,9 +1553,8 @@ Backlog:
     2036/422 on 2048 = ascent 0.9941, line 1.2002 em. The 0.0024 em extra
     ascent is the same excess Calibri shows (0.9521 in the font, 0.954
     measured), so store the font's values and let the usual rule add it.
-  - "Cannot export the variable font" is unproven: the cloud copies are static
-    fonts. The behaviour is measured; the reason is a guess, and the code
-    comment in `register_font` repeats it.
+  - The "Helv" comment in `register_font` still says Word falls to Calibri
+    for an altName Bahnschrift; with a face installed the altName is drawn.
   - "Helvetica 55 Roman" with swiss's fontTable entry but no altName is still
     Bahnschrift-measured Calibri in Word; we draw Arial (the "Helv" rule). What
     makes Word pick Bahnschrift there is unknown (a "Zqx Sans" entry with

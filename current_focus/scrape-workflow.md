@@ -188,6 +188,20 @@ commit per rule, drops need the user).
   variant (each with its own first-page footer) and 2pt exact body lines to
   read a body limit to 2pt, or 200+ rows stepping the right indent 0.1pt to
   read a squeeze threshold. Two exports settled two rules.
+- Second run (2026-12-26, `hunt 10`): 10 hits in 30 exports. The corpus site
+  answered HTTP 429 in the third download batch (`add_new_cases.py` now
+  stops after five failures in a row). `downloads/` holds every over-fetched
+  candidate no round used (each batch of 12 fetches 36): 735 documents. Ranking
+  that whole pool with `novelty.py` and keeping the names `src/` never
+  mentions (grep each rare element) gave 7 hits in 10 successful exports,
+  against 4 in 12 for fresh batches of 12. A pre-conversion with the release
+  binary gives the page count, to leave out 80-page documents.
+- Six pool documents timed out in Word at 120 s (two again on retry). Cause
+  not looked at; they sit in the queue without a reference.
+- Two subagents can find the same rule (the list-label tab stop came back
+  from both): cherry-pick one and skip the other by subject. A rule measured
+  on one pair can break other compat modes: the merged suite, not the
+  agent's `--case` runs, is the check.
 - Before the push, `git fetch`, rebase, re-run the full suite and re-accept.
   Audit `tests/baselines.json` against origin/main per metric: the dry-run
   display rounds to 0.1, so it hid a −0.04 J drop.
