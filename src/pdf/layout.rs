@@ -828,6 +828,11 @@ impl WordChunk {
             underline: run.underline,
             strikethrough: run.strikethrough,
             revised: run.revised,
+            // w:position moves a picture like text: a lowered one hangs
+            // below the baseline (wa_building_regulations p27: a 27pt stacked
+            // fraction lowered 10pt stands 17pt above it).
+            y_offset: run.position,
+            raise: run.position,
             inline_image_name: Some(pdf_name.to_string()),
             inline_image_height: height + img.layout_extra_height,
             inline_image_effect: (

@@ -51,7 +51,7 @@ pub(super) fn size_lines_by_own_runs(
             for c in line
                 .chunks
                 .iter_mut()
-                .filter(|c| c.math.is_none() && c.raise != 0.0)
+                .filter(|c| c.math.is_none() && c.inline_image_name.is_none() && c.raise != 0.0)
             {
                 let drop = by_pdf_name
                     .get(c.pdf_font.as_str())
@@ -546,18 +546,31 @@ pub(super) fn is_text_empty(runs: &[Run]) -> bool {
     })
 }
 
+/// How far the line's tallest inline picture stands above the baseline: its
+/// height, more or less the run's `w:position`.
 pub(super) fn line_max_image_h(line: &TextLine) -> f32 {
     line.chunks
         .iter()
-        .map(|c| c.inline_image_height)
+        .filter(|c| c.inline_image_name.is_some())
+        .map(|c| c.inline_image_height + c.raise)
         .fold(0.0f32, f32::max)
 }
 
-/// The tallest inline picture among `runs`, wrap distances included.
+/// How far the line's lowered pictures hang below the baseline.
+fn line_max_image_drop(line: &TextLine) -> f32 {
+    line.chunks
+        .iter()
+        .filter(|c| c.inline_image_name.is_some())
+        .map(|c| -c.raise)
+        .fold(0.0f32, f32::max)
+}
+
+/// The tallest inline picture among `runs` above its baseline, wrap
+/// distances included.
 pub(super) fn runs_max_image_h(runs: &[Run]) -> f32 {
     runs.iter()
-        .filter_map(Run::shown_image)
-        .map(|img| img.display_height + img.layout_extra_height)
+        .filter_map(|r| Some((r, r.shown_image()?)))
+        .map(|(r, img)| img.display_height + img.layout_extra_height + r.position)
         .fold(0.0f32, f32::max)
 }
 
@@ -819,8 +832,12 @@ pub(super) fn line_own_advance(
 ) -> f32 {
     let line_pitch = line.pitch.unwrap_or(line_pitch);
     let img_h = line_max_image_h(line);
-    if img_h > ascent && line.ref_line.is_none() {
-        line_pitch.max(img_h + descent)
+    // A lowered picture's foot is the line's descent when it hangs below
+    // the text's (wa_building_regulations p27: the line after a picture
+    // lowered 10pt in 10pt Times New Roman starts 10pt under its baseline).
+    let drop = line_max_image_drop(line);
+    if (img_h > ascent || drop > descent) && line.ref_line.is_none() {
+        line_pitch.max(img_h.max(ascent) + descent.max(drop))
     } else {
         line_pitch
     }
@@ -1336,6 +1353,39 @@ mod tests {
         assert!((top_aligned_drop(&tnr, 24.0, -7.0) - 5.97).abs() < 0.01);
         assert!((top_aligned_drop(&calibri, 11.0, -0.5) - 0.4946).abs() < 0.001);
         assert_eq!(top_aligned_drop(&calibri, 11.0, 7.0), 0.0);
+    }
+
+    /// wa_building_regulations p27: a 27pt picture lowered 10pt (w:position
+    /// -20) in 10pt Times New Roman. Word's baseline is 17pt under the line
+    /// top and the next line's 19.28pt further: 10pt of picture below the
+    /// baseline, then that line's own ascent.
+    #[test]
+    fn lowered_picture_hangs_below_the_baseline() {
+        let line = |position: f32| {
+            let mut picture = WordChunk::blank("F1".to_string(), 10.0, 0.0, 15.0);
+            picture.inline_image_name = Some("Im1".to_string());
+            picture.inline_image_height = 27.0;
+            picture.raise = position;
+            let mut text = WordChunk::blank("F1".to_string(), 10.0, 15.0, 30.0);
+            text.text = "of the".to_string();
+            // A raised text run is no picture: it never counts as one.
+            text.raise = 40.0;
+            TextLine {
+                chunks: vec![picture, text],
+                ..TextLine::default()
+            }
+        };
+        let (ascent, descent) = (9.25, 2.25);
+        assert_eq!(line_max_image_h(&line(0.0)), 27.0);
+        assert_eq!(line_own_advance(&line(0.0), 11.5, (ascent, descent)), 29.25);
+        let lowered = line(-10.0);
+        assert_eq!(line_max_image_h(&lowered), 17.0);
+        assert_eq!(inline_image_line_extra(&lowered, ascent), 7.75);
+        assert_eq!(line_own_advance(&lowered, 11.5, (ascent, descent)), 27.0);
+        // Lowered until it no longer tops the text, its foot still deepens
+        // the line.
+        let low = line(-20.0);
+        assert_eq!(line_own_advance(&low, 11.5, (ascent, descent)), 29.25);
     }
 
     /// Word online probes (issue #164 follow-up): a 31.65pt picture beside

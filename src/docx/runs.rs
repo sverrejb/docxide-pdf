@@ -202,10 +202,12 @@ impl Run {
     }
 
     /// Build an inline picture's run: Word underlines the picture in the
-    /// run's colour and hides it with the run.
+    /// run's colour, hides it with the run and raises or lowers it by the
+    /// run's `w:position`.
     fn picture_run(&self, img: EmbeddedImage) -> Run {
         Run {
             inline_image: Some(img),
+            position: self.position,
             underline: self.underline,
             underline_style: self.underline_style,
             color: self.color,
