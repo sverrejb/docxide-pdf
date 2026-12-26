@@ -62,6 +62,33 @@ pub(crate) enum FillRule {
     Winding,   // WINDING = 2
 }
 
+/// PS_ENDCAP_* of a geometric pen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum PenCap {
+    Round,
+    Square,
+    Flat,
+}
+
+/// PS_JOIN_* of a geometric pen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum PenJoin {
+    Round,
+    Bevel,
+    Miter,
+}
+
+/// ModifyWorldTransformMode, [MS-EMF] 2.1.24.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum WorldTransformMode {
+    Identity,
+    /// The record's XFORM applies before the current transform.
+    LeftMultiply,
+    /// The record's XFORM applies after the current transform.
+    RightMultiply,
+    Set,
+}
+
 /// A subset of EMF records — the ones the translator can render. Other record
 /// types come through as `Skip`.
 #[derive(Debug, Clone)]
@@ -110,6 +137,8 @@ pub(crate) enum EmfRecord {
         handle: u32,
         width: i32,
         color: Option<[u8; 3]>,
+        /// The end cap and join of a geometric pen; `None` for a cosmetic one.
+        shape: Option<(PenCap, PenJoin)>,
     },
     CreateFont {
         handle: u32,
@@ -139,6 +168,14 @@ pub(crate) enum EmfRecord {
         rop: u32,
     },
     Rectangle(i32, i32, i32, i32),
+    /// EMR_POLYBEZIER, 16- or 32-bit: a start point and control/control/end
+    /// triples; like `Poly` it neither uses nor moves the current point.
+    PolyBezier(Vec<(i32, i32)>),
+    /// EMR_SETWORLDTRANSFORM: the XFORM (eM11, eM12, eM21, eM22, eDx, eDy)
+    /// from world to page space.
+    SetWorldTransform([f64; 6]),
+    /// EMR_MODIFYWORLDTRANSFORM: the XFORM and how it joins the current one.
+    ModifyWorldTransform([f64; 6], WorldTransformMode),
     SelectObject(u32),
     DeleteObject(u32),
     /// Any record we don't decode — `(record_type, payload_bytes)`.
@@ -262,6 +299,17 @@ fn decode(rec_type: u32, payload: &[u8]) -> EmfRecord {
         89 => decode_polybezier16(payload)
             .map(PolyLineTo16)
             .unwrap_or(Skip),
+        2 | 85 => decode_poly(payload, false, rec_type == 85)
+            .and_then(|mut polys| polys.pop())
+            .map_or(Skip, PolyBezier),
+        35 => decode_xform(payload).map_or(Skip, SetWorldTransform),
+        36 => match (decode_xform(payload), u32_at(24)) {
+            (_, Some(1)) => ModifyWorldTransform(IDENTITY_XFORM, WorldTransformMode::Identity),
+            (Some(m), Some(2)) => ModifyWorldTransform(m, WorldTransformMode::LeftMultiply),
+            (Some(m), Some(3)) => ModifyWorldTransform(m, WorldTransformMode::RightMultiply),
+            (Some(m), Some(4)) => ModifyWorldTransform(m, WorldTransformMode::Set),
+            _ => Skip,
+        },
         3 | 4 | 86 | 87 => decode_poly(payload, false, matches!(rec_type, 86 | 87))
             .map(|polys| Poly {
                 polys,
@@ -362,6 +410,17 @@ fn decode_poly(payload: &[u8], multi: bool, short: bool) -> Option<Vec<Vec<(i32,
     Some(polys)
 }
 
+pub(crate) const IDENTITY_XFORM: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+
+/// An XFORM: six little-endian floats at the payload's start.
+fn decode_xform(payload: &[u8]) -> Option<[f64; 6]> {
+    let mut m = [0.0; 6];
+    for (k, v) in m.iter_mut().enumerate() {
+        *v = f64::from(f32::from_bits(le_u32(payload, 4 * k)?));
+    }
+    Some(m)
+}
+
 fn decode_polybezier16(payload: &[u8]) -> Option<Vec<(i16, i16)>> {
     // Payload: bounds RectL (16 bytes), count u32, then `count` POINTS (2x i16 each).
     let count = le_u32(payload, 16)? as usize;
@@ -405,6 +464,7 @@ fn decode_createpen(payload: &[u8]) -> Option<EmfRecord> {
         handle: le_u32(payload, 0)?,
         width: le_u32(payload, 8)? as i32,
         color: pen_color(le_u32(payload, 4)?, le_u32(payload, 16)?),
+        shape: None,
     })
 }
 
@@ -469,10 +529,26 @@ fn decode_extcreatepen(payload: &[u8]) -> Option<EmfRecord> {
     if payload.len() < 36 {
         return None;
     }
+    let style = le_u32(payload, 20)?;
+    // PS_GEOMETRIC; a cosmetic pen is a pixel wide and has no ends to shape.
+    let shape = (style & 0xF_0000 == 0x1_0000).then(|| {
+        let cap = match style & 0xF00 {
+            0x100 => PenCap::Square,
+            0x200 => PenCap::Flat,
+            _ => PenCap::Round,
+        };
+        let join = match style & 0xF000 {
+            0x1000 => PenJoin::Bevel,
+            0x2000 => PenJoin::Miter,
+            _ => PenJoin::Round,
+        };
+        (cap, join)
+    });
     Some(EmfRecord::CreatePen {
         handle: le_u32(payload, 0)?,
         width: le_u32(payload, 24)? as i32,
-        color: pen_color(le_u32(payload, 20)?, le_u32(payload, 32)?),
+        color: pen_color(style, le_u32(payload, 32)?),
+        shape,
     })
 }
 
@@ -503,6 +579,55 @@ mod tests {
             }
             _ => panic!("POLYPOLYLINE not decoded"),
         }
+    }
+
+    #[test]
+    fn world_transforms_and_bezier_figures_decode() {
+        let floats = |v: &[f32]| v.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<u8>>();
+        let scale = [0.0625, 0.0, 0.0, 0.0625, 3.0, 4.0];
+        let mut modify = floats(&scale);
+        modify.extend(2u32.to_le_bytes());
+        match decode(36, &modify) {
+            EmfRecord::ModifyWorldTransform(m, mode) => {
+                assert_eq!(m, [0.0625, 0.0, 0.0, 0.0625, 3.0, 4.0]);
+                assert_eq!(mode, WorldTransformMode::LeftMultiply);
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(matches!(
+            decode(35, &floats(&scale)),
+            EmfRecord::SetWorldTransform(m) if m[4] == 3.0
+        ));
+        // EMR_POLYBEZIER16: bounds, count 4, a start point and one triple.
+        let mut bezier: Vec<u8> = [0u32, 0, 0, 0, 4]
+            .iter()
+            .flat_map(|w| w.to_le_bytes())
+            .collect();
+        bezier.extend(
+            [1i16, 2, 3, 4, 5, 6, 7, 8]
+                .iter()
+                .flat_map(|w| w.to_le_bytes()),
+        );
+        match decode(85, &bezier) {
+            EmfRecord::PolyBezier(pts) => assert_eq!(pts, vec![(1, 2), (3, 4), (5, 6), (7, 8)]),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_geometric_pen_carries_its_cap_and_join() {
+        let pen = |style: u32| {
+            let words = [1u32, 0, 0, 0, 0, style, 15, 0, 0, 0, 0];
+            let payload: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+            match decode(95, &payload) {
+                EmfRecord::CreatePen { shape, width, .. } => (shape, width),
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(pen(0x1_0000), (Some((PenCap::Round, PenJoin::Round)), 15));
+        assert_eq!(pen(0x1_2200).0, Some((PenCap::Flat, PenJoin::Miter)));
+        assert_eq!(pen(0x1_1100).0, Some((PenCap::Square, PenJoin::Bevel)));
+        assert_eq!(pen(0).0, None);
     }
 
     #[test]

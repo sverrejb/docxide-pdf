@@ -11,13 +11,17 @@ use super::canvas::{Content, TjItem};
 use pdf_writer::{Name, Pdf, Rect, Ref};
 
 use super::color::{fill_rgb, stroke_rgb};
-use crate::docx::emf::{EmfRecord, FillRule, for_each_record, parse_header};
+use crate::docx::emf::{
+    EmfRecord, FillRule, IDENTITY_XFORM, PenCap, PenJoin, WorldTransformMode, for_each_record,
+    parse_header,
+};
 use crate::fonts::{FontEntry, font_key_for};
+use pdf_writer::types::{LineCapStyle, LineJoinStyle};
 
 #[derive(Clone)]
 enum EmfObject {
     Brush(Option<[u8; 3]>),
-    Pen(Option<([u8; 3], i32)>),
+    Pen(Option<Pen>),
     Font {
         key: String,
         height: i32,
@@ -25,17 +29,43 @@ enum EmfObject {
     },
 }
 
+#[derive(Clone, Copy)]
+struct Pen {
+    color: [u8; 3],
+    width: i32,
+    /// A geometric pen's end cap and join.
+    shape: Option<(PenCap, PenJoin)>,
+}
+
+/// GDI's stock and cosmetic pens: a pixel wide.
+fn thin_pen(color: [u8; 3]) -> Pen {
+    Pen {
+        color,
+        width: 0,
+        shape: None,
+    }
+}
+
+/// What a pen without a shape leaves in the content stream: PDF's defaults.
+const PLAIN_LINE: (LineCapStyle, LineJoinStyle) = (LineCapStyle::ButtCap, LineJoinStyle::MiterJoin);
+
 #[derive(Clone)]
 struct EmfState {
     window_org: (i32, i32),
     window_ext: (i32, i32),
     viewport_org: (i32, i32),
     viewport_ext: (i32, i32),
+    /// World → page space XFORM; Visio's previews draw every shape in
+    /// sixteenths of a pixel under one.
+    world: [f64; 6],
     current_pt: (i32, i32),
     fill_rule: FillRule,
     /// `None` is the null brush / pen.
     selected_brush: Option<[u8; 3]>,
-    selected_pen: Option<([u8; 3], i32)>,
+    selected_pen: Option<Pen>,
+    /// The cap and join the content stream is in; saved and restored with
+    /// the graphics state.
+    line_style: (LineCapStyle, LineJoinStyle),
     font: Option<(String, i32, i32)>,
     text_color: [u8; 3],
     text_align: u32,
@@ -50,11 +80,13 @@ impl EmfState {
             window_ext: default_ext,
             viewport_org: (0, 0),
             viewport_ext: default_ext,
+            world: IDENTITY_XFORM,
             current_pt: (0, 0),
             fill_rule: FillRule::Alternate,
             // GDI's defaults: WHITE_BRUSH, BLACK_PEN, black text.
             selected_brush: Some([255, 255, 255]),
-            selected_pen: Some(([0, 0, 0], 0)),
+            selected_pen: Some(thin_pen([0, 0, 0])),
+            line_style: PLAIN_LINE,
             font: None,
             text_color: [0, 0, 0],
             text_align: 0,
@@ -63,9 +95,12 @@ impl EmfState {
     }
 }
 
-/// Compose the EMF → form-XObject (1×1 unit box) mapping for a logical point.
+/// Maps a logical point to the form's drawing space: device pixels from the
+/// frame's bottom left, which `Mapper::to_unit_box` scales onto the form's
+/// 1×1 box. Drawing in the unit box itself would stroke a wide picture's
+/// horizontal lines thinner than its vertical ones.
 struct Mapper {
-    /// The header's frame in device pixels, mapped onto the unit box.
+    /// The header's frame in device pixels.
     frame: (f64, f64, f64, f64),
 }
 
@@ -75,6 +110,8 @@ impl Mapper {
     }
 
     fn map_f(&self, state: &EmfState, x: f64, y: f64) -> (f32, f32) {
+        let m = &state.world;
+        let (x, y) = (x * m[0] + y * m[2] + m[4], x * m[1] + y * m[3] + m[5]);
         // logical → device
         let dx = (x - state.window_org.0 as f64) * state.viewport_ext.0 as f64
             / state.window_ext.0 as f64
@@ -82,17 +119,40 @@ impl Mapper {
         let dy = (y - state.window_org.1 as f64) * state.viewport_ext.1 as f64
             / state.window_ext.1 as f64
             + state.viewport_org.1 as f64;
-        // device → form [0,1] with Y flip (PDF is Y-up, EMF is Y-down).
-        let (fl, ft, fr, fb) = self.frame;
-        let w = (fr - fl).max(1.0);
-        let h = (fb - ft).max(1.0);
-        (((dx - fl) / w) as f32, (1.0 - (dy - ft) / h) as f32)
+        // device → frame pixels with Y flip (PDF is Y-up, EMF is Y-down).
+        let (fl, ft, ..) = self.frame;
+        let (_, h) = self.size();
+        ((dx - fl) as f32, (h - (dy - ft)) as f32)
     }
 
-    /// One device pixel in form units: GDI's width for a zero-width pen.
-    fn pixel(&self) -> f32 {
-        1.0 / (self.frame.2 - self.frame.0).max(1.0) as f32
+    /// The frame's width and height in device pixels.
+    fn size(&self) -> (f64, f64) {
+        let (fl, ft, fr, fb) = self.frame;
+        ((fr - fl).max(1.0), (fb - ft).max(1.0))
     }
+
+    fn to_unit_box(&self) -> [f32; 6] {
+        let (w, h) = self.size();
+        [(1.0 / w) as f32, 0.0, 0.0, (1.0 / h) as f32, 0.0, 0.0]
+    }
+
+    /// One device pixel: GDI's width for a zero-width pen.
+    fn pixel(&self) -> f32 {
+        1.0
+    }
+}
+
+/// The XFORM that applies `first`, then `then` (XFORMs act on row vectors).
+fn xform_concat(first: &[f64; 6], then: &[f64; 6]) -> [f64; 6] {
+    let (a, b) = (first, then);
+    [
+        a[0] * b[0] + a[1] * b[2],
+        a[0] * b[1] + a[1] * b[3],
+        a[2] * b[0] + a[3] * b[2],
+        a[2] * b[1] + a[3] * b[3],
+        a[4] * b[0] + a[5] * b[2] + b[4],
+        a[4] * b[1] + a[5] * b[3] + b[5],
+    ]
 }
 
 /// Stock objects (`SelectObject` with the high bit set), [MS-EMF] §2.1.31.
@@ -105,8 +165,8 @@ fn stock_object(index: u32) -> Option<EmfObject> {
         3 => EmfObject::Brush(gray(64)),
         4 => EmfObject::Brush(gray(0)),
         5 => EmfObject::Brush(None),
-        6 => EmfObject::Pen(Some(([255, 255, 255], 0))),
-        7 => EmfObject::Pen(Some(([0, 0, 0], 0))),
+        6 => EmfObject::Pen(Some(thin_pen([255, 255, 255]))),
+        7 => EmfObject::Pen(Some(thin_pen([0, 0, 0]))),
         8 => EmfObject::Pen(None),
         // ponytail: stock fonts keep the selected font; no fixture draws with one.
         _ => return None,
@@ -155,6 +215,7 @@ pub(super) fn emf_to_form_xobject(
         used_fonts: BTreeMap::new(),
         lum,
     };
+    t.content.transform(t.mapper.to_unit_box());
     for_each_record(emf, |rec| {
         t.record(rec);
         true
@@ -202,6 +263,15 @@ impl Translator<'_> {
             SetWindowExtEx(x, y) => state.window_ext = ((*x).max(1), (*y).max(1)),
             SetViewportOrgEx(x, y) => state.viewport_org = (*x, *y),
             SetViewportExtEx(x, y) => state.viewport_ext = ((*x).max(1), (*y).max(1)),
+            SetWorldTransform(m) => state.world = *m,
+            ModifyWorldTransform(m, mode) => {
+                state.world = match mode {
+                    WorldTransformMode::Identity => IDENTITY_XFORM,
+                    WorldTransformMode::LeftMultiply => xform_concat(m, &state.world),
+                    WorldTransformMode::RightMultiply => xform_concat(&state.world, m),
+                    WorldTransformMode::Set => *m,
+                }
+            }
             SetTextColor(c) => state.text_color = lum_color(*c),
             SetTextAlign(a) => state.text_align = *a,
             SaveDc => {
@@ -222,11 +292,14 @@ impl Translator<'_> {
                 handle,
                 color,
                 width,
+                shape,
             } => {
-                self.objects.insert(
-                    *handle,
-                    EmfObject::Pen(color.map(|c| (lum_color(c), *width))),
-                );
+                let pen = color.map(|c| Pen {
+                    color: lum_color(c),
+                    width: *width,
+                    shape: *shape,
+                });
+                self.objects.insert(*handle, EmfObject::Pen(pen));
             }
             CreateFont {
                 handle,
@@ -321,6 +394,23 @@ impl Translator<'_> {
                     } else {
                         self.stroke();
                     }
+                }
+            }
+            PolyBezier(pts) => {
+                let Some((&(x0, y0), rest)) = pts.split_first() else {
+                    return;
+                };
+                let (u, v) = self.mapper.map(state, x0, y0);
+                self.content.move_to(u, v);
+                for triple in rest.chunks_exact(3) {
+                    let m = |p: (i32, i32)| self.mapper.map(state, p.0, p.1);
+                    let (c1x, c1y) = m(triple[0]);
+                    let (c2x, c2y) = m(triple[1]);
+                    let (ex, ey) = m(triple[2]);
+                    self.content.cubic_to(c1x, c1y, c2x, c2y, ex, ey);
+                }
+                if !state.in_path {
+                    self.stroke();
                 }
             }
             CloseFigure => {
@@ -427,9 +517,9 @@ impl Translator<'_> {
     /// brush only the pen draws.
     fn paint(&mut self, rule: FillRule) {
         match (self.state.selected_brush, self.state.selected_pen) {
-            (Some(c), Some((pc, w))) => {
+            (Some(c), Some(pen)) => {
                 fill_rgb(&mut self.content, c);
-                self.set_pen(pc, w);
+                self.set_pen(pen);
                 match rule {
                     FillRule::Alternate => self.content.fill_even_odd_and_stroke(),
                     FillRule::Winding => self.content.fill_nonzero_and_stroke(),
@@ -440,20 +530,37 @@ impl Translator<'_> {
         }
     }
 
-    fn set_pen(&mut self, color: [u8; 3], width: i32) {
-        stroke_rgb(&mut self.content, color);
-        let w = if width > 0 {
-            stroke_width_in_form(&self.state, &self.mapper, width)
+    fn set_pen(&mut self, pen: Pen) {
+        stroke_rgb(&mut self.content, pen.color);
+        let w = if pen.width > 0 {
+            stroke_width_in_form(&self.state, &self.mapper, pen.width)
         } else {
             self.mapper.pixel()
         };
         self.content.set_line_width(w);
+        let style = pen.shape.map_or(PLAIN_LINE, |(cap, join)| {
+            let cap = match cap {
+                PenCap::Round => LineCapStyle::RoundCap,
+                PenCap::Square => LineCapStyle::ProjectingSquareCap,
+                PenCap::Flat => LineCapStyle::ButtCap,
+            };
+            let join = match join {
+                PenJoin::Round => LineJoinStyle::RoundJoin,
+                PenJoin::Bevel => LineJoinStyle::BevelJoin,
+                PenJoin::Miter => LineJoinStyle::MiterJoin,
+            };
+            (cap, join)
+        });
+        if style != self.state.line_style {
+            self.content.set_line_cap(style.0).set_line_join(style.1);
+            self.state.line_style = style;
+        }
     }
 
     fn stroke(&mut self) {
         match self.state.selected_pen {
-            Some((c, w)) => {
-                self.set_pen(c, w);
+            Some(pen) => {
+                self.set_pen(pen);
                 self.content.stroke();
             }
             None => {
@@ -542,12 +649,42 @@ impl Translator<'_> {
     }
 }
 
-/// EMF pen widths are in logical units. The form XObject is 1×1 unit; the
-/// emitted line-width operator runs in that space. Convert via the
-/// logical→device→form mapping at the origin and at (w, 0), then take the
-/// horizontal delta as a rough scalar.
+/// EMF pen widths are in logical units; the emitted line-width operator runs
+/// in the form's pixel space. Convert via the logical→device mapping at the
+/// origin and at (w, 0), then take the horizontal delta as a rough scalar.
 fn stroke_width_in_form(state: &EmfState, mapper: &Mapper, w: i32) -> f32 {
     let (u0, _) = mapper.map(state, 0, 0);
     let (u1, _) = mapper.map(state, w, 0);
-    (u1 - u0).abs().max(0.0005)
+    (u1 - u0).abs().max(0.0005 * mapper.size().0 as f32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_world_transform_maps_points_before_the_window() {
+        let mapper = Mapper {
+            frame: (0.0, 0.0, 100.0, 50.0),
+        };
+        let mut state = EmfState::new((100, 50));
+        assert_eq!(mapper.map(&state, 50, 20), (50.0, 30.0));
+        assert_eq!(mapper.to_unit_box(), [0.01, 0.0, 0.0, 0.02, 0.0, 0.0]);
+        // Sixteenths of a pixel, as Visio writes its shapes.
+        let sixteenth = [0.0625, 0.0, 0.0, 0.0625, 0.0, 0.0];
+        state.world = xform_concat(&sixteenth, &state.world);
+        assert_eq!(mapper.map(&state, 800, 320), (50.0, 30.0));
+        assert_eq!(stroke_width_in_form(&state, &mapper, 16), 1.0);
+        // The inverse scale joined on the left restores the identity.
+        let back = [16.0, 0.0, 0.0, 16.0, 0.0, 0.0];
+        assert_eq!(xform_concat(&back, &state.world), IDENTITY_XFORM);
+    }
+
+    #[test]
+    fn xforms_join_in_the_order_given() {
+        let shift = [1.0, 0.0, 0.0, 1.0, 10.0, 0.0];
+        let double = [2.0, 0.0, 0.0, 2.0, 0.0, 0.0];
+        assert_eq!(xform_concat(&shift, &double)[4], 20.0);
+        assert_eq!(xform_concat(&double, &shift)[4], 10.0);
+    }
 }
