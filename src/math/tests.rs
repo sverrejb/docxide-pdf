@@ -560,3 +560,27 @@ fn struck_run_strikes_through_operator_spacing() {
     );
     assert_eq!(color, Some([1, 2, 3]));
 }
+
+#[test]
+fn small_frac_keeps_the_outer_display_fraction() {
+    // leadership_employee_performance_study (m:smallFrac on): Word sets the
+    // display fraction's parts at 12pt, numerator 9.0 up as without it.
+    let frac = |num: Vec<MathNode>| MathNode::Frac {
+        kind: crate::model::FracKind::Bar,
+        num,
+        den: vec![run("b")],
+    };
+    let small = MathSettings {
+        small_frac: true,
+        ..MathSettings::default()
+    };
+    let plain = glyphs(&layout_at(vec![frac(vec![run("a")])], true, 12.0));
+    let b = layout_with(vec![frac(vec![run("a")])], true, 12.0, 12.0, &small);
+    assert_eq!(glyphs(&b), plain);
+    // The fraction inside it is the one that shrinks.
+    let nested = vec![frac(vec![frac(vec![run("a")])])];
+    let g = glyphs(&layout_with(nested.clone(), true, 12.0, 12.0, &small));
+    assert_eq!((g[0].3, g[2].3), (8.5, 12.0), "{g:?}");
+    let g = glyphs(&layout_at(nested, true, 12.0));
+    assert_eq!(g[0].3, 12.0);
+}

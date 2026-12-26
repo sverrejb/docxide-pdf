@@ -818,12 +818,6 @@ impl<'a> Ctx<'a> {
     }
 
     fn frac_box(&self, kind: FracKind, num: &MathRow, den: &MathRow, st: St) -> B {
-        // m:smallFrac sets display fractions at text size.
-        let st = if self.settings.small_frac && st.display() {
-            St::new(Style::T)
-        } else {
-            st
-        };
         if kind == FracKind::Linear {
             let slash = self.glyph('/', st, None).ord();
             let atoms = vec![self.row(num, st), slash, self.row(den, st)];

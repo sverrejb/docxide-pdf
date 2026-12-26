@@ -194,7 +194,9 @@ pub enum MathScript {
 #[derive(Debug, Clone)]
 pub struct MathSettings {
     pub font: String,
-    /// `m:smallFrac`: fractions at script size even in display math.
+    /// `m:smallFrac` ("reduce size of nested fractions in display
+    /// equations"): a fraction inside a display fraction drops a script
+    /// level; the outer one keeps its display size and shifts.
     pub small_frac: bool,
     /// Limits of an integral go under/over it (`m:intLim` undOvr); Word's
     /// default puts them beside it.
