@@ -1,6 +1,6 @@
 //! Field instructions: the codes the renderer re-evaluates, their switches and arguments.
 
-use crate::model::{FieldCode, FormCheckbox, SeqStep, StyleRefForm};
+use crate::model::{FieldAdvance, FieldCode, FormCheckbox, SeqStep, StyleRefForm};
 
 use super::styles::half_points;
 use super::{wml, wml_bool};
@@ -52,6 +52,27 @@ pub(super) fn parse_field_code(instr: &str) -> Option<FieldCode> {
     } else {
         None
     }
+}
+
+/// `ADVANCE \d 5.60`: where the text after the field on its line starts.
+/// Word takes whole points and drops the rest: `\d 5.60` lowers the text
+/// 5.0pt (wa_building_regulations p47, "(Office use)"). `\y`, a place on
+/// the page for the whole line, is not read.
+pub(super) fn parse_advance(instr: &str) -> Option<FieldAdvance> {
+    let keyword = instr.split_whitespace().next()?;
+    if !keyword.eq_ignore_ascii_case("ADVANCE") {
+        return None;
+    }
+    let points = |switch| {
+        let arg = switch_args(instr, switch).next()?;
+        Some(arg.parse::<f32>().ok()?.trunc())
+    };
+    let or_zero = |switch| points(switch).unwrap_or(0.0);
+    Some(FieldAdvance {
+        dx: or_zero("\\r") - or_zero("\\l"),
+        dy: or_zero("\\d") - or_zero("\\u"),
+        x: points("\\x"),
+    })
 }
 
 /// `EQ \o\ac(□,√)` — Word's overstrike equation, how 方案模板 draw a checked
@@ -204,6 +225,28 @@ pub(super) fn is_toc_instr(instr: &str) -> bool {
 mod tests {
     use super::*;
     use crate::docx::WML_NS;
+
+    #[test]
+    fn advance_field_moves_by_whole_points() {
+        assert_eq!(
+            parse_advance(r"ADVANCE \D 5.60"),
+            Some(FieldAdvance {
+                dx: 0.0,
+                dy: 5.0,
+                x: None
+            })
+        );
+        assert_eq!(
+            parse_advance(r" advance \u 3 \r 12.9 \x 40 "),
+            Some(FieldAdvance {
+                dx: 12.0,
+                dy: -3.0,
+                x: Some(40.0)
+            })
+        );
+        assert_eq!(parse_advance(r"ADVANCE \l 4").unwrap().dx, -4.0);
+        assert_eq!(parse_advance("PAGE"), None);
+    }
 
     #[test]
     fn quoted_text_holds_no_switch() {

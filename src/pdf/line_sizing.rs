@@ -85,11 +85,9 @@ pub(super) fn size_lines_by_own_runs(
             single = single.max(mb.line_ascent + mb.line_descent);
             sized = true;
         }
-        for c in line
-            .chunks
-            .iter()
-            .filter(|c| c.math.is_none() && (c.form_field || !c.text.trim().is_empty()))
-        {
+        for c in line.chunks.iter().filter(|c| {
+            c.math.is_none() && (c.form_field || c.advance.is_some() || !c.text.trim().is_empty())
+        }) {
             let Some(entry) = by_pdf_name.get(c.pdf_font.as_str()) else {
                 continue;
             };
@@ -836,11 +834,12 @@ pub(super) fn line_own_advance(
     // the text's (wa_building_regulations p27: the line after a picture
     // lowered 10pt in 10pt Times New Roman starts 10pt under its baseline).
     let drop = line_max_image_drop(line);
-    if (img_h > ascent || drop > descent) && line.ref_line.is_none() {
+    let own = if (img_h > ascent || drop > descent) && line.ref_line.is_none() {
         line_pitch.max(img_h.max(ascent) + descent.max(drop))
     } else {
         line_pitch
-    }
+    };
+    own + line.advance_drop
 }
 
 /// Height of a laid-out paragraph: the sum of its line advances, one pitch when

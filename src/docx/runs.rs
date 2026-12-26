@@ -10,8 +10,8 @@ use crate::model::{
 };
 
 use super::field_code::{
-    has_switch, is_toc_instr, macrobutton_display, parse_checkbox, parse_eq_overstrike,
-    parse_field_code, switch_args,
+    has_switch, is_toc_instr, macrobutton_display, parse_advance, parse_checkbox,
+    parse_eq_overstrike, parse_field_code, switch_args,
 };
 use super::images::{RunDrawingResult, parse_run_drawing};
 use super::styles::{
@@ -1819,6 +1819,16 @@ pub(super) fn parse_runs<R: Read + Seek>(
                                 text,
                                 hyperlink_url: hyperlink_url.clone(),
                                 ..fmt.styled_run()
+                            });
+                        } else if let Some(advance) = parse_advance(&f.instr) {
+                            // The field's own marks size the line: 16pt
+                            // marks before 14pt text make a 16pt line
+                            // (wa_building_regulations p44).
+                            runs.push(Run {
+                                advance: Some(advance),
+                                bold: fmt.bold,
+                                italic: fmt.italic,
+                                ..fmt.minimal_run()
                             });
                         }
                     }

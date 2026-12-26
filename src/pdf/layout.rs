@@ -612,6 +612,9 @@ pub(super) struct WordChunk {
     pub(super) math: Option<Arc<crate::math::MathBox>>,
     /// `Run::form_field`: its spaces size the line.
     pub(super) form_field: bool,
+    /// An `ADVANCE` field's mark: no ink of its own, it moves the chunks
+    /// after it on its line and sizes the line like text of its font.
+    pub(super) advance: Option<crate::model::FieldAdvance>,
 }
 
 /// A run's Office Math box and the math font it draws with, once laid out
@@ -719,6 +722,7 @@ impl WordChunk {
             gap_rtl: false,
             math: None,
             form_field: false,
+            advance: None,
         }
     }
 
@@ -1007,6 +1011,9 @@ pub(super) struct TextLine {
     /// Room skipped below this line: the next one starts below a float it
     /// would reach into.
     pub(super) gap_after: f32,
+    /// How far an `ADVANCE` field lowers this line's text: the line is as
+    /// much deeper.
+    pub(super) advance_drop: f32,
     /// The underlined spaces the line ends in (`underline_line_end`).
     pub(super) end_spaces: Vec<EndSpace>,
     /// The glyph box of a line with its own `pitch` under a multiple above
@@ -2708,6 +2715,23 @@ pub(super) fn build_paragraph_lines(
             continue;
         }
 
+        // An ADVANCE field: a mark without ink that moves the pen for what
+        // follows it on the line. The vertical move waits until the lines
+        // are known (`apply_field_advances`).
+        if let Some(advance) = run.advance {
+            let font = seen_fonts
+                .get(font_key_buf(run, &mut key_buf))
+                .map_or_else(String::new, |e| e.pdf_name.clone());
+            let mut mark = WordChunk::blank(font, run.font_size, current_x + pending_space_w, 0.0);
+            mark.advance = Some(advance);
+            current_chunks.push(mark);
+            current_x = match advance.x {
+                Some(x) => x - pending_space_w,
+                None => current_x + advance.dx,
+            };
+            continue;
+        }
+
         // Handle inline images as single block elements in the line
         if let Some(img) = &run.inline_image {
             if std::mem::take(&mut pending_real_space) {
@@ -3747,8 +3771,30 @@ pub(super) fn build_paragraph_lines(
             }
         }
     }
+    apply_field_advances(&mut lines);
     finish_lines(&mut lines, &cjk);
     lines
+}
+
+/// An ADVANCE field lowers the text after it on its own line only, and the
+/// line is that much deeper: the lines and paragraphs below start as far
+/// down (wa_building_regulations p47: "(Office use)" and the two paragraphs
+/// under it all sit 5.0pt lower for `ADVANCE \d 5.60`; p44: the second line
+/// of a wrapped heading keeps its own baseline).
+// ponytail: an upward move raises the text without growing the line; no
+// fixture or probe has one.
+fn apply_field_advances(lines: &mut [TextLine]) {
+    for line in lines {
+        let mut down = 0.0f32;
+        for c in &mut line.chunks {
+            if let Some(advance) = c.advance {
+                down += advance.dy;
+            } else if down != 0.0 {
+                c.y_offset -= down;
+                line.advance_drop = line.advance_drop.max(down);
+            }
+        }
+    }
 }
 
 /// A trailing line break creates an empty line after it (Word adds a blank
@@ -5672,6 +5718,40 @@ mod tests {
         assert_eq!(width(&["a", "b"]), 10.0);
         // Leading and trailing spaces are not the segment's.
         assert_eq!(width(&["  a", "b  "]), 10.0);
+    }
+
+    /// wa_building_regulations p44 and p47, `ADVANCE \D 5.60` at the start
+    /// of a paragraph: the text on the field's line is drawn 5pt lower and
+    /// the line is 5pt deeper; a line the paragraph wraps onto is untouched.
+    #[test]
+    fn advance_field_lowers_the_rest_of_its_line() {
+        let text = |x: f32| {
+            let mut c = WordChunk::blank("F1".to_string(), 9.0, x, 20.0);
+            c.text = "word".to_string();
+            c
+        };
+        let mut mark = WordChunk::blank("F1".to_string(), 9.0, 20.0, 0.0);
+        mark.advance = Some(crate::model::FieldAdvance {
+            dy: 5.0,
+            ..Default::default()
+        });
+        let mut lines = vec![
+            TextLine {
+                chunks: vec![text(0.0), mark, text(20.0), text(40.0)],
+                ..TextLine::default()
+            },
+            TextLine {
+                chunks: vec![text(0.0)],
+                ..TextLine::default()
+            },
+        ];
+        apply_field_advances(&mut lines);
+        let offsets: Vec<f32> = lines[0].chunks.iter().map(|c| c.y_offset).collect();
+        assert_eq!(offsets, [0.0, 0.0, -5.0, -5.0]);
+        assert_eq!((lines[0].advance_drop, lines[1].advance_drop), (5.0, 0.0));
+        assert_eq!(lines[1].chunks[0].y_offset, 0.0);
+        assert_eq!(line_own_advance(&lines[0], 12.0, (8.0, 2.0)), 17.0);
+        assert_eq!(line_own_advance(&lines[1], 12.0, (8.0, 2.0)), 12.0);
     }
 
     /// Standard-14-style entry with every WinAnsi glyph 500/1000 wide.

@@ -1028,6 +1028,9 @@ pub struct Run {
     /// Text of a FORMTEXT field's result: Word lays its spaces out as
     /// content, sizing the line and kept (with their border) at its end.
     pub form_field: bool,
+    /// An `ADVANCE` field stood here: the run has no text of its own and
+    /// moves what follows it on its line.
+    pub advance: Option<FieldAdvance>,
     pub highlight: Option<[u8; 3]>,
     /// Background shading from `w:rPr/w:shd`. Distinct from `highlight`
     /// (which is `w:highlight` — predefined named colors). Both can coexist.
@@ -1266,6 +1269,7 @@ impl Default for Run {
             color: None,
             auto_color: false,
             form_field: false,
+            advance: None,
             highlight: None,
             shading: None,
             border: None,
@@ -1332,6 +1336,17 @@ pub fn styleref_key(name: &str, form: StyleRefForm) -> String {
         StyleRefForm::Label => key + "\\n",
         StyleRefForm::Number => key + "\\n\\t",
     }
+}
+
+/// What an `ADVANCE` field does to the text after it on its line.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FieldAdvance {
+    /// Points to the right (`\r` less `\l`).
+    pub dx: f32,
+    /// Points down (`\d` less `\u`).
+    pub dy: f32,
+    /// `\x`: points from the left edge of the column, frame or text box.
+    pub x: Option<f32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
