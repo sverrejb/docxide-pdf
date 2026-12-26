@@ -1055,19 +1055,100 @@ impl TextLine {
     }
 }
 
+/// The script size Word falls back on, per em, when it does not take the
+/// font's own (`font_script`).
+const DEFAULT_SCRIPT_RATIO: f32 = 0.6;
+
+/// A font's OS/2 script values at one size, per em.
+struct FontScript {
+    superscript_size: f32,
+    subscript_size: f32,
+    rise: f32,
+    drop: f32,
+}
+
+/// The font's own script values, where Word takes them: it drops them when
+/// the superscript would rise less than a quarter of the size, in half
+/// points, or as far as the ascent. Garamond (0.229) keeps its own up to
+/// 11.5pt and at 13pt and loses them at 12, 14 and from 16pt on; Bookman
+/// (0.238) loses them from 24pt, Book Antiqua (0.242) at 36pt, Cambria (0.246)
+/// never; Yu Gothic (0) and MS Gothic (0.859, its ascent) always. The
+/// subscript follows the superscript's verdict: Impact and Palatino keep
+/// their subscript offset of 0 (probes script_rise, 49 fonts, 8 to 36pt).
+fn font_script(entry: &FontEntry, size: f32) -> Option<FontScript> {
+    let (rise, drop) = entry.script_offsets?;
+    let ascent = entry.plain_ascender_ratio? - entry.leading_ratio.unwrap_or(0.0);
+    let quarter = (size / 2.0 + 1e-3).floor() / 2.0;
+    (round_half_point(rise * size) >= quarter && rise < ascent).then_some(FontScript {
+        superscript_size: entry.superscript_ratio?,
+        subscript_size: entry.subscript_ratio?,
+        rise,
+        drop,
+    })
+}
+
 /// Word sizes a superscript or subscript by the face's OS/2 script size,
 /// rounded to the nearest half point: Aptos (0.600) 12pt → 7.0, Palatino
 /// (0.601) 10pt → 6.0, Times/Arial/Calibri (0.650) 12pt → 8.0, 11pt → 7.0,
-/// 9.5pt → 6.0 (census over 30 fixtures' references).
+/// 9.5pt → 6.0 (census over 30 fixtures' references). A face whose values
+/// Word drops gets 0.6: Gill Sans MT and Arial Black 10pt → 6.0, 36pt → 21.5.
 pub(super) fn effective_font_size(run: &Run, entry: &FontEntry) -> f32 {
+    let font = font_script(entry, run.font_size);
     let ratio = match run.vertical_align {
-        VertAlign::Superscript => entry.superscript_ratio,
-        VertAlign::Subscript => entry.subscript_ratio,
+        VertAlign::Superscript => font.map(|f| f.superscript_size),
+        VertAlign::Subscript => font.map(|f| f.subscript_size),
         VertAlign::Baseline => return run.font_size,
     };
-    // ponytail: 0.65 is the common OS/2 value, for faces without one (Type1 fallback).
-    round_half_point(run.font_size * ratio.unwrap_or(0.65))
+    round_half_point(run.font_size * ratio.unwrap_or(DEFAULT_SCRIPT_RATIO))
     // Note: smallCaps sizing is handled per-segment via smallcaps_segments()
+}
+
+/// The superscript rise Word falls back on with its own script size, per em.
+const DEFAULT_SCRIPT_RISE: f32 = 0.4;
+
+/// A font height at one size as Word's script placement counts it, in half
+/// points: whole device pixels (0.25pt) first, then halved with halves up.
+/// Calibri's 12pt ascent (45.7 px) is 23 and its 8pt one (30.5 px) 15, so
+/// the 8pt superscript of 12pt text has 4.0pt of room; Times New Roman's
+/// descents put its 12pt subscript 0.5pt down and its 13pt one 1.0.
+fn half_points(per_em: f32, size: f32) -> f32 {
+    let px = (per_em * size * 4.0).round();
+    ((px + 1.0) / 2.0).floor()
+}
+
+/// How far Word raises a superscript (positive) or lowers a subscript: the
+/// font's OS/2 offset in half points, and no further than keeps the smaller
+/// glyphs inside the box the run has at its full size (ascent with its
+/// external leading above, descent below). The surrounding text plays no
+/// part: an "x" of 8 to 36pt sits the same beside 10pt and 36pt text.
+/// Cambria (0.246) 12pt rises 3.0 and Palatino (0.273) 3.5 by their offsets;
+/// Times New Roman, Arial and Calibri (0.45 to 0.48) stop at the box, 4.0.
+/// With Word's own script size the rise is 0.4 or the box: Arial Black 36pt
+/// 14.5, Garamond (ascent 0.862) 12.5 (probes script_rise: 334 of 365 rises
+/// and 331 of 365 drops of 45 fonts at 8 to 36pt).
+// ponytail: East Asian faces (Yu Gothic, MS Gothic, Meiryo, Malgun Gothic)
+// and the drop under Word's own script size are not fitted; roadmap "Script rise".
+fn script_shift(run: &Run, entry: &FontEntry) -> f32 {
+    let size = run.font_size;
+    let script = effective_font_size(run, entry);
+    let font = font_script(entry, size);
+    let top = entry.plain_ascender_ratio.unwrap_or(1.0);
+    let ascent = top - entry.leading_ratio.unwrap_or(0.0);
+    let descent = entry.plain_line_h_ratio.map_or(0.25, |h| h - top);
+    let within = |room: f32, own: Option<f32>| {
+        own.map_or(room, |o| (o * size * 2.0).round().min(room)) / 2.0
+    };
+    match run.vertical_align {
+        VertAlign::Superscript => within(
+            half_points(top, size) - half_points(ascent, script),
+            Some(font.map_or(DEFAULT_SCRIPT_RISE, |f| f.rise)),
+        ),
+        VertAlign::Subscript => -within(
+            half_points(descent, size) - half_points(descent, script),
+            font.map(|f| f.drop),
+        ),
+        VertAlign::Baseline => 0.0,
+    }
 }
 
 /// The width of text on one line: a soft hyphen there shows nothing, and
@@ -1670,13 +1751,8 @@ fn punct_segments(word: &str, hint: bool) -> Vec<&str> {
     segs
 }
 
-fn vert_y_offset(run: &Run) -> f32 {
-    run.position
-        + match run.vertical_align {
-            VertAlign::Superscript => run.font_size * 0.35,
-            VertAlign::Subscript => -run.font_size * 0.14,
-            VertAlign::Baseline => 0.0,
-        }
+fn vert_y_offset(run: &Run, entry: &FontEntry) -> f32 {
+    run.position + script_shift(run, entry)
 }
 
 const DEFAULT_TAB_INTERVAL: f32 = 36.0; // 0.5 inches
@@ -2805,7 +2881,7 @@ pub(super) fn build_paragraph_lines(
             run,
             eff_fs,
             cs: run.char_spacing,
-            y_off: vert_y_offset(run),
+            y_off: vert_y_offset(run, entry),
         };
         let width = run_width(run, seen_fonts, &mut key_buf);
         let onward = || soft_pieces(&runs[run_idx + 1..], seen_fonts);
@@ -4463,7 +4539,7 @@ pub(super) fn build_tabbed_line(
                 run,
                 eff_fs,
                 cs: run.char_spacing,
-                y_off: vert_y_offset(run),
+                y_off: vert_y_offset(run, entry),
             };
             let width = run_width(run, seen_fonts, &mut key_buf);
             let mut words: std::collections::VecDeque<_> = line_words(text, &cjk).into();
@@ -5967,24 +6043,64 @@ mod tests {
         assert_eq!(lines(&left, 15), 3);
     }
 
+    /// An entry with a face's OS/2 script values and Word's line box, in
+    /// font units of a 2048 em: script size, superscript and subscript
+    /// offset, win ascent and descent, external leading.
+    fn script_entry(size: f32, up: f32, down: f32, asc: f32, desc: f32, lead: f32) -> FontEntry {
+        let em = 2048.0;
+        FontEntry {
+            superscript_ratio: Some(size / em),
+            subscript_ratio: Some(size / em),
+            script_offsets: Some((up / em, down / em)),
+            plain_ascender_ratio: Some((asc + lead) / em),
+            plain_line_h_ratio: Some((asc + desc + lead) / em),
+            leading_ratio: Some(lead / em),
+            ..FontEntry::stub()
+        }
+    }
+
+    fn times() -> FontEntry {
+        script_entry(1331.0, 928.0, 293.0, 1825.0, 443.0, 87.0)
+    }
+
     #[test]
     fn test_effective_font_size_superscript() {
         // Aptos (OS/2 0.600) 12pt superscripts are 7pt in Word, Times (0.650) 8pt.
-        let mut entry = FontEntry::stub();
-        entry.superscript_ratio = Some(0.6);
+        let aptos = script_entry(1229.0, 717.0, 154.0, 1923.0, 577.0, 0.0);
         let run = make_run(12.0, VertAlign::Superscript, false);
-        assert_eq!(effective_font_size(&run, &entry), 7.0);
-        entry.superscript_ratio = Some(0.65);
-        assert_eq!(effective_font_size(&run, &entry), 8.0);
+        assert_eq!(effective_font_size(&run, &aptos), 7.0);
+        assert_eq!(effective_font_size(&run, &times()), 8.0);
     }
 
     #[test]
     fn test_effective_font_size_subscript() {
         // 9.5pt at 0.650 is 6.175, Word draws 6.0.
-        let mut entry = FontEntry::stub();
-        entry.subscript_ratio = Some(0.65);
         let run = make_run(9.5, VertAlign::Subscript, false);
-        assert_eq!(effective_font_size(&run, &entry), 6.0);
+        assert_eq!(effective_font_size(&run, &times()), 6.0);
+    }
+
+    #[test]
+    fn a_font_whose_superscript_rises_under_a_quarter_gets_words_own_script() {
+        // Garamond (469 of 2048): Word's probe keeps the font's 0.65 at 11.5
+        // and 13pt (7.5 and 8.5pt scripts, 2.5 and 3.0 up) and takes its own
+        // 0.6 at 12 and 14pt (7.0 and 8.5pt, 4.5 up both).
+        let garamond = script_entry(1331.0, 469.0, 189.0, 1765.0, 539.0, 0.0);
+        let script = |size: f32| {
+            let run = make_run(size, VertAlign::Superscript, false);
+            (
+                effective_font_size(&run, &garamond),
+                vert_y_offset(&run, &garamond),
+            )
+        };
+        // 0.4 of 36pt is 14.5; Garamond's ascent leaves 12.5.
+        assert_eq!(script(36.0), (21.5, 12.5));
+        assert_eq!(script(11.5), (7.5, 2.5));
+        assert_eq!(script(13.0), (8.5, 3.0));
+        assert_eq!(script(12.0), (7.0, 4.5));
+        assert_eq!(script(14.0), (8.5, 4.5));
+        // A face without OS/2 values has nothing to keep.
+        let run = make_run(10.0, VertAlign::Subscript, false);
+        assert_eq!(effective_font_size(&run, &FontEntry::stub()), 6.0);
     }
 
     #[test]
@@ -6110,28 +6226,46 @@ mod tests {
     #[test]
     fn test_vert_y_offset_baseline() {
         let run = make_run(12.0, VertAlign::Baseline, false);
-        assert_eq!(vert_y_offset(&run), 0.0);
+        assert_eq!(vert_y_offset(&run, &times()), 0.0);
     }
 
     #[test]
-    fn test_vert_y_offset_superscript() {
-        let run = make_run(12.0, VertAlign::Superscript, false);
-        let expected = 12.0 * 0.35; // 4.2
-        assert!((vert_y_offset(&run) - expected).abs() < 0.01);
+    fn a_script_moves_by_the_fonts_offset_in_half_points() {
+        // Cambria (503 and 156 of 2048): 11pt rises 2.5 (2.70), 14pt 3.5
+        // (3.44) and 36pt 9.0; 24pt drops 2.0 (1.83) in Word's probe.
+        let cambria = script_entry(1331.0, 503.0, 156.0, 1946.0, 455.0, 0.0);
+        let shift = |size: f32, align| vert_y_offset(&make_run(size, align, false), &cambria);
+        assert_eq!(shift(11.0, VertAlign::Superscript), 2.5);
+        assert_eq!(shift(14.0, VertAlign::Superscript), 3.5);
+        assert_eq!(shift(36.0, VertAlign::Superscript), 9.0);
+        assert_eq!(shift(24.0, VertAlign::Subscript), -2.0);
     }
 
     #[test]
-    fn test_vert_y_offset_subscript() {
-        let run = make_run(12.0, VertAlign::Subscript, false);
-        let expected = -12.0 * 0.14; // -1.68
-        assert!((vert_y_offset(&run) - expected).abs() < 0.01);
+    fn a_script_stays_inside_its_runs_full_size_box() {
+        // Times New Roman asks for 0.453 up and 0.143 down; Word's probe has
+        // 12pt 4.0 up, 11pt 4.0, 10pt 3.5, 24pt 8.5 up and 2.0 down.
+        let shift = |size: f32, align| vert_y_offset(&make_run(size, align, false), &times());
+        assert_eq!(shift(12.0, VertAlign::Superscript), 4.0);
+        assert_eq!(shift(11.0, VertAlign::Superscript), 4.0);
+        assert_eq!(shift(10.0, VertAlign::Superscript), 3.5);
+        assert_eq!(shift(24.0, VertAlign::Superscript), 8.5);
+        assert_eq!(shift(24.0, VertAlign::Subscript), -2.0);
+        // Whole pixels first: 12pt drops 0.5, 13pt 1.0.
+        assert_eq!(shift(12.0, VertAlign::Subscript), -0.5);
+        assert_eq!(shift(13.0, VertAlign::Subscript), -1.0);
+        // Calibri: 11pt 3.5, 12pt 4.0, 20pt 6.5 where 0.35 of the size says 7.0.
+        let calibri = script_entry(1331.0, 976.0, 286.0, 1950.0, 550.0, 0.0);
+        let rise =
+            |size: f32| vert_y_offset(&make_run(size, VertAlign::Superscript, false), &calibri);
+        assert_eq!((rise(11.0), rise(12.0), rise(20.0)), (3.5, 4.0, 6.5));
     }
 
     #[test]
     fn test_vert_y_offset_adds_position() {
         let mut run = make_run(12.0, VertAlign::Superscript, false);
         run.position = -3.0;
-        assert!((vert_y_offset(&run) - (12.0 * 0.35 - 3.0)).abs() < 0.01);
+        assert_eq!(vert_y_offset(&run, &times()), 1.0);
     }
 
     #[test]

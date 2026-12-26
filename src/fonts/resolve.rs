@@ -853,6 +853,7 @@ pub(crate) fn register_font(
             grid_baseline_shift: Some(r.metrics.grid_baseline_shift),
             superscript_ratio: r.metrics.superscript_ratio,
             subscript_ratio: r.metrics.subscript_ratio,
+            script_offsets: r.metrics.script_offsets,
             underline: r.metrics.underline,
             strikeout: r.metrics.strikeout,
             east_asian: r.metrics.east_asian,

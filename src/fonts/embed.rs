@@ -490,6 +490,10 @@ pub(super) fn embed_truetype(
             .subscript_metrics()
             .map(|m| m.y_size as f32 / units)
             .filter(|r| *r > 0.0),
+        script_offsets: face
+            .superscript_metrics()
+            .zip(face.subscript_metrics())
+            .map(|(up, down)| (up.y_offset as f32 / units, down.y_offset as f32 / units)),
         underline: face
             .underline_metrics()
             .map(|m| {

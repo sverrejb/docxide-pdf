@@ -45,6 +45,8 @@ pub(crate) struct FontMetrics {
     /// OS/2 ySuperscriptYSize / ySubscriptYSize per em (`pdf::layout::effective_font_size`).
     pub(crate) superscript_ratio: Option<f32>,
     pub(crate) subscript_ratio: Option<f32>,
+    /// See `FontEntry::script_offsets`.
+    pub(crate) script_offsets: Option<(f32, f32)>,
     /// post underlinePosition (below the baseline), underlineThickness and the
     /// descent the underline stays inside, per em.
     pub(crate) underline: Option<(f32, f32, f32)>,
@@ -133,6 +135,9 @@ pub(crate) struct FontEntry {
     /// lowered runs (`pdf::layout::effective_font_size`).
     pub(crate) superscript_ratio: Option<f32>,
     pub(crate) subscript_ratio: Option<f32>,
+    /// OS/2 ySuperscriptYOffset (up) and ySubscriptYOffset (down) per em, how
+    /// far the font asks its scripts to move (`pdf::layout::script_shift`).
+    pub(crate) script_offsets: Option<(f32, f32)>,
     /// post underlinePosition (below the baseline), underlineThickness and the
     /// descent the underline stays inside, per em.
     pub(crate) underline: Option<(f32, f32, f32)>,
@@ -229,6 +234,7 @@ impl FontEntry {
             grid_baseline_shift: None,
             superscript_ratio: None,
             subscript_ratio: None,
+            script_offsets: None,
             underline: None,
             strikeout: None,
             east_asian: false,
