@@ -321,8 +321,10 @@ enum Class {
     Open,
     Close,
     Punct,
-    /// A space typed in a math run: it is the spacing, nothing is added
-    /// beside it (Word's ", " zone is a comma and a 0.22em space).
+    /// A space typed in a math run: its width and nothing else. The atoms
+    /// around it are spaced as if it were not there (Word's ", " zone is a
+    /// comma and a 0.22em space; "11 ≠ -2" has a thick space and the typed
+    /// one on both sides of ≠).
     Space,
     /// A stacked fraction: a thin space from its ordinary neighbours.
     Inner,
@@ -600,11 +602,23 @@ impl<'a> Ctx<'a> {
 
     /// Where each atom of a row goes, with TeX's spacing, and the row's width.
     fn place(&self, atoms: &mut [B], st: St) -> (Vec<f32>, f32) {
+        // A typed space is width only: the atoms either side of it are
+        // classed and spaced as neighbours (Word's "= -2" has a unary minus
+        // a thick space and the space after the =, "2 ∙3" a medium space
+        // and the space before the dot).
+        let before = |atoms: &[B], i: usize| {
+            let p = atoms[..i].iter().rfind(|a| a.last != Class::Space)?;
+            Some(p.last)
+        };
+        let after = |atoms: &[B], i: usize| {
+            let n = atoms[i + 1..].iter().find(|a| a.first != Class::Space)?;
+            Some(n.first)
+        };
         // TeX rule: a binary operator with nothing to operate on is ordinary.
         for i in 0..atoms.len() {
             if atoms[i].first == Class::Bin {
-                let prev = i.checked_sub(1).map(|p| atoms[p].last);
-                let next = atoms.get(i + 1).map(|n| n.first);
+                let prev = before(atoms, i);
+                let next = after(atoms, i);
                 let unary = matches!(
                     prev,
                     None | Some(Class::Bin | Class::Op | Class::Rel | Class::Open | Class::Punct)
@@ -624,7 +638,11 @@ impl<'a> Ctx<'a> {
         for (i, a) in atoms.iter().enumerate() {
             let mut x = w;
             if let Some(p) = i.checked_sub(1).map(|p| &atoms[p]) {
-                x += space(p.last, a.first, st) * em / 18.0;
+                if a.first != Class::Space
+                    && let Some(left) = before(atoms, i)
+                {
+                    x += space(left, a.first, st) * em / 18.0;
+                }
                 // An italic glyph keeps its italic correction before an
                 // upright atom unless that is an ordinary character: 𝑎1, 𝑏c
                 // and 𝑣 if set tight, 𝑥+, 𝑏), 𝜋√ and 𝑥𝑦² apart (probes
@@ -1686,7 +1704,6 @@ fn space(left: Class, right: Class, st: St) -> f32 {
     use Class::*;
     let script = st.script_level() > 0;
     let (n, script_too) = match (left, right) {
-        (Space, _) | (_, Space) => (0.0, true),
         (Ord, Op) | (Op, Ord) | (Op, Op) | (Close, Op) => (3.0, true),
         (Ord | Op | Close | Inner, Bin) | (Bin, Ord | Op | Open | Inner) => (4.0, false),
         (Ord | Op | Close | Inner, Rel) | (Rel, Ord | Op | Open | Inner) => (5.0, false),

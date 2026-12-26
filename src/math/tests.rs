@@ -595,3 +595,26 @@ fn a_typed_summation_sign_is_an_ordinary_character() {
     assert!((g[1].1 - g[0].1 - 7.0).abs() < 0.3, "{g:?}");
     assert!((g[2].1 - g[1].1 - 8.50).abs() < 0.05, "{g:?}");
 }
+
+#[test]
+fn typed_spaces_add_to_the_operator_spacing() {
+    // polish_equation_systems_lesson at 14pt, one run "2 ∙3+5= -2": Word's
+    // dot is 6.25pt after the 2 (the 3.08pt space and a medium 3.11) and
+    // 3.04 before the 3; the minus is 7.07 after the = (space and a thick
+    // 3.89) and unary, the 2 right at its advance.
+    let b = layout_at(vec![run("2 ∙3+5= -2")], true, 14.0);
+    let g: Vec<_> = glyphs(&b).into_iter().filter(|g| g.0 != ' ').collect();
+    let data = cambria_math();
+    let font = MathFont::new(&data, 1).unwrap();
+    let adv = |c: char| font.metrics(font.glyph(c, 0), 14.0).0;
+    let gap = |i: usize| g[i + 1].1 - g[i].1 - adv(g[i].0);
+    assert_eq!((g[1].0, g[6].0), ('∙', '−'));
+    assert!((gap(0) - 6.19).abs() < 0.05, "before the dot {}", gap(0));
+    assert!((gap(1) - 3.11).abs() < 0.05, "after the dot {}", gap(1));
+    assert!((gap(5) - 6.97).abs() < 0.05, "after = {}", gap(5));
+    assert!(gap(6).abs() < 0.01, "unary minus {}", gap(6));
+    // A space with nothing after it stays alone: ", " is comma and space.
+    let b = layout_at(vec![run(", ")], true, 14.0);
+    let w = b.width;
+    assert!((w - adv(',') - adv(' ')).abs() < 0.01, "{w}");
+}
