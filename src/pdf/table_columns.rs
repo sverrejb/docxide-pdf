@@ -138,6 +138,7 @@ fn fixed_layout_columns(table: &Table, table_w: Option<f32>) -> Vec<f32> {
 // by content (a 150:425 grid came out 200:350).
 pub(super) fn apply_pct_width(
     table: &Table,
+    fonts: &HashMap<String, FontEntry>,
     widths: &mut [f32],
     available_w: f32,
     compat_mode: u32,
@@ -149,6 +150,20 @@ pub(super) fn apply_pct_width(
     let total: f32 = widths.iter().sum();
     if total <= 0.0 || target <= 0.0 {
         return;
+    }
+    // Columns sized from their content alone and too wide for the share are
+    // squeezed into the share itself, not into the text width and then
+    // scaled: autofit-pct-unsized-overflow's second column rule is 612
+    // pixels from the first in Word, where 153.06pt puts it squeezed at
+    // its 469pt; the scaled 153.16pt is a pixel on.
+    if table.grid_inferred && table.cells_unsized && !table.fixed_layout {
+        let cm = &table.cell_margins;
+        let (minw, mut maxw) = content_bounds(table, fonts, cm, &autofit_min_widths(table, fonts));
+        if maxw.iter().sum::<f32>() > target && maxw.len() == widths.len() {
+            squeeze_to_width(&mut maxw, &minw, target);
+            widths.copy_from_slice(&maxw);
+            return;
+        }
     }
     let scale = target / total;
     let keeps_grid = || {
@@ -782,9 +797,8 @@ pub(super) fn auto_fit_columns(
     // (issue #201, Word probes 2026-12-18, columns within 1pt), in its host
     // cell for a nested one (probes 2026-12-21: a wrapping nested table
     // fills the cell, its outer border edges inside it).
-    // ponytail: a percentage is squeezed at the text width; apply_pct_width
-    // then scales to the pre-compat-15 basis that adds the edge margins
-    // (within 0.5pt of Word's probes, closer than squeezing at that basis).
+    // A percentage is squeezed at the text width here and again at its own
+    // basis in `apply_pct_width`, which knows the compatibility mode.
     let content_target = match table.width_pct {
         Some(pct) => fill_width.map(|w| w * pct.min(1.0)),
         None => room.or(cell_room).filter(|_| table.auto_width),
@@ -1254,12 +1268,40 @@ mod tests {
         };
         let fonts = HashMap::from([("TestFont".into(), FontEntry::stub())]);
         let mut widths = auto_fit_columns(table, &fonts, None, Some(468.0), 0.0);
-        apply_pct_width(table, &mut widths, 468.0, 15);
+        apply_pct_width(table, &fonts, &mut widths, 468.0, 15);
         // Issue #189: the one-letter column stays narrow instead of half the table.
         assert!(
             widths[0] < 40.0 && (widths.iter().sum::<f32>() - 468.0).abs() < 0.01,
             "{widths:?}"
         );
+    }
+
+    #[test]
+    fn a_content_sized_pct_table_is_squeezed_at_its_own_width() {
+        let cell = |text: &str| {
+            format!(
+                r#"<w:tc><w:p><w:r><w:rPr><w:rFonts w:ascii="TestFont" w:hAnsi="TestFont"/><w:sz w:val="20"/></w:rPr><w:t>{text}</w:t></w:r></w:p></w:tc>"#
+            )
+        };
+        let xml = format!(
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblW w:type="pct" w:w="5000"/><w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol/><w:gridCol/></w:tblGrid><w:tr>{}{}</w:tr></w:tbl><w:sectPr/></w:body></w:document>"#,
+            cell("abc defgh"),
+            cell(&"several words of a sentence ".repeat(8)),
+        );
+        let doc = crate::docx::parse_document_xml(&xml);
+        let Block::Table(table) = &doc.sections[0].blocks[0] else {
+            panic!("table");
+        };
+        let fonts = HashMap::from([("TestFont".into(), FontEntry::stub())]);
+        let mut widths = auto_fit_columns(table, &fonts, None, Some(468.0), 0.0);
+        let scaled = widths[0] * 478.0 / 468.0;
+        // Before compat 15 a 100% table is the text width and both 5pt margins.
+        apply_pct_width(table, &fonts, &mut widths, 468.0, 14);
+        let mins = autofit_min_widths(table, &fonts);
+        let (minw, mut want) = content_bounds(table, &fonts, &table.cell_margins, &mins);
+        squeeze_to_width(&mut want, &minw, 478.0);
+        assert_eq!(widths, want);
+        assert!((widths[0] - scaled).abs() > 0.05, "{widths:?} {scaled}");
     }
 
     #[test]

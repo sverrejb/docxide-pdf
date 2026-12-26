@@ -874,7 +874,7 @@ fn first_row_height(table: &crate::model::Table, ctx: &RenderContext, col_w: f32
             table.autofit_overhang(ctx.compat_mode),
         )
     };
-    table_columns::apply_pct_width(table, &mut col_widths, col_w, ctx.compat_mode);
+    table_columns::apply_pct_width(table, ctx.fonts, &mut col_widths, col_w, ctx.compat_mode);
     table_layout::compute_row_layouts(table, &col_widths, ctx, None)
         .first()
         .map_or(0.0, |r| r.height)

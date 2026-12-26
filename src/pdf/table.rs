@@ -1909,7 +1909,7 @@ pub(super) fn resolved_col_widths(
             table.autofit_overhang(ctx.compat_mode),
         )
     };
-    apply_pct_width(table, &mut col_widths, fit_w, ctx.compat_mode);
+    apply_pct_width(table, ctx.fonts, &mut col_widths, fit_w, ctx.compat_mode);
     col_widths
 }
 
@@ -2749,7 +2749,13 @@ pub(super) fn hf_col_widths(table: &Table, ctx: &RenderContext, content_w: f32) 
         Some(content_w),
         table.autofit_overhang(ctx.compat_mode),
     );
-    apply_pct_width(table, &mut col_widths, content_w, ctx.compat_mode);
+    apply_pct_width(
+        table,
+        ctx.fonts,
+        &mut col_widths,
+        content_w,
+        ctx.compat_mode,
+    );
     col_widths
 }
 
@@ -2885,7 +2891,7 @@ impl<'t> TextboxTable<'t> {
             }
             widths
         };
-        apply_pct_width(table, &mut col_widths, area_w, ctx.compat_mode);
+        apply_pct_width(table, ctx.fonts, &mut col_widths, area_w, ctx.compat_mode);
         let rows = compute_row_layouts(table, &col_widths, ctx, hf_sub);
         Self {
             table,
