@@ -1073,13 +1073,23 @@ pub(super) fn auto_fit_columns(
     let mut extra_needed: f32 = 0.0;
     for i in (0..ncols).filter(|_| !pct_shares) {
         if min_widths[i] > widths[i] {
-            extra_needed += min_widths[i] - widths[i];
-            widths[i] = min_widths[i];
+            // Word's widths are whole twips: the next one up holds the word.
+            let min = (min_widths[i] * 20.0 - 1e-3).ceil() / 20.0;
+            extra_needed += min - widths[i];
+            widths[i] = min;
         }
     }
     // A widened column sits at its floor, so it has no room to give.
     let slack_floor = if extra_needed > 0.0 {
+        // An empty cell's room is measured above its margins, as a squeezed
+        // table's is: autofit-saved-grid-absolute-plain-address's 174 twips
+        // come 106 and 68 from a column of "Public left" and an empty one,
+        // not 102 and 72.
+        let margins = table.cell_margins.left + table.cell_margins.right;
         squeeze_floor_widths(table, fonts, &min_widths)
+            .into_iter()
+            .map(|floor| floor.max(margins))
+            .collect()
     } else {
         Vec::new()
     };
@@ -1328,6 +1338,38 @@ mod tests {
         close(fit(200.0), [81.0, 50.0]);
         // 10.2pt short of room (131 − 120.8): the other column gives it up.
         close(fit(110.0), [81.0, 39.8]);
+    }
+
+    #[test]
+    fn an_empty_column_gives_up_room_above_its_margins() {
+        // As autofit-saved-grid-absolute-plain-address: the middle column
+        // grows 40pt for its word, taken from a column with 75pt above its
+        // longest word and an empty one with 90pt above its 5pt margins.
+        let cell = |w: u32, text: &str| {
+            format!(
+                r#"<w:tc><w:tcPr><w:tcW w:w="{w}" w:type="dxa"/></w:tcPr><w:p><w:r><w:rPr><w:rFonts w:ascii="TestFont" w:hAnsi="TestFont"/><w:sz w:val="20"/></w:rPr><w:t>{text}</w:t></w:r></w:p></w:tc>"#
+            )
+        };
+        let xml = format!(
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="5000"/><w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="1000"/><w:gridCol w:w="2000"/></w:tblGrid><w:tr>{}{}<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:sectPr/></w:body></w:document>"#,
+            cell(2000, "abc def"),
+            cell(1000, "abcdefghijklmnop"),
+        );
+        let doc = crate::docx::parse_document_xml(&xml);
+        let Block::Table(table) = &doc.sections[0].blocks[0] else {
+            panic!("table");
+        };
+        let fonts = HashMap::from([("TestFont".into(), FontEntry::stub())]);
+        let got = auto_fit_columns(table, &fonts, None, None, 10.0);
+        let want = [
+            100.0 - 40.0 * 75.0 / 165.0,
+            90.0,
+            100.0 - 40.0 * 90.0 / 165.0,
+        ];
+        assert!(
+            got.iter().zip(want).all(|(g, w)| (g - w).abs() < 0.01),
+            "{got:?}"
+        );
     }
 
     #[test]
