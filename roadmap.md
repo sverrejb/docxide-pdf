@@ -1363,8 +1363,6 @@ Backlog:
     Blackletter, with no fontTable entry in the probe, in Calibri with the
     hhea box. We keep the win box for every such fallback.
     brazilian_logistics_study gains 38 exact baselines with hhea there.
-  - USE_TYPO faces with a line gap have it above the ascent too (Gabriola
-    36pt: baseline 49.75pt under the top, ours 25pt higher; Grandview 7pt).
   - Local builds that differ from the ones Word embeds, so lines stay off
     whatever the rule: Sylfaen (ours hhea 2062/635/0, Word's 1510/576/611),
     Elephant, Bell MT, Mongolian Baiti, Goudy Old Style, Latha, Tunga,

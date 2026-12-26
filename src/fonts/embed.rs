@@ -1204,20 +1204,29 @@ fn hhea_or_win_box(
     }
 }
 
+/// A line's height and its baseline's depth under the line top, per em, of a
+/// box of ascent, descent (negative) and leading. Word counts the leading in
+/// both, above the ascent, also for a face that asks for its sTypo metrics:
+/// Gabriola 36pt (2800/-1296/2867 of 4096) has its first baseline 49.75pt
+/// under the top, Grandview (1626/-422/410 of 2048) 35.75pt.
+fn line_ratios((asc, desc, gap): (i16, i16, i16), units: f32) -> (f32, f32) {
+    let (asc, desc, gap) = (asc as f32, desc as f32, gap as f32);
+    ((asc - desc + gap) / units, (asc + gap) / units)
+}
+
 /// Returns (line_h_ratio, ascender_ratio) by the Latin rules.
 fn plain_line_metrics(face: &Face, units: f32, win_box: bool) -> (f32, f32) {
     if let Some(os2) = face.tables().os2 {
-        if os2.use_typographic_metrics() {
-            let t_asc = os2.typographic_ascender() as f32;
-            let t_desc = os2.typographic_descender() as f32;
-            let t_gap = os2.typographic_line_gap() as f32;
-            return ((t_asc - t_desc + t_gap) / units, t_asc / units);
-        }
-        // Word counts the leading in both the line spacing and the baseline
-        // position (the ascent's offset from the slot top).
-        let (asc, desc, gap) = latin_box(face, os2, win_box);
-        let (asc, desc, gap) = (asc as f32, desc as f32, gap as f32);
-        return ((asc - desc + gap) / units, (asc + gap) / units);
+        let line_box = if os2.use_typographic_metrics() {
+            (
+                os2.typographic_ascender(),
+                os2.typographic_descender(),
+                os2.typographic_line_gap(),
+            )
+        } else {
+            latin_box(face, os2, win_box)
+        };
+        return line_ratios(line_box, units);
     }
 
     let line_gap = face.line_gap() as f32;
@@ -1249,6 +1258,13 @@ mod tests {
         // build has 1900/-432 in both boxes and no gap.
         let lucida = hhea_or_win_box((1980, -432, 0), (1900, -432), (1549, -420, 137));
         assert_eq!(lucida, (1900, -432, 0));
+    }
+
+    #[test]
+    fn the_leading_of_a_typo_face_is_above_its_ascent() {
+        let (line, baseline) = line_ratios((2800, -1296, 2867), 4096.0);
+        assert!((baseline * 36.0 - 49.8).abs() < 0.05, "{baseline}");
+        assert!((line * 36.0 - 61.2).abs() < 0.05, "{line}");
     }
 
     fn embed_hyphens(data: &[u8], chars: &str) -> (FontMetrics, String) {
