@@ -584,3 +584,14 @@ fn small_frac_keeps_the_outer_display_fraction() {
     let g = glyphs(&layout_at(nested, true, 12.0));
     assert_eq!(g[0].3, 12.0);
 }
+
+#[test]
+fn a_typed_summation_sign_is_an_ordinary_character() {
+    // leadership_employee_performance_study: "n∑xy" in one run. Word puts ∑
+    // 6.75–7.25pt after 𝑛 (advance 6.89; three readings on the 0.25pt grid)
+    // and 𝑥 at ∑'s advance, 8.50pt on: no operator space either side.
+    let g = glyphs(&layout_at(vec![run("n∑xy")], true, 12.0));
+    assert_eq!(g[1].0, '∑');
+    assert!((g[1].1 - g[0].1 - 7.0).abs() < 0.3, "{g:?}");
+    assert!((g[2].1 - g[1].1 - 8.50).abs() < 0.05, "{g:?}");
+}

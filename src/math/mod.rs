@@ -1754,8 +1754,8 @@ fn class_of(ch: char) -> Class {
         '(' | '[' | '{' | '⟨' | '⌈' | '⌊' | '⟦' | '〈' => Class::Open,
         ')' | ']' | '}' | '⟩' | '⌉' | '⌋' | '⟧' | '〉' | '!' => Class::Close,
         ',' | ';' => Class::Punct,
-        '∑' | '∏' | '∐' | '∫' | '∬' | '∭' | '∮' | '∯' | '∰' | '⋂' | '⋃' | '⋀' | '⋁' | '⨀' | '⨁'
-        | '⨂' | '⨄' | '⨆' => Class::Op,
+        // A large operator typed into a run is an ordinary character: only
+        // an m:nary is spaced as an operator (Word sets 𝑛∑𝑥 and (∑𝑥) tight).
         _ => Class::Ord,
     }
 }
