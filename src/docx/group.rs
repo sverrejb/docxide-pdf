@@ -560,7 +560,12 @@ fn walk_vml_group<R: Read + Seek>(
         for child in node.children().filter(|n| n.is_element()) {
             walk_vml_group(child, t, base, depth + 1, ctx, out);
         }
-    } else if node.has_tag_name((VML_NS, "shape")) || node.has_tag_name((VML_NS, "rect")) {
+    } else if node.tag_name().namespace() == Some(VML_NS)
+        && matches!(
+            node.tag_name().name(),
+            "shape" | "rect" | "oval" | "roundrect"
+        )
+    {
         let (x, y) = parent.apply(x, y);
         let (w, h) = parent.scale(w, h);
         if let Some(mut conn) = parse_vml_line(node) {
@@ -587,6 +592,7 @@ fn walk_vml_group<R: Read + Seek>(
             .flatten()
             .filter(|tb| !tb.paragraphs.is_empty())
             .or_else(|| vml_path_shape(node))
+            .or_else(|| vml_element_shape(node))
         {
             out.push(RunDrawingResult::TextBox(group_textbox(
                 shape,
@@ -633,6 +639,62 @@ fn vml_path_shape(node: roxmltree::Node) -> Option<Textbox> {
     })
 }
 
+/// A `v:rect`, `v:oval` or `v:roundrect` group member without text or a
+/// path: the element's own geometry with VML's defaults, a white fill and a
+/// black 0.75pt outline, unless written off. toporec_death_register_2014
+/// covers the "VZOR 22" of its background picture with an unstroked `v:oval`
+/// that names no fill colour: Word's PDF fills a white ellipse right after
+/// the picture.
+fn vml_element_shape(node: roxmltree::Node) -> Option<Textbox> {
+    let (preset, adjustments) = match node.tag_name().name() {
+        "rect" => ("rect", Vec::new()),
+        "oval" => ("ellipse", Vec::new()),
+        "roundrect" => (
+            "roundRect",
+            vec![("adj".to_string(), vml_arcsize(node.attribute("arcsize")))],
+        ),
+        _ => return None,
+    };
+    let fill = super::vml_shape::parse_vml_textbox_fill(node);
+    let stroked = !vml_off(node.attribute("stroked"));
+    if fill.is_none() && !stroked {
+        return None;
+    }
+    let (stroke_color, stroke_width) = super::vml_shape::vml_stroke(node);
+    Some(Textbox {
+        shape_type: crate::model::ShapeGeometry {
+            preset: Some(preset.to_string()),
+            adjustments,
+            custom: None,
+        },
+        fill,
+        stroke_color: stroked.then_some(stroke_color),
+        stroke_width: if stroked { stroke_width } else { 0.0 },
+        stroke_compound: super::vml_shape::vml_compound(node),
+        ..Textbox::default()
+    })
+}
+
+/// `v:roundrect@arcsize` as a roundRect `adj`: the corner radius as a share
+/// of half the shorter side (a fraction, a percentage or 16.16 fixed point
+/// with an `f` suffix; 0.2 when absent), where `adj` counts 100000ths of
+/// the whole shorter side.
+fn vml_arcsize(value: Option<&str>) -> i64 {
+    let share = value
+        .map(str::trim)
+        .and_then(|v| {
+            if let Some(fixed) = v.strip_suffix('f') {
+                fixed.parse::<f32>().ok().map(|f| f / 65536.0)
+            } else if let Some(pct) = v.strip_suffix('%') {
+                pct.parse::<f32>().ok().map(|p| p / 100.0)
+            } else {
+                v.parse::<f32>().ok()
+            }
+        })
+        .unwrap_or(0.2);
+    (share.clamp(0.0, 1.0) * 50_000.0).round() as i64
+}
+
 fn pair(value: &str) -> Option<(f32, f32)> {
     let (x, y) = value.split_once(',')?;
     Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
@@ -641,6 +703,47 @@ fn pair(value: &str) -> Option<(f32, f32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vml_element_shapes_take_vml_defaults() {
+        let shape = |xml: &str| {
+            let xml = format!(r#"<v:group xmlns:v="{VML_NS}">{xml}</v:group>"#);
+            let doc = roxmltree::Document::parse(&xml).unwrap();
+            vml_element_shape(doc.root_element().first_element_child().unwrap())
+        };
+        // toporec's oval: no fill colour, stroke off.
+        let oval =
+            shape(r#"<v:oval style="left:6278;top:5220;width:4860;height:1440" stroked="f"/>"#)
+                .unwrap();
+        assert_eq!(oval.shape_type.preset.as_deref(), Some("ellipse"));
+        assert!(matches!(
+            oval.fill,
+            Some(crate::model::ShapeFill::Solid([255, 255, 255]))
+        ));
+        assert_eq!((oval.stroke_color, oval.stroke_width), (None, 0.0));
+        let rect = shape(r#"<v:rect fillcolor="red"/>"#).unwrap();
+        assert!(matches!(
+            rect.fill,
+            Some(crate::model::ShapeFill::Solid([255, 0, 0]))
+        ));
+        assert_eq!(
+            (rect.stroke_color, rect.stroke_width),
+            (Some([0, 0, 0]), 0.75)
+        );
+        // Neither filled nor stroked: nothing to draw.
+        assert!(shape(r#"<v:rect filled="f" stroked="f"/>"#).is_none());
+        assert!(shape(r#"<v:line/>"#).is_none());
+        let round = shape(r#"<v:roundrect arcsize="0.5"/>"#).unwrap();
+        assert_eq!(round.shape_type.adjustments, [("adj".to_string(), 25_000)]);
+    }
+
+    #[test]
+    fn vml_arcsize_is_a_share_of_half_the_shorter_side() {
+        assert_eq!(vml_arcsize(None), 10_000);
+        assert_eq!(vml_arcsize(Some("10923f")), 8_334);
+        assert_eq!(vml_arcsize(Some("50%")), 25_000);
+        assert_eq!(vml_arcsize(Some("1")), 50_000);
+    }
 
     fn xfrm(off: (f32, f32), ext: (f32, f32), ch_off: (f32, f32), ch_ext: (f32, f32)) -> Xfrm {
         Xfrm {

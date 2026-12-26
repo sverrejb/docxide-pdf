@@ -217,7 +217,7 @@ fn parse_vml_geometry_shape(shape: roxmltree::Node) -> Option<Textbox> {
 }
 
 /// VML textboxes have an opaque white solid fill unless explicitly disabled.
-fn parse_vml_textbox_fill(shape: roxmltree::Node) -> Option<ShapeFill> {
+pub(super) fn parse_vml_textbox_fill(shape: roxmltree::Node) -> Option<ShapeFill> {
     let fill = shape.children().find(|n| n.has_tag_name((VML_NS, "fill")));
     if vml_off(shape.attribute("filled")) || fill.is_some_and(|n| vml_off(n.attribute("on"))) {
         return None;
