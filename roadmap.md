@@ -211,9 +211,9 @@ page; median 98.5 over 401 documents, 22 below 90):**
   dash's width, as `FontEntry::space_advances_1000` already does inside a
   blank form field (en-space probes 2026-12-18: Tahoma "a" + 4 en spaces + "b"
   puts "b" 8pt further right at 24pt).
-- taiwan_image_exhibition_product_form (76.4), slovak_bidder_declaration_annex
-  (80.2), dreher_student_achievement_awards (85.9; uses Segoe UI 5.0.62, we
-  have the 5.67 cloud build, vertical metrics equal): not triaged.
+- slovak_bidder_declaration_annex (89.5), dreher_student_achievement_awards
+  (85.9; uses Segoe UI 5.0.62, we have the 5.67 cloud build, vertical metrics
+  equal): not triaged.
 - "Times New Roman CE" draws as Calibri at any charset and "Times New
   RomanZqx" as Times while "Times New Roman Zqx" falls back (code-page probes,
   `windows_core_family`); unmodelled.
@@ -222,11 +222,6 @@ page; median 98.5 over 401 documents, 22 below 90):**
 - compat-14 `compressPunctuation` past the marks: once each mark has given
   0.5 em, the autoSpaceDE gap before the pulled Latin word shrinks from
   0.25 em to about 0.16 em (SimSun/YaHei/KaiTi 9–16pt probes); not modelled.
-- chinese_student_union_nomination_form (50.6): its first-row cell text
-  (14pt YaHei for FangSong_GB2312, at-least 0 spacing, docGrid lines,
-  vAlign center in a 38.2pt row) sits 1.74pt below Word's, exactly half of
-  the 3.5pt its old one-em baseline was above: the even-split baseline is
-  right, our line is ~3.5pt taller than Word's.
 - Body-level compat-14 floating tables wrap text at grid + rightFromText
   (`floating_table_band`), without the last cell's right margin that nested
   floats include; unprobed.
@@ -259,10 +254,9 @@ by ≥3pp J (120 on 2026-11-07), ours vs the best engine:
   czech_village_budget_commentary 62.1,
   romanian_candidate_declaration_form_f2 65.5, centered-list-marker 72.0.
 - 4–8pp: case63 52.6, case37 23.2 (skipped, see below), case121/122 65.0,
-  seq-fields 78.1, nested-percent-2500-* 89.8, case151 58.3,
-  numeric-suffix-final-five /
-  -short-final / -split-final 48–49, nested-percent-5000-*
-  93.9, displaced-anchor-narrow-compat12-overlap0-* 85.0.
+  seq-fields 78.1, case151 58.3, numeric-suffix-final-five /
+  -short-final / -split-final 48–49,
+  displaced-anchor-narrow-compat12-overlap0-* 85.0.
 - 3pp: vml-group-picture-washout 96.8, case59 93.1.
 
 **Benchmark run 2026-12 (issue #188):** handover with per-document evidence in
@@ -402,7 +396,7 @@ Leads from the 2026-11-07/08 triage round, still open:
   right of Word's (rules present, not missing).
 - Not worth chasing: sparse probe fixtures whose text is within 0.5pt and
   whose gap is 1–2px (picture-mark-leading-*,
-  nested-percent-*, dutch_council_member_resignation).
+  dutch_council_member_resignation).
 
 **torture_test** (two-page fixture built from features absent from `src/`,
 kit with generator in `tests/output/torture_test/`, Word online reference).
@@ -768,11 +762,8 @@ Open queue from the large-corpus and focus-fixture rounds:
   min content plus a share, we keep the tcW (`clean/d7fdee1f87`,
   `clean/7546c69e4c`); `tcW` disagreeing with `tblGrid`: Word follows the
   grid (`clean/03aa687c07`).
-- A nested table sits half its left outer border right of ours and draws its
-  outer borders inside its edges, in compat 14 and 15
-  (autofit-nested-unsized-columns and its -compat14 sibling, every variant
-  incl. the content-fitted C: 0.5pt borders +0.25pt, a 3pt one +1.5pt;
-  column widths already match).
+- autofit-nested-unsized-columns: three of its 55 nested rules are still a
+  pixel right of Word's.
 - Compat 14: a top-level table whose style sets only cell margins (no
   tblInd) is not outdented by its left margin in Word; we hang it 5.5pt into
   the margin (autofit-nested-unsized-columns-compat14 case S). Probe a style
@@ -789,11 +780,21 @@ Open queue from the large-corpus and focus-fixture rounds:
   an old +0.5pt/row fudge used to hide part of it.
 - **Text matrices Word starts inside a run** (2026-12-25): `tools/glyph_x_diff.py`
   has 88.0% of starts exact (76% past 450pt), mean glyph distance 0.018pt. Open:
-  - The 256/512-character writer pieces count again from the first full line
-    below a float (paragraph-offset-frame-immediate-long: Word splits at
-    165 + 256, ours at 256; case40 the same with 512). Whether a page or column
-    break restarts it too is unprobed. Needs each chunk's offset in its run at
-    layout time (`break_into_writer_pieces` works on the parsed run).
+  - The 256/512-character writer pieces count again from some line starts:
+    the first full line below a float (paragraph-offset-frame-immediate-long:
+    Word splits at 165 + 256, ours at 256; textbox-wrap-beside at 37 + 256;
+    case40 the same with 512), a page top (through-picture-moves: 641 + 256;
+    case22) and a column top (case81: 97 + 256, though not at the next
+    column's 431). Only the first piece after such a start is counted from
+    it: the ones after end on the run's own multiples again
+    (through-picture-moves 897, then 1024; case81 353, then 512). A survey of
+    every run over 256 characters (2009 in 180 fixtures) has 1641 of the
+    predicted splits in Word's PDFs and 82 not, these among them.
+    irish_school_enrollment_form's one-run paragraphs of 290-340 characters
+    have no split at all, which a restart at their second or third line
+    would explain; nothing in the document says why. Needs each chunk's
+    offset in its run at layout time (`break_into_writer_pieces` works on
+    the parsed run), and Word probes of what restarts the count.
   - Below compat 15 a document with `w:themeFontLang@eastAsia` (the
     python-docx template) does not split at its runs' multiples of 512
     (2 of 27 long runs); probe 4 saw its splits near multiples of 490
@@ -813,19 +814,19 @@ Open queue from the large-corpus and focus-fixture rounds:
     Vietnamese rule and goes when that resolves every slot.
   - Right-to-left words: 2% of starts exact, cause unknown. East Asian text
     after another glyph: 58%.
-  - Fixtures whose glyphs moved away from Word with the writer pieces, not
-    traced one by one (mean glyph distance, pt): irish_school_enrollment_form
-    0.002 to 0.007, czech_council_resolutions_2023 0.037 to 0.041,
+  - Fixtures whose glyphs moved away from Word with the writer pieces (mean
+    glyph distance, pt): irish_school_enrollment_form 0.002 to 0.007 and
+    paragraph-offset-frame-immediate-long 0.024 to 0.041 (both above),
+    czech_council_resolutions_2023 0.037 to 0.041,
     french_sexual_health_youth_strategy 0.015 to 0.018,
     lithuanian_railway_transport_code 0.036 to 0.038, polish_tender_declaration
-    0.071 to 0.073, super_editor_dropcaps 0.025 to 0.027. Each is a place where
-    Word's pieces fall elsewhere than a run's multiples of 256 or 512.
-- **Autofit column widths 0.6-3 device pixels off** (2026-12-23), so later
-  columns' text is too: autofit-saved-grid-absolute-plain-address (Word 5848
-  twips, ours 5851.55), autofit-pct-unsized-overflow,
-  autofit-nested-unsized-columns, erasmus_plus, federal_procurement_terms,
-  japanese_rirekisho, maine_criminal_history_record. No rounding of our widths
-  gives Word's.
+    0.071 to 0.073, super_editor_dropcaps 0.025 to 0.027; the last five not
+    traced.
+- **Autofit column widths 1-3 device pixels off**, so later columns' text is
+  too: erasmus_plus (its four-column tables: rules at 777 and 809 px for
+  Word's 779 and 812) and japanese_rirekisho (61 of 136 vertical rules off,
+  48% of text starts exact). A widened column is the next whole twip above
+  its longest word; whether Word keeps every width in whole twips is open.
 - **Right-aligned table in an outlined text box**: ours starts one pixel off
   Word's (529 against 530 px).
 - **Double-bordered rules of polish_ministry_accessibility_report** end 2 px
@@ -849,13 +850,13 @@ Open queue from the large-corpus and focus-fixture rounds:
   - The emboldened glyph's extra font unit (`FontEntry::lookup_width`)
     applies only where `avg_char_width` is known and uses the primary face's
     units per em for a glyph a fallback face draws.
-- **Lower than before the glyph rounds** (baselines of 2026-12-22), cause not
-  traced: japanese_land_development_sign_form (Jaccard 73.0 to 69.4),
-  math-eqarr-scripts (51.2 to 49.8), taiwan_image_exhibition_product_form
-  (84.1 to 83.2), deleted-cell-opens-markup-pane@markup (25.8 to 25.5). Check
-  glyph x with `tools/glyph_x_diff.py` first: closer means the metric is
-  noisy, further means a rule is missing. The two autofit fixtures above and
-  the references that are not online exports account for the other drops.
+- **Lower than before the glyph rounds** (baselines of 2026-12-22):
+  math-eqarr-scripts (Jaccard 51.2 to 49.8) and
+  deleted-cell-opens-markup-pane@markup (25.8 to 25.5). In the first the
+  equation rows are not on Word's 0.25pt grid (our baselines run from 0.3pt
+  above Word's at the page top to 0.7pt below at its foot) and 30% of the
+  glyphs are a pixel left or right. The references that are not online
+  exports account for the other drops.
 - **Nested percentage-width tables** (`apply_nested_pct_width`): whether Word
   keeps their outer border bands inside the share, as it does for others from
   compat 15, is unprobed.
@@ -867,17 +868,30 @@ Open queue from the large-corpus and focus-fixture rounds:
   not update the toc-* documents' fields (the page says "Update field in
   Word."), so re-exporting those needs the entries built into the docx first.
 
-- **Column rules Word's grid misses** (2026-12-08): `rule_x_on_grid` puts
-  84% of suite vertical rules within 0.03pt of Word's. Still off by a grid
-  cell: a right-aligned table (traditional_skills: Word 261 px where
-  margin 238 + offset 23.6 gives 262), centred floats (japanese_hr) and a
-  margin-anchored float (italian_project_proposal) — how Word rounds the
-  alignment offset is unprobed; table-row-split-lines pages 3+ and
-  hf-floating-table-band-flow page 10, where Word moves an identical table
-  one cell left and we do not. Word's horizontal rules run to the vertical
-  band's outer edge in tiles with corner squares; ours stop at the column
-  line. A wide-page probe's page-2 table sat 0.75pt left of page 1's (Word,
-  text unmoved).
+- **Column rules Word's grid misses** (2026-12-26): `tools/rule_x_diff.py`
+  has 92% of the suite's vertical rules within 0.03pt of Word's (28408 of
+  30735; 1073 of the rest are run-borders' run borders, another matter).
+  Still off by a grid cell:
+  - erasmus_plus' centred one-column tables with 0.75pt borders: Word's right
+    rule is where the table's right edge rounds to (2095 px for 342.7 +
+    1752.6), not at the left edge's pixel plus the width's (2096), which is
+    Word's place in every other centred or right-aligned table of the suite
+    (turkish_chemistry: 234.8 + 1911.6 is 2147). Five rules.
+  - A right-to-left table of Word 2013 layout with a negative indent
+    (persian_isfahan_livestock_statistics): all 45 rules and its text one
+    pixel right of Word's.
+  - Floating tables before compat 15 (case46: 37 rules a pixel left), and a
+    pixel right in radiographer_interventional_job_desc (64),
+    chinese_student_union_nomination_form (40) and
+    australian_higher_education_guidelines (37).
+  - hf-floating-table-band-flow page 10, where Word moves an identical table
+    one cell left and we do not.
+  - Centred cell text takes its slack from our column edges: a column whose
+    rule moved a pixel can leave its text one off
+    (vietnamese_surveying_mapping_norms: "1" at 326.375 for Word's 326.13).
+  Word's horizontal rules run to the vertical band's outer edge in tiles with
+  corner squares; ours stop at the column line. A wide-page probe's page-2
+  table sat 0.75pt left of page 1's (Word, text unmoved).
 
 - **Autofit vs Word** (2026-10-05 x-drift survey): case45 (tblW 4000, tcW 4680
   per cell) keeps Word's saved grid 2091/1909, we split 100/100; case61's

@@ -348,6 +348,25 @@ WinAnsi), and Latin prose with `w:spacing` +20, −10 and +3 twips (`an.py`).
 - **Left exact**: RTL, East Asian text, text scaling (`w:w`), fallback
   glyphs, shadows, math.
 
+### Table rules on the same grid (2026-12-26)
+
+`tools/rule_x_diff.py` compares every vertical rule with Word's. What puts
+92% of the suite's within 0.03pt (`layout::rule_x_on_grid`, the `table_origin`
+of `pdf/table.rs`):
+
+- Word rounds two things apart: the table's origin and each column line's
+  offset from it. The origin is the left edge of the area the table is laid
+  out in (indent and outdent count as offset), except that Word 2013 layout
+  rounds a centred or right-aligned table's own left edge. A half goes up.
+- The band is centred on the line; an odd one's extra pixel is on the left,
+  on the right in a right-to-left table (probe
+  `tests/output/fundamentals/rtl_bands`, seven tables).
+- A nested table's left band is inside its cell in every mode; before Word
+  2013 a top-level one is outdented by its cell margin or half its border,
+  whichever is more, in whole twips.
+
+Open cases are in roadmap.md under "Column rules Word's grid misses".
+
 ## 3. Queue after probe 1
 
 1. Text scaling (`w:w`) on the grid.
