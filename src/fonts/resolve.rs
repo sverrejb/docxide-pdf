@@ -57,11 +57,12 @@ fn try_font(
     bold: bool,
     italic: bool,
     refs: FontRefs,
+    win_box: bool,
     alloc: &mut impl FnMut() -> Ref,
     ctx: &FontContext,
 ) -> Option<ResolvedFont> {
     let mut embed = |data: &[u8], face_index: u32| {
-        embed::embed_truetype(pdf, refs, candidate, data, face_index, ctx, alloc)
+        embed::embed_truetype(pdf, refs, candidate, data, face_index, win_box, ctx, alloc)
     };
 
     // An installed family wins over the document's embedded copy; the copy
@@ -177,6 +178,17 @@ fn face_is_script_design(source: &FontSource, face_index: u32) -> bool {
                 .is_some_and(|os2| os2.get(30) == Some(&10) || os2.get(32) == Some(&3))
         })
         .unwrap_or(false)
+}
+
+/// The names Word lays out by the face's win box, not its hhea box
+/// (`embed::latin_box`): asked for as Calibri, a line's first baseline is
+/// 0.952 em under its top; the same Calibri drawn for a missing Carlito has
+/// it 0.971 em under (hhea ascender and line gap). Calibri Light and Palatino
+/// Linotype (1.050, not 1.065) are the other two of the 265 names probed.
+fn keeps_win_box(family: &str) -> bool {
+    ["Calibri", "Calibri Light", "Palatino Linotype"]
+        .iter()
+        .any(|name| family.trim().eq_ignore_ascii_case(name))
 }
 
 /// A face's hhea ascent and descent per em. Read from the table itself:
@@ -673,11 +685,19 @@ pub(crate) fn register_font(
     };
 
     let primary = primary_font_name(font_name);
+    // Which box the face is laid out with (`embed::latin_box`), by how the
+    // name got its face. A font found by its own name or by the fontTable's
+    // altName has its hhea box: Carlito and Museo Sans 300, both with altName
+    // Calibri, put Calibri's baseline 0.971 em under the line top
+    // (double-underline, go_math_grade4_guide). One Word maps by itself keeps
+    // the win box: Bosch Office Sans, no altName, has Calibri's at 0.952
+    // (bosch_software_ai_announcement).
+    let win_box = std::cell::Cell::new(keeps_win_box(primary));
 
     let style = std::cell::Cell::new((bold, italic));
     let mut try_candidate = |name: &str| {
         let (bold, italic) = style.get();
-        try_font(pdf, name, bold, italic, refs, alloc, ctx)
+        try_font(pdf, name, bold, italic, refs, win_box.get(), alloc, ctx)
     };
 
     // Word looks the run's whole name up: "Archivo;sans-serif" has no entry
@@ -730,6 +750,7 @@ pub(crate) fn register_font(
             if alt.contains("Math") || alt == "SignPainter-HouseScript" || is_bahnschrift(alt) {
                 return None;
             }
+            win_box.set(false);
             let m = try_candidate(alt)?;
             // Reject a script/handwriting altName for a non-script family: Word on
             // macOS records whatever it substituted on screen (e.g. Merriweather →
@@ -747,6 +768,7 @@ pub(crate) fn register_font(
             Some(m)
         })
         .or_else(|| {
+            win_box.set(true);
             let (family, b, i) = family_of_face_name(primary)?;
             style.set((bold || b, italic || i));
             let m = try_candidate(family);
@@ -970,6 +992,11 @@ mod tests {
         assert_eq!(known_font_alias("Calibri"), Some("Carlito"));
         assert_eq!(known_font_alias("Cambria"), Some("Caladea"));
         assert_eq!(known_font_alias("Carlito"), Some("Calibri"));
+        // Asked for by these names, a face keeps its win box; Carlito's
+        // stand-in Calibri and Constantia do not.
+        assert!(keeps_win_box("Calibri") && keeps_win_box("calibri light"));
+        assert!(keeps_win_box("Palatino Linotype"));
+        assert!(!keeps_win_box("Carlito") && !keeps_win_box("Constantia"));
     }
 
     #[test]

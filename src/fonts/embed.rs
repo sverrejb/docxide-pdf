@@ -15,6 +15,7 @@ pub(super) fn embed_truetype(
     font_name: &str,
     font_data: &[u8],
     face_index: u32,
+    win_box: bool,
     ctx: &FontContext,
     alloc: &mut impl FnMut() -> Ref,
 ) -> Option<FontMetrics> {
@@ -466,7 +467,7 @@ pub(super) fn embed_truetype(
         .descendant_font(cid_font_ref)
         .to_unicode(tounicode_ref);
 
-    let lm = compute_line_metrics(&face, units);
+    let lm = compute_line_metrics(&face, units, win_box);
     let notdef_codes = notdef_chars
         .iter()
         .filter_map(|ch| {
@@ -1084,8 +1085,8 @@ fn is_east_asian_font(face: &Face) -> bool {
 /// 2026-10-05; Word's Yu Mincho and MS Mincho have hhea = win).
 /// Whitespace-only runs keep the plain values. Measurements: roadmap, "CJK
 /// Rendering Polish" item 3.
-fn compute_line_metrics(face: &Face, units: f32) -> LineMetrics {
-    let (plain_line_h_ratio, plain_ascender_ratio) = plain_line_metrics(face, units);
+fn compute_line_metrics(face: &Face, units: f32, win_box: bool) -> LineMetrics {
+    let (plain_line_h_ratio, plain_ascender_ratio) = plain_line_metrics(face, units, win_box);
     let hhea = face.tables().hhea;
     let east_asian = (face.tables().os2.is_some() && is_east_asian_font(face)).then(|| {
         let desc = -(hhea.descender as f32) / units;
@@ -1108,17 +1109,12 @@ fn compute_line_metrics(face: &Face, units: f32) -> LineMetrics {
     let grid_baseline_shift = match face.tables().os2 {
         Some(os2) => {
             let typo = os2.use_typographic_metrics() && east_asian.is_none();
-            let (asc, desc) = if typo {
-                (os2.typographic_ascender(), os2.typographic_descender())
+            let (asc, desc, gap) = if typo {
+                (os2.typographic_ascender(), os2.typographic_descender(), 0)
             } else if east_asian.is_some() {
-                (hhea.ascender, hhea.descender)
+                (hhea.ascender, hhea.descender, 0)
             } else {
-                (os2.windows_ascender(), os2.windows_descender())
-            };
-            let gap = if typo || east_asian.is_some() {
-                0
-            } else {
-                external_leading(face, os2)
+                latin_box(face, os2, win_box)
             };
             ((asc + desc) as f32 / 2.0 + gap as f32) / units
         }
@@ -1128,7 +1124,7 @@ fn compute_line_metrics(face: &Face, units: f32) -> LineMetrics {
     // around the glyphs, so probe them before top alignment relies on it.
     let leading_ratio = match face.tables().os2 {
         Some(os2) if !os2.use_typographic_metrics() && east_asian.is_none() => {
-            external_leading(face, os2) as f32 / units
+            latin_box(face, os2, win_box).2 as f32 / units
         }
         _ => 0.0,
     };
@@ -1164,8 +1160,52 @@ fn external_leading(face: &Face, os2: ttf_parser::os2::Table) -> i16 {
     (hhea_box - win_box).max(0) as i16
 }
 
+/// The ascent, descent (negative) and leading above it of a Latin face that
+/// does not ask for its sTypo metrics, in font units. Word lays lines out by
+/// the hhea ascender, descender and line gap: of 28 faces whose hhea and win
+/// boxes differ, 25 put their first baseline and their pitch by hhea
+/// (Constantia, Sylfaen, Stencil, Old English Text MT, Elephant, Roboto, and
+/// Calibri where it stands in for a missing Carlito). `win_box` is for the
+/// names that keep usWinAscent and usWinDescent (`resolve::keeps_win_box`).
+/// Most faces have one box under both names (probe first_baseline3: 265
+/// font names, 36pt at a page top).
+///
+/// A build made for another platform has its hhea box rewritten and its win
+/// box left alone: 30 of the 129 files here differ from the ones Word embeds,
+/// all in hhea only, and 27 of Word's have hhea equal to win there (Lucida
+/// Sans 1980/432 here, 1900/432 in both boxes of Word's). So an hhea box that
+/// is neither the win box nor the sTypo box (as Calibri's and Constantia's
+/// are) is taken for rewritten, and the win box stands in with no leading.
+fn latin_box(face: &Face, os2: ttf_parser::os2::Table, win_box: bool) -> (i16, i16, i16) {
+    let hhea = face.tables().hhea;
+    let win = (os2.windows_ascender(), os2.windows_descender());
+    if win_box {
+        return (win.0, win.1, external_leading(face, os2));
+    }
+    let typo = (
+        os2.typographic_ascender(),
+        os2.typographic_descender(),
+        os2.typographic_line_gap(),
+    );
+    hhea_or_win_box((hhea.ascender, hhea.descender, hhea.line_gap), win, typo)
+}
+
+/// `latin_box` for a face laid out by its hhea box: that box, or the win box
+/// without leading where the hhea one is neither the win nor the sTypo box.
+fn hhea_or_win_box(
+    hhea: (i16, i16, i16),
+    win: (i16, i16),
+    typo: (i16, i16, i16),
+) -> (i16, i16, i16) {
+    if (hhea.0, hhea.1) == win || hhea == typo {
+        (hhea.0, hhea.1, hhea.2.max(0))
+    } else {
+        (win.0, win.1, 0)
+    }
+}
+
 /// Returns (line_h_ratio, ascender_ratio) by the Latin rules.
-fn plain_line_metrics(face: &Face, units: f32) -> (f32, f32) {
+fn plain_line_metrics(face: &Face, units: f32, win_box: bool) -> (f32, f32) {
     if let Some(os2) = face.tables().os2 {
         if os2.use_typographic_metrics() {
             let t_asc = os2.typographic_ascender() as f32;
@@ -1173,13 +1213,11 @@ fn plain_line_metrics(face: &Face, units: f32) -> (f32, f32) {
             let t_gap = os2.typographic_line_gap() as f32;
             return ((t_asc - t_desc + t_gap) / units, t_asc / units);
         }
-        let win_asc = os2.windows_ascender() as f32;
-        let win_desc = os2.windows_descender() as f32;
-        // usWinAscent/Descent define glyph clipping bounds; hhea lineGap
-        // provides external leading that Word includes in both line spacing
-        // and baseline positioning (ascender offset from slot top)
-        let gap = external_leading(face, os2) as f32;
-        return ((win_asc - win_desc + gap) / units, (win_asc + gap) / units);
+        // Word counts the leading in both the line spacing and the baseline
+        // position (the ascent's offset from the slot top).
+        let (asc, desc, gap) = latin_box(face, os2, win_box);
+        let (asc, desc, gap) = (asc as f32, desc as f32, gap as f32);
+        return ((asc - desc + gap) / units, (asc + gap) / units);
     }
 
     let line_gap = face.line_gap() as f32;
@@ -1197,6 +1235,21 @@ mod tests {
     const HYPHEN_UNICODE: &[u8] = include_bytes!("testdata/nb-hyphen-unicode.ttf");
     const HYPHEN_NATIVE: &[u8] = include_bytes!("testdata/nb-hyphen-native.ttf");
     const HYPHEN_NONE: &[u8] = include_bytes!("testdata/nb-hyphen-none.ttf");
+
+    #[test]
+    fn a_line_has_the_hhea_box_unless_the_build_rewrote_it() {
+        // Constantia: hhea and sTypo 1538/-510/452, win 1950/-550. Word puts
+        // the baseline 0.972 em under the line top, hhea ascender and gap.
+        let constantia = hhea_or_win_box((1538, -510, 452), (1950, -550), (1538, -510, 452));
+        assert_eq!(constantia, (1538, -510, 452));
+        // Times New Roman: one box under both names, with hhea's gap.
+        let times = hhea_or_win_box((1825, -443, 87), (1825, -443), (1420, -442, 307));
+        assert_eq!(times, (1825, -443, 87));
+        // Lucida Sans as Office for Mac ships it: hhea 1980/-432 where Word's
+        // build has 1900/-432 in both boxes and no gap.
+        let lucida = hhea_or_win_box((1980, -432, 0), (1900, -432), (1549, -420, 137));
+        assert_eq!(lucida, (1900, -432, 0));
+    }
 
     fn embed_hyphens(data: &[u8], chars: &str) -> (FontMetrics, String) {
         embed(data, chars, "")
@@ -1234,6 +1287,7 @@ mod tests {
             "Synthetic hyphen",
             data,
             0,
+            false,
             &FontContext {
                 embedded_fonts: &Default::default(),
                 font_table: &Default::default(),
