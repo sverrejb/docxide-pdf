@@ -5719,8 +5719,9 @@ mod tests {
         assert!((hanging(&para) + 72.0).abs() < 0.01);
         // A label exactly filling the hanging indent keeps the text on it
         // (Word for Mac probe p23); one 5pt wider goes to the next default
-        // stop, and an explicit stop the label ends on is skipped like any
-        // tab (indigenous_innovation p5).
+        // stop, and an explicit stop the label ends past, however little, is
+        // skipped (indigenous_innovation p5: 0.008pt past); one it ends on
+        // is taken (leadership_employee_performance_study p3).
         para.list_label = "123.".into();
         para.indent_left = 20.0;
         para.indent_hanging = 20.0;
@@ -5730,11 +5731,13 @@ mod tests {
         para.indent_left = 40.0;
         para.indent_hanging = 40.0;
         para.tab_stops.push(TabStop {
-            position: 25.0,
+            position: 24.99,
             alignment: TabAlignment::Left,
             leader: None,
         });
         assert!(hanging(&para).abs() < 0.01);
+        para.tab_stops[0].position = 25.0;
+        assert!((hanging(&para) - 15.0).abs() < 0.01);
         // doNotUseIndentAsNumberingTabStop: the indent no longer outranks the
         // default stops but still is one; the nearer wins (emilia_romagna:
         // indent first; geneva_waste: a default stop 14pt before the indent).

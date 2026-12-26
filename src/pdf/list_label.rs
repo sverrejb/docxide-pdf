@@ -505,10 +505,13 @@ pub(super) fn text_hanging(
     // A label that exactly fills the hanging indent, by Word's device-grid
     // measure, keeps the text on it (Word for Mac probe p23: "(1)" in SimSun
     // 12 is 18pt wide under a 360/360 indent and the text starts at 360;
-    // "(10)" overshoots by 6pt and goes to the next default stop). Explicit
-    // stops need the pen strictly before them like any tab
-    // (indigenous_innovation p5: "b." in Arial 12 ends on a 1280-twip stop
-    // and Word tabs on to the 1440 indent).
+    // "(10)" overshoots by 6pt and goes to the next default stop). An
+    // explicit stop is taken the same way, when the label's advances end on
+    // it or before it: "1." in Times New Roman 12 is 9.0pt from a 720-twip
+    // indent and the text starts on the 900-twip stop, right against the
+    // label (leadership_employee_performance_study p3), while "b." in Arial
+    // 12 is 10.008pt, 0.008 past a 1280-twip stop, and Word tabs on to the
+    // 1440 indent (indigenous_innovation p5).
     let fits_hanging = para.indent_hanging > 0.0
         && !para.no_indent_num_tab
         && start + 0.001 >= label_x + label_device_width(para, fonts);
@@ -517,7 +520,7 @@ pub(super) fn text_hanging(
         .iter()
         .map(|t| t.position)
         .chain(para.num_level_tab_stop)
-        .filter(|p| *p > end + 0.01)
+        .filter(|p| *p + 0.001 >= end)
         .chain(fits_hanging.then_some(start))
         .min_by(f32::total_cmp)
         .unwrap_or_else(|| {
@@ -566,6 +569,40 @@ pub(super) fn label_x(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::{TabAlignment, TabStop};
+
+    #[test]
+    fn label_tab_takes_a_stop_at_the_labels_end() {
+        // A 720-twip label position, 1080-twip text indent and a 900-twip stop.
+        let para = |label_font: &str| Paragraph {
+            list_label: "1.".into(),
+            list_label_font: Some(label_font.into()),
+            list_label_font_size: Some(12.0),
+            indent_left: 54.0,
+            indent_hanging: 18.0,
+            tab_stops: vec![TabStop {
+                position: 45.0,
+                alignment: TabAlignment::Left,
+                leader: None,
+            }],
+            ..Default::default()
+        };
+        let font = |digit: f32| FontEntry {
+            char_widths_1000: Some([('1', digit), ('.', 250.0)].into_iter().collect()),
+            ..FontEntry::stub()
+        };
+        let fonts = HashMap::from([
+            ("Exact".to_string(), font(500.0)),
+            ("Past".to_string(), font(500.7)),
+            ("Short".to_string(), font(400.0)),
+        ]);
+        // 9.0pt of label ends on the stop: the text starts there, 9pt left
+        // of its indent.
+        assert_eq!(text_hanging(&para("Exact"), 36.0, &fonts), 9.0);
+        assert_eq!(text_hanging(&para("Short"), 36.0, &fonts), 9.0);
+        // 0.008pt past it, the tab goes on to the hanging indent.
+        assert_eq!(text_hanging(&para("Past"), 36.0, &fonts), 0.0);
+    }
 
     #[test]
     fn label_without_a_font_writes_no_text() {
