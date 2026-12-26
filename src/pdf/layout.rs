@@ -1363,10 +1363,12 @@ fn small_caps_size(base_fs: f32) -> f32 {
     round_half_point(base_fs * 0.8)
 }
 
-/// In small caps a space beside a lowercase letter is small too (probe:
-/// "def X", "X ghi", "12 jk" small; ". 12" full).
+/// In small caps a space beside a letter is small too (probe:
+/// "def X", "X ghi", "12 jk" small; ". 12" full). Capitals count:
+/// dienten_sewer_connection_application's "ANSUCHEN UM EINEN", bold 14pt,
+/// has gaps of 2.5 to 2.6pt in Word's PDF, the 11pt space, not the 3.16pt one.
 fn small_caps_space(prev: Option<char>, next: Option<char>) -> bool {
-    prev.is_some_and(char::is_lowercase) || next.is_some_and(char::is_lowercase)
+    prev.is_some_and(char::is_alphabetic) || next.is_some_and(char::is_alphabetic)
 }
 
 /// The width of the word spaces before `word` in `run`, per space; `prev`
@@ -6226,6 +6228,16 @@ mod tests {
         let segs = smallcaps_segments("def X. 12", 12.0);
         assert_eq!(segs[0], ("DEF ".to_string(), 9.5, "def "));
         assert_eq!(segs[1], ("X. 12".to_string(), 12.0, "X. 12"));
+        // Between capitals too (dienten_sewer_connection_application's heading).
+        let sizes = |text| -> Vec<f32> {
+            let segs = smallcaps_segments(text, 14.0);
+            segs.iter().map(|s| s.1).collect()
+        };
+        assert_eq!(sizes("UM EINEN"), [14.0, 11.0, 14.0]);
+        assert!(small_caps_space(Some('N'), Some('U')));
+        assert!(small_caps_space(Some('2'), Some('j')));
+        assert!(!small_caps_space(Some('.'), Some('1')));
+        assert!(!small_caps_space(None, None));
     }
 
     #[test]
