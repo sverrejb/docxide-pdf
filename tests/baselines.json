@@ -11906,8 +11906,8 @@
     "a11y_text": 0.9917
   },
   "scraped/erasmus_plus_staff_mobility_agreement": {
-    "jaccard": 0.8853,
-    "ssim": 0.9549,
+    "jaccard": 0.8813,
+    "ssim": 0.9536,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
