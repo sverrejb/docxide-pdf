@@ -1215,16 +1215,9 @@ impl FloatZone {
     /// it to 0.3pt), where one scanline at the line top lags a line behind
     /// a shape that widens downwards.
     pub(super) fn exclusion_in_band(&self, top: f32, bottom: f32) -> (f32, f32) {
-        let Some(pts) = self.polygon_pts.as_ref() else {
-            return (self.obj_left, self.obj_right);
-        };
-        // A polygon's extremes over a band lie on the band's edges or its vertices.
-        let inner = pts.iter().map(|p| p.1).filter(|&y| y < top && y > bottom);
-        [top, bottom]
-            .into_iter()
-            .chain(inner)
-            .filter_map(|y| poly_scanline(pts, y))
-            .reduce(|(l0, r0), (l1, r1)| (l0.min(l1), r0.max(r1)))
+        self.polygon_pts
+            .as_ref()
+            .and_then(|pts| polygon_band_extent(pts, top, bottom))
             .unwrap_or((self.obj_left, self.obj_right))
     }
 
@@ -1412,6 +1405,17 @@ pub(super) fn step_lines_below_floats(
     step_lines_below_bands(lines, &bands, col, page_height, first_top, line_h, metrics)
 }
 
+/// The leftmost and rightmost x of a polygon between `top` and `bottom`.
+pub(super) fn polygon_band_extent(pts: &[(f32, f32)], top: f32, bottom: f32) -> Option<(f32, f32)> {
+    // A polygon's extremes over a band lie on the band's edges or its vertices.
+    let inner = pts.iter().map(|p| p.1).filter(|&y| y < top && y > bottom);
+    [top, bottom]
+        .into_iter()
+        .chain(inner)
+        .filter_map(|y| poly_scanline(pts, y))
+        .reduce(|(l0, r0), (l1, r1)| (l0.min(l1), r0.max(r1)))
+}
+
 /// Scanline intersection: find the leftmost and rightmost x where polygon edges cross y.
 pub(super) fn poly_scanline(pts: &[(f32, f32)], y: f32) -> Option<(f32, f32)> {
     let n = pts.len();
@@ -1443,7 +1447,7 @@ pub(super) fn poly_scanline(pts: &[(f32, f32)], y: f32) -> Option<(f32, f32)> {
 }
 
 /// Convert polygon vertices from 1/21600-of-extent coords to absolute page coords.
-fn convert_polygon_to_page_coords(
+pub(super) fn convert_polygon_to_page_coords(
     vertices: &[(i32, i32)],
     img_x: f32,
     img_y_top: f32,

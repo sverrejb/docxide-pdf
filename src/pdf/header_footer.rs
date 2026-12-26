@@ -85,7 +85,10 @@ impl HfTableBand {
             zones
                 .iter()
                 .filter(|z| sp.page_height - z.top < line.1 && sp.page_height - z.bottom > line.0)
-                .map(|z| (z.left - z.dist_left, z.right + z.dist_right)),
+                .map(|z| {
+                    let (left, right) = z.sides(sp.page_height - line.0, sp.page_height - line.1);
+                    (left - z.dist_left, right + z.dist_right)
+                }),
         );
         taken.sort_by(|a, b| a.0.total_cmp(&b.0));
         let column_right = sp.margin_left + sp.text_width();
@@ -589,7 +592,7 @@ fn measure_header_height(
                             .iter()
                             .filter(|z| top > z.bottom && bottom < z.top)
                             .all(|z| {
-                                let (left, right) = z.side_room(sp);
+                                let (left, right) = z.side_room(sp, z.top, z.bottom);
                                 left < MIN_WRAP_ROOM || right < MIN_WRAP_ROOM
                             })
                     })
@@ -1024,7 +1027,7 @@ const MIN_WRAP_ROOM: f32 = 36.0;
 
 /// A wrapping float in a header or footer: its box (PDF coordinates) and the
 /// distances text keeps from its sides.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct HfFloatZone {
     left: f32,
     top: f32,
@@ -1032,25 +1035,43 @@ struct HfFloatZone {
     right: f32,
     dist_left: f32,
     dist_right: f32,
+    /// Tight and through wrapping: the wrap polygon on the page. Text keeps
+    /// its distances from the polygon, not from the box.
+    polygon: Option<Vec<(f32, f32)>>,
 }
 
 impl HfFloatZone {
     fn for_float(fi: &crate::model::FloatingImage, fi_x: f32, fi_y_top: f32) -> Self {
+        let (w, h) = (fi.image.display_width, fi.image.display_height);
         HfFloatZone {
             left: fi_x,
             top: fi_y_top,
-            bottom: fi_y_top - fi.image.display_height,
-            right: fi_x + fi.image.display_width,
+            bottom: fi_y_top - h,
+            right: fi_x + w,
             dist_left: fi.dist_left,
             dist_right: fi.dist_right,
+            polygon: fi.wrap_polygon.as_ref().map(|verts| {
+                super::positioning::convert_polygon_to_page_coords(verts, fi_x, fi_y_top, w, h)
+            }),
         }
     }
 
-    /// The room text has on its left and right in the margins' column.
-    fn side_room(&self, sp: &SectionProperties) -> (f32, f32) {
+    /// The edges text is kept from between `y_hi` and `y_lo`, before the
+    /// text distances.
+    fn sides(&self, y_hi: f32, y_lo: f32) -> (f32, f32) {
+        self.polygon
+            .as_ref()
+            .and_then(|pts| super::positioning::polygon_band_extent(pts, y_hi, y_lo))
+            .unwrap_or((self.left, self.right))
+    }
+
+    /// The room text between `y_hi` and `y_lo` has on its left and right in
+    /// the margins' column.
+    fn side_room(&self, sp: &SectionProperties, y_hi: f32, y_lo: f32) -> (f32, f32) {
+        let (left, right) = self.sides(y_hi, y_lo);
         (
-            (self.left - self.dist_left) - sp.margin_left,
-            sp.margin_left + sp.text_width() - (self.right + self.dist_right),
+            (left - self.dist_left) - sp.margin_left,
+            sp.margin_left + sp.text_width() - (right + self.dist_right),
         )
     }
 }
@@ -1189,11 +1210,12 @@ fn hf_line_geometry(
         for z in zones {
             if y_hi > z.bottom && y_lo < z.top {
                 hit = true;
-                let (space_left, space_right) = z.side_room(sp);
+                let (space_left, space_right) = z.side_room(sp, y_hi, y_lo);
+                let (z_left, z_right) = z.sides(y_hi, y_lo);
                 if space_right >= space_left && space_right >= MIN_WRAP_ROOM {
-                    left = left.max(z.right + z.dist_right);
+                    left = left.max(z_right + z.dist_right);
                 } else if space_left >= MIN_WRAP_ROOM {
-                    right = right.min(z.left - z.dist_left);
+                    right = right.min(z_left - z.dist_left);
                 }
             }
         }
@@ -2468,5 +2490,44 @@ mod footer_float_tests {
         assert!((push - 34.3).abs() < 1e-3);
         // A 70pt bottom margin starts the paragraph clear of the picture.
         assert_eq!(footer_float_push(792.0 - 70.0, 14.65, 767.65, 790.85), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// dienten_sewer_connection_application's header crest: box x 23.95 to
+    /// 70.85, wrapped through a polygon that reaches 20725/21600 of its
+    /// width, 9pt from the text. Word's header line starts at x 78.0, the
+    /// polygon's edge plus the distance, not at the box's 79.85.
+    #[test]
+    fn header_text_keeps_its_distance_from_the_wrap_polygon() {
+        let doc = crate::docx::parse_document_xml(
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p/><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1417"/></w:sectPr></w:body></w:document>"#,
+        );
+        let sp = &doc.sections[0].properties;
+        let Block::Paragraph(para) = &doc.sections[0].blocks[0] else {
+            panic!("a paragraph");
+        };
+        let (x, top, w, h) = (23.95, 822.1, 46.9, 57.7);
+        let through = [(0, 0), (0, 20758), (20725, 20758), (20725, 0), (0, 0)];
+        let zone = |polygon| HfFloatZone {
+            left: x,
+            top,
+            bottom: top - h,
+            right: x + w,
+            dist_left: 9.0,
+            dist_right: 9.0,
+            polygon,
+        };
+        let first_x = |z: HfFloatZone| {
+            let ((x, _), _) = hf_line_geometry(&[z], para, sp, (800.0, 790.0), 11.5).unwrap();
+            x
+        };
+        let polygon =
+            super::super::positioning::convert_polygon_to_page_coords(&through, x, top, w, h);
+        assert!((first_x(zone(Some(polygon))) - 77.95).abs() < 0.01);
+        assert!((first_x(zone(None)) - 79.85).abs() < 0.01);
     }
 }
