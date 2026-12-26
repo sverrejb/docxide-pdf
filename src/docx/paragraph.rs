@@ -27,6 +27,15 @@ pub(super) struct ParagraphOptions {
     pub style_num_ilvl: Option<u8>,
 }
 
+/// An empty paragraph that holds a section break: its mark is the break
+/// itself, which Word neither numbers nor counts as a list item
+/// (leadership_employee_performance_study: an empty numbered paragraph
+/// carries the break before the same list's "I. Pendahuluan").
+fn is_section_mark(node: roxmltree::Node, ppr: Option<roxmltree::Node>) -> bool {
+    ppr.is_some_and(|ppr| wml(ppr, "sectPr").is_some())
+        && !node.descendants().any(|n| n.tag_name().name() == "r")
+}
+
 /// The paragraph's `w:bidi`: its own, else its style's, else the document default.
 pub(super) fn paragraph_bidi<R: std::io::Read + std::io::Seek>(
     ppr: Option<roxmltree::Node>,
@@ -102,17 +111,21 @@ pub(super) fn build_paragraph<R: std::io::Read + std::io::Seek>(
     let num_pr = ppr.and_then(|ppr| wml(ppr, "numPr"));
     let style_num = opts.style_num_id.as_deref();
     let style_ilvl = opts.style_num_ilvl;
-    let numbering = parse_list_info(
-        num_pr,
-        style_num,
-        style_ilvl,
-        Some(para_style_id),
-        &ctx.styles.paragraph_styles,
-        ctx.numbering,
-        lists,
-        Some(&mark),
-        super::numbering::item_revision(node, ctx.revisions),
-    );
+    let numbering = if is_section_mark(node, ppr) {
+        ListLabelInfo::default()
+    } else {
+        parse_list_info(
+            num_pr,
+            style_num,
+            style_ilvl,
+            Some(para_style_id),
+            &ctx.styles.paragraph_styles,
+            ctx.numbering,
+            lists,
+            Some(&mark),
+            super::numbering::item_revision(node, ctx.revisions),
+        )
+    };
     let (mut indents, indent_chars) =
         resolve_indents(ppr, para_style, &numbering, &ctx.styles.defaults);
     let num_tab_stop = num_tab_stop(ppr, numbering.tab_stop);
@@ -906,6 +919,43 @@ mod tests {
             assert!((p.indent_hanging - hanging).abs() < 0.001, "{ind}");
             assert!((p.indent_first_line - first).abs() < 0.001, "{ind}");
         }
+    }
+
+    #[test]
+    fn an_empty_section_break_paragraph_is_no_list_item() {
+        let num = r#"<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>"#;
+        let item = |ppr: &str, text: &str| {
+            let run = if text.is_empty() {
+                String::new()
+            } else {
+                format!("<w:r><w:t>{text}</w:t></w:r>")
+            };
+            format!("<w:p><w:pPr>{num}{ppr}</w:pPr>{run}</w:p>")
+        };
+        let document = format!(
+            r#"<w:document xmlns:w="{WML_NS}"><w:body>{}{}{}{}<w:sectPr/></w:body></w:document>"#,
+            item("<w:sectPr/>", ""),
+            item("", "a"),
+            item("<w:sectPr/>", "b"),
+            item("", "c"),
+        );
+        let numbering = format!(
+            r#"<w:numbering xmlns:w="{WML_NS}"><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="upperRoman"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>"#
+        );
+        let parsed = crate::docx::parse_parts(&[
+            ("word/document.xml", &document),
+            ("word/numbering.xml", &numbering),
+        ]);
+        let labels: Vec<_> = parsed
+            .sections
+            .iter()
+            .flat_map(|s| &s.blocks)
+            .filter_map(|b| match b {
+                crate::model::Block::Paragraph(p) => Some(p.list_label.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(labels, ["", "I.", "II.", "III."]);
     }
 
     #[test]
