@@ -198,7 +198,15 @@ fn same_list(para: &Paragraph, neighbour: Option<&Paragraph>) -> bool {
 }
 
 fn drops_space_before(para: &Paragraph, prev: Option<&Paragraph>) -> bool {
-    drops_contextual_spacing(para, prev) || (para.space_before_auto && same_list(para, prev))
+    // The paragraph above dropping its space after towards this one takes
+    // this one's space before with it, whatever its own setting:
+    // vietnamese_pspice p4 sets a List Paragraph that switches
+    // contextualSpacing off (3pt before) right under one that keeps the
+    // style's, 11.5pt line to line with no gap.
+    let prev_drops = prev.is_some_and(|p| drops_contextual_spacing(p, Some(para)));
+    drops_contextual_spacing(para, prev)
+        || prev_drops
+        || (para.space_before_auto && same_list(para, prev))
 }
 
 pub(super) fn drops_space_after(para: &Paragraph, next: Option<&Paragraph>) -> bool {
@@ -396,6 +404,26 @@ pub(super) fn shading_outsets(borders: &crate::model::ParagraphBorders) -> (f32,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn contextual_spacing_above_drops_the_next_space_before() {
+        let para = |contextual_spacing: bool, style: &str| Paragraph {
+            contextual_spacing,
+            style_id: Some(style.to_string()),
+            space_before: 3.0,
+            space_after: 3.0,
+            ..Paragraph::default()
+        };
+        let (on, off) = (para(true, "ListParagraph"), para(false, "ListParagraph"));
+        // The paragraph above keeps the style's contextual spacing, this one
+        // switches it off: no gap either way.
+        assert_eq!(effective_space_after(&on, Some(&off)), 0.0);
+        assert_eq!(effective_space_before(&off, Some(&on)), 0.0);
+        // Two that switch it off, or a neighbour of another style, keep it.
+        assert_eq!(effective_space_before(&off, Some(&off)), 3.0);
+        assert_eq!(effective_space_before(&off, Some(&para(true, "Caption"))), 3.0);
+        assert_eq!(effective_space_before(&off, None), 3.0);
+    }
 
     fn bordered(indent_left: f32) -> Paragraph {
         Paragraph {
