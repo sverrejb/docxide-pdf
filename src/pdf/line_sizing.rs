@@ -741,7 +741,8 @@ pub(super) fn rule_on_grid(y: f32, page_top: f32, band: f32) -> f32 {
 pub(super) fn rule_x_on_grid(x: f32, origin: f32, page_width: f32, band: f32) -> f32 {
     let cells = |v: f32| v as f64 * 4.0;
     // 1e-3 keeps float noise in a half cell or a whole band from rounding the wrong way.
-    let edge = (cells(origin) + 0.5).floor() + (cells(x - origin) + 0.5 + 1e-3).floor();
+    let on_grid = |v: f32| (cells(v) + 0.5 + 1e-3).floor();
+    let edge = on_grid(origin) + on_grid(x - origin);
     let half_band = if band > 0.0 {
         (cells(band) / 2.0 - 1e-3).ceil()
     } else {
@@ -1193,6 +1194,20 @@ mod tests {
         // 0.25pt right of a text box's 47.2pt text edge (text-box-table-header).
         assert!((rule_x_on_grid(52.2, 57.6, 841.7, 0.75) - 51.9).abs() < 0.02);
         assert!((rule_x_on_grid(47.45, 47.2, 612.0, 0.5) - 47.52).abs() < 0.02);
+    }
+
+    #[test]
+    fn column_rules_of_an_aligned_table_count_from_its_own_edge() {
+        // japanese_land_development_sign_form: a table centred 68.375pt in,
+        // beside a 28.35pt margin, its second column line 27.05pt on. Word's
+        // 0.5pt band is centred on 95.55, a pixel right of where the margin's
+        // grid puts it.
+        assert!((rule_x_on_grid(95.425, 68.375, 595.3, 0.5) - 95.55).abs() < 0.02);
+        assert!((rule_x_on_grid(95.425, 28.35, 595.3, 0.5) - 95.3).abs() < 0.02);
+        // An edge half way between pixels goes right, float noise or not
+        // (japanese_hr_consultation_application: 29.875pt is pixel 120).
+        let tie = 85.05 - 55.175;
+        assert!((rule_x_on_grid(tie, tie, 595.3, 0.0) - 30.01).abs() < 0.01);
     }
 
     #[test]

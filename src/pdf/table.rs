@@ -984,6 +984,21 @@ fn table_origin<'a>(ctx: &'a RenderContext, x: f32) -> CellGuard<'a> {
     CellGuard::set(&ctx.table_origin_x, x)
 }
 
+/// Makes a centred or right-aligned `table` its own origin, until dropped: in
+/// Word 2013 layout its left edge goes on the grid as it is, not as an offset
+/// from its area's (japanese_land_development_sign_form: a margin at 113.4 px
+/// and a centring offset of 160.6 put the edge at 274, not 113 + 161 less the
+/// half pixel the outer bands differ by; usaf_sub_system_hazards_analysis:
+/// 230.4 + 4.1 is 235, not 230 + 4). Before it the offset counts from the area.
+fn own_origin<'a>(ctx: &'a RenderContext, table: &Table, left: f32) -> Option<CellGuard<'a>> {
+    use crate::model::HorizontalPosition as H;
+    let aligned = match &table.position {
+        Some(p) => matches!(p.h_position, H::AlignCenter | H::AlignRight),
+        None => table.alignment != TableAlignment::Left,
+    };
+    (aligned && ctx.compat_mode >= 15).then(|| table_origin(ctx, left))
+}
+
 /// What `draw_border` puts rules on the grid with: the page and the table origin.
 fn rule_grid(ctx: &RenderContext) -> (f32, f32, f32) {
     (
@@ -1067,6 +1082,7 @@ fn render_nested_table(
         TableAlignment::Left => available_x + table.table_indent + x_offset - edge_shift,
     };
     let _origin = table_origin(ctx, available_x);
+    let _own = own_origin(ctx, table, table_left);
 
     let merge_spans = compute_merge_spans(table, row_layouts);
 
@@ -2031,6 +2047,7 @@ pub(super) fn render_table(
         }
         (left, None, (0.0, 0.0))
     };
+    let _own = own_origin(ctx, table, table_left);
     if let Some(fp) = &override_pos {
         pb.float_table_extent = Some(super::FloatTableExtent {
             left: table_left,
@@ -2800,6 +2817,7 @@ pub(super) fn render_header_footer_table(
             cursor_y,
         )
     };
+    let _own = own_origin(ctx, table, table_left);
 
     let merge_spans = compute_merge_spans(table, &row_layouts);
 
@@ -2913,6 +2931,7 @@ impl<'t> TextboxTable<'t> {
         let total_w: f32 = self.col_widths.iter().sum();
         let left = aligned_table_left(self.table, area, total_w, ctx.compat_mode);
         let _origin = table_origin(ctx, area.0);
+        let _own = own_origin(ctx, self.table, left);
         let merge_spans = compute_merge_spans(self.table, &self.rows);
         *cursor_y -= outer_band(self.table.rows.first(), true) / 2.0;
         // ponytail: no comment balloons for text box cells; an enclosing
