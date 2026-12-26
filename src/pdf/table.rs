@@ -709,8 +709,8 @@ fn render_cell_box(
         if let Some(t) = tagger {
             t.empty_para(content);
         }
-    } else if cell_layout.text_direction == TextDirection::BtLr {
-        render_bottom_to_top_cell(
+    } else if cell_layout.text_direction != TextDirection::LrTb {
+        render_turned_cell(
             content,
             cell,
             cell_layout,
@@ -778,7 +778,35 @@ fn bottom_to_top_frame(
     (matrix, margins)
 }
 
-fn render_bottom_to_top_cell(
+/// The frame of a tbRl cell, `bottom_to_top_frame` turned the other way: 90°
+/// clockwise, so lines run top to bottom with their tops facing right and
+/// follow each other right to left. saudi_valuers_board_candidacy_form's
+/// Arabic labels have the text matrix [0 -12 12 0] in Word's PDF.
+fn top_to_bottom_frame(cell_x: f32, row_top: f32, cm: &CellMargins) -> ([f32; 6], CellMargins) {
+    let matrix = [0.0, -1.0, 1.0, 0.0, cell_x, row_top];
+    let margins = CellMargins {
+        top: cm.right,
+        bottom: cm.left,
+        left: cm.top,
+        right: cm.bottom,
+    };
+    (matrix, margins)
+}
+
+/// A tbRl cell whose text is East Asian: its characters stand upright, one
+/// below the other. Any other text is turned with its line
+/// (`top_to_bottom_frame`).
+fn stacks_upright(cell: &crate::model::TableCell) -> bool {
+    cell.text_direction == TextDirection::TbRl
+        && cell
+            .all_paragraphs()
+            .iter()
+            .flat_map(|p| &p.runs)
+            .flat_map(|r| r.text.chars())
+            .any(crate::docx::is_east_asian_char)
+}
+
+fn render_turned_cell(
     content: &mut Content,
     cell: &crate::model::TableCell,
     cell_layout: &CellLayout,
@@ -792,7 +820,11 @@ fn render_bottom_to_top_cell(
     tagger: Option<CellTagger<'_>>,
     hf_sub: Option<&HfSubstitution>,
 ) {
-    let (matrix, ecm) = bottom_to_top_frame(cell_x, row_top - effective_h, col_w, &cell_layout.cm);
+    let (matrix, ecm) = if cell_layout.text_direction == TextDirection::TbRl {
+        top_to_bottom_frame(cell_x, row_top, &cell_layout.cm)
+    } else {
+        bottom_to_top_frame(cell_x, row_top - effective_h, col_w, &cell_layout.cm)
+    };
     let content_h = cell_content_h_for_valign(&cell_layout.items);
     let v_offset = valign_offset(cell.v_align, col_w - ecm.top - ecm.bottom, content_h);
     content.save_state();
@@ -1293,7 +1325,7 @@ fn render_table_row(
         );
 
         let has_content = cell_has_visible_content(&cell_layout.items);
-        if has_content && cell_layout.text_direction == TextDirection::TbRl {
+        if has_content && stacks_upright(cell) {
             render_vertical_cjk_cell(
                 &mut pb.content,
                 cell_layout,
@@ -3088,6 +3120,47 @@ mod floating_nested_visibility_tests {
             (vcm.left, vcm.right, vcm.top, vcm.bottom),
             (2.0, 1.0, 3.5, 4.5)
         );
+    }
+
+    #[test]
+    fn top_to_bottom_frame_turns_the_virtual_cell_clockwise() {
+        let cm = CellMargins {
+            top: 1.0,
+            left: 3.5,
+            bottom: 2.0,
+            right: 4.5,
+        };
+        let (m, vcm) = top_to_bottom_frame(100.0, 450.0, &cm);
+        let apply = |x: f32, y: f32| (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]);
+        // Virtual cell: 50pt along the line (the row height), 20pt across (the column).
+        assert_eq!(apply(0.0, 20.0), (120.0, 450.0)); // line start, top edge: top right
+        assert_eq!(apply(50.0, 20.0), (120.0, 400.0)); // line end: bottom right
+        assert_eq!(apply(0.0, 0.0), (100.0, 450.0)); // last line's side: left
+        // A glyph's advance points down the page and its top to the right,
+        // Word's [0 -1 1 0].
+        assert_eq!((m[0], m[1], m[2], m[3]), (0.0, -1.0, 1.0, 0.0));
+        // Lines start at the top margin and their tops face the right margin.
+        assert_eq!(
+            (vcm.left, vcm.right, vcm.top, vcm.bottom),
+            (1.0, 2.0, 4.5, 3.5)
+        );
+    }
+
+    #[test]
+    fn only_east_asian_text_stands_upright_in_a_top_to_bottom_cell() {
+        let upright = |text: &str, direction: &str| {
+            let doc = crate::docx::parse_document_xml(&format!(
+                r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblGrid><w:gridCol w:w="600"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:textDirection w:val="{direction}"/></w:tcPr><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:sectPr/></w:body></w:document>"#
+            ));
+            let Block::Table(t) = &doc.sections[0].blocks[0] else {
+                panic!("expected a table");
+            };
+            stacks_upright(&t.rows[0].cells[0])
+        };
+        assert!(upright("&#x59d3;&#x540d;", "tbRl"));
+        assert!(!upright("&#x633;&#x646;&#x629;", "tbRl"));
+        assert!(!upright("Name", "tbRl"));
+        assert!(!upright("&#x59d3;&#x540d;", "btLr"));
     }
 
     #[test]
