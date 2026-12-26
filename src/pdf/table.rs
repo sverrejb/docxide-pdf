@@ -2095,23 +2095,24 @@ pub(super) fn render_table(
             .unwrap_or(prev_space_after)
     };
     // An inline table retains its alignment and width instead of using the
-    // paragraph's narrow wrapping strip. Clear a preceding floating table
-    // when the actual table rectangles intersect.
+    // paragraph's narrow wrapping strip: it starts below the floats it would
+    // run into, floating tables and wrapping shapes alike.
     if !is_floating {
         let total_height: f32 = row_layouts.iter().map(|row| row.height).sum();
-        if let Some(zone) = pb.float_zone.as_ref()
-            && zone.from_table
-            && table_left < zone.wrap_right()
-            && table_left + total_w > zone.wrap_left()
-            // A float whose wrap area stays in the margin pushes nothing, even a
-            // table running onto its box (dutch_government_budget_letter; Word
-            // probes 2026-10-28: 1pt outside the column stays beside, 1pt inside clears).
-            && !zone.outside_column(area)
-            && pb.slot_top > zone.bottom_y
-            && pb.slot_top - total_height < zone.top_y
-        {
-            pb.slot_top = zone.bottom_y;
-            pb.float_zone = None;
+        let top = super::positioning::inline_table_top(
+            pb.slot_top,
+            total_height,
+            (table_left, table_left + total_w),
+            area,
+            pb.float_zone.iter().chain(&pb.more_float_zones),
+        );
+        if top < pb.slot_top {
+            pb.slot_top = top;
+            if pb.float_zone.as_ref().is_some_and(|z| z.bottom_y >= top) {
+                pb.next_float_zone();
+            } else {
+                pb.more_float_zones.retain(|z| z.bottom_y < top);
+            }
         }
     }
     pb.slot_top -= outer_band(table.rows.first(), true) / 2.0;

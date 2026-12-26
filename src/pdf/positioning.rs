@@ -1076,6 +1076,38 @@ pub(super) fn float_overlap_h(line_h: f32, leading: f32, compat_mode: u32) -> f3
     }
 }
 
+/// Where an inline table `height` tall, spanning `x` in the column `area`,
+/// starts when its flow has reached `top`: below every wrapping float whose
+/// wrap area (box plus text distances) it would run into. A table keeps its
+/// width and place across the column, so it never sits beside such a float.
+/// A float whose wrap area stays in the margin pushes nothing
+/// (dutch_government_budget_letter; Word probes 2026-10-28: 1pt outside the
+/// column stays beside, 1pt inside clears).
+pub(super) fn inline_table_top<'a>(
+    top: f32,
+    height: f32,
+    x: (f32, f32),
+    area: (f32, f32),
+    zones: impl Iterator<Item = &'a FloatZone> + Clone,
+) -> f32 {
+    let mut top = top;
+    while let Some(bottom) = zones
+        .clone()
+        .filter(|z| {
+            x.0 < z.wrap_right()
+                && x.1 > z.wrap_left()
+                && !z.outside_column(area)
+                && top > z.bottom_y
+                && top - height < z.top_y
+        })
+        .map(|z| z.bottom_y)
+        .reduce(f32::min)
+    {
+        top = bottom;
+    }
+    top
+}
+
 impl FloatZone {
     pub(super) fn wrap_left(&self) -> f32 {
         self.obj_left - self.left_from_text
@@ -1748,6 +1780,45 @@ mod tests {
         };
         assert!(!table.reached_by(0.0, 11.5, 11.5));
         assert!(table.reached_by(0.0, 13.0, 13.0));
+    }
+
+    /// dienten_sewer_connection_application: a column-wide table follows
+    /// two empty paragraphs that sit beside a square-wrapped text box (box
+    /// bottom 127.95 from the page top, 3.6pt below it) and a smaller box at
+    /// the right. Word's table starts at 131.55, the lower wrap bottom.
+    #[test]
+    fn an_inline_table_starts_below_the_wrapping_floats_it_reaches() {
+        let zone = |left: f32, right: f32, top: f32, bottom: f32, from_table| super::FloatZone {
+            top_y: 842.0 - top,
+            bottom_y: 842.0 - bottom,
+            obj_left: left,
+            obj_right: right,
+            left_from_text: 9.0,
+            right_from_text: 9.0,
+            polygon_pts: None,
+            wrap_text: crate::model::WrapText::BothSides,
+            para_relative: false,
+            from_table,
+        };
+        let area = (70.85, 453.6);
+        let heading = zone(14.5, 339.0, 77.4, 131.55, false);
+        let fee = zone(458.5, 550.5, 105.4, 129.1, false);
+        let top = |zones: &[super::FloatZone], x: (f32, f32), at: f32, h: f32| {
+            842.0 - super::inline_table_top(842.0 - at, h, x, area, zones.iter())
+        };
+        let zones = [fee.clone(), heading.clone()];
+        assert!((top(&zones, (71.1, 524.2), 115.85, 313.8) - 131.55).abs() < 1e-3);
+        // Below both, above both, or between the two boxes it stays.
+        assert_eq!(top(&zones, (71.1, 524.2), 140.0, 50.0), 140.0);
+        assert!((top(&zones, (71.1, 524.2), 40.0, 30.0) - 40.0).abs() < 1e-3);
+        assert!((top(&zones, (360.0, 440.0), 115.85, 50.0) - 115.85).abs() < 1e-3);
+        // One float's bottom can lie inside the next one.
+        assert!((top(&[fee], (71.1, 524.2), 115.85, 50.0) - 129.1).abs() < 1e-3);
+        // A float in the margin pushes nothing; a floating table does.
+        let margin = zone(10.0, 60.0, 100.0, 200.0, false);
+        assert!((top(&[margin], (50.0, 524.2), 115.85, 50.0) - 115.85).abs() < 1e-3);
+        let table = zone(300.0, 500.0, 100.0, 200.0, true);
+        assert!((top(&[table], (71.1, 524.2), 115.85, 50.0) - 200.0).abs() < 1e-3);
     }
 
     #[test]
