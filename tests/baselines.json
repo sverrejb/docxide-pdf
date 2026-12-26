@@ -7783,8 +7783,8 @@
     "a11y_text": 0.72
   },
   "cases/paragraph-offset-frame-immediate-long": {
-    "jaccard": 0.9732,
-    "ssim": 0.9899,
+    "jaccard": 0.9512,
+    "ssim": 0.9801,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -7979,8 +7979,8 @@
     "a11y_text": 1.0
   },
   "cases/picture-part-reuse": {
-    "jaccard": 0.9972,
-    "ssim": 0.9872,
+    "jaccard": 0.9974,
+    "ssim": 0.9871,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -9699,7 +9699,7 @@
     "a11y_text": 1.0
   },
   "cases/table-row-split-lines": {
-    "jaccard": 0.8893,
+    "jaccard": 0.8892,
     "ssim": 0.9584,
     "text_boundary": 1.0,
     "ua_fail": 2,
@@ -11614,8 +11614,8 @@
     "a11y_text": 1.0
   },
   "scraped/czech_council_resolutions_2023": {
-    "jaccard": 0.9229,
-    "ssim": 0.976,
+    "jaccard": 0.9182,
+    "ssim": 0.9738,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -11988,8 +11988,8 @@
     "a11y_text": 1.0
   },
   "scraped/french_sexual_health_youth_strategy": {
-    "jaccard": 0.6775,
-    "ssim": 0.8581,
+    "jaccard": 0.6768,
+    "ssim": 0.8565,
     "text_boundary": 0.9423,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12131,8 +12131,8 @@
     "a11y_text": 1.0
   },
   "scraped/irish_school_enrollment_form": {
-    "jaccard": 0.9487,
-    "ssim": 0.9717,
+    "jaccard": 0.9425,
+    "ssim": 0.9689,
     "text_boundary": 0.823,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -12366,8 +12366,8 @@
     "a11y_text": 1.0
   },
   "scraped/lithuanian_excise_tax_amendment": {
-    "jaccard": 0.9516,
-    "ssim": 0.9863,
+    "jaccard": 0.9514,
+    "ssim": 0.9862,
     "text_boundary": 0.9643,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12387,7 +12387,7 @@
     "a11y_text": 1.0
   },
   "scraped/lithuanian_income_tax_committee_finding": {
-    "jaccard": 0.8803,
+    "jaccard": 0.88,
     "ssim": 0.9741,
     "text_boundary": 0.9861,
     "ua_fail": 0,
@@ -12407,8 +12407,8 @@
     "a11y_text": 1.0
   },
   "scraped/lithuanian_railway_transport_code": {
-    "jaccard": 0.9351,
-    "ssim": 0.9796,
+    "jaccard": 0.9336,
+    "ssim": 0.9786,
     "text_boundary": 0.9952,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12702,8 +12702,8 @@
     "a11y_text": 1.0
   },
   "scraped/polish_council_resolution": {
-    "jaccard": 0.9672,
-    "ssim": 0.9889,
+    "jaccard": 0.9669,
+    "ssim": 0.9885,
     "text_boundary": 1.0,
     "convert_ms": 10.4,
     "ua_fail": 0,
@@ -12764,8 +12764,8 @@
     "a11y_text": 1.0
   },
   "scraped/polish_tender_declaration": {
-    "jaccard": 0.926,
-    "ssim": 0.9603,
+    "jaccard": 0.9246,
+    "ssim": 0.9596,
     "text_boundary": 1.0,
     "convert_ms": 19.0,
     "ua_fail": 2,
@@ -12976,8 +12976,8 @@
     "a11y_text": 0.9653
   },
   "scraped/russian_municipal_council_draft": {
-    "jaccard": 0.9393,
-    "ssim": 0.9809,
+    "jaccard": 0.9384,
+    "ssim": 0.9804,
     "text_boundary": 0.9565,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13323,8 +13323,8 @@
     "a11y_text": 0.9797
   },
   "scraped/super_editor_dropcaps": {
-    "jaccard": 0.973,
-    "ssim": 0.9902,
+    "jaccard": 0.9742,
+    "ssim": 0.989,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -13486,8 +13486,8 @@
     "a11y_text": 0.9381
   },
   "scraped/turkish_association_expulsion_precedent": {
-    "jaccard": 0.9232,
-    "ssim": 0.9698,
+    "jaccard": 0.9243,
+    "ssim": 0.9697,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -13762,8 +13762,8 @@
     "a11y_text": 1.0
   },
   "scraped/zimbabwe_broadcasting_corporation_judgment": {
-    "jaccard": 0.9751,
-    "ssim": 0.9882,
+    "jaccard": 0.9749,
+    "ssim": 0.9881,
     "text_boundary": 1.0,
     "ua_fail": 0,
     "a11y_missing": 0,
