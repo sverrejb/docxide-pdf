@@ -232,7 +232,7 @@ pub(super) fn first_line_reach(
     ctx: &RenderContext,
 ) -> f32 {
     let prev = i.checked_sub(1).and_then(|j| block_para(blocks, j));
-    let before = helpers::effective_space_before(p, prev);
+    let before = helpers::effective_space_before(p, prev, ctx.compat_mode);
     let gap = state
         .pb
         .page_top_gap(sp, before, state.prev_space_after)
@@ -1258,7 +1258,8 @@ pub(super) fn frame_content_height(
         match block {
             Block::Paragraph(p) if p.paragraph_mark_vanish && lays_out_nothing(p) => {}
             Block::Paragraph(p) => {
-                height += header_footer::hf_paragraph_gap(prev, prev_space_after, p);
+                height +=
+                    header_footer::hf_paragraph_gap(prev, prev_space_after, p, ctx.compat_mode);
                 let pictures = picture_marks(p);
                 let opts = LineOpts {
                     inline_images: Some(&pictures),

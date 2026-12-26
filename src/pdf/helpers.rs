@@ -197,13 +197,16 @@ fn same_list(para: &Paragraph, neighbour: Option<&Paragraph>) -> bool {
         .is_some_and(|(a, b)| a.list_id == b.list_id)
 }
 
-fn drops_space_before(para: &Paragraph, prev: Option<&Paragraph>) -> bool {
+fn drops_space_before(para: &Paragraph, prev: Option<&Paragraph>, compat_mode: u32) -> bool {
     // The paragraph above dropping its space after towards this one takes
     // this one's space before with it, whatever its own setting:
-    // vietnamese_pspice p4 sets a List Paragraph that switches
+    // vietnamese_pspice p4 (compat 12) sets a List Paragraph that switches
     // contextualSpacing off (3pt before) right under one that keeps the
-    // style's, 11.5pt line to line with no gap.
-    let prev_drops = prev.is_some_and(|p| drops_contextual_spacing(p, Some(para)));
+    // style's, 11.5pt line to line with no gap. From compat 15 the lower
+    // paragraph keeps its space: radiographer_interventional_job_desc p4 and
+    // okay_not_okay_mental_health_flyer p1 show it under such a neighbour.
+    let prev_drops =
+        compat_mode < 15 && prev.is_some_and(|p| drops_contextual_spacing(p, Some(para)));
     drops_contextual_spacing(para, prev)
         || prev_drops
         || (para.space_before_auto && same_list(para, prev))
@@ -214,8 +217,12 @@ pub(super) fn drops_space_after(para: &Paragraph, next: Option<&Paragraph>) -> b
 }
 
 /// `space_before` unless contextual or list auto spacing drops it beside `prev`.
-pub(super) fn effective_space_before(para: &Paragraph, prev: Option<&Paragraph>) -> f32 {
-    if drops_space_before(para, prev) {
+pub(super) fn effective_space_before(
+    para: &Paragraph,
+    prev: Option<&Paragraph>,
+    compat_mode: u32,
+) -> f32 {
+    if drops_space_before(para, prev, compat_mode) {
         0.0
     } else {
         para.space_before
@@ -418,14 +425,16 @@ mod tests {
         // The paragraph above keeps the style's contextual spacing, this one
         // switches it off: no gap either way.
         assert_eq!(effective_space_after(&on, Some(&off)), 0.0);
-        assert_eq!(effective_space_before(&off, Some(&on)), 0.0);
+        assert_eq!(effective_space_before(&off, Some(&on), 12), 0.0);
+        // From compat 15 the lower paragraph keeps its own space before.
+        assert_eq!(effective_space_before(&off, Some(&on), 15), 3.0);
         // Two that switch it off, or a neighbour of another style, keep it.
-        assert_eq!(effective_space_before(&off, Some(&off)), 3.0);
+        assert_eq!(effective_space_before(&off, Some(&off), 12), 3.0);
         assert_eq!(
-            effective_space_before(&off, Some(&para(true, "Caption"))),
+            effective_space_before(&off, Some(&para(true, "Caption")), 12),
             3.0
         );
-        assert_eq!(effective_space_before(&off, None), 3.0);
+        assert_eq!(effective_space_before(&off, None, 12), 3.0);
     }
 
     fn bordered(indent_left: f32) -> Paragraph {

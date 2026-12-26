@@ -487,8 +487,9 @@ fn measure_header_height(
                 // Frame paragraphs are out-of-flow; skip height contribution
             }
             Block::Paragraph(para) => {
-                let gap = hf_paragraph_gap(prev_para, prev_space_after, para);
-                let own_before = hf_own_space_before(prev_para, prev_space_after, para);
+                let gap = hf_paragraph_gap(prev_para, prev_space_after, para, ctx.compat_mode);
+                let own_before =
+                    hf_own_space_before(prev_para, prev_space_after, para, ctx.compat_mode);
                 let group = BorderGroup::of(&hf.blocks, bi);
                 prev_para = Some(para);
                 let (font_size, tallest_lhr, tallest_ar) =
@@ -1145,8 +1146,9 @@ fn hf_float_zones(
             );
             let next_top = cursor_y
                 - full_lines.len() as f32 * line_h
-                - hf_paragraph_gap(Some(para), para.space_after, next);
-            let next_own_before = hf_own_space_before(Some(para), para.space_after, next);
+                - hf_paragraph_gap(Some(para), para.space_after, next, ctx.compat_mode);
+            let next_own_before =
+                hf_own_space_before(Some(para), para.space_after, next, ctx.compat_mode);
             zones.extend(
                 raised
                     .into_iter()
@@ -1416,8 +1418,9 @@ pub(super) fn render_header_footer(
                 let has_field_code = para.runs.iter().any(|r| r.field_code.is_some());
                 let text_empty = !has_field_code && is_text_empty(&para.runs);
 
-                let gap = hf_paragraph_gap(prev_para, prev_space_after, para);
-                let own_before = hf_own_space_before(prev_para, prev_space_after, para);
+                let gap = hf_paragraph_gap(prev_para, prev_space_after, para, ctx.compat_mode);
+                let own_before =
+                    hf_own_space_before(prev_para, prev_space_after, para, ctx.compat_mode);
                 prev_para = Some(para);
 
                 let substituted_runs = substitute_hf_runs(&para.runs, &sub);
@@ -2452,8 +2455,9 @@ pub(super) fn hf_paragraph_gap(
     prev: Option<&Paragraph>,
     prev_space_after: f32,
     para: &Paragraph,
+    compat_mode: u32,
 ) -> f32 {
-    let (after, before) = hf_spacing(prev, prev_space_after, para);
+    let (after, before) = hf_spacing(prev, prev_space_after, para, compat_mode);
     after.max(before)
 }
 
@@ -2463,18 +2467,31 @@ pub(super) fn hf_paragraph_gap(
 /// letterhead logo 4pt below a first paragraph with 36pt before sits at
 /// header margin + 4; after a paragraph with 12pt after, 24pt before puts it
 /// 12pt below the previous line.
-fn hf_own_space_before(prev: Option<&Paragraph>, prev_space_after: f32, para: &Paragraph) -> f32 {
-    let (after, before) = hf_spacing(prev, prev_space_after, para);
+fn hf_own_space_before(
+    prev: Option<&Paragraph>,
+    prev_space_after: f32,
+    para: &Paragraph,
+    compat_mode: u32,
+) -> f32 {
+    let (after, before) = hf_spacing(prev, prev_space_after, para, compat_mode);
     super::own_space_before(before, after)
 }
 
-fn hf_spacing(prev: Option<&Paragraph>, prev_space_after: f32, para: &Paragraph) -> (f32, f32) {
+fn hf_spacing(
+    prev: Option<&Paragraph>,
+    prev_space_after: f32,
+    para: &Paragraph,
+    compat_mode: u32,
+) -> (f32, f32) {
     let after = if prev.is_some_and(|p| super::helpers::drops_space_after(p, Some(para))) {
         0.0
     } else {
         prev_space_after
     };
-    (after, super::helpers::effective_space_before(para, prev))
+    (
+        after,
+        super::helpers::effective_space_before(para, prev, compat_mode),
+    )
 }
 
 #[cfg(test)]

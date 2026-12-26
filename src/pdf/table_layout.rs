@@ -862,7 +862,7 @@ pub(super) fn compute_row_layouts(
                                     prev_space_after
                                 } else if para_idx > 0 {
                                     let prev = super::block_para(&cell.content, block_idx - 1);
-                                    f32::max(prev_space_after, effective_space_before(para, prev))
+                                    f32::max(prev_space_after, effective_space_before(para, prev, ctx.compat_mode))
                                 } else if para.space_before_auto {
                                     0.0
                                 } else {

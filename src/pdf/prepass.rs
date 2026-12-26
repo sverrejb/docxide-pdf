@@ -218,7 +218,8 @@ pub(super) fn compute_bookmark_positions(
                     } else {
                         num_lines as f32 * line_h
                     };
-                    let effective_sb = helpers::effective_space_before(para, prev_para);
+                    let effective_sb =
+                        helpers::effective_space_before(para, prev_para, ctx.compat_mode);
                     let next_para = block_para(blocks, bi + 1);
                     let effective_sa = helpers::effective_space_after(para, next_para);
                     let inter_gap = f32::max(prev_space_after, effective_sb);

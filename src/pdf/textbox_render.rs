@@ -184,7 +184,7 @@ impl<'t> StoryPart<'t> {
             .enumerate()
             .map(|(i, tp)| {
                 let prev = i.checked_sub(1).map(|j| &self.paragraphs[j]);
-                effective_space_before(tp, prev)
+                effective_space_before(tp, prev, ctx.compat_mode)
                     + paragraph_body_height(tp, text_w, ctx)
                     + effective_space_after(tp, self.paragraphs.get(i + 1))
             })
@@ -1085,7 +1085,7 @@ pub(super) fn render_textbox_paragraphs(
             } else {
                 prev_space_after
             };
-            after.max(effective_space_before(tp, prev))
+            after.max(effective_space_before(tp, prev, ctx.compat_mode))
         };
         if let Some(bottom) = stop_below
             && cursor_y - inter_gap < bottom

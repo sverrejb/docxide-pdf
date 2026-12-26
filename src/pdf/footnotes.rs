@@ -237,7 +237,10 @@ fn note_paragraphs<'a>(
             continue;
         }
         let gap_above = if i > 0 {
-            f32::max(prev_space_after, effective_space_before(para, prev_para))
+            f32::max(
+                prev_space_after,
+                effective_space_before(para, prev_para, ctx.compat_mode),
+            )
         } else {
             0.0
         };

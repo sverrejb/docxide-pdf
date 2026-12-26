@@ -339,7 +339,7 @@ pub(super) fn render_paragraph_block(
     let effective_space_before = if empty_anchor_after_float {
         0.0
     } else {
-        helpers::effective_space_before(para, context_prev)
+        helpers::effective_space_before(para, context_prev, ctx.compat_mode)
     };
     let effective_space_after = helpers::effective_space_after(para, context_next);
 
