@@ -154,6 +154,10 @@ pub struct FloatingImage {
     /// Vertices in 1/21600 of extent (OOXML wrapPolygon coordinate space)
     pub wrap_polygon: Option<Vec<(i32, i32)>>,
     pub behind_doc: bool,
+    /// `behindDoc` as written, where `behind_doc` is the layer the picture
+    /// is painted in (`docx::images::anchor_z_order`): header text is never
+    /// pushed below a float that has it.
+    pub behind_doc_attr: bool,
     pub dist_top: f32,
     pub dist_bottom: f32,
     pub dist_left: f32,

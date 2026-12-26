@@ -259,7 +259,7 @@ impl BorderGroup {
 fn float_text_push(para: &Paragraph, text_width: f32) -> f32 {
     para.floating_images
         .iter()
-        .filter(|fi| matches!(fi.v_relative_from, VRelativeFrom::Paragraph) && !fi.behind_doc)
+        .filter(|fi| matches!(fi.v_relative_from, VRelativeFrom::Paragraph) && !fi.behind_doc_attr)
         .filter(|fi| match fi.wrap_type {
             WrapType::TopAndBottom => true,
             w => w.wraps_beside() && fi.image.display_width >= text_width,

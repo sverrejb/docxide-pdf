@@ -581,7 +581,12 @@ pub(super) fn collect_textboxes_from_paragraph<R: Read + std::io::Seek>(
                             // paragraph's top, as it always has.
                             textboxes.push(Textbox {
                                 v_from_line: false,
-                                ..place_anchored(container, size, wsp)
+                                ..place_anchored(
+                                    container,
+                                    size,
+                                    wsp,
+                                    ctx.styles.defaults.wrapping_floats_in_front,
+                                )
                             });
                         }
                     }

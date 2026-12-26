@@ -50,6 +50,10 @@ pub(super) struct StyleDefaults {
     /// Before compatibilityMode 15 a wrapping frame without `w:vAnchor` is
     /// anchored to its paragraph (`parse_frame_props`).
     pub(super) frames_default_to_text: bool,
+    /// From compatibilityMode 15 a float that text wraps around is stacked
+    /// with the shapes in front of the text whatever its `behindDoc`
+    /// (`images::anchor_z_order`).
+    pub(super) wrapping_floats_in_front: bool,
     /// The characters of a run Word writes as one text matrix
     /// (`runs::break_into_writer_pieces`).
     pub(super) writer_piece: usize,

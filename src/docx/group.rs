@@ -180,7 +180,8 @@ pub(super) fn parse_canvas_or_group<R: Read + Seek>(
 
     let base = if is_anchor {
         let (h_pos, h_rel, v_pos, v_rel) = parse_anchor_position(container);
-        let (behind_doc, z_index) = anchor_z_order(container);
+        let (behind_doc, z_index) =
+            anchor_z_order(container, ctx.styles.defaults.wrapping_floats_in_front);
         let h_align = match h_pos {
             HorizontalPosition::AlignLeft => Some(GroupAlign::Left),
             HorizontalPosition::AlignCenter => Some(GroupAlign::Center),
@@ -251,7 +252,12 @@ pub(super) fn parse_canvas_or_group<R: Read + Seek>(
             no_text_wrap: true,
             ..Textbox::default()
         };
-        let textbox = place_anchored(container, (display_w, display_h), base);
+        let textbox = place_anchored(
+            container,
+            (display_w, display_h),
+            base,
+            ctx.styles.defaults.wrapping_floats_in_front,
+        );
         out.push(RunDrawingResult::TextBox(textbox));
     }
     out.extend(shapes);
@@ -420,6 +426,7 @@ fn group_image(image: EmbeddedImage, x: f32, y: f32, base: &BaseAnchor) -> Float
         wrap_text: WrapText::BothSides,
         wrap_polygon: None,
         behind_doc: base.behind_doc,
+        behind_doc_attr: base.behind_doc,
         dist_top: 0.0,
         dist_bottom: 0.0,
         dist_left: 0.0,

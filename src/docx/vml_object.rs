@@ -253,6 +253,7 @@ pub(super) fn parse_object_floating_image<R: Read + Seek>(
         wrap_text: WrapText::BothSides,
         wrap_polygon: None,
         behind_doc,
+        behind_doc_attr: behind_doc,
         dist_top,
         dist_bottom,
         dist_left,

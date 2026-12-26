@@ -109,12 +109,24 @@ fn pct_width_of_margin(anchor: roxmltree::Node) -> Option<f32> {
     (pct > 0.0).then_some(pct / 100_000.0)
 }
 
-/// `wp:anchor` z-order: (behindDoc, relativeHeight).
-pub(super) fn anchor_z_order(anchor: roxmltree::Node) -> (bool, u32) {
+/// `wp:anchor` z-order: (behind the text, relativeHeight).
+///
+/// `behindDoc` puts a float under the text only while no text wraps around
+/// it, or before compatibilityMode 15 (`wrapping_in_front` false): Word 2013+
+/// layout paints a wrapping float after the text, among the shapes in front,
+/// by its relativeHeight alone. Word's PDFs draw the behindDoc tight and
+/// square floats of mode-15 documents after the page's text and above front
+/// shapes of a lower relativeHeight (pupil_digital_leader_role_poster,
+/// belgian_youth_program_certificate, case42), those of mode-14 documents and
+/// of documents without settings before the text
+/// (italian_school_exit_authorization, leading-anchor-*-behind1).
+pub(super) fn anchor_z_order(anchor: roxmltree::Node, wrapping_in_front: bool) -> (bool, u32) {
+    let in_front = wrapping_in_front && parse_wrap_type(anchor).0 != WrapType::None;
     (
-        anchor
-            .attribute("behindDoc")
-            .is_some_and(super::parse_on_off),
+        !in_front
+            && anchor
+                .attribute("behindDoc")
+                .is_some_and(super::parse_on_off),
         anchor
             .attribute("relativeHeight")
             .and_then(|v| v.parse::<u32>().ok())
@@ -554,11 +566,12 @@ pub(super) fn place_anchored(
     container: roxmltree::Node,
     (width_pt, height_pt): (f32, f32),
     base: Textbox,
+    wrapping_in_front: bool,
 ) -> Textbox {
     let (h_position, h_relative_from, v_position, v_relative_from) =
         parse_anchor_position(container);
     let (wrap_type, wrap_text, wrap_polygon) = parse_wrap_type(container);
-    let (behind_doc, z_index) = anchor_z_order(container);
+    let (behind_doc, z_index) = anchor_z_order(container, wrapping_in_front);
     let (dist_top, dist_bottom) = wrap_dist_top_bottom(container);
     let (dist_left, dist_right) = wrap_dist_left_right(container, wrap_polygon.is_some());
     Textbox {
@@ -691,10 +704,19 @@ fn parse_placed_drawing<R: Read + Seek>(
                     width_pct_margin: pct_width_of_margin(container),
                     ..wsp
                 };
-                let textbox = place_anchored(container, (display_w, display_h), base);
+                let textbox = place_anchored(
+                    container,
+                    (display_w, display_h),
+                    base,
+                    ctx.styles.defaults.wrapping_floats_in_front,
+                );
                 return Some(RunDrawingResult::TextBox(textbox));
             }
-            if let Some(conn) = parse_connector_from_wsp(container, ctx.theme) {
+            if let Some(conn) = parse_connector_from_wsp(
+                container,
+                ctx.theme,
+                ctx.styles.defaults.wrapping_floats_in_front,
+            ) {
                 return Some(RunDrawingResult::Connector(conn));
             }
             if let Some(img) =
@@ -707,7 +729,8 @@ fn parse_placed_drawing<R: Read + Seek>(
                 let (h_position, h_relative, v_position, v_relative) =
                     parse_anchor_position(container);
                 let (wrap_type, wrap_text, wrap_polygon) = parse_wrap_type(container);
-                let (behind_doc, z_index) = anchor_z_order(container);
+                let (behind_doc, z_index) =
+                    anchor_z_order(container, ctx.styles.defaults.wrapping_floats_in_front);
                 let (dist_top, dist_bottom) = wrap_dist_top_bottom(container);
                 let (dist_left, dist_right) =
                     wrap_dist_left_right(container, wrap_polygon.is_some());
@@ -721,6 +744,7 @@ fn parse_placed_drawing<R: Read + Seek>(
                     wrap_text,
                     wrap_polygon,
                     behind_doc,
+                    behind_doc_attr: anchor_z_order(container, false).0,
                     dist_top,
                     dist_bottom,
                     dist_left,
@@ -749,7 +773,7 @@ fn parse_placed_drawing<R: Read + Seek>(
                         v_position,
                         v_relative_from,
                         width: display_w,
-                        z_index: anchor_z_order(container).1,
+                        z_index: anchor_z_order(container, false).1,
                     });
                 }
                 return Some(RunDrawingResult::SmartArt(diagram));
@@ -764,7 +788,8 @@ fn parse_placed_drawing<R: Read + Seek>(
             {
                 let (h_position, h_relative_from, v_position, v_relative_from) =
                     parse_anchor_position(container);
-                let (behind_doc, z_index) = anchor_z_order(container);
+                let (behind_doc, z_index) =
+                    anchor_z_order(container, ctx.styles.defaults.wrapping_floats_in_front);
                 return Some(RunDrawingResult::TextBox(Textbox {
                     width_pt: display_w,
                     width_pct_margin: pct_width_of_margin(container),
@@ -926,6 +951,28 @@ pub(super) fn compute_drawing_info<R: Read + Seek>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn behind_doc_holds_for_a_wrapping_float_only_before_compat_15() {
+        let z = |wrap: &str, wrapping_in_front: bool| {
+            let xml = format!(
+                r#"<wp:anchor xmlns:wp="{WPD_NS}" behindDoc="1" relativeHeight="7"><wp:extent cx="1" cy="1"/>{wrap}</wp:anchor>"#
+            );
+            let doc = roxmltree::Document::parse(&xml).unwrap();
+            anchor_z_order(doc.root_element(), wrapping_in_front)
+        };
+        for wrap in [
+            r#"<wp:wrapSquare wrapText="bothSides"/>"#,
+            r#"<wp:wrapTight wrapText="bothSides"/>"#,
+            r#"<wp:wrapThrough wrapText="bothSides"/>"#,
+            "<wp:wrapTopAndBottom/>",
+        ] {
+            assert_eq!(z(wrap, true), (false, 7), "{wrap}");
+            assert_eq!(z(wrap, false), (true, 7), "{wrap}");
+        }
+        assert_eq!(z("<wp:wrapNone/>", true), (true, 7));
+        assert_eq!(z("<wp:wrapNone/>", false), (true, 7));
+    }
 
     fn src_rect_of(elem: &str) -> Option<[f32; 4]> {
         let xml = format!(

@@ -531,6 +531,7 @@ fn crop_within(crop: Option<[f32; 4]>, window: [f32; 4]) -> [f32; 4] {
 pub(super) fn parse_connector_from_wsp(
     anchor: roxmltree::Node,
     theme: &ThemeFonts,
+    wrapping_in_front: bool,
 ) -> Option<ConnectorShape> {
     let wsp = anchor
         .descendants()
@@ -546,7 +547,7 @@ pub(super) fn parse_connector_from_wsp(
     conn.v_relative_from = v_relative_from;
     conn.width = display_w;
     conn.height = display_h;
-    (conn.behind_doc, conn.z_index) = super::images::anchor_z_order(anchor);
+    (conn.behind_doc, conn.z_index) = super::images::anchor_z_order(anchor, wrapping_in_front);
     conn.v_from_line = super::images::anchored_to_line(anchor);
     Some(conn)
 }
@@ -747,7 +748,7 @@ mod connector_layer_tests {
                 r#"<wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" behindDoc="{attr}" relativeHeight="42"><wp:extent cx="914400" cy="0"/><wps:wsp><wps:spPr><a:prstGeom prst="straightConnector1"/></wps:spPr></wps:wsp></wp:anchor>"#
             );
             let doc = roxmltree::Document::parse(&xml).unwrap();
-            let connector = parse_connector_from_wsp(doc.root_element(), &theme).unwrap();
+            let connector = parse_connector_from_wsp(doc.root_element(), &theme, true).unwrap();
             assert_eq!(connector.behind_doc, expected);
             assert_eq!(connector.z_index, 42);
         }
