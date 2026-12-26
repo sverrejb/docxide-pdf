@@ -569,6 +569,43 @@ pub enum HRelativeFrom {
     Margin,
     #[default]
     Column,
+    /// The area between the page's left edge and the left margin.
+    LeftMargin,
+    /// The area between the right margin and the page's right edge.
+    RightMargin,
+    /// The left margin area on odd pages, the right one on even pages.
+    InsideMargin,
+    /// The right margin area on odd pages, the left one on even pages.
+    OutsideMargin,
+}
+
+impl HRelativeFrom {
+    /// Left edge and width of the area positions count from on page `sheet`
+    /// (counted as for `HorizontalPosition::on_page`); `col_x` and `col_w`
+    /// are the anchor's column, `text_width` the width between the margins.
+    pub fn area(
+        self,
+        sp: &SectionProperties,
+        col_x: f32,
+        col_w: f32,
+        text_width: f32,
+        sheet: usize,
+    ) -> (f32, f32) {
+        let left = (0.0, sp.margin_left);
+        let right = (sp.page_width - sp.margin_right, sp.margin_right);
+        let odd = sheet % 2 == 1;
+        match self {
+            Self::Page => (0.0, sp.page_width),
+            Self::Column => (col_x, col_w),
+            Self::Margin => (sp.margin_left, text_width),
+            Self::LeftMargin => left,
+            Self::RightMargin => right,
+            Self::InsideMargin if odd => left,
+            Self::InsideMargin => right,
+            Self::OutsideMargin if odd => right,
+            Self::OutsideMargin => left,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]

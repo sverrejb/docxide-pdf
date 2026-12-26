@@ -536,6 +536,10 @@ pub(super) fn parse_anchor_position(
     let h_relative = match pos_h.and_then(|n| n.attribute("relativeFrom")) {
         Some("page") => HRelativeFrom::Page,
         Some("margin") => HRelativeFrom::Margin,
+        Some("leftMargin") => HRelativeFrom::LeftMargin,
+        Some("rightMargin") => HRelativeFrom::RightMargin,
+        Some("insideMargin") => HRelativeFrom::InsideMargin,
+        Some("outsideMargin") => HRelativeFrom::OutsideMargin,
         _ => HRelativeFrom::Column,
     };
     let h_position = if let Some(text) = wpd_child_text(pos_h, "align") {
@@ -1049,6 +1053,23 @@ mod tests {
         assert!((b - 0.3).abs() < 1e-6 && (c - 0.3).abs() < 1e-6);
         let (b, c) = lum_of(r#"<a:lum bright="-20000"/>"#).unwrap();
         assert!((b + 0.2).abs() < 1e-6 && c == 0.0);
+    }
+
+    #[test]
+    fn anchors_name_the_side_margin_areas() {
+        let h_relative = |from: &str| {
+            let xml = format!(
+                r#"<wp:anchor xmlns:wp="{WPD_NS}"><wp:positionH relativeFrom="{from}"><wp:align>right</wp:align></wp:positionH></wp:anchor>"#
+            );
+            let doc = roxmltree::Document::parse(&xml).unwrap();
+            parse_anchor_position(doc.root_element()).1
+        };
+        assert_eq!(h_relative("leftMargin"), HRelativeFrom::LeftMargin);
+        assert_eq!(h_relative("rightMargin"), HRelativeFrom::RightMargin);
+        assert_eq!(h_relative("insideMargin"), HRelativeFrom::InsideMargin);
+        assert_eq!(h_relative("outsideMargin"), HRelativeFrom::OutsideMargin);
+        assert_eq!(h_relative("margin"), HRelativeFrom::Margin);
+        assert_eq!(h_relative("character"), HRelativeFrom::Column);
     }
 
     #[test]

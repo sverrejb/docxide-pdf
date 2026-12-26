@@ -1988,7 +1988,7 @@ fn render_hf_frame_paragraph(
     let frame_x = if fp.width > 0.0 {
         let (origin, area_width) = match fp.h_relative_from {
             HRelativeFrom::Page => (0.0, sp.page_width),
-            HRelativeFrom::Margin | HRelativeFrom::Column => (sp.margin_left, text_width),
+            _ => (sp.margin_left, text_width),
         };
         fp.h_position
             .on_page(sheet)

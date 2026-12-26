@@ -61,6 +61,10 @@ pub(super) fn parse_vml_box_style(style_str: &str) -> VmlBoxStyle {
                     s.h_relative = match val {
                         "page" => HRelativeFrom::Page,
                         "margin" => HRelativeFrom::Margin,
+                        "left-margin-area" => HRelativeFrom::LeftMargin,
+                        "right-margin-area" => HRelativeFrom::RightMargin,
+                        "inner-margin-area" => HRelativeFrom::InsideMargin,
+                        "outer-margin-area" => HRelativeFrom::OutsideMargin,
                         _ => HRelativeFrom::Column,
                     };
                 }
@@ -839,6 +843,21 @@ mod tests {
             ]
         );
         assert!(parse_vml_path("m0,0ar0,0,10,10,0,0,10,10e", (0.0, 0.0), (10.0, 10.0)).is_none());
+    }
+
+    #[test]
+    fn vml_styles_name_the_side_margin_areas() {
+        let h_relative = |area: &str| {
+            parse_vml_box_style(&format!("mso-position-horizontal-relative:{area}")).h_relative
+        };
+        assert_eq!(h_relative("left-margin-area"), HRelativeFrom::LeftMargin);
+        assert_eq!(h_relative("right-margin-area"), HRelativeFrom::RightMargin);
+        assert_eq!(h_relative("inner-margin-area"), HRelativeFrom::InsideMargin);
+        assert_eq!(
+            h_relative("outer-margin-area"),
+            HRelativeFrom::OutsideMargin
+        );
+        assert_eq!(h_relative("text"), HRelativeFrom::Column);
     }
 
     #[test]

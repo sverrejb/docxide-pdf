@@ -22,11 +22,7 @@ pub(crate) fn resolve_h_position(
     text_width: f32,
     sheet: usize,
 ) -> f32 {
-    let (origin, area_width) = match h_relative_from {
-        HRelativeFrom::Page => (0.0, sp.page_width),
-        HRelativeFrom::Column => (col_x, col_w),
-        HRelativeFrom::Margin => (sp.margin_left, text_width),
-    };
+    let (origin, area_width) = h_relative_from.area(sp, col_x, col_w, text_width, sheet);
     h_position.on_page(sheet).place(origin, area_width, obj)
 }
 
@@ -1880,6 +1876,31 @@ mod tests {
             super::super::page_builder::first_page_number(&start.sections),
             2
         );
+    }
+
+    /// dienten_sewer_connection_application's header crest: `leftMargin`,
+    /// align right, 46.9pt wide beside a 70.85pt margin, drawn by Word at
+    /// x 23.95. The other three areas follow §20.4.3.4.
+    #[test]
+    fn side_margin_anchors_count_from_the_margin_areas() {
+        let doc = crate::docx::parse_document_xml(
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p/><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="2000" w:bottom="1417" w:left="1417"/></w:sectPr></w:body></w:document>"#,
+        );
+        let sp = &doc.sections[0].properties;
+        let tw = sp.text_width();
+        let x = |from, pos: HorizontalPosition, sheet| {
+            resolve_h_position(from, &pos, 46.9.into(), sp, sp.margin_left, tw, tw, sheet)
+        };
+        use HRelativeFrom::{InsideMargin, LeftMargin, OutsideMargin, RightMargin};
+        use HorizontalPosition::{AlignLeft, AlignRight, Offset};
+        assert!((x(LeftMargin, AlignRight, 1) - 23.95).abs() < 0.01);
+        assert_eq!(x(LeftMargin, Offset(5.0), 1), 5.0);
+        assert_eq!(x(RightMargin, AlignLeft, 1), 495.3);
+        assert_eq!(x(RightMargin, AlignRight, 1), 595.3 - 46.9);
+        assert_eq!(x(InsideMargin, AlignLeft, 1), 0.0);
+        assert_eq!(x(InsideMargin, AlignLeft, 2), 495.3);
+        assert_eq!(x(OutsideMargin, AlignLeft, 1), 495.3);
+        assert_eq!(x(OutsideMargin, AlignLeft, 2), 0.0);
     }
 
     /// inside-outside-alignment-hf's floating tables: tblpXSpec inside and
