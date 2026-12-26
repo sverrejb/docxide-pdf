@@ -96,7 +96,9 @@ mod tests {
             (arial.name.as_str(), arial.replaces.as_deref()),
             ("Arial", Some("Helvetica"))
         );
-        assert_eq!(missing("Bahnschrift", false), None);
+        // Supplying Bahnschrift changes the drawing, so it is listed like the rest.
+        let bahnschrift = missing("Bahnschrift", false).expect("no Bahnschrift");
+        assert_eq!(bahnschrift.name, "Bahnschrift");
 
         take_missing_fonts();
         record(&bold);

@@ -739,7 +739,10 @@ pub(crate) fn register_font(
         .map(first_css_name)
         .map(|s| word_substitute(s).unwrap_or(s))
         .filter(|c| !(has_alt && ctx.font_index.is_mac_only_family(c)))
-        .filter(|c| !is_bahnschrift(c))
+        // Bahnschrift is tried like any name: Word online draws it as glyph
+        // bitmaps over invisible text (pupil_digital_leader_role_poster: 1-bit
+        // images, advances of Bahnschrift SemiBold, 351.9pt where Calibri gives
+        // 318.7), so an installed static face is the drawing to match.
         .find_map(&mut try_candidate)
         .or_else(|| {
             let entry = table_entry?;
@@ -747,7 +750,7 @@ pub(crate) fn register_font(
             // "SignPainter-HouseScript": Word-for-Mac writes this cursive face as
             // altName for fonts missing on the authoring machine (e.g. Merriweather);
             // it never reflects what the reference render used.
-            if alt.contains("Math") || alt == "SignPainter-HouseScript" || is_bahnschrift(alt) {
+            if alt.contains("Math") || alt == "SignPainter-HouseScript" {
                 return None;
             }
             win_box.set(false);
@@ -933,8 +936,8 @@ pub(crate) fn register_font(
         }
     };
 
-    // Word online measures Bahnschrift lines with Bahnschrift's own metrics but
-    // cannot export the variable font, so it draws Calibri glyphs on them (100pt
+    // Word online measures Bahnschrift lines with Bahnschrift's own metrics; where
+    // no static face is installed we draw Calibri glyphs on them (100pt
     // probes 2026-11-07: baseline 0.9965 em below the line top, 1.2004 em lines, for
     // "Bahnschrift" and for swiss_materials' Helvetica 55 Roman with altName
     // Bahnschrift Light; real Calibri lines are 0.954/1.221).
@@ -944,13 +947,12 @@ pub(crate) fn register_font(
 
     // Only the first name the document asks for, as Word looks it up (Helvetica
     // is Arial): the fallbacks tried after it are ours. A Mac-only face the
-    // lookup skipped above is missing too. Bahnschrift is never listed; Word
-    // cannot export it, so supplying it changes nothing.
+    // lookup skipped above is missing too.
     let requested = word_substitute(primary).unwrap_or(primary);
     let key = (requested.to_lowercase(), bold, italic);
     let skipped = has_alt && ctx.font_index.is_mac_only_family(requested);
     let found = ctx.embedded_fonts.contains_key(&key) || ctx.font_index.exact_face(&key).is_some();
-    if !requested.is_empty() && !is_bahnschrift(requested) && (skipped || !found) {
+    if !requested.is_empty() && (skipped || !found) {
         entry.missing = Some(missing::MissingFont {
             name: requested.to_owned(),
             bold,
