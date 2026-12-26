@@ -175,13 +175,16 @@ pub(crate) fn shape(text: &str) -> String {
         }
         let joins_before =
             neighbour(i, -1).is_some_and(|p| matches!(kinds[p], Joining::Dual | Joining::Causing));
+        // Marks on the lam do not keep it from the alef: Word sets
+        // `ومكتملًا` (open_european_social_science_journal, Times New Roman
+        // 12) with the 7.21pt final ligature and the fathatan on it.
         if ch == LAM
-            && let Some(lig) = chars
-                .get(i + 1)
-                .and_then(|a| LAM_ALEF.iter().find(|(alef, _)| alef == a))
+            && let Some(alef) = neighbour(i, 1)
+            && let Some(lig) = LAM_ALEF.iter().find(|(a, _)| *a == chars[alef])
         {
             out.push(lig.1[usize::from(joins_before)]);
-            i += 2;
+            out.extend(&chars[i + 1..alef]);
+            i = alef + 1;
             continue;
         }
         let joins_after = kinds[i] == Joining::Dual
@@ -253,6 +256,11 @@ mod tests {
         assert_eq!(codes(&shape("بَت")), [0xFE91, 0x064E, 0xFE96]);
         // Tatweel joins both sides.
         assert_eq!(codes(&shape("بـب")), [0xFE91, 0x0640, 0xFE90]);
+        // ملًا: the fathatan on the lam moves onto the final lam-alef.
+        assert_eq!(
+            codes(&shape("\u{0645}\u{0644}\u{064B}\u{0627}")),
+            [0xFEE3, 0xFEFC, 0x064B]
+        );
     }
 
     #[test]
