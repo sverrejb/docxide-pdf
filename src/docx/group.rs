@@ -387,7 +387,11 @@ fn emit_pic<R: Read + Seek>(
     let (x, y) = t.apply(xfrm.off.0, xfrm.off.1);
     let (w, h) = t.scale(xfrm.ext.0, xfrm.ext.1);
 
-    if let Some(img) = super::images::blip_image(pic, ctx, w, h) {
+    if let Some(mut img) = super::images::blip_image(pic, ctx, w, h) {
+        // A group's picture takes its blip's crop, recolouring, transparency
+        // and colour change as a lone picture does: the flyer's keyed QR code
+        // sits in a wpg group.
+        super::images::apply_blip_props(&mut img, pic);
         // ponytail: pics flattened from an *inline* canvas don't pick up the
         // paragraph's left indent (FloatingImage::on_line only moves the
         // vertical anchor).
@@ -746,6 +750,36 @@ mod tests {
         assert!(shape(r#"<v:line/>"#).is_none());
         let round = shape(r#"<v:roundrect arcsize="0.5"/>"#).unwrap();
         assert_eq!(round.shape_type.adjustments, [("adj".to_string(), 25_000)]);
+    }
+
+    #[test]
+    fn a_groups_picture_keeps_its_blip_adjustments() {
+        let doc = crate::docx::parse_bytes(
+            include_bytes!(
+                "../../tests/fixtures/scraped/okay_not_okay_mental_health_flyer/input.docx"
+            ),
+            crate::RevisionView::Final,
+        )
+        .unwrap();
+        // The QR code in the footer group: white keyed to transparent.
+        let keyed: Vec<_> = doc
+            .sections
+            .iter()
+            .flat_map(|s| &s.blocks)
+            .filter_map(|b| match b {
+                crate::model::Block::Paragraph(p) => Some(p),
+                crate::model::Block::Table(_) => None,
+            })
+            .flat_map(|p| &p.floating_images)
+            .filter_map(|fi| fi.image.clr_change)
+            .collect();
+        assert!(!keyed.is_empty());
+        for change in keyed {
+            assert_eq!(
+                (change.from, change.to, change.use_alpha),
+                ([255; 4], [255, 255, 255, 0], true)
+            );
+        }
     }
 
     #[test]
