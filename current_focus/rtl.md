@@ -59,6 +59,17 @@ evidence and the next steps.
   anchors (`FontEntry::mark_anchors`, `show_rtl`).
 - **Cell paragraphs** mirror under `w:bidi` like body ones (alignment,
   indents).
+- **Table styles:** a `w:rtl` / `w:cs` cell run inherits the style's cs
+  font, szCs, bCs and iCs (region, style, basedOn), between the paragraph
+  style and docDefaults; the style's Latin font and size leave it alone
+  (open_european_social_science_journal: Arial cells under
+  `rFonts ascii="Calibri" cs="Arial"`).
+- **Lam-alef** ligates across the marks on the lam (`ملًا`), the marks
+  following the ligature.
+- **Picture paragraphs:** a `w:bidi` picture paragraph's first-line indent
+  comes off the right.
+- **tbRl cells** with Arabic or Latin text are turned 90° clockwise as one
+  shaped line (`table::top_to_bottom_frame`).
 
 ## 3. Open, ranked by expected impact
 
@@ -102,7 +113,17 @@ Probe (run-probe P6/P7, 2026-12-15): a run without w:rtl draws all its text,
 Arabic included, in its ascii font when that font has the glyphs (Courier
 New). We use the cs font. arabic_rice_benefits_article is affected.
 
-### 3.7 Smaller items
+### 3.7 Font shaping beyond presentation forms
+saudi_valuers_board_candidacy_form (Sakkal Majalla): Word applies the font's
+contextual alternates (GSUB) and kerning (GPOS), we map to presentation forms
+and use plain advances, so each line is 2–6% wider than Word's with the
+right edges equal. Examples from Word's PDF at 10pt: "لجنة" starts with a
+4.59pt jeem variant (glyph 1896) where the initial form is 5.71pt; "على" is
+3.61 + 3.08 (a lam variant, glyph 1716) against our 4.62 + 2.39; "را" sits
+1.56pt closer. Times New Roman lines match Word glyph for glyph
+(open_european_social_science_journal), so the gap is per font. Needs a shaper or the font's lookups applied.
+
+### 3.8 Smaller items
 - Tabbed lines: a stretch does not look past its tab, or onto the next line,
   for trailing neutrals as untabbed lines do.
 - Mirrored brackets: Word maps the mirrored glyph back through a second font

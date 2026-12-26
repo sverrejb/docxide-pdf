@@ -554,6 +554,17 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 ## Line and paragraph layout
 
+- Tab stop exactly at the pen (2026-12-26): a list label that ends on an
+  explicit stop takes it (leadership_employee_performance_study, compat
+  12), one 0.008pt past does not (indigenous_innovation). Body tabs still
+  need the pen 0.01pt before a stop; unprobed whether text ending exactly
+  on a stop takes it too, and whether compat mode plays a part.
+- Small-caps spaces: a space beside any letter is small. Between digits
+  and punctuation only ". 12" is probed (full); "12 34" and "A, B" are not.
+- leadership_employee_performance_study scores J 47 until its display
+  equation is the right size (Office Math): ours is 10pt shorter, so the
+  table caption Word starts page 4 with fits on page 3 and pages 4–7 shift.
+
 - Bench #188 Danish Arial redlines still below 0.23.0 after the balanced-space
   fix (`62628f334`): `a4ebc0e89c…redline_6a343424b7` 29.6 (0.23.0: 55.6),
   `ef7218d9e8…redline_d7962d3334` 45.8 (56.5). Cause not looked for.
@@ -757,6 +768,17 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 ## Tables
 
+- tbRl cells (2026-12-26): text without East Asian characters is turned
+  90° clockwise in `top_to_bottom_frame`; a cell with any East Asian
+  character still stacks every character upright, Latin and digits too,
+  where Word turns those with the line. Links, bookmarks and comment anchors
+  are dropped in turned cells (btLr too).
+- Table style run properties are written over the cell's runs after they
+  are resolved (`docx::tables`): the complex-script ones now come through
+  `ParseContext::cell_complex`, the Latin ones (ascii font, sz, b, i) still
+  as a post-pass, so complex-script letters split off a plain run take the
+  style's ascii font, and the style's own rFonts do not follow basedOn.
+
 - Autofit widths (bench #188): `tblW 0 auto` with `tcW` in row 1 only,
   cell spacing and `tblGrid` before `tblPr`: Word shrinks column 1 to about
   min content plus a share, we keep the tcW (`clean/d7fdee1f87`,
@@ -936,6 +958,17 @@ Open queue from the large-corpus and focus-fixture rounds:
 - Labels hanging outside a cell (probe Word first).
 
 ## Floats, frames and wrapping
+
+- Inline table against a wrapping shape (dienten_sewer_connection_application,
+  2026-12-26): a column-wide table starts below a square-wrapped text box's
+  wrap bottom, as below a floating table (`positioning::inline_table_top`).
+  From the fixture only: probe a table narrow enough to fit beside the
+  shape (does Word move it sideways, keep it beside, or clear it?) and a
+  shape with wrapTopAndBottom, tight and through, compat 14 and 15.
+- Side margin anchors: `leftMargin` is measured (align right and an offset);
+  `rightMargin`, `insideMargin`, `outsideMargin` and the VML
+  `*-margin-area` names follow §20.4.3.4 unprobed, `character` is still the
+  column, and a cell float anchored to a margin area keeps the cell rule.
 
 - Compat 15 frames at the top margin (fixture
   hidden-ptab-frames-compat15 pages 2-3, Word online 2026-12-19): an empty
@@ -1209,7 +1242,10 @@ Open queue from the large-corpus and focus-fixture rounds:
   on the uncropped source; SmartArt pictures use their own draw path.
 - EMF: clipping regions and opaque text backgrounds; immediate-mode segments
   and mid-path SaveDc/RestoreDc; mixed vector+bitmap EMFs (the bitmap is
-  dropped).
+  dropped). EMF+ ([MS-EMFPLUS]): only a metafile whose one drawing is a
+  DrawImage of a bitmap object is read (`emf_plus_bitmap`), stretched over
+  the frame; EMF+ vector records, several images and indexed or 16-bit
+  pixel formats draw nothing.
 - SVG pictures (`asvg:svgBlip`) draw as vector Form XObjects (shapes, paths,
   solid paints, strokes, dashes, transforms, `.class` stylesheets; the viewBox
   is stretched to the frame like Word does). Anything else keeps the PNG
@@ -1245,6 +1281,15 @@ letters in a plain run whose font
 has Arabic glyphs should use that font (Word: Courier New), we use the cs
 font. Arabic in a face without Arabic glyphs probably rescues per character
 since d3368996f; unconfirmed without an Arabic fixture.
+
+Arabic shaping stops at presentation forms: Word applies the font's own
+GSUB contextual alternates and GPOS kerning. saudi_valuers_board_candidacy_form
+(Sakkal Majalla, J 77.6) has every line 2–6% wider in ours with the right
+edges equal: Word's "لجنة" starts with a 4.59pt jeem variant where the
+initial form is 5.71pt, "على" is 3.61 + 3.08 against 4.62 + 2.39, and
+"را" is kerned 1.56pt closer. Times New Roman lines match glyph for glyph
+(open_european_social_science_journal), so this is per font and needs a
+shaper.
 
 ## Office Math
 
