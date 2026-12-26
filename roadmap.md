@@ -833,6 +833,22 @@ Open queue from the large-corpus and focus-fixture rounds:
 - **field-result-formatting** (2026-12-25): its text starts are exact but the
   glyphs after them moved from 0.063 to 0.065pt off Word with the second
   stretch round; not explained.
+- **Glyph x, found by reading the code, none probed** (2026-12-26):
+  - The footnote pass (`pdf/mod.rs`, the loop over `all_footnote_ids`) never
+    sets `ctx.page_width` or `ctx.page_height`, so footnote text is
+    stretched over the width of the page set last: wrong in a document with
+    mixed page sizes.
+  - Underlines, highlights and links take their device x from the line start
+    (`device_x`), text after an aligned tab from the column edge
+    (`device_grid`'s `flush`). With an indent off the 0.25pt grid the two
+    can sit one pixel apart.
+  - `device_grid` recognises the Latin/East Asian gap from geometry
+    (`scripts_meet` and a gap under the font size) though layout records it
+    as `WordChunk::auto_space_before`; whether the two always agree is
+    unchecked.
+  - The emboldened glyph's extra font unit (`FontEntry::lookup_width`)
+    applies only where `avg_char_width` is known and uses the primary face's
+    units per em for a glyph a fallback face draws.
 - **Lower than before the glyph rounds** (baselines of 2026-12-22), cause not
   traced: japanese_land_development_sign_form (Jaccard 73.0 to 69.4),
   math-eqarr-scripts (51.2 to 49.8), taiwan_image_exhibition_product_form
