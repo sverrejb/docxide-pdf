@@ -740,7 +740,7 @@ pub(super) fn rule_on_grid(y: f32, page_top: f32, band: f32) -> f32 {
 /// margin covers 51.5-52.25, not 51.75-52.5 as from rounding 52.2.
 pub(super) fn rule_x_on_grid(
     x: f32,
-    (origin, rtl): super::TableOrigin,
+    super::TableOrigin { x: origin, rtl }: super::TableOrigin,
     page_width: f32,
     band: f32,
 ) -> f32 {
@@ -752,10 +752,8 @@ pub(super) fn rule_x_on_grid(
     // A right-to-left table has an odd band's extra cell on the right.
     let half_band = if rtl {
         (half + 1e-3).floor()
-    } else if band > 0.0 {
-        (half - 1e-3).ceil()
     } else {
-        0.0
+        (half - 1e-3).ceil()
     };
     let left_edge = ((edge - half_band) / 4.0) as f32;
     writer_stretched(left_edge, page_width) + band / 2.0
@@ -1196,13 +1194,17 @@ pub(super) fn grid_baseline_offset(
 mod tests {
     use super::*;
 
+    fn ltr(x: f32) -> super::super::TableOrigin {
+        super::super::TableOrigin { x, rtl: false }
+    }
+
     #[test]
     fn column_rules_snap_origin_and_offset_apart() {
         // Word's band centres: a 0.75pt rule 5.4pt left of a 57.6pt margin
         // (lithuanian_income_tax_committee, page 841.7 wide) and a 0.5pt one
         // 0.25pt right of a text box's 47.2pt text edge (text-box-table-header).
-        assert!((rule_x_on_grid(52.2, (57.6, false), 841.7, 0.75) - 51.9).abs() < 0.02);
-        assert!((rule_x_on_grid(47.45, (47.2, false), 612.0, 0.5) - 47.52).abs() < 0.02);
+        assert!((rule_x_on_grid(52.2, ltr(57.6), 841.7, 0.75) - 51.9).abs() < 0.02);
+        assert!((rule_x_on_grid(47.45, ltr(47.2), 612.0, 0.5) - 47.52).abs() < 0.02);
     }
 
     #[test]
@@ -1211,17 +1213,21 @@ mod tests {
         // beside a 28.35pt margin, its second column line 27.05pt on. Word's
         // 0.5pt band is centred on 95.55, a pixel right of where the margin's
         // grid puts it.
-        assert!((rule_x_on_grid(95.425, (68.375, false), 595.3, 0.5) - 95.55).abs() < 0.02);
-        assert!((rule_x_on_grid(95.425, (28.35, false), 595.3, 0.5) - 95.3).abs() < 0.02);
-        // An edge half way between pixels goes right, float noise or not
-        // (japanese_hr_consultation_application: 29.875pt is pixel 120).
+        assert!((rule_x_on_grid(95.425, ltr(68.375), 595.3, 0.5) - 95.55).abs() < 0.02);
+        assert!((rule_x_on_grid(95.425, ltr(28.35), 595.3, 0.5) - 95.3).abs() < 0.02);
         // A right-to-left table's odd band has its extra pixel on the right:
         // a 0.75pt rule on pixel line 910 of a Letter page covers 909-912
         // there and 908-911 in a left-to-right one (Word probe rtl_bands).
-        assert!((rule_x_on_grid(227.5, (227.5, true), 612.0, 0.75) - 227.72).abs() < 0.01);
-        assert!((rule_x_on_grid(227.5, (227.5, false), 612.0, 0.75) - 227.47).abs() < 0.01);
+        let rtl = super::super::TableOrigin {
+            x: 227.5,
+            rtl: true,
+        };
+        assert!((rule_x_on_grid(227.5, rtl, 612.0, 0.75) - 227.72).abs() < 0.01);
+        assert!((rule_x_on_grid(227.5, ltr(227.5), 612.0, 0.75) - 227.47).abs() < 0.01);
+        // An edge half way between pixels goes right, float noise or not
+        // (japanese_hr_consultation_application: 29.875pt is pixel 120).
         let tie = 85.05 - 55.175;
-        assert!((rule_x_on_grid(tie, (tie, false), 595.3, 0.0) - 30.01).abs() < 0.01);
+        assert!((rule_x_on_grid(tie, ltr(tie), 595.3, 0.0) - 30.01).abs() < 0.01);
     }
 
     #[test]

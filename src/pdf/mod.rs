@@ -252,7 +252,11 @@ impl<T: Copy> Drop for CellGuard<'_, T> {
 
 /// The x Word puts on its grid for the table being drawn, and whether the
 /// table's columns run right to left (`layout::rule_x_on_grid`).
-type TableOrigin = (f32, bool);
+#[derive(Clone, Copy, Default)]
+pub(super) struct TableOrigin {
+    x: f32,
+    rtl: bool,
+}
 
 impl RenderContext<'_> {
     /// For drawing in a turned frame, until dropped: its x is not the page's,

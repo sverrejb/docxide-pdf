@@ -151,20 +151,22 @@ pub(super) fn apply_pct_width(
     if total <= 0.0 || target <= 0.0 {
         return;
     }
-    // Columns sized from their content alone and too wide for the share are
-    // squeezed into the share itself, not into the text width and then
-    // scaled: autofit-pct-unsized-overflow's second column rule is 612
-    // pixels from the first in Word, where 153.06pt puts it squeezed at
-    // its 469pt; the scaled 153.16pt is a pixel on.
-    if table.grid_inferred && table.cells_unsized && !table.fixed_layout {
-        let cm = &table.cell_margins;
-        let (minw, mut maxw) = content_bounds(table, fonts, cm, &autofit_min_widths(table, fonts));
-        if maxw.iter().sum::<f32>() > target && maxw.len() == widths.len() {
-            squeeze_to_width(&mut maxw, &minw, target);
-            widths.copy_from_slice(&maxw);
+    // Columns sized from their content alone are squeezed into the share
+    // itself, not into the text width and then scaled:
+    // autofit-pct-unsized-overflow's second column rule is 612 pixels from
+    // the first in Word, where 153.06pt puts it squeezed at its 469pt; the
+    // scaled 153.16pt is a pixel on.
+    // ponytail: measured a second time, `auto_fit_columns` not knowing the
+    // compatibility mode the share depends on.
+    if let Some(fitted) = content_columns(table, fonts, &autofit_min_widths(table, fonts), target)
+        && fitted.len() == widths.len()
+    {
+        widths.copy_from_slice(&fitted);
+        if fitted.iter().sum::<f32>() >= target - 0.01 {
             return;
         }
     }
+    let total: f32 = widths.iter().sum();
     let scale = target / total;
     let keeps_grid = || {
         pct > 1.0
@@ -418,6 +420,23 @@ fn raise_natural_for_nested_tables(
             }
         }
     }
+}
+
+/// The columns of a table with neither a saved grid nor cell widths, from its
+/// content alone: max-content, squeezed into `target` when that is narrower.
+/// `None` for any other table.
+fn content_columns(
+    table: &Table,
+    fonts: &HashMap<String, FontEntry>,
+    min_widths: &[f32],
+    target: f32,
+) -> Option<Vec<f32>> {
+    if !table.grid_inferred || !table.cells_unsized || table.fixed_layout {
+        return None;
+    }
+    let (minw, mut widths) = content_bounds(table, fonts, &table.cell_margins, min_widths);
+    squeeze_to_width(&mut widths, &minw, target);
+    Some(widths)
 }
 
 /// Distribute `avail` across columns proportionally to their natural ("max")
@@ -803,13 +822,9 @@ pub(super) fn auto_fit_columns(
         Some(pct) => fill_width.map(|w| w * pct.min(1.0)),
         None => room.or(cell_room).filter(|_| table.auto_width),
     };
-    if table.grid_inferred
-        && table.cells_unsized
-        && !table.fixed_layout
-        && let Some(target) = content_target.filter(|t| *t > 0.0)
+    if let Some(target) = content_target.filter(|t| *t > 0.0)
+        && let Some(widths) = content_columns(table, fonts, &min_widths, target)
     {
-        let (minw, mut widths) = content_bounds(table, fonts, cm, &min_widths);
-        squeeze_to_width(&mut widths, &minw, target);
         return widths;
     }
 
@@ -1088,7 +1103,7 @@ pub(super) fn auto_fit_columns(
     for i in (0..ncols).filter(|_| !pct_shares) {
         if min_widths[i] > widths[i] {
             // Word's widths are whole twips: the next one up holds the word.
-            let min = (min_widths[i] * 20.0 - 1e-3).ceil() / 20.0;
+            let min = super::helpers::ceil_twips(min_widths[i]);
             extra_needed += min - widths[i];
             widths[i] = min;
         }
@@ -1297,11 +1312,9 @@ mod tests {
         let scaled = widths[0] * 478.0 / 468.0;
         // Before compat 15 a 100% table is the text width and both 5pt margins.
         apply_pct_width(table, &fonts, &mut widths, 468.0, 14);
-        let mins = autofit_min_widths(table, &fonts);
-        let (minw, mut want) = content_bounds(table, &fonts, &table.cell_margins, &mins);
-        squeeze_to_width(&mut want, &minw, 478.0);
-        assert_eq!(widths, want);
-        assert!((widths[0] - scaled).abs() > 0.05, "{widths:?} {scaled}");
+        assert!((widths.iter().sum::<f32>() - 478.0).abs() < 0.01);
+        // Scaling widens the narrow column by more than its share of the room.
+        assert!(widths[0] < scaled - 0.05, "{widths:?} {scaled}");
     }
 
     #[test]

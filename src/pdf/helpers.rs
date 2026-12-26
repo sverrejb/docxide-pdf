@@ -14,6 +14,11 @@ pub(super) fn twips(pt: f32) -> f32 {
     (pt * 20.0).round()
 }
 
+/// `pt` rounded up to a whole twip, where Word makes room in its own units.
+pub(super) fn ceil_twips(pt: f32) -> f32 {
+    (pt * 20.0 - 1e-3).ceil() / 20.0
+}
+
 /// How far an object `slack` narrower than its box moves to follow the
 /// paragraph alignment: centred takes half of it, right-aligned all of it.
 pub(super) fn align_offset(alignment: Alignment, slack: f32) -> f32 {

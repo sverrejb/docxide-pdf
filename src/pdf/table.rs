@@ -961,29 +961,36 @@ fn reborrow<'a>(
     tag.as_mut().map(|(t, n, p)| (&mut **t, &mut **n, *p))
 }
 
-/// Makes `x` the table origin until dropped: a nested, header or text box
-/// table draws in the middle of an outer table, whose rules follow after.
-fn table_origin<'a>(ctx: &'a RenderContext, table: &Table, x: f32) -> CellGuard<'a, TableOrigin> {
-    CellGuard::set(&ctx.table_origin_x, (x, table.bidi_visual))
-}
-
-/// Makes a centred or right-aligned `table` its own origin, until dropped: in
-/// Word 2013 layout its left edge goes on the grid as it is, not as an offset
-/// from its area's (japanese_land_development_sign_form: a margin at 113.4 px
-/// and a centring offset of 160.6 put the edge at 274, not 113 + 161 less the
-/// half pixel the outer bands differ by; usaf_sub_system_hazards_analysis:
-/// 230.4 + 4.1 is 235, not 230 + 4). Before it the offset counts from the area.
-fn own_origin<'a>(
+/// Makes the edge Word puts on its grid for `table` the table origin until
+/// dropped (a nested, header or text box table draws in the middle of an
+/// outer table, whose rules follow after): the `area_x` it is laid out
+/// from, or its own `left` edge when Word 2013 layout centres or
+/// right-aligns it. That edge then goes on the grid as it is, not as an
+/// offset from the area's (japanese_land_development_sign_form: a margin at
+/// 113.4 px and a centring offset of 160.6 put the edge at 274, not 113 + 161
+/// less the half pixel the outer bands differ by;
+/// usaf_sub_system_hazards_analysis: 230.4 + 4.1 is 235, not 230 + 4).
+fn table_origin<'a>(
     ctx: &'a RenderContext,
     table: &Table,
+    area_x: f32,
     left: f32,
-) -> Option<CellGuard<'a, TableOrigin>> {
+) -> CellGuard<'a, TableOrigin> {
     use crate::model::HorizontalPosition as H;
     let aligned = match &table.position {
         Some(p) => matches!(p.h_position, H::AlignCenter | H::AlignRight),
         None => table.alignment != TableAlignment::Left,
     };
-    (aligned && ctx.compat_mode >= 15).then(|| table_origin(ctx, table, left))
+    let x = if aligned && ctx.compat_mode >= 15 {
+        left
+    } else {
+        area_x
+    };
+    let origin = TableOrigin {
+        x,
+        rtl: table.bidi_visual,
+    };
+    CellGuard::set(&ctx.table_origin_x, origin)
 }
 
 /// What `draw_border` puts rules on the grid with: the page and the table origin.
@@ -1077,8 +1084,7 @@ fn render_nested_table(
         }
         TableAlignment::Left => nested_left(table, available_x + x_offset - edge_shift),
     };
-    let _origin = table_origin(ctx, table, available_x);
-    let _own = own_origin(ctx, table, table_left);
+    let _origin = table_origin(ctx, table, available_x, table_left);
 
     let merge_spans = compute_merge_spans(table, row_layouts);
 
@@ -1853,7 +1859,7 @@ fn aligned_table_left(
             // A cell margin narrower than half its border gives way to it, in
             // whole twips: vietnamese_surveying_mapping_norms' 0.25pt rules
             // on cells without margins start 3 twips left of the indent.
-            let half_band = (table.left_band() * 10.0 - 1e-3).ceil() / 20.0;
+            let half_band = super::helpers::ceil_twips(table.left_band() / 2.0);
             area_left + table.table_indent - table.first_cell_left_margin().max(half_band)
         }
     };
@@ -1957,8 +1963,6 @@ pub(super) fn render_table(
     // The table's column (the page's text area in one column): where it
     // aligns and where its footnotes go.
     let area = column_bounds.unwrap_or((sp.margin_left, sp.text_width()));
-    let _origin = table_origin(ctx, table, area_origin(table, area.0));
-
     let preceding_float_zone = table
         .position
         .as_ref()
@@ -2049,7 +2053,7 @@ pub(super) fn render_table(
         }
         (left, None, (0.0, 0.0))
     };
-    let _own = own_origin(ctx, table, table_left);
+    let _origin = table_origin(ctx, table, area_origin(table, area.0), table_left);
     if let Some(fp) = &override_pos {
         pb.float_table_extent = Some(super::FloatTableExtent {
             left: table_left,
@@ -2799,7 +2803,6 @@ pub(super) fn render_header_footer_table(
     is_header: bool,
 ) {
     let col_widths = hf_col_widths(table, ctx, sp.text_width());
-    let _origin = table_origin(ctx, table, area_origin(table, sp.margin_left));
     let row_layouts = compute_row_layouts(table, &col_widths, ctx, Some(hf_sub));
     // A floating table sits at its own position and leaves the header's flow
     // alone (french_sexual: the logo paragraph after it starts at the header top).
@@ -2825,7 +2828,7 @@ pub(super) fn render_header_footer_table(
             cursor_y,
         )
     };
-    let _own = own_origin(ctx, table, table_left);
+    let _origin = table_origin(ctx, table, area_origin(table, sp.margin_left), table_left);
 
     let merge_spans = compute_merge_spans(table, &row_layouts);
 
@@ -2938,8 +2941,7 @@ impl<'t> TextboxTable<'t> {
     ) {
         let total_w: f32 = self.col_widths.iter().sum();
         let left = aligned_table_left(self.table, area, total_w, ctx.compat_mode);
-        let _origin = table_origin(ctx, self.table, area.0);
-        let _own = own_origin(ctx, self.table, left);
+        let _origin = table_origin(ctx, self.table, area.0, left);
         let merge_spans = compute_merge_spans(self.table, &self.rows);
         *cursor_y -= outer_band(self.table.rows.first(), true) / 2.0;
         // ponytail: no comment balloons for text box cells; an enclosing
