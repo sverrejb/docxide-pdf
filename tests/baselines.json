@@ -1774,8 +1774,8 @@
     "a11y_text": 0.325
   },
   "cases/case221": {
-    "jaccard": 0.7929,
-    "ssim": 0.8833,
+    "jaccard": 0.795,
+    "ssim": 0.8819,
     "text_boundary": 0.8421,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11998,8 +11998,8 @@
     "a11y_text": 1.0
   },
   "scraped/french_sexual_health_youth_strategy": {
-    "jaccard": 0.6768,
-    "ssim": 0.8565,
+    "jaccard": 0.6616,
+    "ssim": 0.824,
     "text_boundary": 0.9423,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12825,8 +12825,8 @@
     "a11y_text": 1.0
   },
   "scraped/potamites_genetic_distance_table": {
-    "jaccard": 0.7722,
-    "ssim": 0.9212,
+    "jaccard": 0.7631,
+    "ssim": 0.9199,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -13261,7 +13261,7 @@
     "a11y_text": 1.0
   },
   "scraped/slovak_pedagogical_practice_agreement": {
-    "jaccard": 0.2789,
+    "jaccard": 0.2788,
     "ssim": 0.98,
     "text_boundary": 1.0,
     "ua_fail": 2,
