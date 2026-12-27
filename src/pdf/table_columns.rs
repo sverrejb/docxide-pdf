@@ -186,7 +186,7 @@ pub(super) fn apply_pct_width(
                 .zip(hard_content_widths(table, true))
                 .any(|(w, m)| w * scale < m - 0.5)
     };
-    if !table.grid_inferred && keeps_grid() {
+    if grid_counts(table) && keeps_grid() {
         // Keeping the grid means the saved one, not columns content-fitted
         // below it: a 100% CV table over a 450pt grid fills its 451pt column
         // in Word (white cell shading over grey table shading), where ours
@@ -336,6 +336,9 @@ fn natural_widths(
                 let mut key_buf = String::new();
                 for para in cell.all_paragraphs() {
                     let mut para_w = 0.0f32;
+                    // Spaces the text ends with take no room (issue #206 probe,
+                    // Word online: six after "July 20" move no column).
+                    let mut trailing_w = 0.0f32;
                     for run in &para.runs {
                         let key = font_key_buf(run, &mut key_buf);
                         let Some(entry) = fonts.get(key) else {
@@ -346,7 +349,13 @@ fn natural_widths(
                         para_w += super::layout::soft_split_width(&text, |t| {
                             word_width_for_run(entry, run, t, fs)
                         });
+                        let body = text.trim_end_matches(' ');
+                        if !body.is_empty() {
+                            trailing_w = 0.0;
+                        }
+                        trailing_w += word_width_for_run(entry, run, &text[body.len()..], fs);
                     }
+                    para_w -= trailing_w;
                     let end = (grid_col + span).min(ncols);
                     let current: f32 = natural[grid_col..end].iter().sum();
                     // A paragraph's single line starts at its left indent,
@@ -432,16 +441,31 @@ fn raise_natural_for_nested_tables(
     }
 }
 
-/// The columns of a table with neither a saved grid nor cell widths, from its
-/// content alone: max-content, squeezed into `target` when that is narrower.
-/// `None` for any other table.
+/// Whether the saved grid has a say in an AutoFit table's columns. Not when it
+/// was missing, nor in a percentage table whose cells name no width (Word
+/// online: the same columns over three 75pt and three 141.7pt ones,
+/// fixed-table-unsized-widths).
+// ponytail: with spanned cells it does; maine_criminal_history_record's grid is
+// half a point from what our content widths give, how Word shares a span's
+// width there is unknown.
+fn grid_counts(table: &Table) -> bool {
+    let spans = || {
+        let mut cells = table.rows.iter().flat_map(|r| &r.cells);
+        cells.any(|c| c.grid_span > 1)
+    };
+    !table.grid_inferred && (table.width_pct.is_none() || !table.cells_unsized || spans())
+}
+
+/// The columns of an AutoFit table with neither cell widths nor a grid that
+/// counts, from its content alone: max-content, squeezed into `target` when
+/// that is narrower. `None` for any other table.
 fn content_columns(
     table: &Table,
     fonts: &HashMap<String, FontEntry>,
     min_widths: &[f32],
     target: f32,
 ) -> Option<Vec<f32>> {
-    if !table.grid_inferred || !table.cells_unsized || table.fixed_layout {
+    if grid_counts(table) || !table.cells_unsized || table.fixed_layout {
         return None;
     }
     let (minw, mut widths) = content_bounds(table, fonts, &table.cell_margins, min_widths);
@@ -1799,6 +1823,17 @@ mod tests {
         table.width_pct = Some(1.2);
         apply_pct_width(&table, &HashMap::new(), &mut widths, 425.2, 15);
         assert!((widths.iter().sum::<f32>() - 510.24).abs() < 0.01);
+    }
+
+    #[test]
+    fn unsized_pct_table_ignores_its_grid_unless_cells_span() {
+        let mut table = one_row_table(vec![50.0, 100.0], vec![0.0; 2]);
+        table.width_pct = Some(1.0);
+        assert!(grid_counts(&table));
+        table.cells_unsized = true;
+        assert!(!grid_counts(&table));
+        table.rows[0].cells[0].grid_span = 2;
+        assert!(grid_counts(&table));
     }
 
     #[test]
