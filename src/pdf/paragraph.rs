@@ -1289,7 +1289,7 @@ pub(super) fn render_paragraph_block(
             } else {
                 &effective_runs[..]
             };
-            picture_line_bottom(runs, para, ctx.fonts, effective_ls)
+            picture_line_bottom(runs, para, ctx.fonts, effective_ls, ctx.compat_mode)
         } else {
             0.0
         },
@@ -1382,6 +1382,7 @@ pub(super) fn render_paragraph_block(
     // The mark's, not the picture run's: Word probe at 3× spacing, 12pt
     // Times New Roman, 12pt Calibri, 24pt Times New Roman and 11pt Cambria
     // marks add 2 × their line whatever the picture run's font and size.
+    // From compat 15 on it is the picture run's own (`picture_leading`).
     // Lazy: most paragraphs hold no picture.
     let mark_line = || {
         let (mark_fs, mark_lhr) = unsized_line_metrics(para, font_size, ctx.fonts);
@@ -1400,10 +1401,26 @@ pub(super) fn render_paragraph_block(
     // instead of the line's foot (Word for Mac probe p22d). An at-least
     // minimum is no leading: the line only grows to it (`picture_leading`).
     let inserted_descent = inserted_picture_descent(&effective_runs, ctx.fonts);
+    // From compat 15 on a lone picture's leading is its own run's, font and
+    // size, whatever the mark's (Word online probe 2026-12-27, 40pt
+    // pictures: a 12pt Times New Roman mark with a 12pt Calibri run adds 7.3
+    // at 1.5 lines and 29.4 at 3, with a 24pt Calibri run 14.6; a 24pt Times
+    // New Roman mark with a 12pt Calibri run 7.3; a 12pt Calibri mark with a
+    // 12pt Times New Roman run 7.0). `font_size` is that run's: its picture
+    // moved to `Paragraph::image`, the run stayed.
+    // ponytail: charts and SmartArt keep the mark's, unprobed.
+    let picture_leading = || {
+        if ctx.compat_mode >= 15 && para.image.is_some() {
+            let run_line_h = resolve_line_h(effective_ls, font_size, tallest_lhr);
+            spacing_leading(run_line_h, font_size, tallest_lhr)
+        } else {
+            mark_line().1
+        }
+    };
     let picture_line_h = |bottom: f32| match effective_ls {
         _ if bottom + inserted_descent <= natural_line_h => line_h,
         LineSpacing::AtLeast(min) => (bottom + inserted_descent).max(min),
-        _ => bottom + inserted_descent + mark_line().1,
+        _ => bottom + inserted_descent + picture_leading(),
     };
     // Modern Word swaps the inline layout axes in the nearest quarter-turn
     // quadrant; it does not reserve the exact oblique bounding rectangle.
@@ -1877,6 +1894,7 @@ pub(super) fn render_paragraph_block(
                 ctx.fonts,
                 next_ls,
                 resolve_line_h(first_ls, nfs, nlhr),
+                ctx.compat_mode,
             );
             // A frame in the flow comes along whole; a long chain keeps only
             // its first line (Word examples, fixture frame-keep-with-next: a
@@ -1915,9 +1933,15 @@ pub(super) fn render_paragraph_block(
                 + next_first_line_h
                 + needed.saturating_sub(1) as f32 * next_line_h;
             first_link.get_or_insert(extra);
-            hang =
-                line_h_with_picture(picture_h, &next.runs, next, ctx.fonts, next_ls, next_line_h)
-                    - next_first_line_h;
+            hang = line_h_with_picture(
+                picture_h,
+                &next.runs,
+                next,
+                ctx.fonts,
+                next_ls,
+                next_line_h,
+                ctx.compat_mode,
+            ) - next_first_line_h;
             if !next.keep_next || needed < count() {
                 if needed == count() {
                     chain_end_after = next.space_after;

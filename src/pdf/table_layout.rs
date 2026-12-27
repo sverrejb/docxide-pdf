@@ -796,7 +796,7 @@ pub(super) fn compute_row_layouts(
                                 // (dutch_government's logo cell).
                                 let multiple_spacing = matches!(effective_ls, crate::model::LineSpacing::Auto(_));
                                 let picture_descent = if multiple_spacing {
-                                    super::layout::picture_line_bottom(runs, para, ctx.fonts, effective_ls)
+                                    super::layout::picture_line_bottom(runs, para, ctx.fonts, effective_ls, ctx.compat_mode)
                                 } else {
                                     font_size * descender_ratio
                                 };

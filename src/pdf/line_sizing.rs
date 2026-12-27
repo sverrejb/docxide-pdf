@@ -994,8 +994,8 @@ fn tallest_by_ascent<'a>(
 /// Height below the picture on a picture line, for `inline_line_advance`: the
 /// descent of the tallest run with visible glyphs, plus the extra leading that
 /// multiple line spacing adds to the tallest non-picture run's font (Word puts
-/// that leading above the *next* line; we carry it here). The picture run's own
-/// font size never counts. Word measured: 36pt signature beside 10pt Arial,
+/// that leading above the *next* line; we carry it here). Beside one the picture
+/// run's font size never counts. Word measured: 36pt signature beside 10pt Arial,
 /// single spacing → +2.2 (italian_evaluation_minutes p7); 149pt logo after a
 /// 14pt tab at 1.15 → +2.6 (english_town_council p1); 177pt picture after a run
 /// of spaces at 1.5 → +7.6 (family_kinship p4); four 48pt chord diagrams alone
@@ -1007,12 +1007,27 @@ pub(super) fn picture_line_bottom(
     para: &Paragraph,
     seen_fonts: &HashMap<String, FontEntry>,
     ls: LineSpacing,
+    compat_mode: u32,
 ) -> f32 {
     let shown = || runs.iter().filter(|r| !r.vanish);
     let text_runs = || shown().filter(|r| r.inline_image.is_none());
-    // With no text run the mark's font sets the leading (czech_village's
-    // header logo under 1.5 lines of 12pt Times New Roman).
+    // With no text run the picture's own run sets the leading, font and
+    // size, whatever the mark's (Word online probe 2026-12-27, compat 15,
+    // 40pt pictures alone in header and body paragraphs, next line's top
+    // below the picture: 12pt Times New Roman mark with a 12pt Calibri run
+    // 7.3 at 1.5 lines and 29.4 at 3, with a 24pt Calibri run 14.6; 24pt
+    // Times New Roman mark with a 12pt Calibri run 7.3; 12pt Calibri mark
+    // with a 12pt Times New Roman run 7.0; nothing at single spacing).
+    // Before compat 15 the leading is the mark's, after the last picture
+    // line only (picture-mark-leading-mark22-line360-text0: 14pt picture
+    // runs under an 11pt mark add half the 11pt line).
+    let picture_runs = || shown().filter(|r| r.inline_image.is_some());
     let leading = tallest_by_ascent(text_runs(), seen_fonts)
+        .or_else(|| {
+            (compat_mode >= 15)
+                .then(|| tallest_by_ascent(picture_runs(), seen_fonts))
+                .flatten()
+        })
         .or_else(|| mark_metrics(para, seen_fonts))
         .map_or(0.0, |(fs, lhr, _)| {
             super::helpers::picture_leading(ls, fs, lhr)
@@ -1056,9 +1071,10 @@ pub(super) fn line_h_with_picture(
     seen_fonts: &HashMap<String, FontEntry>,
     ls: LineSpacing,
     line_h: f32,
+    compat_mode: u32,
 ) -> f32 {
     if picture_h > 0.0 {
-        line_h.max(picture_h + picture_line_bottom(runs, para, seen_fonts, ls))
+        line_h.max(picture_h + picture_line_bottom(runs, para, seen_fonts, ls, compat_mode))
     } else {
         line_h
     }

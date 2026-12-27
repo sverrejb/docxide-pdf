@@ -285,7 +285,7 @@ pub(super) fn first_line_reach(
     } else {
         line_h
     };
-    gap + line_h_with_picture(picture_h, &p.runs, p, ctx.fonts, ls, pitch) + after
+    gap + line_h_with_picture(picture_h, &p.runs, p, ctx.fonts, ls, pitch, ctx.compat_mode) + after
 }
 
 /// The gap between a paragraph's space after and the next one's space

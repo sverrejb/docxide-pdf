@@ -1393,7 +1393,7 @@ fn hf_paragraph_text(
     // Inline pictures sit on the baseline and grow their line to the
     // picture plus the text descent (`inline_line_advance`).
     let picture_bottom = if runs_max_image_h(runs) > 0.0 {
-        picture_line_bottom(runs, para, ctx.fonts, effective_ls)
+        picture_line_bottom(runs, para, ctx.fonts, effective_ls, ctx.compat_mode)
     } else {
         0.0
     };
@@ -2328,7 +2328,7 @@ fn render_hf_textbox(
             if bp.inline_imgs.is_empty() {
                 0.0
             } else {
-                picture_line_bottom(&tp.runs, tp, ctx.fonts, bp.ls)
+                picture_line_bottom(&tp.runs, tp, ctx.fonts, bp.ls, ctx.compat_mode)
             },
         );
         // On the page's baseline grid, as the body's boxes
@@ -2538,24 +2538,12 @@ mod tests {
     use super::*;
 
     const W_NS: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    const R_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
-    /// The baselines (PDF y) of the first page of a document whose header is
-    /// `header` (the content of a w:hdr), 36pt from the page top like the
-    /// top margin: any header line pushes the body down.
-    fn baselines_under_header(header: &str, body: &str, styles: &str) -> Vec<(String, f32)> {
+    /// The baselines (PDF y) of the first page of the document `parts` make.
+    fn first_page_baselines(parts: &[(&str, Vec<u8>)]) -> Vec<(String, f32)> {
         use crate::display::Item;
-        let document = format!(
-            r#"<w:document xmlns:w="{W_NS}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>{body}<w:sectPr><w:headerReference w:type="default" r:id="rId1"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="720" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>"#
-        );
-        let rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/></Relationships>"#;
-        let header = format!(r#"<w:hdr xmlns:w="{W_NS}">{header}</w:hdr>"#);
-        let styles = format!(r#"<w:styles xmlns:w="{W_NS}">{styles}</w:styles>"#);
-        let mut doc = crate::docx::parse_parts(&[
-            ("word/document.xml", document.as_str()),
-            ("word/_rels/document.xml.rels", rels),
-            ("word/header1.xml", header.as_str()),
-            ("word/styles.xml", styles.as_str()),
-        ]);
+        let mut doc = crate::docx::parse_parts(parts);
         let recording = super::super::canvas::Recording::start();
         super::super::render(&mut doc, &crate::ConvertOptions::default()).unwrap();
         let display = recording.finish().unwrap();
@@ -2574,6 +2562,50 @@ mod tests {
         let mut out = Vec::new();
         collect(&display.pages[0].items, &mut out);
         out
+    }
+
+    /// A document whose header is `header` (the content of a w:hdr), 36pt
+    /// from the page top like the top margin: any header line pushes the
+    /// body down. Pictures are `rIdImg` in both parts.
+    fn parts_under_header(header: &str, body: &str) -> Vec<(&'static str, Vec<u8>)> {
+        let ns = format!(
+            r#"xmlns:w="{W_NS}" xmlns:r="{R_NS}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture""#
+        );
+        let document = format!(
+            r#"<w:document {ns}><w:body>{body}<w:sectPr><w:headerReference w:type="default" r:id="rId1"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="720" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>"#
+        );
+        let rels = |extra: &str| {
+            format!(
+                r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdImg" Type="{R_NS}/image" Target="media/image1.png"/>{extra}</Relationships>"#
+            )
+        };
+        let mut png = Vec::new();
+        image::GrayImage::new(2, 2)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        vec![
+            ("word/document.xml", document.into_bytes()),
+            (
+                "word/_rels/document.xml.rels",
+                rels(&format!(
+                    r#"<Relationship Id="rId1" Type="{R_NS}/header" Target="header1.xml"/>"#
+                ))
+                .into_bytes(),
+            ),
+            (
+                "word/header1.xml",
+                format!(r#"<w:hdr {ns}>{header}</w:hdr>"#).into_bytes(),
+            ),
+            ("word/_rels/header1.xml.rels", rels("").into_bytes()),
+            ("word/media/image1.png", png),
+        ]
+    }
+
+    fn baselines_under_header(header: &str, body: &str, styles: &str) -> Vec<(String, f32)> {
+        let mut parts = parts_under_header(header, body);
+        let styles = format!(r#"<w:styles xmlns:w="{W_NS}">{styles}</w:styles>"#);
+        parts.push(("word/styles.xml", styles.into_bytes()));
+        first_page_baselines(&parts)
     }
 
     const LINE: &str =
@@ -2668,5 +2700,60 @@ mod tests {
             super::super::positioning::convert_polygon_to_page_coords(&through, x, top, w, h);
         assert!((first_x(zone(Some(polygon))) - 77.95).abs() < 0.01);
         assert!((first_x(zone(None)) - 79.85).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_lone_pictures_leading_is_its_own_runs_from_compat_15() {
+        // A 60pt picture alone in a 12pt-mark paragraph at 1.5 lines, in the
+        // header and in the body: with a 24pt picture run instead of a 12pt
+        // one the text after it starts half a 12pt line lower (Word online
+        // probe 2026-12-27, compat 15), and where it did before compat 15.
+        let text = |t: &str| {
+            format!(
+                r#"<w:p>{LINE}<w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>{t}</w:t></w:r></w:p>"#
+            )
+        };
+        let after_picture = |run_half_points: u32, compat: Option<u32>| {
+            let picture = format!(
+                r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="auto"/><w:rPr><w:sz w:val="24"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="{run_half_points}"/></w:rPr><w:drawing><wp:inline><wp:extent cx="762000" cy="762000"/><wp:docPr id="1" name="P"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip r:embed="rIdImg"/></pic:blipFill><pic:spPr/></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"#
+            );
+            let header = format!("{picture}{}", text("Head"));
+            let body = format!(
+                "{}{picture}{}{}",
+                text("Above"),
+                text("Below"),
+                text("Last")
+            );
+            let mut parts = parts_under_header(&header, &body);
+            if let Some(mode) = compat {
+                let settings = format!(
+                    r#"<w:settings xmlns:w="{W_NS}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="{mode}"/></w:compat></w:settings>"#
+                );
+                parts.push(("word/settings.xml", settings.into_bytes()));
+            }
+            let ys = first_page_baselines(&parts);
+            let y = |text: &str| ys.iter().find(|(t, _)| t.trim() == text).unwrap().1;
+            // The header text under its picture (the header starts at 756),
+            // the body text under its own, and one 12pt line.
+            (
+                756.0 - y("Head"),
+                y("Above") - y("Below"),
+                y("Below") - y("Last"),
+            )
+        };
+        let (head_12, body_12, line) = after_picture(24, Some(15));
+        let (head_24, body_24, _) = after_picture(48, Some(15));
+        assert!(
+            (head_24 - head_12 - line / 2.0).abs() < 0.3,
+            "{head_12} {head_24} {line}"
+        );
+        assert!(
+            (body_24 - body_12 - line / 2.0).abs() < 0.3,
+            "{body_12} {body_24} {line}"
+        );
+        let (head_12, body_12, _) = after_picture(24, Some(14));
+        let (head_24, body_24, _) = after_picture(48, Some(14));
+        assert!((head_24 - head_12).abs() < 0.3, "{head_12} {head_24}");
+        assert!((body_24 - body_12).abs() < 0.3, "{body_12} {body_24}");
     }
 }

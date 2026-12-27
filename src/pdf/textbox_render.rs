@@ -65,13 +65,15 @@ fn exact_picture_line(tp: &Paragraph, ctx: &RenderContext) -> bool {
     exact_lines(tp, ctx) && tp.runs.iter().any(|r| r.shown_image().is_some())
 }
 
-/// A picture-only paragraph's height: the picture plus the leading its
-/// mark's font gets from multiple line spacing (Word: a 50pt picture in 10pt
+/// A picture-only paragraph's height: the picture plus the leading multiple
+/// line spacing gives it, `picture_line_bottom` (Word: a 50pt picture in 10pt
 /// Calibri steps 50, 51.6 and 56.1 at 1, 1.13 and 1.5 lines).
 fn image_block_height(img: &EmbeddedImage, tp: &Paragraph, ctx: &RenderContext) -> f32 {
     let h = img.display_height + img.layout_extra_height;
     match tp.line_spacing.unwrap_or(ctx.doc_line_spacing) {
-        ls @ LineSpacing::Auto(_) => h + picture_line_bottom(&tp.runs, tp, ctx.fonts, ls),
+        ls @ LineSpacing::Auto(_) => {
+            h + picture_line_bottom(&tp.runs, tp, ctx.fonts, ls, ctx.compat_mode)
+        }
         LineSpacing::AtLeast(min) => h.max(min),
         LineSpacing::Exact(_) => h,
     }
@@ -355,7 +357,7 @@ fn layout_box_paragraph(
     let descent = if inline_imgs.is_empty() {
         0.0
     } else {
-        picture_line_bottom(runs, tp, ctx.fonts, ls)
+        picture_line_bottom(runs, tp, ctx.fonts, ls, ctx.compat_mode)
     };
     let picture_ascent = if exact {
         lines
