@@ -18,6 +18,7 @@ pub(crate) use media::{CmykUse, decode_cmyk_jpeg};
 pub(crate) mod numbering;
 mod paragraph;
 mod runs;
+pub(crate) use runs::split_field_result;
 mod sections;
 mod settings;
 pub(crate) mod smartart;

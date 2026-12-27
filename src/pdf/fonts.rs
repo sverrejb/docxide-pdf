@@ -299,23 +299,38 @@ fn collect_used_chars(
 
     for para in hf_paras {
         for run in &para.runs {
-            let Some(fc @ (FieldCode::StyleRef { .. } | FieldCode::If(_) | FieldCode::Seq { .. })) =
-                &run.field_code
-            else {
+            let Some(fc) = &run.field_code else {
                 continue;
             };
-            let chars = used
-                .entry(font_key_buf(run, &mut key_buf).to_string())
-                .or_default();
-            extend_cased(chars, run, styleref_chars.iter().copied());
+            let mut chars = page_number_chars(fc, &all_page_num_formats);
+            chars.extend(run.text.chars());
+            if matches!(
+                fc,
+                FieldCode::StyleRef { .. } | FieldCode::If(_) | FieldCode::Seq { .. }
+            ) {
+                chars.extend(styleref_chars.iter().copied());
+            }
             // An IF shows its own text and nested PAGE digits too
             if let FieldCode::If(parts) = fc {
-                extend_cased(chars, run, '0'..='9');
+                chars.extend('0'..='9');
                 for part in parts {
                     if let IfPart::Text(t) = part {
-                        extend_cased(chars, run, t.chars());
+                        chars.extend(t.chars());
                     }
                 }
+            }
+            // Split by font as the result will be (`substitute_hf_runs`), the
+            // East Asian characters in one piece at the end.
+            let (east_asian, mut text): (String, String) = chars
+                .into_iter()
+                .partition(|&c| crate::docx::is_east_asian_char(c));
+            text.push_str(&east_asian);
+            for part in crate::docx::split_field_result(Run {
+                text,
+                ..run.clone()
+            }) {
+                let key = font_key_buf(&part, &mut key_buf).to_string();
+                extend_cased(used.entry(key).or_default(), &part, part.text.chars());
             }
         }
     }

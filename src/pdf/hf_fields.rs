@@ -1,25 +1,28 @@
 //! Header and footer field results: PAGE, NUMPAGES, SECTIONPAGES, STYLEREF and IF.
 
+use crate::docx::split_field_result;
 use crate::model::{FieldCode, IfPart, Run, styleref_key};
 
 use super::table_layout::HfSubstitution;
 
 /// `runs` with their field codes replaced by this page's values.
 pub(super) fn substitute_hf_runs(runs: &[Run], sub: &HfSubstitution) -> Vec<Run> {
-    runs.iter()
-        .map(|run| {
-            let mut r = run.clone();
-            if let Some(ref fc) = run.field_code {
-                r.field_code = None;
-                r.text = sub.eval(fc).unwrap_or_else(|| run.text.clone());
-                if matches!(fc, FieldCode::Page(_) | FieldCode::NumPages(_)) {
-                    r.caps = false;
-                    r.small_caps = false;
-                }
-            }
-            r
-        })
-        .collect()
+    let mut out = Vec::with_capacity(runs.len());
+    for run in runs {
+        let mut r = run.clone();
+        let Some(ref fc) = run.field_code else {
+            out.push(r);
+            continue;
+        };
+        r.field_code = None;
+        r.text = sub.eval(fc).unwrap_or_else(|| run.text.clone());
+        if matches!(fc, FieldCode::Page(_) | FieldCode::NumPages(_)) {
+            r.caps = false;
+            r.small_caps = false;
+        }
+        out.extend(split_field_result(r));
+    }
+    out
 }
 
 /// A PAGE, NUMPAGES or SECTIONPAGES value in its numFmt (None = decimal).
@@ -156,6 +159,44 @@ mod tests {
         styleref_values.insert(key(StyleRefForm::Label), "4".to_string());
         assert_eq!(eval(&styleref_values).as_deref(), Some("Part 4"));
         assert_eq!(field_args("a<>\"b c\" 2"), ["a", "<>", "b c", "2"]);
+    }
+
+    #[test]
+    fn styleref_result_takes_the_east_asian_font() {
+        let values = HashMap::from([(
+            styleref_key("heading 1", StyleRefForm::Text),
+            "摘要 A 绪论".to_string(),
+        )]);
+        let run = Run {
+            text: "cached".into(),
+            font_name: "Times New Roman".into(),
+            east_asia_font_name: Some("SimHei".into()),
+            field_code: Some(FieldCode::StyleRef {
+                name: "heading 1".into(),
+                form: StyleRefForm::Text,
+            }),
+            ..Default::default()
+        };
+        let sub = HfSubstitution {
+            sheet: 1,
+            page_num: 1,
+            total_pages: 1,
+            section_pages: 1,
+            styleref_values: &values,
+            page_num_format: None,
+        };
+        let out = substitute_hf_runs(&[run], &sub);
+        let parts: Vec<_> = (out.iter())
+            .map(|r| (r.font_name.as_str(), r.text.as_str()))
+            .collect();
+        assert_eq!(
+            parts,
+            [
+                ("SimHei", "摘要"),
+                ("Times New Roman", " A "),
+                ("SimHei", "绪论")
+            ]
+        );
     }
 
     #[test]

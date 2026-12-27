@@ -3,9 +3,11 @@
 use std::collections::HashMap;
 use std::io::Read;
 
-use crate::model::{Block, Document, LabelSuffix, Section, TabAlignment, TabStop};
+use crate::model::{Block, Document, LabelSuffix, Run, Section, TabAlignment, TabStop};
 
-use super::{ParseContext, WML_NS, field_code, is_east_asian_char, numbering, paragraph, styles};
+use super::{
+    ParseContext, WML_NS, field_code, is_east_asian_char, numbering, paragraph, runs, styles,
+};
 
 /// A `linesAndChars` grid adds its `charSpace` to every character a run
 /// snapped to it draws, Latin or East Asian, at any size (Word probes
@@ -535,6 +537,26 @@ pub(super) fn resolve_body_stylerefs(doc: &mut Document) {
             {
                 run.text = text;
             }
+        }
+        // Results that nothing changes after this.
+        let is_final = |r: &Run| {
+            matches!(
+                r.field_code,
+                Some(FieldCode::StyleRef { .. } | FieldCode::Seq { .. } | FieldCode::If(_))
+            )
+        };
+        if p.runs.iter().any(is_final) {
+            let split = |r: Run| {
+                if is_final(&r) {
+                    runs::split_field_result(r)
+                } else {
+                    vec![r]
+                }
+            };
+            p.runs = std::mem::take(&mut p.runs)
+                .into_iter()
+                .flat_map(split)
+                .collect();
         }
     }
     doc.style_id_to_name = names;

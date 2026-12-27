@@ -828,6 +828,47 @@ fn split_run_by_script(run: Run, defaults: &StyleDefaults) -> Vec<Run> {
             None
         }
     };
+    let mut after_cs = false;
+    split_run_by_font(&run, |i, ch, current| {
+        // Whitespace inherits an East Asian context. Between complex-script
+        // letters it keeps the run's font: arabic_rice's Arabic words step by
+        // Aptos's 2.44pt space, not Arial's 3.33pt (its lines stay Arial-tall,
+        // as whitespace never sizes a line).
+        if ch.is_whitespace() && i > 0 && !after_cs {
+            current
+        } else {
+            after_cs = is_complex_script_char(ch);
+            script_font(ch)
+        }
+    })
+}
+
+/// A field's result put in after the runs were split by script: its East Asian
+/// characters take the run's East Asian font (issue #206: a header's STYLEREF
+/// drew 摘要 in the font that rescues glyphs Times New Roman lacks). Its spaces
+/// stay in the run's font (styleref-number-only's "第 1 章").
+/// ponytail: complex-script letters stay in the run's font.
+pub(crate) fn split_field_result(mut run: Run) -> Vec<Run> {
+    let ea_font = run.east_asia_font_name.take();
+    if ea_font.as_ref().is_none_or(|f| *f == run.font_name)
+        || !run.text.chars().any(is_east_asian_char)
+    {
+        run.east_asia_font_name = ea_font;
+        return vec![run];
+    }
+    // Offsets into the cached text.
+    run.source_breaks.clear();
+    split_run_by_font(&run, |_, ch, _| {
+        ea_font.as_ref().filter(|_| is_east_asian_char(ch))
+    })
+}
+
+/// `run` cut where `font_at` changes: the font (`None`: the run's own) of the
+/// character at a byte offset, given the font of the one before it.
+fn split_run_by_font<'a>(
+    run: &Run,
+    mut font_at: impl FnMut(usize, char, Option<&'a String>) -> Option<&'a String>,
+) -> Vec<Run> {
     let segment = |range: std::ops::Range<usize>, font: Option<&String>| {
         let mut sub = run.clone();
         sub.text = run.text[range].to_string();
@@ -842,18 +883,8 @@ fn split_run_by_script(run: Run, defaults: &StyleDefaults) -> Vec<Run> {
     let mut result = Vec::new();
     let mut segment_start = 0;
     let mut current = None;
-    let mut after_cs = false;
     for (i, ch) in run.text.char_indices() {
-        // Whitespace inherits an East Asian context. Between complex-script
-        // letters it keeps the run's font: arabic_rice's Arabic words step by
-        // Aptos's 2.44pt space, not Arial's 3.33pt (its lines stay Arial-tall,
-        // as whitespace never sizes a line).
-        let font = if ch.is_whitespace() && i > 0 && !after_cs {
-            current
-        } else {
-            after_cs = is_complex_script_char(ch);
-            script_font(ch)
-        };
+        let font = font_at(i, ch, current);
         if i > 0 && font != current {
             result.push(segment(segment_start..i, current));
             segment_start = i;
