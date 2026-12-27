@@ -384,10 +384,7 @@ fn header_height(
     // body 0.4pt under the top margin where "Part 4 Building applications
     // and applications for building approval certificates" takes two lines
     // of the header table, and at the margin elsewhere).
-    let fields = ctx
-        .body_page_fields
-        .filter(|_| has_fields(hf))
-        .and_then(|_| counted_fields(ctx, sp, sheet));
+    let fields = counted_fields(ctx, sp, sheet).filter(|_| has_fields(hf));
     let key = (
         hf as *const HeaderFooter as usize,
         geometry,
@@ -406,9 +403,26 @@ fn header_height(
 
 /// Whether any of the header's (footer's) text is a field's result.
 fn has_fields(hf: &HeaderFooter) -> bool {
-    hf_paragraphs(hf)
+    // Asked for every header height looked up: no list of paragraphs
+    // (`hf_paragraphs`) is built for it.
+    fn any_field(blocks: &[Block]) -> bool {
+        blocks.iter().any(|block| match block {
+            Block::Paragraph(p) => p.runs.iter().any(|r| r.field_code.is_some()),
+            Block::Table(t) => t
+                .rows
+                .iter()
+                .flat_map(|row| &row.cells)
+                .any(|cell| any_field(&cell.content)),
+        })
+    }
+    any_field(&hf.blocks)
+}
+
+/// `sp` is always one of the document's sections.
+fn section_index(ctx: &RenderContext, sp: &SectionProperties) -> Option<usize> {
+    ctx.sections
         .iter()
-        .any(|p| p.runs.iter().any(|r| r.field_code.is_some()))
+        .position(|s| std::ptr::eq(&s.properties, sp))
 }
 
 /// What the fields of page `sheet`'s header and footer showed in the pass
@@ -421,10 +435,7 @@ fn counted_fields<'a>(
     let fields = ctx.body_page_fields?;
     let page = sheet.checked_sub(super::page_builder::first_page_number(ctx.sections))?;
     let (page_num, format) = fields.pages.get(page)?;
-    let section = ctx
-        .sections
-        .iter()
-        .position(|s| std::ptr::eq(&s.properties, sp))?;
+    let section = section_index(ctx, sp)?;
     Some(HfSubstitution {
         sheet,
         page_num: *page_num,
@@ -938,11 +949,7 @@ fn layout_hf<'a>(
     ctx: &RenderContext<'a>,
 ) -> Option<&'a HeaderFooter> {
     let variant = hf_variant(ctx.even_and_odd_headers, sp, is_first, page_num);
-    // `sp` is always one of the document's sections
-    let idx = ctx
-        .sections
-        .iter()
-        .position(|s| std::ptr::eq(&s.properties, sp))?;
+    let idx = section_index(ctx, sp)?;
     inherited_hf(ctx.sections, idx, variant, is_header).map(|(hf, _)| hf)
 }
 

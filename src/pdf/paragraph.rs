@@ -1412,8 +1412,7 @@ pub(super) fn render_paragraph_block(
     // ponytail: charts and SmartArt keep the mark's, unprobed.
     let picture_leading = || {
         if ctx.compat_mode >= 15 && para.image.is_some() {
-            let run_line_h = resolve_line_h(effective_ls, font_size, tallest_lhr);
-            spacing_leading(run_line_h, font_size, tallest_lhr)
+            super::helpers::picture_leading(effective_ls, font_size, tallest_lhr)
         } else {
             mark_line().1
         }

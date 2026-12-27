@@ -1690,13 +1690,13 @@ fn push_word_chunks(
         }
     } else if (split_punct || (run.kerns_at(eff_fs) && adjacent_marks(word) > 0))
         && original.is_none()
-        && punct_segments(word, run.east_asia_hint, east_asian_text_lang(run)).len() > 1
+        && let segs = punct_segments(word, run.east_asia_hint, east_asian_text_lang(run))
+        && segs.len() > 1
     {
         // UAX #14 glues quotes to their neighbours and brackets to a number
         // (LB30: 2021《), but `compress_punctuation` squeezes a mark only at a
         // chunk's edge: give each its own.
         let mut seg_x = x_start;
-        let segs = punct_segments(word, run.east_asia_hint, east_asian_text_lang(run));
         for (i, seg_text) in segs.iter().enumerate() {
             let mut seg_w = spaced_width(entry, run, seg_text, eff_fs);
             let mut chunk = WordChunk::text(entry, run, seg_text, eff_fs, cs, y_off, seg_x, seg_w);
@@ -2197,12 +2197,12 @@ fn hanging_mark_cut(over: f32, mark_w: f32) -> Option<f32> {
 /// a justified line from 223.0 down to 220.5, and wraps "る." at 223.0 in the
 /// left-aligned copy.
 fn latin_stop_hangs(word: &str, before: Option<char>) -> bool {
-    word.strip_suffix('.').is_some_and(|rest| {
-        rest.chars()
-            .last()
-            .or(before)
-            .is_some_and(|c| crate::docx::is_east_asian_char(c) && !is_cjk_punctuation(c))
-    })
+    word.strip_suffix('.')
+        .is_some_and(|rest| rest.chars().last().or(before).is_some_and(is_ideograph))
+}
+
+fn is_ideograph(c: char) -> bool {
+    crate::docx::is_east_asian_char(c) && !is_cjk_punctuation(c)
 }
 
 /// Marks `compressPunctuation` trims on both sides, half the cut each, so the
@@ -4136,9 +4136,8 @@ fn wrap_tabbed_line(
 /// chinese_costume's ")" and "格". An ideographic space is a space:
 /// japanese_medical's "　kg　" has no gap around "kg".
 fn auto_space_gap(prev: char, next: char) -> bool {
-    let ideograph = |c: char| crate::docx::is_east_asian_char(c) && !is_cjk_punctuation(c);
     let latin = |c: char| c.is_alphanumeric() && !crate::docx::is_east_asian_char(c);
-    (ideograph(prev) && latin(next)) || (latin(prev) && ideograph(next))
+    (is_ideograph(prev) && latin(next)) || (latin(prev) && is_ideograph(next))
 }
 
 /// Word 2013+ keeps a character that overflows a line it may squeeze by

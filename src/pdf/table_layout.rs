@@ -199,6 +199,16 @@ struct CellFloat {
     text_indent: f32,
 }
 
+impl CellFloat {
+    // Touching boxes computed along two paths differ in the last bits.
+    const TOUCH: f32 = 0.01;
+
+    /// Whether a box `height` tall starting at `y` reaches into it.
+    fn reaches(&self, y: f32, height: f32) -> bool {
+        self.top < y + height - Self::TOUCH && self.bottom > y + Self::TOUCH
+    }
+}
+
 /// Where a box `height` tall that needs `room` beside a float lands when it
 /// would start at `y`: below every float it reaches into that leaves less.
 /// Word judges each line against each float: case142's first table leaves
@@ -208,11 +218,9 @@ struct CellFloat {
 /// table's bottom rule; in case139, 20.65pt beside the second, it ends at
 /// the rule).
 fn below_floats(floats: &[CellFloat], mut y: f32, height: f32, room: f32) -> f32 {
-    // Touching boxes computed along two paths differ in the last bits.
-    const TOUCH: f32 = 0.01;
     while let Some(f) = floats
         .iter()
-        .find(|f| f.strip < room && f.top < y + height - TOUCH && f.bottom > y + TOUCH)
+        .find(|f| f.strip < room && f.reaches(y, height))
     {
         y = f.bottom;
     }
@@ -227,18 +235,13 @@ fn below_floats(floats: &[CellFloat], mut y: f32, height: f32, room: f32) -> f32
 // ponytail: a later line reaching into a float with no usable strip keeps
 // its place; only a paragraph's first line is moved below such a float.
 fn beside_float_indents(floats: &[CellFloat], top: f32, pitch: f32) -> Vec<f32> {
-    const TOUCH: f32 = 0.01;
     let mut indents = Vec::new();
     let mut y = top;
-    while floats.iter().any(|f| f.bottom > y + TOUCH) {
+    while floats.iter().any(|f| f.bottom > y + CellFloat::TOUCH) {
         indents.push(
             floats
                 .iter()
-                .filter(|f| {
-                    f.strip >= MIN_NESTED_FLOAT_STRIP
-                        && f.top < y + pitch - TOUCH
-                        && f.bottom > y + TOUCH
-                })
+                .filter(|f| f.strip >= MIN_NESTED_FLOAT_STRIP && f.reaches(y, pitch))
                 .map(|f| f.text_indent)
                 .fold(0.0, f32::max),
         );
@@ -589,8 +592,7 @@ pub(super) fn compute_row_layouts(
                                 let nested_float_clearance = if floats.is_empty() {
                                     0.0
                                 } else {
-                                    let (fs, lhr, _) = super::layout::tallest_run_metrics(&para.runs, ctx.fonts);
-                                    let pitch = resolve_line_h(para.line_spacing.unwrap_or(ctx.doc_line_spacing), fs, lhr);
+                                    let pitch = spacer_line_h(para, ctx);
                                     let top = total_h + prev_space_after.max(para.space_before);
                                     let cleared = below_floats(&floats, top, pitch, MIN_NESTED_FLOAT_STRIP);
                                     if cleared > top { cleared - total_h } else { 0.0 }
@@ -1252,6 +1254,7 @@ pub(super) fn compute_row_layouts(
                                     nested_table.outer_bands_inside(),
                                 );
                                 apply_nested_pct_width(nested_table, &mut nested_cw, cell_text_w);
+                                let nested_w = nested_cw.iter().sum::<f32>();
                                 let nested_layouts =
                                     compute_row_layouts(nested_table, &nested_cw, ctx, hf_sub);
                                 let nested_h = nested_layouts.iter().map(|rl| rl.height).sum::<f32>();
@@ -1265,7 +1268,7 @@ pub(super) fn compute_row_layouts(
                                     cell_text_w - float_x - nested_table.float_reach(&nested_cw, ctx.compat_mode)
                                 });
                                 let auto_left_float = nested_table.position.as_ref().is_some_and(|p|
-                                    matches!(p.h_position, crate::model::HorizontalPosition::Offset(v) if (p.h_anchor == "margin" && v + nested_cw.iter().sum::<f32>() > 0.0)
+                                    matches!(p.h_position, crate::model::HorizontalPosition::Offset(v) if (p.h_anchor == "margin" && v + nested_w > 0.0)
                                         || (p.h_anchor == "column" && plain_side_text && v == 0.0)))
                                     && nested_table.alignment == crate::model::TableAlignment::Left
                                     && nested_table.table_indent == 0.0;
@@ -1332,7 +1335,7 @@ pub(super) fn compute_row_layouts(
                                     && matches!(items.last(), Some(CellContentItem::NestedTable { floating_offset: Some(_), .. }))
                                     && let Some(float) = floats.last()
                                     && float.bottom > total_h
-                                    && nested_cw.iter().sum::<f32>() <= float.strip
+                                    && nested_w <= float.strip
                                 {
                                     floating_offset = Some(float.top - total_h - space_before);
                                     // Where text beside the float would start: Word's
@@ -1345,7 +1348,7 @@ pub(super) fn compute_row_layouts(
                                 // reference: the second table straight under the first).
                                 let space_before = if floating_offset.is_none() {
                                     let top = total_h + space_before;
-                                    space_before + below_floats(&floats, top, nested_h, nested_cw.iter().sum()) - top
+                                    space_before + below_floats(&floats, top, nested_h, nested_w) - top
                                 } else {
                                     space_before
                                 };

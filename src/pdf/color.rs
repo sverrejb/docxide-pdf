@@ -293,7 +293,7 @@ fn box_blur_3pass(buf: &mut [u8], px_w: u32, px_h: u32, box_r: usize) {
 }
 
 /// Paint the XObject `name` through the matrix `m` in its own graphics state.
-fn draw_xobject(content: &mut Content, name: &str, m: [f32; 6]) {
+pub(super) fn draw_xobject(content: &mut Content, name: &str, m: [f32; 6]) {
     content.save_state();
     content.transform(m);
     content.x_object(pdf_writer::Name(name.as_bytes()));

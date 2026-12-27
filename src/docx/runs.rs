@@ -15,7 +15,7 @@ use super::field_code::{
 };
 use super::images::{RunDrawingResult, parse_run_drawing};
 use super::styles::{
-    ComplexProps, ParagraphStyle, RunProps, ThemeFonts, half_points, parse_run_props,
+    ComplexProps, ParagraphStyle, RunProps, StyleDefaults, ThemeFonts, half_points, parse_run_props,
 };
 use super::vml_object::{is_vml_picture, parse_object_floating_image, parse_object_inline_image};
 use super::vml_shape::{parse_connector_from_vml, parse_textbox_from_vml};
@@ -777,7 +777,7 @@ fn is_non_latin_letter(ch: char) -> bool {
     ch.is_alphabetic() && !matches!(ch, '\u{0}'..='\u{24F}' | '\u{1E00}'..='\u{1EFF}')
 }
 
-fn split_run_by_script(run: Run, fonts: Option<&crate::fonts::FontIndex>) -> Vec<Run> {
+fn split_run_by_script(run: Run, defaults: &StyleDefaults) -> Vec<Run> {
     let ea_font = run
         .east_asia_font_name
         .clone()
@@ -804,7 +804,8 @@ fn split_run_by_script(run: Run, fonts: Option<&crate::fonts::FontIndex>) -> Vec
     let plain_fonts: HashMap<char, String> = if run.complex_script || !has_cs {
         HashMap::new()
     } else {
-        crate::fonts::plain_complex_fonts(fonts, &run.font_name, run.bold, run.italic, &run.text)
+        defaults
+            .plain_complex_fonts(&run.font_name, run.bold, run.italic, &run.text)
             .into_iter()
             .map(|(ch, face)| (ch, face.map_or_else(|| cs_font.clone(), Into::into)))
             .collect()
@@ -1713,7 +1714,7 @@ pub(super) fn parse_runs<R: Read + Seek>(
         let flush_pending = |pending: &mut String, runs: &mut Vec<Run>| {
             if !pending.is_empty() {
                 let run = fmt.text_run(std::mem::take(pending), hyperlink_url.clone());
-                runs.extend(split_run_by_script(run, ctx.styles.defaults.fonts));
+                runs.extend(split_run_by_script(run, &ctx.styles.defaults));
             }
         };
 
@@ -2162,7 +2163,7 @@ pub(super) fn parse_runs<R: Read + Seek>(
         }
         if !pending_text.is_empty() {
             let run = fmt.text_run(pending_text, hyperlink_url.clone());
-            runs.extend(split_run_by_script(run, ctx.styles.defaults.fonts));
+            runs.extend(split_run_by_script(run, &ctx.styles.defaults));
         }
         if !comment_ids.is_empty() {
             for r in &mut runs[runs_before..] {
@@ -2569,7 +2570,7 @@ mod tests {
             r.font_name = "Aptos".into();
             r.cs_font_name = cs.map(Into::into);
             r.complex_script = complex_script;
-            split_run_by_script(r, None)
+            split_run_by_script(r, &StyleDefaults::default())
                 .into_iter()
                 .map(|r| (r.text, r.font_name))
                 .collect::<Vec<_>>()
@@ -2600,7 +2601,7 @@ mod tests {
         r.cs_font_name = Some("B Zar".into());
         r.complex_script = true;
         r.latin_font_name = Some("Calibri".into());
-        let got: Vec<(String, String)> = split_run_by_script(r, None)
+        let got: Vec<(String, String)> = split_run_by_script(r, &StyleDefaults::default())
             .into_iter()
             .map(|r| (r.text, r.font_name))
             .collect();
@@ -2621,7 +2622,7 @@ mod tests {
         let split = |font: &str, text: &str| {
             let mut r = run(text, None, None);
             r.font_name = font.into();
-            split_run_by_script(r, None)
+            split_run_by_script(r, &StyleDefaults::default())
                 .into_iter()
                 .map(|r| (r.text, r.font_name))
                 .collect::<Vec<_>>()

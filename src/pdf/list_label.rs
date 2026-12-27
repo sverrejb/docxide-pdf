@@ -126,11 +126,8 @@ pub(super) fn draw_label_picture(
     baseline_y: f32,
 ) {
     let x = super::line_render::quarter_pt(x);
-    content
-        .save_state()
-        .transform([width, 0.0, 0.0, height, x, baseline_y])
-        .x_object(Name(picture_bullet_name(bullet).as_bytes()))
-        .restore_state();
+    let name = picture_bullet_name(bullet);
+    super::color::draw_xobject(content, &name, [width, 0.0, 0.0, height, x, baseline_y]);
 }
 
 /// Symbol-font PUA bullet codepoints map to Unicode equivalents that any

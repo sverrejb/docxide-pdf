@@ -1,6 +1,8 @@
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek};
 
+use crate::fast_hash::FastMap;
 use crate::model::{
     Alignment, CellBorder, CellVAlign, LineSpacing, TabStop, TableAlignment, TextFill, TextGlow,
     TextOutline, TextShadow,
@@ -38,6 +40,8 @@ fn is_lang_tag(tag: &str) -> bool {
         .is_some_and(|p| (2..=3).contains(&p.len()) && p.chars().all(|c| c.is_ascii_alphabetic()))
         && parts.all(|p| (1..=8).contains(&p.len()) && p.chars().all(|c| c.is_ascii_alphanumeric()))
 }
+
+type PlainComplexFace = Option<Option<&'static str>>;
 
 #[derive(Default)]
 pub(super) struct StyleDefaults {
@@ -85,6 +89,9 @@ pub(super) struct StyleDefaults {
     /// The fonts the conversion draws with, for what Word decides by a
     /// face's glyphs (`runs::split_run_by_script`); none in parser tests.
     pub(super) fonts: Option<&'static crate::fonts::FontIndex>,
+    /// What `fonts` has answered `plain_complex_fonts`, by face (name, bold,
+    /// italic) and letter; None for a letter that stays in the face.
+    plain_complex: RefCell<FastMap<(String, bool, bool), FastMap<char, PlainComplexFace>>>,
     pub(super) position: Option<f32>,
     pub(super) bold: bool,
     pub(super) italic: bool,
@@ -465,6 +472,35 @@ pub(super) struct TableStyleDef {
     /// the column edge, ours stopped short by a word).
     pub(super) alignment: Option<Alignment>,
     pub(super) based_on: Option<String>,
+}
+
+impl StyleDefaults {
+    /// `fonts::plain_complex_fonts` for a run's text, asking about each
+    /// letter of a face once a document: an answer depends on the face and
+    /// the letter alone, and every question opens two font files.
+    pub(super) fn plain_complex_fonts(
+        &self,
+        name: &str,
+        bold: bool,
+        italic: bool,
+        text: &str,
+    ) -> Vec<(char, Option<&'static str>)> {
+        let mut answered = self.plain_complex.borrow_mut();
+        let known = answered.entry((name.to_owned(), bold, italic)).or_default();
+        let unasked: String = text
+            .chars()
+            .filter(|c| super::is_complex_script_char(*c) && !known.contains_key(c))
+            .collect();
+        if !unasked.is_empty() {
+            known.extend(unasked.chars().map(|c| (c, None)));
+            let leaving =
+                crate::fonts::plain_complex_fonts(self.fonts, name, bold, italic, &unasked);
+            known.extend(leaving.into_iter().map(|(c, face)| (c, Some(face))));
+        }
+        text.chars()
+            .filter_map(|c| Some((c, (*known.get(&c)?)?)))
+            .collect()
+    }
 }
 
 pub(super) struct StylesInfo {

@@ -796,6 +796,12 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
     /// wrapped in a Form XObject whose unit-square BBox clips the scaled and offset source,
     /// so every draw site keeps its plain `w 0 0 h x y cm /Im Do` and EMF forms nest as-is.
     fn embed(&mut self, img: &EmbeddedImage) -> String {
+        let xobj_ref = self.embed_ref(img);
+        self.register_xobject(xobj_ref)
+    }
+
+    /// `embed` without a page-resource name: the XObject's ref.
+    fn embed_ref(&mut self, img: &EmbeddedImage) -> Ref {
         // The frame shows only the crop window, so the whole source is drawn at
         // frame / visible fraction; downscaling and soft-edge radii must see that extent.
         let display = match img.src_rect {
@@ -817,7 +823,7 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
             }
         };
         let Some(src_rect) = img.src_rect else {
-            return self.register_xobject(inner_ref);
+            return inner_ref;
         };
         let mut content = Content::new();
         content.transform(crop_matrix(src_rect));
@@ -834,7 +840,7 @@ impl<A: FnMut() -> Ref> Embedder<'_, A> {
         form.bbox(Rect::new(0.0, 0.0, 1.0, 1.0));
         form.resources().x_objects().pair(Name(b"Src"), inner_ref);
         drop(form);
-        self.register_xobject(form_ref)
+        form_ref
     }
 
     /// Write the image (or EMF form) XObject, downscaled to `target`, and return its ref.
@@ -1486,12 +1492,10 @@ pub(super) fn embed_all_images(
 
     for (i, img) in doc.picture_bullets.iter().enumerate() {
         if let Some(img) = img {
-            // Renamed from the `Im{n}` `embed` just registered to the name
-            // the label draws by (`picture_bullet_name`).
-            em.embed(img);
-            if let Some((name, _)) = em.xobjects.named.last_mut() {
-                *name = super::list_label::picture_bullet_name(i);
-            }
+            // Under the name the label draws by, not an `Im{n}`.
+            let xobj_ref = em.embed_ref(img);
+            let name = super::list_label::picture_bullet_name(i);
+            em.xobjects.named.push((name, xobj_ref));
         }
     }
 

@@ -703,10 +703,7 @@ fn device_grid(
                     font_size: pc.font_size,
                     run_start: false,
                 }));
-                pc.pdf_font != chunk.pdf_font
-                    || pc.font_size != size
-                    || pc.color != chunk.color
-                    || pc.y_offset != chunk.y_offset
+                restyled(pc, chunk)
             }
             _ => {
                 flush(line, x0, &mut seq, &mut members, &mut out);
@@ -769,13 +766,8 @@ fn visual_glyphs(
 ) -> Option<Vec<super::glyph_grid::GridGlyph>> {
     use super::glyph_grid::GridGlyph;
     let size = chunk.font_size;
-    let plain = chunk.leader.is_none()
-        && chunk.math.is_none()
-        && chunk.text_shadow.is_none()
-        && chunk.checkbox.is_none()
-        && chunk.inline_image_name.is_none()
+    let plain = plain_text_chunk(chunk)
         && chunk.text_scale == 100.0
-        && !chunk.text.is_empty()
         && !chunk.text.chars().any(|c| entry.missing_chars.contains(&c));
     if !plain {
         return None;
@@ -941,10 +933,7 @@ fn rtl_device_grid(
                 let starts = if pc.rtl_glyphs { pc } else { chunk };
                 glyphs[0].run_start = starts.source_starts.contains(&0)
                     || pc.rtl_glyphs != chunk.rtl_glyphs
-                    || pc.pdf_font != chunk.pdf_font
-                    || pc.font_size != chunk.font_size
-                    || pc.color != chunk.color
-                    || pc.y_offset != chunk.y_offset;
+                    || restyled(pc, chunk);
             }
             None => {
                 if let Some((_, end, _)) = prev {
@@ -1016,14 +1005,26 @@ fn grid_eligible(chunk: &WordChunk, entry: &FontEntry, advances: &mut Vec<(f32, 
     advances.clear();
     advances.extend(glyph_advances(chunk, entry));
     let exact: f32 = advances.iter().map(|&(a, _)| a).sum();
+    plain_text_chunk(chunk) && !chunk.rtl && (exact - chunk.width).abs() < 0.01
+}
+
+/// Text alone: nothing drawn beside or instead of the chunk's glyphs.
+fn plain_text_chunk(chunk: &WordChunk) -> bool {
     !chunk.text.is_empty()
         && chunk.leader.is_none()
         && chunk.math.is_none()
         && chunk.text_shadow.is_none()
         && chunk.checkbox.is_none()
         && chunk.inline_image_name.is_none()
-        && !chunk.rtl
-        && (exact - chunk.width).abs() < 0.01
+}
+
+/// Whether `b` is drawn in another font, size, colour or rise than `a`, so
+/// that its text needs a text matrix of its own.
+fn restyled(a: &WordChunk, b: &WordChunk) -> bool {
+    a.pdf_font != b.pdf_font
+        || a.font_size != b.font_size
+        || a.color != b.color
+        || a.y_offset != b.y_offset
 }
 
 /// Each glyph's exact advance in points, letter spacing included, and the

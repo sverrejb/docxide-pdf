@@ -2329,7 +2329,6 @@ fn render_pass(
             }
         }
     }
-    let mut page_styleref_merged: HashMap<String, String> = HashMap::new();
     let mut page_stylerefs: Vec<HashMap<String, String>> = vec![HashMap::new(); total_pages];
     let mut hf_resized = false;
     let mut all_hf_contents: Vec<Option<Content>> = (0..total_pages).map(|_| None).collect();
@@ -2365,13 +2364,14 @@ fn render_pass(
         };
         // Failing both, Word searches forward to the end: a contents page's
         // running head names the act whose title paragraph comes later.
-        page_styleref_merged.clone_from(&styleref_doc_first);
-        page_styleref_merged.extend(prev_running.iter().map(|(k, v)| (k.clone(), v.clone())));
+        let merged = &mut page_stylerefs[page_idx];
+        merged.clone_from(&styleref_doc_first);
+        merged.extend(prev_running.iter().map(|(k, v)| (k.clone(), v.clone())));
         // Current-page first occurrences take priority (top-to-bottom search)
         for (k, v) in page_first {
-            page_styleref_merged.insert(k.clone(), v.clone());
+            merged.insert(k.clone(), v.clone());
         }
-        let page_styleref = &page_styleref_merged;
+        let page_styleref = &page_stylerefs[page_idx];
 
         let mut hf = Content::new();
         let mut has_hf = false;
@@ -2412,7 +2412,6 @@ fn render_pass(
             );
             has_hf = true;
         }
-        page_stylerefs[page_idx].clone_from(page_styleref);
 
         // The header's and footer's own revised lines bar at the same x
         // (Word for Mac probe p09: bars beside the header's and footer's

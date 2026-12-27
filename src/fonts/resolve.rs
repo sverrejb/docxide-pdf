@@ -203,18 +203,14 @@ pub(crate) fn plain_complex_fonts(
     let probe = |found: &Option<(FontSource, u32, bool, bool)>| {
         let (source, face_index, ..) = found.as_ref()?;
         source.probe(*face_index, |face| {
-            let has: FastSet<char> = letters
-                .iter()
-                .copied()
-                .filter(|&c| face.glyph_index(c).is_some())
-                .collect();
+            let has = chars_in_face(face, &letters);
             // OS/2: sFamilyClass at 30, PANOSE family kind at 32 and serif
             // style at 33 (`face_is_script_design`; 11 to 15 are the sans).
             let os2 = face
                 .raw_face()
                 .table(ttf_parser::Tag::from_bytes(b"OS/2"))
                 .unwrap_or_default();
-            let script = os2.get(30) == Some(&10) || os2.get(32) == Some(&3);
+            let script = os2_script_design(os2);
             let sans = os2.get(32) == Some(&2) && matches!(os2.get(33), Some(11..=15));
             let stand_in = match (face.is_monospaced(), script, sans) {
                 (true, ..) => "Courier New",
@@ -253,12 +249,16 @@ pub(crate) fn plain_complex_fonts(
 fn face_is_script_design(source: &FontSource, face_index: u32) -> bool {
     source
         .probe(face_index, |face| {
-            // sFamilyClass high byte at offset 30, PANOSE bFamilyType at offset 32
             face.raw_face()
                 .table(ttf_parser::Tag::from_bytes(b"OS/2"))
-                .is_some_and(|os2| os2.get(30) == Some(&10) || os2.get(32) == Some(&3))
+                .is_some_and(os2_script_design)
         })
         .unwrap_or(false)
+}
+
+fn os2_script_design(os2: &[u8]) -> bool {
+    // sFamilyClass high byte at offset 30, PANOSE bFamilyType at offset 32
+    os2.get(30) == Some(&10) || os2.get(32) == Some(&3)
 }
 
 /// The names Word lays out by the face's win box, not its hhea box
@@ -620,14 +620,16 @@ fn covered_chars(name: &str, chars: &FastSet<char>, font_index: &FontIndex) -> F
         return FastSet::default();
     };
     source
-        .probe(face_index, |face| {
-            chars
-                .iter()
-                .copied()
-                .filter(|&c| face.glyph_index(c).is_some())
-                .collect()
-        })
+        .probe(face_index, |face| chars_in_face(face, chars))
         .unwrap_or_default()
+}
+
+fn chars_in_face(face: &ttf_parser::Face, chars: &FastSet<char>) -> FastSet<char> {
+    chars
+        .iter()
+        .copied()
+        .filter(|&c| face.glyph_index(c).is_some())
+        .collect()
 }
 
 /// Fonts for the characters the resolved fonts lack, each with the characters
