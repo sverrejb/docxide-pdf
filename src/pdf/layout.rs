@@ -2161,7 +2161,8 @@ fn is_compressible_punct(c: char) -> bool {
 
 /// Closing marks Word lets hang past the right margin of a justified line
 /// (`hanging_mark_cut`): the probed 。、）」 and their kin. The colon,
-/// semicolon, ！？ and the middle dot are unprobed and stay inside.
+/// semicolon and ！？ are unprobed and stay inside; the middle dot hangs by
+/// its blank quarter only (`dot_hang` in `build_paragraph_lines`).
 fn hangs_past_margin(c: char) -> bool {
     is_compressible_punct(c) && !matches!(c, '：' | '；' | '！' | '？' | '・')
 }
@@ -3279,18 +3280,45 @@ pub(super) fn build_paragraph_lines(
                 // pulls (chinese_costume_design_course: 4.5pt free at 9pt).
                 && super::helpers::twips(cur_max - proposed_x)
                     >= super::helpers::twips(cjk.punct_pull_free_em * eff_fs);
-            let (proposed_x, overflows, own_mark_cut) = if overflows
-                && pull_ok
-                && let Some(cut) = compress_punctuation(
-                    &mut current_chunks,
-                    proposed_x + ww - cur_max,
-                    (cjk.punct_cut_last && word.ends_with(is_compressible_punct)).then_some(eff_fs),
-                ) {
-                current_x = current_chunks.last().map_or(0.0, |c| c.x_offset + c.width);
-                (pen_x(current_x, pending_space_w), false, cut)
+            // A justified line's final middle dot ends up to its blank right
+            // quarter past the margin before any mark gives; the marks before
+            // it give the rest, and the dot as much from its left side
+            // (tokyo_startup, 10.5pt: p3 "…の発掘・" ends 2.7pt out with its
+            // "）" and "、" whole, p2 "…１者を公募・" 2.75pt out with six marks
+            // 1.0pt and 募 0.75pt narrower).
+            let dot_hang =
+                if overflows && cjk.hang_punct && !in_right_region && word.ends_with('・') {
+                    let over = proposed_x + ww + word_closing_pad - cur_max;
+                    over.min(entry.char_width_1000('・') * eff_fs / 4000.0)
+                } else {
+                    0.0
+                };
+            let needed = proposed_x + ww - dot_hang - cur_max;
+            // The size that caps the word's own mark: the dot's one side
+            // stops at half a mark's `PUNCT_SQUEEZE`, as inside a line.
+            let own_side = if dot_hang > 0.0 {
+                Some(eff_fs / 2.0)
             } else {
-                (proposed_x, overflows, 0.0)
+                (cjk.punct_cut_last && word.ends_with(is_compressible_punct)).then_some(eff_fs)
             };
+            let (proposed_x, overflows, own_mark_cut, dot_lead) =
+                if dot_hang > 0.0 && needed <= 0.001 {
+                    (proposed_x, false, dot_hang, 0.0)
+                } else if overflows
+                    && pull_ok
+                    && let Some(cut) = compress_punctuation(&mut current_chunks, needed, own_side)
+                {
+                    current_x = current_chunks.last().map_or(0.0, |c| c.x_offset + c.width);
+                    let lead = if dot_hang > 0.0 { cut } else { 0.0 };
+                    (
+                        pen_x(current_x, pending_space_w),
+                        false,
+                        cut + dot_hang,
+                        lead,
+                    )
+                } else {
+                    (proposed_x, overflows, 0.0, 0.0)
+                };
 
             // Word 2013+ narrows the line's autoSpaceDE gaps before wrapping
             // where it narrows spaces (`squeeze_auto_gaps`).
@@ -3716,6 +3744,10 @@ pub(super) fn build_paragraph_lines(
                 && let Some(last) = current_chunks.last_mut()
             {
                 last.squeeze_mark(own_mark_cut);
+                if dot_lead > 0.0 && last.text == "・" {
+                    last.x_offset -= dot_lead;
+                    last.width += dot_lead;
+                }
             }
             current_x += ww - own_mark_cut;
         }
@@ -6594,6 +6626,73 @@ mod tests {
         assert_eq!(super::hanging_mark_cut(8.0, 10.5), Some(10.5));
         assert_eq!(super::hanging_mark_cut(11.0, 10.5), None);
         assert!(super::hangs_past_margin('。') && !super::hangs_past_margin('・'));
+    }
+
+    #[test]
+    fn a_justified_lines_final_middle_dot_hangs_its_right_quarter() {
+        let entry = FontEntry {
+            char_widths_1000: Some("都の、発掘・育成".chars().map(|c| (c, 1000.0)).collect()),
+            ..FontEntry::stub()
+        };
+        let fonts = HashMap::from([("Arial".to_string(), entry)]);
+        let build = |width: f32, hang_punct: bool| {
+            let run = Run {
+                text: "都の、発掘・育成".into(),
+                ..make_run(10.0, VertAlign::Baseline, false)
+            };
+            let layout = CjkLayout {
+                compress_punct: true,
+                punct_pull: true,
+                punct_pull_free_ratio: PUNCT_PULL_FREE,
+                hang_punct,
+                ..plain_layout(false)
+            };
+            build_paragraph_lines(
+                &[run],
+                &fonts,
+                width,
+                0.0,
+                &HashMap::new(),
+                &HashMap::new(),
+                None,
+                None,
+                None,
+                layout,
+            )
+        };
+        let natural = build(1000.0, true);
+        let chunks = &natural[0].chunks;
+        let dot = chunks.iter().position(|c| c.text == "・").unwrap();
+        let (em, dot_x) = (chunks[dot].width, chunks[dot].x_offset);
+        let end = dot_x + em;
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
+        // 0.2 em over: the dot ends that far out, the comma keeps its width.
+        let lines = build(end - 0.2 * em, true);
+        let first = &lines[0].chunks;
+        assert_eq!(first.last().unwrap().text, "・");
+        assert!(
+            first
+                .iter()
+                .all(|c| c.text == "・" || c.punct_compressed == 0.0)
+        );
+        assert!(near(first[dot].x_offset, dot_x) && near(first[dot].punct_compressed, 0.2 * em));
+        assert_eq!(lines[1].chunks[0].text, "育");
+        // 0.45 em over: a quarter hangs, the comma and the dot's left side
+        // share the other 0.2 em.
+        let lines = build(end - 0.45 * em, true);
+        let first = &lines[0].chunks;
+        assert_eq!(first.last().unwrap().text, "・");
+        let comma = first.iter().find(|c| c.text.ends_with('、')).unwrap();
+        assert!(near(comma.punct_compressed, 0.1 * em));
+        assert!(near(first[dot].x_offset, dot_x - 0.2 * em));
+        assert!(near(
+            first[dot].x_offset + first[dot].width,
+            end - 0.45 * em
+        ));
+        // A left-aligned line compresses for the whole dot instead.
+        let lines = build(end - 0.2 * em, false);
+        let comma = lines[0].chunks.iter().find(|c| c.text.ends_with('、'));
+        assert!(near(comma.unwrap().punct_compressed, 0.2 * em));
     }
 
     #[test]
