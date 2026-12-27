@@ -3508,6 +3508,16 @@
     "a11y_struct": 1.0,
     "a11y_text": 0.0
   },
+  "cases/cjk-missing-font-no-table-entry": {
+    "jaccard": 0.7702,
+    "ssim": 0.949,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
   "cases/cjk_fullwidth_opener_breaks": {
     "jaccard": 0.9772,
     "ssim": 1.0,
@@ -4631,6 +4641,16 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "cases/fixed-pct-unsized-columns": {
+    "jaccard": 0.8098,
+    "ssim": 0.9559,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
   "cases/float-band-over-earlier-lines-moves-anchor": {
     "jaccard": 0.9985,
     "ssim": 1.0,
@@ -5099,6 +5119,16 @@
     "a11y_missing": 0,
     "ua_deficit": 0,
     "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "cases/header-styleref-cjk-font": {
+    "jaccard": 0.8265,
+    "ssim": 0.9153,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.8,
     "a11y_text": 1.0
   },
   "cases/header-textbox-clip-noAutofit": {
@@ -9559,8 +9589,8 @@
     "a11y_text": 1.0
   },
   "cases/styleref-number-only": {
-    "jaccard": 0.7615,
-    "ssim": 0.9534,
+    "jaccard": 0.8082,
+    "ssim": 0.9716,
     "text_boundary": 0.6667,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -10167,6 +10197,16 @@
     "ua_deficit": 0,
     "a11y_struct": 0.6765,
     "a11y_text": 1.0
+  },
+  "cases/toc-numbered-headings-space": {
+    "jaccard": 0.7564,
+    "ssim": 0.8942,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 1,
+    "ua_deficit": 0,
+    "a11y_struct": 0.9375,
+    "a11y_text": 0.1293
   },
   "cases/toc-placeholder": {
     "jaccard": 0.8441,

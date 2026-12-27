@@ -1216,6 +1216,9 @@
     "af45df02c1a4b59e0892fc66351f7accd4988f3f87b0cedc4c5dcce390e1a864",
     "e819bd3a6adb475185c8ea3912c42a054f75716d4e885270eb932e7c4f031f3d"
   ],
+  "cases/cjk-missing-font-no-table-entry": [
+    "812107591ab9bb830258c90a60e56f0b7de61f51552e80dee15910ce9200f90b"
+  ],
   "cases/cjk_fullwidth_opener_breaks": [
     "6d694241b7e5f0a86dc8feecabc2d73f66165933c748881ac44deb3e7f8d749b",
     "99552aa2e59c5a29b35a046df407536bb4c88562eb48a23ba26e7ec997759752"
@@ -1591,6 +1594,9 @@
     "462805cac753176ac27af18ba1060da65f17d664f11d5207a1660bfc8cddd773",
     "ef1af0d8c2743fad256f6949a2f18d663cefe60b750f7581123185c9d43c8143"
   ],
+  "cases/fixed-pct-unsized-columns": [
+    "7302eb3ddbe65bdad099bb7331e76e3f19b2bce17cdf79adbe6e3932e91090ac"
+  ],
   "cases/float-band-over-earlier-lines-moves-anchor": [
     "2d2776e9c221e0963f0e675e5a5c08144b21b48d7445b133c03aaa7acb86d4ad",
     "91546ef84ff44fd5f627fef4f6149a8eed6c1cb7c031f2a7e7b71c21d9baf9fb",
@@ -1790,6 +1796,10 @@
     "ce851b835a44162b9c68db1caec11287e51f75041a46f9b8bf0d7fc41b06d293",
     "430898385661e99e52096c8023d11f64e8d1dca4a5964463c09dc9c4b7993082",
     "9e0fbbb81a1e0ac17e7daf2eb0642bca174ec0639d04725c97769d9776247734"
+  ],
+  "cases/header-styleref-cjk-font": [
+    "f7afd2adb6784b58a809cad84fc69e91e1a1e850fe96331dd7ab2f1ea5e00a15",
+    "2928e329dac75d32db410079c87a7a3561297d478a49bda7a8f4c8fb5773e0fe"
   ],
   "cases/header-textbox-clip-noAutofit": [
     "373964f6e8d255afffb18e427304937bbe63b18be5bfaebf5d3dab3f52670463"
@@ -3301,7 +3311,7 @@
     "40653b220e60119a22ec22191ffae4c6e7216cc63cd3d3c47b8bbe4bd62b6811"
   ],
   "cases/styleref-number-only": [
-    "0964f29e5585a1a29ebbe0d1136faf2a042f11de5cd777a1a0cce924d8e8f77a"
+    "5e28882b9cdc17e8add03cbd60c0c2df239679420db7f280eaf1fcc09e327ebe"
   ],
   "cases/svg-pictures": [
     "25d691a77ec15a6248d409f65a94d90565930e20501265172bffdcd3a6b6391c"
@@ -3589,6 +3599,10 @@
   "cases/tile-picture-resolution": [
     "3aa00d5f38efad623546cc2537cf5b2075ebb2f517ac871d4b00f7e47ed36089",
     "a07b19e11883679544b5134e456230f1ab28939e6d70c83124ed5dc8bd474fbe"
+  ],
+  "cases/toc-numbered-headings-space": [
+    "d96f2de56474bee6ac6064314e1c14e1a7af3d777c31c8564ccf70ebc7a74e65",
+    "f06e97ec94266fc1606f25555a4ce58509a15026d2ea7cc9bf35ef48a167da4d"
   ],
   "cases/toc-placeholder": [
     "4ee62708924210a98119b575c3646a146ece9a8fb716b4318c0ab333ad62ddab"
