@@ -2186,6 +2186,24 @@ fn hanging_mark_cut(over: f32, mark_w: f32) -> Option<f32> {
     }
 }
 
+/// Whether `word` ends in a Latin full stop set straight after an East Asian
+/// letter (`before` ends the line so far, for a stop that is a word of its
+/// own). Such a stop ends a justified line past the margin whole as soon as it
+/// does not fit, with no half stage: Word online probe 2026-12-13
+/// (downloads/hunt-probes-2026-12-10/hang in the main checkout, tokyo_startup's
+/// settings, 10.5pt Yu Mincho "…である." with a 2.87pt stop, the measure
+/// stepped 0.5pt) keeps the stop inside at 223.5pt, starts it at the margin of
+/// a justified line from 223.0 down to 220.5, and wraps "る." at 223.0 in the
+/// left-aligned copy.
+fn latin_stop_hangs(word: &str, before: Option<char>) -> bool {
+    word.strip_suffix('.').is_some_and(|rest| {
+        rest.chars()
+            .last()
+            .or(before)
+            .is_some_and(|c| crate::docx::is_east_asian_char(c) && !is_cjk_punctuation(c))
+    })
+}
+
 /// Marks `compressPunctuation` trims on both sides, half the cut each, so the
 /// mark moves left over the glyph before it: the middle dot, and the comma and
 /// ideographic comma of Taiwanese text, which Word takes as centred in their
@@ -3331,14 +3349,23 @@ pub(super) fn build_paragraph_lines(
             // need be, else the whole mark (`hanging_mark_cut`).
             let mut own_mark_cut = own_mark_cut;
             let mut proposed_x = proposed_x;
+            let line_end = current_chunks
+                .last()
+                .filter(|_| !need_space)
+                .and_then(|c| c.text.chars().last());
+            let stop = latin_stop_hangs(word, line_end);
             if overflows
                 && cjk.hang_punct
                 && !in_right_region
-                && let Some(mark) = word.chars().last().filter(|c| hangs_past_margin(*c))
+                && let Some(mark) = word
+                    .chars()
+                    .last()
+                    .filter(|c| hangs_past_margin(*c) || stop)
             {
                 let mark_w = entry.char_width_1000(mark) * eff_fs / 1000.0;
                 let over = proposed_x + ww + word_closing_pad - cur_max;
                 let cut = match hanging_mark_cut(over, mark_w) {
+                    hang if stop => hang.and(Some(mark_w)),
                     Some(half) if half < mark_w => Some(half),
                     _ if pull_ok
                         && compress_punctuation(&mut current_chunks, over - mark_w / 2.0, None)
@@ -6567,6 +6594,16 @@ mod tests {
         assert_eq!(super::hanging_mark_cut(8.0, 10.5), Some(10.5));
         assert_eq!(super::hanging_mark_cut(11.0, 10.5), None);
         assert!(super::hangs_past_margin('。') && !super::hangs_past_margin('・'));
+    }
+
+    #[test]
+    fn a_latin_stop_hangs_only_after_an_east_asian_letter() {
+        assert!(super::latin_stop_hangs("る.", None));
+        assert!(super::latin_stop_hangs(".", Some('る')));
+        assert!(!super::latin_stop_hangs("TIB.", Some('る')));
+        assert!(!super::latin_stop_hangs(".", Some('B')));
+        assert!(!super::latin_stop_hangs("」.", None));
+        assert!(!super::latin_stop_hangs("る", None));
     }
 
     #[test]
