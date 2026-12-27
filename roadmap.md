@@ -923,16 +923,18 @@ Open queue from the large-corpus and focus-fixture rounds:
   exports account for the other drops.
 - **Left by the issue #206 probes** (Word online, 2026-12-27; documents and
   PDFs in `tests/output/i206/` of the main checkout):
-  - Table widths (fixed-table-unsized-widths, tables d, e and h): a fixed table
-    in twips with one sized cell fills `tblW`, an AutoFit one in twips without
-    cell widths sizes its columns by content and fills it, and an AutoFit 100%
-    table over a narrower grid with sized cells fills its column. We keep the
-    grid in all three; the last contradicts polish_ministry (`apply_pct_width`).
-  - AutoFit percentage tables without cell widths but with spanned cells keep
-    the saved grid (`grid_counts`), and cell spacing is counted into their
-    content widths where Word seems to scale the boxes and add the gaps after
-    (`in/spacing.docx`: the second column up to 11pt left of Word's at 10pt
-    spacing).
+  - Table widths (`preferred_columns`), what the table-width-from-cells-*
+    fixtures leave: a saved grid that already fills the width is kept, where
+    Word sizes the columns from the cells again (`in/open-merged-min.docx`,
+    table 8); in a table squeezed to its least width, a merged cell's long word
+    over columns that ask for more than it gives the left columns up to 10pt
+    more in Word (-merged-words-squeezed, tables 1 to 6 and 8); a merged
+    word over columns without widths leaves them 4pt too wide
+    (-merged-words, the last table). Rows with cell spacing miss one border
+    width per gap in height (-spacing, Jaccard 21).
+  - Table indents: counting them, first line included, as a column's least
+    width in every AutoFit table helps khabarovsk (+3.3) but costs chiseldon
+    22.9, so only `preferred_columns` does; the rule between them is unknown.
   - Missing CJK fonts without a fontTable entry: Word online draws Han text
     character by character in MS Mincho and Microsoft JhengHei, except under
     the GB2312 names (SimSun); Chinese Windows Word uses SimSun for all, as we
@@ -1765,7 +1767,7 @@ All are meant to keep output identical unless the entry says otherwise.
   in the last f32 bit, so check the visual hashes.
 - **Typed cell width** (`docx/tables.rs` `tcW`, `model/table.rs`). `width`
   holds pct values misread as twips ("25%" → 0.005) next to `width_pct`,
-  which the layout uses; `apply_pct_width`'s proportional scaling relies on
+  which the layout uses; `apply_nested_pct_width`'s proportional scaling relies on
   the misread values. Change: parse `tcW` into `Dxa | Pct | Auto`. Large and
   output-moving (cells written as `NN%` start reading right); worth it when
   pct-width tables next misbehave.
