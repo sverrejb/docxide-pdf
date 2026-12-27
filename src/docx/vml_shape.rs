@@ -171,12 +171,26 @@ pub(super) fn is_vml_shape_element(node: roxmltree::Node) -> bool {
 
 /// Build a paragraph-less stroked textbox for a VML preset shape that has no
 /// textbox/textpath (e.g. a curly brace). Returns None for unrecognized presets
-/// so such shapes remain dropped rather than rendered as a stray rectangle.
+/// without a path of their own, so such shapes remain dropped rather than
+/// rendered as a stray rectangle.
 fn parse_vml_geometry_shape(shape: roxmltree::Node) -> Option<Textbox> {
     // A plain v:rect / v:oval / v:roundrect names its geometry by element.
     let element_preset = vml_element_preset(shape.tag_name().name());
     let spt_preset = vml_shape_preset(shape);
-    let preset = spt_preset.or(element_preset)?;
+    let Some(preset) = spt_preset.or(element_preset) else {
+        // A freeform shape draws its own path outside a group as inside one.
+        // italian_school_exit_authorization's signature rules are one
+        // `o:spt="100"` shape, path "m5632,-1113r1653,m7288,-1113r2290,e"
+        // over coordsize 3947,0 in a 197.35pt box 281.6pt from the page's
+        // left: Word's PDF strokes 281.6–364.25 and 364.4–478.9pt.
+        if shape
+            .children()
+            .any(|n| n.has_tag_name((VML_NS, "imagedata")))
+        {
+            return None;
+        }
+        return vml_placed_shape(shape, super::group::vml_path_shape(shape)?);
+    };
 
     // VML fills white by default; only a written fillcolor is drawn
     // (ponytail: the implicit white fill would cover text we place behind).
@@ -195,7 +209,23 @@ fn parse_vml_geometry_shape(shape: roxmltree::Node) -> Option<Textbox> {
         return None;
     }
     let (stroke_color, stroke_width) = vml_stroke(shape);
+    let drawn = Textbox {
+        shape_type: ShapeGeometry {
+            preset: Some(preset.to_string()),
+            adjustments: Vec::new(),
+            custom: None,
+        },
+        stroke_color: stroked.then_some(stroke_color),
+        stroke_width,
+        stroke_compound: vml_compound(shape),
+        fill,
+        ..Textbox::default()
+    };
+    vml_placed_shape(shape, drawn)
+}
 
+/// The text-less shape `drawn` in the box `shape`'s own style places.
+fn vml_placed_shape(shape: roxmltree::Node, drawn: Textbox) -> Option<Textbox> {
     let VmlBoxStyle {
         width,
         height,
@@ -219,19 +249,10 @@ fn parse_vml_geometry_shape(shape: roxmltree::Node) -> Option<Textbox> {
         v_offset_pt: margin_top,
         v_position: VerticalPosition::Offset(margin_top),
         v_relative_from: v_relative,
-        shape_type: ShapeGeometry {
-            preset: Some(preset.to_string()),
-            adjustments: Vec::new(),
-            custom: None,
-        },
-        stroke_color: stroked.then_some(stroke_color),
-        stroke_width,
-        stroke_compound: vml_compound(shape),
-        fill,
         behind_doc,
         z_index,
         no_text_wrap: true,
-        ..Textbox::default()
+        ..drawn
     })
 }
 
@@ -802,6 +823,51 @@ mod tests {
         // A text box type is its box: no custom geometry.
         assert!(geometry(r##"<v:shape type="#_x0000_t202"/>"##).is_none());
         assert!(geometry(r##"<v:shape type="#_x0000_t999"/>"##).is_none());
+    }
+
+    #[test]
+    fn a_freeform_shape_outside_a_group_draws_its_own_path() {
+        // italian_school_exit_authorization's signature rules, as its docx
+        // writes them.
+        let pict = |child: &str| {
+            format!(
+                r##"<w:pict xmlns:w="{WML_NS}" xmlns:v="{VML_NS}" xmlns:o="{OFFICE_NS}"><v:shape id="_x0000_s1026" style="position:absolute;left:0;text-align:left;margin-left:281.6pt;margin-top:-55.65pt;width:197.35pt;height:.1pt;z-index:-15781888;mso-position-horizontal-relative:page" coordorigin="5632,-1113" coordsize="3947,0" o:spt="100" adj="0,,0" path="m5632,-1113r1653,m7288,-1113r2290,e" filled="f" strokeweight=".20731mm">{child}</v:shape></w:pict>"##
+            )
+        };
+        let parse = |child: &str| {
+            let xml = pict(child);
+            let doc = roxmltree::Document::parse(&xml).unwrap();
+            parse_vml_geometry_shape(doc.root_element().first_element_child().unwrap())
+        };
+        let tb = parse(r#"<v:stroke joinstyle="round"/>"#).unwrap();
+        assert_eq!(tb.h_relative_from, HRelativeFrom::Page);
+        assert_eq!(tb.h_position, HorizontalPosition::Offset(281.6));
+        assert_eq!(tb.v_relative_from, VRelativeFrom::Paragraph);
+        assert_eq!(tb.v_position, VerticalPosition::Offset(-55.65));
+        assert!(tb.behind_doc && tb.fill.is_none() && tb.paragraphs.is_empty());
+        // Word's PDF: one 0.58764pt black stroke, 281.6 to 364.25pt and 364.4
+        // to 478.9pt from the page's left, both on the box's top edge.
+        assert_eq!(tb.stroke_color, Some([0, 0, 0]));
+        assert!((tb.stroke_width - 0.58764).abs() < 1e-4);
+        let custom = tb.shape_type.custom.as_ref().unwrap();
+        let shape =
+            crate::geometry::evaluate_custom(custom, tb.width_pt as f64, tb.height_pt as f64, &[]);
+        use crate::geometry::ResolvedCommand as R;
+        let ends: Vec<_> = shape.paths[0]
+            .commands
+            .iter()
+            .map(|c| match *c {
+                R::MoveTo(x, y) | R::LineTo(x, y) => {
+                    assert!((y - tb.height_pt as f64).abs() < 1e-6);
+                    ((281.6 + x) * 100.0).round() / 100.0
+                }
+                _ => panic!(),
+            })
+            .collect();
+        assert_eq!(ends, [281.6, 364.25, 364.4, 478.9]);
+        assert!(shape.paths[0].stroke);
+        // A picture shape is not drawn as its outline path.
+        assert!(parse(r#"<v:imagedata/>"#).is_none());
     }
 
     #[test]

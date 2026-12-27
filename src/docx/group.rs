@@ -605,7 +605,7 @@ fn walk_vml_group<R: Read + Seek>(
 /// A freeform VML shape (`path` in its `coordsize` space) drawn with its fill
 /// and stroke, e.g. italian_school_exit_authorization's box outline built
 /// from thin filled strips.
-fn vml_path_shape(node: roxmltree::Node) -> Option<Textbox> {
+pub(super) fn vml_path_shape(node: roxmltree::Node) -> Option<Textbox> {
     let size = node
         .attribute("coordsize")
         .and_then(pair)
