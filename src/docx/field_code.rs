@@ -198,7 +198,13 @@ fn parse_styleref_arg(instr: &str) -> Option<String> {
     if !kw.eq_ignore_ascii_case("styleref") {
         return None;
     }
-    quoted_or_word(&trimmed[kw.len()..]).map(str::to_string)
+    let name = quoted_or_word(&trimmed[kw.len()..])?;
+    // `STYLEREF 1` is the built-in heading level, whatever the style ids
+    // (issue #206 probe, Word online: Heading1 found, no style called "1").
+    Some(match name.as_bytes() {
+        [b'1'..=b'9'] => format!("heading {name}"),
+        _ => name.to_string(),
+    })
 }
 
 /// A field argument: a quoted string, or one bare word that is no switch.
@@ -246,6 +252,13 @@ mod tests {
         );
         assert_eq!(parse_advance(r"ADVANCE \l 4").unwrap().dx, -4.0);
         assert_eq!(parse_advance("PAGE"), None);
+    }
+
+    #[test]
+    fn styleref_digit_is_a_heading_level() {
+        let name = |instr| parse_styleref_arg(instr).unwrap();
+        assert_eq!(name(r"STYLEREF 1 \* MERGEFORMAT"), "heading 1");
+        assert_eq!(name(r#"STYLEREF "Title 2""#), "Title 2");
     }
 
     #[test]
