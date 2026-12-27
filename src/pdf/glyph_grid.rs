@@ -14,6 +14,7 @@ use std::ops::Range;
 use super::line_sizing::writer_text_x;
 
 /// One glyph of a sequence of glyphs set edge to edge on a line.
+#[derive(Clone, Copy)]
 pub(super) struct GridGlyph {
     /// Exact advance in points, `apart` included.
     pub advance: f32,
@@ -109,12 +110,55 @@ pub(super) fn drawn_positions(
     // The step that leads to each glyph; none leads to the first.
     let steps = std::iter::once(0).chain(device_steps(x0, glyphs));
     let mut device = (start as f64 * PX_PER_PT).round() as i64;
+    let places = steps.map(move |step| {
+        device += step;
+        device
+    });
+    written(places, page_width, glyphs)
+}
+
+/// `drawn_positions` for glyphs of a right-to-left paragraph's line, given
+/// as they sit on it from left to right, the sequence's right end laid out
+/// at `right` (`rtl_device_x`). Word's device pen sets such a line from its
+/// right end leftwards, with the same device advances, while its writer
+/// still writes each run from its left end. In rtl-tab-stops' justified
+/// lines the pixels added to keep up with the exact places come in the
+/// left half and never in the last words on the right, and the writer's
+/// moves are the left-to-right ones: after Arial 12 final mem (599 on 29 px)
+/// -4, lamed (463 on 22) 5, vav (247 on 12) -2.
+pub(super) fn drawn_positions_rtl(right: f32, page_width: f32, glyphs: &[GridGlyph]) -> Vec<f32> {
+    let Some(leftmost) = glyphs.first() else {
+        return Vec::new();
+    };
+    let right = (right as f64 * PX_PER_PT).round() as i64;
+    let mirrored: Vec<GridGlyph> = glyphs.iter().rev().copied().collect();
+    // Each glyph's left edge, the rightmost glyph first: where the next one
+    // to its left ends.
+    let mut from_right = 0;
+    let mut places: Vec<i64> = device_steps(0.0, &mirrored)
+        .map(|step| {
+            from_right += step;
+            right - from_right
+        })
+        .collect();
+    places.push(right - from_right - device_advance(leftmost));
+    places.reverse();
+    written(places.into_iter(), page_width, glyphs).collect()
+}
+
+/// Where the writer draws glyphs whose device places (px) are `places`.
+fn written<'a>(
+    places: impl Iterator<Item = i64> + 'a,
+    page_width: f32,
+    glyphs: &'a [GridGlyph],
+) -> impl Iterator<Item = f32> + 'a {
+    let mut before = 0;
     let mut pen = 0.0f64;
     // Ems the font's widths and the device have advanced since the last move.
     let (mut by_widths, mut by_device) = (0.0f32, 0.0f32);
-    let steps = glyphs.iter().zip(steps).enumerate();
-    steps.map(move |(k, (g, step))| {
-        device += step;
+    let steps = glyphs.iter().zip(places).enumerate();
+    steps.map(move |(k, (g, device))| {
+        let step = device - std::mem::replace(&mut before, device);
         if k == 0 || g.run_start {
             pen = writer_text_x((device as f64 / PX_PER_PT) as f32, page_width) as f64;
             (by_widths, by_device) = (0.0, 0.0);
@@ -195,6 +239,36 @@ mod tests {
                 run_start: false,
             })
             .collect()
+    }
+
+    #[test]
+    fn a_right_to_left_line_is_set_from_its_right_end_and_written_from_its_left() {
+        // rtl-tab-stops: "שלום עולם" in Arial 12 ending at a tab stop 504pt in,
+        // which Word lays out a pixel on (504.25). Its glyphs from the left
+        // in Word's PDF: final mem, lamed, vav, ayin, space, final mem, vav,
+        // lamed, shin.
+        let units = [
+            599.0, 463.0, 247.0, 529.0, 278.0, 599.0, 247.0, 463.0, 694.0,
+        ];
+        let word = [
+            455.202, 462.438, 467.934, 470.922, 477.174, 480.426, 487.662, 490.650, 496.146,
+        ];
+        let g = run(&units.map(|w| w * 0.012), 12.0);
+        let drawn = drawn_positions_rtl(504.25, 612.0, &g);
+        for (x, at) in drawn.iter().zip(word) {
+            assert!((x - at).abs() < 0.03, "{x} for {at}");
+        }
+        // tab-leader-fill: "AB CD" in Courier New 10 distributed over 720 px
+        // that end on pixel 1004 of an A4 page. The space takes the 600 px of
+        // slack whole, so "A" starts on pixel 284 (71.025 written) and "D"
+        // 696 px on (174.07pt in Word's PDF).
+        let mut g = run(&[6.0, 6.0, 156.0, 6.0, 6.0], 10.0);
+        g[2].apart = 150.0;
+        g[2].pen_width = 600.0;
+        let drawn = drawn_positions_rtl(251.0, 595.3, &g);
+        assert!((drawn[0] - 71.025).abs() < 1e-3, "{}", drawn[0]);
+        assert!((drawn[4] - drawn[0] - 174.07).abs() < 0.1, "{}", drawn[4]);
+        assert!(drawn_positions_rtl(251.0, 595.3, &[]).is_empty());
     }
 
     #[test]

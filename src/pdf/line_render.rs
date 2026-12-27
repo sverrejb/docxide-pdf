@@ -758,6 +758,190 @@ fn device_grid(
     out
 }
 
+/// A chunk's glyphs as they sit on a right-to-left paragraph's line, left to
+/// right: a right-to-left chunk's clusters (a letter and its marks) from the
+/// last. None where the device rule is not known (as `grid_eligible`) or the
+/// glyphs do not add up to the chunk's width.
+fn visual_glyphs(
+    line: &TextLine,
+    chunk: &WordChunk,
+    entry: &FontEntry,
+) -> Option<Vec<super::glyph_grid::GridGlyph>> {
+    use super::glyph_grid::GridGlyph;
+    let size = chunk.font_size;
+    let plain = chunk.leader.is_none()
+        && chunk.math.is_none()
+        && chunk.text_shadow.is_none()
+        && chunk.checkbox.is_none()
+        && chunk.inline_image_name.is_none()
+        && chunk.text_scale == 100.0
+        && !chunk.text.is_empty()
+        && !chunk.text.chars().any(|c| entry.missing_chars.contains(&c));
+    if !plain {
+        return None;
+    }
+    let glyph = |advance, apart, pen_width, shaped, hinted| GridGlyph {
+        advance,
+        apart,
+        pen_width,
+        shaped,
+        hinted,
+        font_size: size,
+        run_start: false,
+    };
+    let glyphs: Vec<_> = if chunk.rtl_glyphs {
+        // Word's widths of Hebrew and Arabic letters round as the plain
+        // path's do: 67 of the references' right-to-left glyphs 0.45-0.47 px
+        // over a pixel, 22% a pixel wider; 102 at 0.47-0.49, 88%.
+        let tc = chunk.char_spacing * 1000.0 / size.max(0.01);
+        let mut chars = 0;
+        let mut glyphs: Vec<GridGlyph> = Vec::new();
+        for (s, w) in glyph_clusters(entry, &chunk.text, tc, true) {
+            // A source run ends at its last letter, its left end: the
+            // writer's text matrix for it starts there.
+            if let Some(last) = glyphs.last_mut() {
+                last.run_start = chunk.source_starts.contains(&chars);
+            }
+            let pen: f32 = s.chars().map(|c| entry.pen_width_1000(c)).sum();
+            let count = s.chars().count();
+            chars += count;
+            let apart = chunk.char_spacing * count as f32;
+            glyphs.push(glyph(w * size / 1000.0, apart, pen, false, None));
+        }
+        glyphs.reverse();
+        glyphs
+    } else {
+        let shaped = line.shaped_kerning && chunk.kern && entry.kern_pairs.is_some();
+        let hinted = if shaped { &[] } else { entry.hinted_at(size) };
+        chunk
+            .text
+            .chars()
+            .zip(glyph_advances(chunk, entry))
+            .enumerate()
+            .map(|(j, (ch, (advance, kern)))| {
+                let apart = chunk.char_spacing + if shaped { 0.0 } else { kern };
+                let hinted = hinted.iter().find(|(c, _)| *c == ch).map(|(_, px)| *px);
+                GridGlyph {
+                    run_start: j > 0 && chunk.source_starts.contains(&j),
+                    ..glyph(advance, apart, entry.pen_width_1000(ch), shaped, hinted)
+                }
+            })
+            .collect()
+    };
+    let exact: f32 = glyphs.iter().map(|g| g.advance).sum();
+    ((exact - chunk.width).abs() < 0.01).then_some(glyphs)
+}
+
+/// `device_grid` for a line of a right-to-left paragraph: each chunk's glyph
+/// x positions from left to right (`glyph_grid::drawn_positions_rtl`). Chunks
+/// set edge to edge or plain spaces apart share a grid counted from the right
+/// end of the last, which `device_x` lays out; where the direction or the
+/// font changes Word's writer starts a text matrix (rtl-tab-stops, case220:
+/// one for each stretch of Hebrew or Arabic words, the digits and Latin
+/// words between them their own).
+fn rtl_device_grid(
+    line: &TextLine,
+    entries: &FastMap<&str, &FontEntry>,
+    chunk_abs_x: &dyn Fn(usize, &WordChunk) -> f32,
+    device_x: &dyn Fn(f32) -> f32,
+    page_width: f32,
+) -> LineGridPositions {
+    use super::glyph_grid::{GridGlyph, drawn_positions_rtl};
+    let mut out = LineGridPositions {
+        ranges: vec![0..0; line.chunks.len()],
+        positions: Vec::new(),
+    };
+    // Tab stops mirror the stretches between them: not in the chunks' order.
+    let mut order: Vec<(f32, usize)> = line
+        .chunks
+        .iter()
+        .enumerate()
+        .map(|(i, chunk)| (chunk_abs_x(i, chunk), i))
+        .collect();
+    order.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut seq: Vec<GridGlyph> = Vec::new();
+    // (chunk, its glyphs in `seq`)
+    let mut members: Vec<(usize, std::ops::Range<usize>)> = Vec::new();
+    let mut flush =
+        |seq: &mut Vec<GridGlyph>, members: &mut Vec<(usize, std::ops::Range<usize>)>, end: f32| {
+            let base = out.positions.len();
+            out.positions
+                .extend(drawn_positions_rtl(device_x(end), page_width, seq));
+            for (chunk, glyphs) in members.drain(..) {
+                out.ranges[chunk] = base + glyphs.start..base + glyphs.end;
+            }
+            seq.clear();
+        };
+    // The chunk to the left when it is in `seq`, where it ends, and its font.
+    let mut prev: Option<(usize, f32, &FontEntry)> = None;
+    for (x, i) in order {
+        let chunk = &line.chunks[i];
+        let found = entries
+            .get(chunk.pdf_font.as_str())
+            .and_then(|&e| Some((e, visual_glyphs(line, chunk, e)?)));
+        let Some((entry, mut glyphs)) = found else {
+            if let Some((_, end, _)) = prev.take() {
+                flush(&mut seq, &mut members, end);
+            }
+            continue;
+        };
+        // The plain spaces between the two chunks, in either's font: how
+        // many, and one of them with its share of what justification added.
+        let joined = prev.and_then(|(p, end, pe)| {
+            let pc = &line.chunks[p];
+            let gap = x - end;
+            if gap.abs() < 0.01 {
+                return Some((pc, 0, None));
+            }
+            let natural = chunk.x_offset - pc.x_offset - pc.width;
+            [(entry, chunk), (pe, pc)].into_iter().find_map(|(e, c)| {
+                let one = e.space_width(c.font_size) + c.char_spacing;
+                let n = (natural / one).round();
+                let stretch = (gap - natural) / n;
+                let space = GridGlyph {
+                    advance: one + stretch,
+                    apart: c.char_spacing + stretch,
+                    pen_width: e.pen_width_1000(' '),
+                    shaped: false,
+                    hinted: None,
+                    font_size: c.font_size,
+                    run_start: false,
+                };
+                (n >= 1.0 && (natural - n * one).abs() < 0.01).then_some((
+                    pc,
+                    n as usize,
+                    Some(space),
+                ))
+            })
+        });
+        match joined {
+            Some((pc, n, space)) => {
+                seq.extend(space.into_iter().flat_map(|s| std::iter::repeat_n(s, n)));
+                // A run that starts with the chunk on the left ends there too.
+                let starts = if pc.rtl_glyphs { pc } else { chunk };
+                glyphs[0].run_start = starts.source_starts.contains(&0)
+                    || pc.rtl_glyphs != chunk.rtl_glyphs
+                    || pc.pdf_font != chunk.pdf_font
+                    || pc.font_size != chunk.font_size
+                    || pc.color != chunk.color
+                    || pc.y_offset != chunk.y_offset;
+            }
+            None => {
+                if let Some((_, end, _)) = prev {
+                    flush(&mut seq, &mut members, end);
+                }
+            }
+        }
+        members.push((i, seq.len()..seq.len() + glyphs.len()));
+        seq.extend(glyphs);
+        prev = Some((i, x + chunk.width, entry));
+    }
+    if let Some((_, end, _)) = prev {
+        flush(&mut seq, &mut members, end);
+    }
+    out
+}
+
 /// Word writes a hyphen or dash, or several of the same one, as a text matrix
 /// of its own, and starts another after it, past any space (15500 of them in
 /// the fixtures' references, two exceptions).
@@ -869,6 +1053,8 @@ fn glyph_clusters<'a>(
 /// letter's combining marks follow it with no move: they hang back over it
 /// from its end, as in left-to-right text. `face_of` is the face that draws a
 /// character: a rescue font where `entry` lacks it.
+/// `xs` are the places of its clusters on the page, left to right, where the
+/// device grid has them (`rtl_device_grid`).
 fn show_rtl<'a>(
     content: &mut Content,
     entry: &'a FontEntry,
@@ -877,9 +1063,12 @@ fn show_rtl<'a>(
     font_size: f32,
     char_spacing: f32,
     boundary_space: bool,
+    xs: Option<&[f32]>,
 ) {
     let tc = char_spacing * 1000.0 / font_size.max(0.01);
     let clusters = glyph_clusters(entry, text, tc, true);
+    let xs = xs.filter(|xs| xs.len() == clusters.len());
+    let mut left = clusters.len();
     let mut right: f32 = clusters.iter().map(|&(_, w)| w).sum();
     // Marks the face anchors to their letter go on after the line's glyphs.
     let mut anchored: Vec<(&FontEntry, &str, (f32, f32))> = Vec::new();
@@ -887,6 +1076,8 @@ fn show_rtl<'a>(
         .into_iter()
         .map(|(s, w)| {
             right -= w;
+            left -= 1;
+            let right = xs.map_or(right, |xs| (xs[left] - xs[0]) * 1000.0 / font_size);
             let mut chars = s.char_indices();
             let Some((_, base)) = chars.next() else {
                 return (entry, s, right, w);
@@ -1117,6 +1308,9 @@ pub(super) struct RenderOpts<'a> {
     /// The page's width, over which Word's writer stretches the text starts;
     /// 0 for text drawn in a turned frame, whose x is not the page's.
     pub page_width: f32,
+    /// The paragraph's right indent, where the caller knows it: Word rounds
+    /// it apart from the column edge to lay out a right-to-left line's end.
+    pub indent_right: f32,
 }
 
 /// Render pre-built lines applying the paragraph alignment.
@@ -1157,6 +1351,7 @@ pub(super) fn render_paragraph_lines(
         line_grid,
         exact_line,
         page_width,
+        indent_right,
     } = opts;
     let mut current_color: Option<[u8; 3]> = None;
     let mut pattern_fill_active = false;
@@ -1470,25 +1665,53 @@ pub(super) fn render_paragraph_lines(
         // from the right: case220's 822.8 px line in an 1872 px measure
         // starts on pixel 1339 right-aligned, 815 centred (524 px of slack on
         // its right, not 525) and 290 left-aligned.
+        // The column edge and the right indent are rounded apart, as the left
+        // ones are (tab-leader-fill: an edge 1003.6 px in, 2154.4 less an
+        // indent of 1150.8, ends its lines on 2154 - 1151 + 1).
         let rtl_end = line.rtl_paragraph.then(|| {
-            let end = if is_justified || line.right_region.is_some() {
-                line_right
+            let edge = eff_margin + eff_width;
+            let end = if is_justified {
+                edge
             } else {
                 line_start_x + left_content_width
             };
-            // Right-aligned, justified or overfull: no slack on the right.
-            if end > line_right - 0.01 {
+            // Beside a float the strip's own end; no probe has its edge.
+            if line.right_region.is_some() {
                 return (end, px(end));
+            }
+            // A float's edge, not the indent's, ends a line it narrows.
+            let indent = match line_geometry.and_then(|g| g.get(global_line_idx)) {
+                Some(_) => 0.0,
+                None => indent_right,
+            };
+            let laid_out = px(edge + indent) - px(indent);
+            // Right-aligned, justified or overfull: no slack on the right.
+            if end > edge - 0.01 {
+                return (end, laid_out + px(end - edge));
             }
             let from_right = match alignment {
                 Alignment::Left => Alignment::Right,
                 _ => Alignment::Center,
             };
             let slack = text_align_offset(from_right, eff_width, left_content_width);
-            (end, px(line_right) - slack)
+            (end, laid_out - slack)
         });
-        let text_device_x =
-            |x: f32| rtl_end.map_or_else(|| device_x(x), |end| rtl_device_x(x, end));
+        // The strip right of a float ends on its own (textbox-wrap-beside:
+        // strips ending 1790.9 and 2154.4 px in end on 1792 and 2155).
+        let rtl_right_end = line.right_region.as_ref().and_then(|rr| {
+            let end = if is_justified {
+                rr.region_x + rr.region_width
+            } else {
+                right_start_x + rr.content_width
+            };
+            line.rtl_paragraph
+                .then_some((right_start_x, (end, px(end))))
+        });
+        let text_device_x = |x: f32| match (rtl_end, rtl_right_end) {
+            (_, Some((from, end))) if x > from - 0.01 => rtl_device_x(x, end),
+            (Some(end), _) => rtl_device_x(x, end),
+            _ => device_x(x),
+        };
         // Word starts and ends a run's lines and boxes where its text is drawn:
         // on the device grid, stretched like the text.
         let drawn_x = |x: f32| writer_text_x(text_device_x(x), page_width);
@@ -1709,7 +1932,9 @@ pub(super) fn render_paragraph_lines(
             .iter()
             .any(|c| c.inline_image_name.is_none() && (!c.text.is_empty() || c.underline));
 
-        // Right-to-left lines are placed word by word (`rtl_device_x`), their
+        // A right-to-left paragraph's lines have a grid of their own
+        // (`rtl_device_grid`); split around a float, or spread between their
+        // characters, they are placed word by word (`rtl_device_x`), the
         // glyphs at exact advances, until they get a probe.
         // A line wholly beside a float is drawn on the device grid too, from
         // the pixel nearest the float's edge (Word probes: beside drop caps
@@ -1738,6 +1963,18 @@ pub(super) fn render_paragraph_lines(
                 &char_extras_at,
                 line_start,
                 column_left,
+                page_width,
+            )
+        } else if line.rtl_paragraph
+            && line.right_region.is_none()
+            && !is_char_justified
+            && mixed.is_none()
+        {
+            rtl_device_grid(
+                line,
+                &pdf_name_to_entry,
+                &chunk_abs_x,
+                &text_device_x,
                 page_width,
             )
         } else {
@@ -2020,7 +2257,10 @@ pub(super) fn render_paragraph_lines(
                 // start moves the whole line: a word inside follows by the
                 // glyph advances, and stretching each one overshoots
                 // (cjk_fullwidth_opener_breaks).
-                let text_x = if line.rtl_paragraph {
+                let rtl_xs = grid.get(chunk_idx).filter(|_| chunk.rtl_glyphs);
+                let text_x = if let Some(xs) = rtl_xs {
+                    xs[0]
+                } else if line.rtl_paragraph {
                     drawn_x(x)
                 } else if chunk.rtl_glyphs {
                     writer_text_x(x, page_width)
@@ -2034,7 +2274,8 @@ pub(super) fn render_paragraph_lines(
                     _ => (text_x, cy),
                 };
 
-                let grid_xs = leader_xs.or_else(|| grid.get(chunk_idx));
+                let grid_xs =
+                    leader_xs.or_else(|| grid.get(chunk_idx).filter(|_| rtl_xs.is_none()));
                 // Scaled glyphs at their measured advances: Word's land 0.15pt
                 // from these on average in char-scale-widths and 0.20pt in a
                 // justified Calibri 85% document, 0.17 and 0.22pt from Tz's nominal
@@ -2147,6 +2388,7 @@ pub(super) fn render_paragraph_lines(
                                     chunk.font_size,
                                     effective_cs,
                                     false,
+                                    None,
                                 );
                             }
                             GlyphDraw::Kerned(e) => show_kerned(content, e, text, false),
@@ -2313,6 +2555,7 @@ pub(super) fn render_paragraph_lines(
                                 chunk.font_size,
                                 effective_cs,
                                 boundary_space,
+                                rtl_xs,
                             );
                         }
                         GlyphDraw::Fallbacks => {
@@ -3001,6 +3244,35 @@ mod tests {
         };
         chunk.width = glyph_advances(&chunk, &entry).map(|(a, _)| a).sum();
         chunk
+    }
+
+    #[test]
+    fn a_right_to_left_lines_grid_counts_from_its_right_end() {
+        // A right-to-left word, a space and a left-to-right one, 25pt of 20 px
+        // glyphs ending at a 540pt margin on a Letter page: the last glyph
+        // ends on pixel 2161, the left-to-right word starts a text matrix,
+        // and the right-to-left word's letters come last one first.
+        let entry = FontEntry::stub();
+        let entries = FastMap::from_iter([("F1", &entry)]);
+        let mut rtl = word("ab", 0.0);
+        rtl.rtl_glyphs = true;
+        let line = TextLine {
+            // Not in their order on the line, as after a mirrored tab stop.
+            chunks: vec![word("cd", 15.0), rtl],
+            rtl_paragraph: true,
+            ..TextLine::default()
+        };
+        let x = |_: usize, c: &WordChunk| 515.0 + c.x_offset;
+        let device_x = |x: f32| rtl_device_x(x, (540.0, 540.0));
+        let grid = rtl_device_grid(&line, &entries, &x, &device_x, 612.0);
+        let close = |xs: &[f32], at: [f32; 2]| {
+            assert!(
+                xs.iter().zip(at).all(|(x, at)| (x - at).abs() < 1e-3),
+                "{xs:?}"
+            );
+        };
+        close(grid.get(1).unwrap(), [515.45, 520.45]);
+        close(grid.get(0).unwrap(), [530.475, 535.475]);
     }
 
     #[test]

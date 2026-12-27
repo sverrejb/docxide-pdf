@@ -1359,6 +1359,7 @@ pub(super) fn render_paragraph_block(
                 effects_band: band,
                 line_grid: grid,
                 page_width: ctx.page_width.get(),
+                indent_right: para.indent_right,
             },
         );
     };
