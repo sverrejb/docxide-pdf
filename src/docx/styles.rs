@@ -79,6 +79,9 @@ pub(super) struct StyleDefaults {
     /// (`FontTableEntry::latin_code_page`), each with the face Word draws
     /// it in when missing: its altName, else `family_fallback`.
     pub(super) latinless_fonts: std::sync::Arc<HashMap<String, String>>,
+    /// The fonts the conversion draws with, for what Word decides by a
+    /// face's glyphs (`runs::split_run_by_script`); none in parser tests.
+    pub(super) fonts: Option<&'static crate::fonts::FontIndex>,
     pub(super) position: Option<f32>,
     pub(super) bold: bool,
     pub(super) italic: bool,

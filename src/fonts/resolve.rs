@@ -167,6 +167,87 @@ pub(crate) fn family_fallback(family: Option<FontFamily>, charset: Option<u8>) -
     }
 }
 
+/// Where Word draws the complex-script letters of `text` that leave their
+/// run's face (`name` in this style) when the run has neither `w:rtl` nor
+/// `w:cs`. The cs font plays no part there, and each letter goes its own way
+/// (rfonts_script_tester; plain-run-complex-fallback probe, Word online
+/// 2026-12-27: 21 faces, regular, bold and italic, Arabic and Hebrew):
+/// - a letter the run's face has stays in it (Calibri, Tahoma, Segoe UI;
+///   Hebrew in Calibri Italic next to Arabic that leaves it) and is not listed;
+/// - any other takes a stand-in family in the run's style: Courier New for a
+///   monospaced face (Consolas, Lucida Console), Times New Roman for a script
+///   design (Comic Sans MS, Segoe Script), Arial for a PANOSE sans serif
+///   (Aptos, Verdana, Candara, Century Gothic, Trebuchet MS, Impact) and Times
+///   New Roman for the rest (Cambria, Georgia, Book Antiqua, Palatino
+///   Linotype, Constantia, and the Cambria a missing font becomes);
+/// - an Arabic letter that style of the stand-in lacks (its italics) is Sakkal
+///   Majalla, or Arial Unicode MS after Courier New.
+///
+/// `None` leaves a letter to the caller: Word draws the stand-in italic's
+/// empty boxes for Arabic when the run's face has no italic of its own
+/// (Lucida Console, Segoe Script, Impact), and no other script was probed
+/// past its stand-in.
+pub(crate) fn plain_complex_fonts(
+    font_index: Option<&FontIndex>,
+    name: &str,
+    bold: bool,
+    italic: bool,
+    text: &str,
+) -> Vec<(char, Option<&'static str>)> {
+    let letters: FastSet<char> = text
+        .chars()
+        .filter(|&c| crate::docx::is_complex_script_char(c))
+        .collect();
+    let find = |name| font_index.and_then(|index| index.find_font_file(name, bold, italic));
+    // The letters a face has and the family that stands in for it.
+    let probe = |found: &Option<(FontSource, u32, bool, bool)>| {
+        let (source, face_index, ..) = found.as_ref()?;
+        source.probe(*face_index, |face| {
+            let has: FastSet<char> = letters
+                .iter()
+                .copied()
+                .filter(|&c| face.glyph_index(c).is_some())
+                .collect();
+            // OS/2: sFamilyClass at 30, PANOSE family kind at 32 and serif
+            // style at 33 (`face_is_script_design`; 11 to 15 are the sans).
+            let os2 = face
+                .raw_face()
+                .table(ttf_parser::Tag::from_bytes(b"OS/2"))
+                .unwrap_or_default();
+            let script = os2.get(30) == Some(&10) || os2.get(32) == Some(&3);
+            let sans = os2.get(32) == Some(&2) && matches!(os2.get(33), Some(11..=15));
+            let stand_in = match (face.is_monospaced(), script, sans) {
+                (true, ..) => "Courier New",
+                (false, false, true) => "Arial",
+                _ => "Times New Roman",
+            };
+            (has, stand_in)
+        })
+    };
+    let own = find(primary_font_name(name));
+    let (own_has, family) = probe(&own).unwrap_or((FastSet::default(), "Times New Roman"));
+    let stand_in = find(family);
+    let family_has = probe(&stand_in).map(|(has, _)| has);
+    let own_italic = own.is_none_or(|(.., face_italic)| face_italic == italic);
+    let last = match family {
+        "Courier New" => "Arial Unicode MS",
+        _ => "Sakkal Majalla",
+    };
+    letters
+        .iter()
+        .filter(|c| !own_has.contains(c))
+        .map(|&c| {
+            let face = match &family_has {
+                Some(has) if !has.contains(&c) => {
+                    (own_italic && ('\u{0600}'..='\u{06FF}').contains(&c)).then_some(last)
+                }
+                _ => Some(family),
+            };
+            (c, face)
+        })
+        .collect()
+}
+
 /// True if the face declares itself a script/handwriting design
 /// (OS/2 sFamilyClass class 10, or PANOSE family kind 3 "Latin Script").
 fn face_is_script_design(source: &FontSource, face_index: u32) -> bool {
@@ -988,6 +1069,55 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn plain_run_complex_letters_leave_only_a_face_without_them() {
+        let (alef, shin) = ('\u{0627}', '\u{05E9}');
+        let face = |name, bold, italic, letter: char| {
+            let text = format!("Abc {alef}{shin}");
+            let index = Some(discovery::test_index());
+            plain_complex_fonts(index, name, bold, italic, &text)
+                .into_iter()
+                .find(|(c, _)| *c == letter)
+                .map(|(_, face)| face)
+        };
+        // None: the letter stays in the run's face.
+        assert_eq!(face("Calibri", false, false, alef), None);
+        assert_eq!(face("Calibri", false, true, shin), None);
+        for (name, stand_in) in [
+            ("Cambria", "Times New Roman"),
+            ("Comic Sans MS", "Times New Roman"),
+            ("No Such Face", "Times New Roman"),
+            ("Aptos", "Arial"),
+            ("Century Gothic", "Arial"),
+            ("Consolas", "Courier New"),
+        ] {
+            for (bold, italic, letter) in [
+                (false, false, alef),
+                (true, false, alef),
+                (false, false, shin),
+                (false, true, shin),
+            ] {
+                let got = face(name, bold, italic, letter);
+                assert_eq!(got, Some(Some(stand_in)), "{name} {bold} {italic}");
+            }
+        }
+        // The stand-ins' italics have no Arabic.
+        let last = Some(Some("Sakkal Majalla"));
+        assert_eq!(face("Cambria", false, true, alef), last);
+        assert_eq!(face("Aptos", false, true, alef), last);
+        assert_eq!(face("Calibri", false, true, alef), last);
+        assert_eq!(face("Arial", false, true, alef), last);
+        let unicode = Some(Some("Arial Unicode MS"));
+        assert_eq!(face("Consolas", false, true, alef), unicode);
+        assert_eq!(face("Courier New", false, true, alef), unicode);
+        // Lucida Console has no italic of its own: Word draws boxes.
+        assert_eq!(face("Lucida Console", false, true, alef), Some(None));
+        assert_eq!(
+            face("Lucida Console", false, true, shin),
+            Some(Some("Courier New"))
+        );
+    }
 
     #[test]
     fn word_defaults_fall_back_to_their_metric_clones() {

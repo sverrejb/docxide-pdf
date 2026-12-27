@@ -1085,12 +1085,24 @@ mod relationships {
     }
 }
 
+/// `parse_bytes_with_fonts` without any.
+#[cfg(test)]
 pub fn parse_bytes(bytes: &[u8], view: crate::RevisionView) -> Result<Document, Error> {
+    parse_bytes_with_fonts(bytes, view, None)
+}
+
+/// `fonts`: what the document will be drawn with
+/// (`styles::StyleDefaults::fonts`).
+pub fn parse_bytes_with_fonts(
+    bytes: &[u8],
+    view: crate::RevisionView,
+    fonts: Option<&'static crate::fonts::FontIndex>,
+) -> Result<Document, Error> {
     let cursor = std::io::Cursor::new(bytes);
     let mut zip = zip::ZipArchive::new(cursor)
         .map_err(|_| Error::InvalidDocx("data is not a valid ZIP/DOCX archive".into()))?;
 
-    parse_zip(&mut zip, view)
+    parse_zip(&mut zip, view, fonts)
 }
 
 fn parse_core_props<R: Read + std::io::Seek>(
@@ -1128,6 +1140,7 @@ fn parse_core_props<R: Read + std::io::Seek>(
 fn parse_zip<R: Read + std::io::Seek>(
     zip: &mut zip::ZipArchive<R>,
     view: crate::RevisionView,
+    fonts: Option<&'static crate::fonts::FontIndex>,
 ) -> Result<Document, Error> {
     let markup = view == crate::RevisionView::Markup;
     let revisions = Revisions {
@@ -1154,6 +1167,7 @@ fn parse_zip<R: Read + std::io::Seek>(
         _ => 512,
     };
     styles.defaults.ligatures_allowed = settings.open_type_features;
+    styles.defaults.fonts = fonts;
     let mut media = media::MediaParts::default();
     let mut numbering = parse_numbering(zip, &mut media);
     numbering.css_highlights = theme.css_highlights;

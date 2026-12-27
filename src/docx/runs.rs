@@ -777,7 +777,7 @@ fn is_non_latin_letter(ch: char) -> bool {
     ch.is_alphabetic() && !matches!(ch, '\u{0}'..='\u{24F}' | '\u{1E00}'..='\u{1EFF}')
 }
 
-fn split_run_by_script(run: Run) -> Vec<Run> {
+fn split_run_by_script(run: Run, fonts: Option<&crate::fonts::FontIndex>) -> Vec<Run> {
     let ea_font = run
         .east_asia_font_name
         .clone()
@@ -792,16 +792,31 @@ fn split_run_by_script(run: Run) -> Vec<Run> {
     {
         return vec![run];
     }
-    // Word draws complex-script letters in the cs font, in Arial when the
-    // document names none (arabic_rice_benefits_article has no styles part).
+    // The cs font draws complex-script letters only where w:rtl or w:cs
+    // makes the run complex script, Arial when the document names none
+    // (rtl-tab-reorder has no styles part). In any other run Word ignores it:
+    // a letter stays in the run's font unless that face lacks it, and takes
+    // the cs font as before only where `plain_complex_fonts` has no answer.
     let cs_font = run
         .cs_font_name
         .clone()
         .unwrap_or_else(|| DEFAULT_CS_FONT.into());
+    let plain_fonts: HashMap<char, String> = if run.complex_script || !has_cs {
+        HashMap::new()
+    } else {
+        crate::fonts::plain_complex_fonts(fonts, &run.font_name, run.bold, run.italic, &run.text)
+            .into_iter()
+            .map(|(ch, face)| (ch, face.map_or_else(|| cs_font.clone(), Into::into)))
+            .collect()
+    };
     // None: the run's own font.
     let script_font = |ch: char| {
         if is_complex_script_char(ch) {
-            Some(&cs_font)
+            if run.complex_script {
+                Some(&cs_font)
+            } else {
+                plain_fonts.get(&ch)
+            }
         } else if is_east_asian_char(ch) {
             ea_font.as_ref()
         } else if code_page_fallback.is_some() && is_non_latin_letter(ch) {
@@ -1698,7 +1713,7 @@ pub(super) fn parse_runs<R: Read + Seek>(
         let flush_pending = |pending: &mut String, runs: &mut Vec<Run>| {
             if !pending.is_empty() {
                 let run = fmt.text_run(std::mem::take(pending), hyperlink_url.clone());
-                runs.extend(split_run_by_script(run));
+                runs.extend(split_run_by_script(run, ctx.styles.defaults.fonts));
             }
         };
 
@@ -2147,7 +2162,7 @@ pub(super) fn parse_runs<R: Read + Seek>(
         }
         if !pending_text.is_empty() {
             let run = fmt.text_run(pending_text, hyperlink_url.clone());
-            runs.extend(split_run_by_script(run));
+            runs.extend(split_run_by_script(run, ctx.styles.defaults.fonts));
         }
         if !comment_ids.is_empty() {
             for r in &mut runs[runs_before..] {
@@ -2549,11 +2564,12 @@ mod tests {
 
     #[test]
     fn complex_script_letters_take_the_cs_font() {
-        let split = |cs: Option<&str>| {
+        let split = |cs: Option<&str>, complex_script| {
             let mut r = run("rice الأرز 150 x", None, None);
             r.font_name = "Aptos".into();
             r.cs_font_name = cs.map(Into::into);
-            split_run_by_script(r)
+            r.complex_script = complex_script;
+            split_run_by_script(r, None)
                 .into_iter()
                 .map(|r| (r.text, r.font_name))
                 .collect::<Vec<_>>()
@@ -2567,8 +2583,12 @@ mod tests {
                 seg(" 150 x", "Aptos"),
             ]
         };
-        assert_eq!(split(None), expect("Arial"));
-        assert_eq!(split(Some("Tahoma")), expect("Tahoma"));
+        assert_eq!(split(None, true), expect("Arial"));
+        assert_eq!(split(Some("Tahoma"), true), expect("Tahoma"));
+        // Without w:rtl or w:cs the cs font plays no part: the letters take
+        // what `fonts::plain_complex_fonts` gives a face that lacks them
+        // (here no face at all).
+        assert_eq!(split(Some("Tahoma"), false), expect("Times New Roman"));
     }
 
     #[test]
@@ -2578,8 +2598,9 @@ mod tests {
         let mut r = run("EEG 29 (سلام)", None, None);
         r.font_name = "B Zar".into();
         r.cs_font_name = Some("B Zar".into());
+        r.complex_script = true;
         r.latin_font_name = Some("Calibri".into());
-        let got: Vec<(String, String)> = split_run_by_script(r)
+        let got: Vec<(String, String)> = split_run_by_script(r, None)
             .into_iter()
             .map(|r| (r.text, r.font_name))
             .collect();
@@ -2600,7 +2621,7 @@ mod tests {
         let split = |font: &str, text: &str| {
             let mut r = run(text, None, None);
             r.font_name = font.into();
-            split_run_by_script(r)
+            split_run_by_script(r, None)
                 .into_iter()
                 .map(|r| (r.text, r.font_name))
                 .collect::<Vec<_>>()
