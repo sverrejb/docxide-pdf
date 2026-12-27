@@ -303,6 +303,7 @@ fn collect_used_chars(
     let is_ea = |c: &char| crate::docx::is_east_asian_char(*c);
     let (styleref_ea, styleref_rest): (Vec<char>, Vec<char>) =
         styleref_chars.into_iter().partition(is_ea);
+    let ambiguous = |c: &char| crate::docx::is_hint_ambiguous(*c);
     for run in hf_paras.iter().flat_map(|p| &p.runs) {
         let Some(fc) = &run.field_code else {
             continue;
@@ -324,7 +325,11 @@ fn collect_used_chars(
             east_asian.extend(&styleref_ea);
             rest.extend(&styleref_rest);
         }
-        // By font as `split_field_result` will split the result.
+        // By font as `split_field_result` will split the result; quotes go with
+        // either, depending on the text around them.
+        if !east_asian.is_empty() {
+            east_asian.extend(rest.iter().copied().filter(ambiguous));
+        }
         let mut add = |font: &str, chars: Vec<char>| {
             let key = crate::fonts::font_key_for(font, run.bold, run.italic);
             extend_cased(used.entry(key).or_default(), run, chars);

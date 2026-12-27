@@ -844,8 +844,10 @@ fn split_run_by_script(run: Run, defaults: &StyleDefaults) -> Vec<Run> {
 }
 
 /// Adds a field's result, put in after the runs were split by script, to
-/// `out`: its East Asian characters take the run's East Asian font (issue #206: a header's STYLEREF
-/// drew 摘要 in the font that rescues glyphs Times New Roman lacks). Its spaces
+/// `out`: its East Asian characters take the run's East Asian font (issue #206:
+/// a header's STYLEREF drew 摘要 in the font that rescues glyphs Times New Roman
+/// lacks), and so do curly quotes among them, as in a hinted run (Word online:
+/// full-width in 与“绪论”2, where the same typed text has Times's). Its spaces
 /// stay in the run's font (styleref-number-only's "第 1 章").
 /// ponytail: complex-script letters stay in the run's font.
 pub(crate) fn split_field_result(mut run: Run, out: &mut Vec<Run>) {
@@ -857,7 +859,9 @@ pub(crate) fn split_field_result(mut run: Run, out: &mut Vec<Run>) {
     // Offsets into the cached text.
     run.source_breaks.clear();
     out.extend(split_run_by_font(&run, |_, ch, _| {
-        ea_font.as_ref().filter(|_| is_east_asian_char(ch))
+        ea_font
+            .as_ref()
+            .filter(|_| is_east_asian_char(ch) || super::is_hint_ambiguous(ch))
     }));
 }
 

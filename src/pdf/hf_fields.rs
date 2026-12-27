@@ -165,7 +165,7 @@ mod tests {
     fn styleref_result_takes_the_east_asian_font() {
         let values = HashMap::from([(
             styleref_key("heading 1", StyleRefForm::Text),
-            "摘要 A 绪论".to_string(),
+            "摘要 A “绪论”".to_string(),
         )]);
         let run = Run {
             text: "cached".into(),
@@ -194,7 +194,7 @@ mod tests {
             [
                 ("SimHei", "摘要"),
                 ("Times New Roman", " A "),
-                ("SimHei", "绪论")
+                ("SimHei", "“绪论”")
             ]
         );
     }
