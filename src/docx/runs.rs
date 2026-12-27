@@ -843,24 +843,22 @@ fn split_run_by_script(run: Run, defaults: &StyleDefaults) -> Vec<Run> {
     })
 }
 
-/// A field's result put in after the runs were split by script: its East Asian
-/// characters take the run's East Asian font (issue #206: a header's STYLEREF
+/// Adds a field's result, put in after the runs were split by script, to
+/// `out`: its East Asian characters take the run's East Asian font (issue #206: a header's STYLEREF
 /// drew 摘要 in the font that rescues glyphs Times New Roman lacks). Its spaces
 /// stay in the run's font (styleref-number-only's "第 1 章").
 /// ponytail: complex-script letters stay in the run's font.
-pub(crate) fn split_field_result(mut run: Run) -> Vec<Run> {
-    let ea_font = run.east_asia_font_name.take();
-    if ea_font.as_ref().is_none_or(|f| *f == run.font_name)
-        || !run.text.chars().any(is_east_asian_char)
-    {
-        run.east_asia_font_name = ea_font;
-        return vec![run];
+pub(crate) fn split_field_result(mut run: Run, out: &mut Vec<Run>) {
+    let ea_font = (run.east_asia_font_name.clone()).filter(|f| *f != run.font_name);
+    if ea_font.is_none() || !run.text.chars().any(is_east_asian_char) {
+        out.push(run);
+        return;
     }
     // Offsets into the cached text.
     run.source_breaks.clear();
-    split_run_by_font(&run, |_, ch, _| {
+    out.extend(split_run_by_font(&run, |_, ch, _| {
         ea_font.as_ref().filter(|_| is_east_asian_char(ch))
-    })
+    }));
 }
 
 /// `run` cut where `font_at` changes: the font (`None`: the run's own) of the

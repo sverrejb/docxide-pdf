@@ -170,7 +170,9 @@ fn collect_used_chars(
         .or_default()
         .extend('0'..='9');
     }
-    for run in all_runs {
+    let body_text = all_paras.iter().flat_map(|p| &p.runs).map(|r| (r, false));
+    let hf_text = (hf_paras.iter().flat_map(|p| &p.runs)).map(|r| (r, r.field_code.is_some()));
+    for (run, hf_field) in body_text.chain(hf_text) {
         let key = font_key_buf(run, &mut key_buf);
         let chars = used.entry(key.to_string()).or_default();
         // Word boundaries are drawn with the preceding word's font, which may
@@ -182,7 +184,8 @@ fn collect_used_chars(
         }
         if math_font && run.math.is_some() {
             // Drawn from its box in the math font (m:nor text below).
-        } else {
+        } else if !hf_field {
+            // A header field's text is split by font below.
             extend_cased(chars, run, run.text.chars());
         }
         if let Some(ruby) = &run.ruby {
@@ -297,41 +300,39 @@ fn collect_used_chars(
         }
     }
 
-    for para in hf_paras {
-        for run in &para.runs {
-            let Some(fc) = &run.field_code else {
-                continue;
-            };
-            let mut chars = page_number_chars(fc, &all_page_num_formats);
-            chars.extend(run.text.chars());
-            if matches!(
-                fc,
-                FieldCode::StyleRef { .. } | FieldCode::If(_) | FieldCode::Seq { .. }
-            ) {
-                chars.extend(styleref_chars.iter().copied());
-            }
-            // An IF shows its own text and nested PAGE digits too
-            if let FieldCode::If(parts) = fc {
-                chars.extend('0'..='9');
-                for part in parts {
-                    if let IfPart::Text(t) = part {
-                        chars.extend(t.chars());
-                    }
-                }
-            }
-            // Split by font as the result will be (`substitute_hf_runs`), the
-            // East Asian characters in one piece at the end.
-            let (east_asian, mut text): (String, String) = chars
-                .into_iter()
-                .partition(|&c| crate::docx::is_east_asian_char(c));
-            text.push_str(&east_asian);
-            for part in crate::docx::split_field_result(Run {
-                text,
-                ..run.clone()
-            }) {
-                let key = font_key_buf(&part, &mut key_buf).to_string();
-                extend_cased(used.entry(key).or_default(), &part, part.text.chars());
-            }
+    let is_ea = |c: &char| crate::docx::is_east_asian_char(*c);
+    let (styleref_ea, styleref_rest): (Vec<char>, Vec<char>) =
+        styleref_chars.into_iter().partition(is_ea);
+    for run in hf_paras.iter().flat_map(|p| &p.runs) {
+        let Some(fc) = &run.field_code else {
+            continue;
+        };
+        let mut text = run.text.clone();
+        // An IF shows its own text and nested PAGE digits too
+        if let FieldCode::If(parts) = fc {
+            text.extend('0'..='9');
+            text.extend(parts.iter().filter_map(|part| match part {
+                IfPart::Text(t) => Some(t.as_str()),
+                _ => None,
+            }));
+        }
+        let (mut east_asian, mut rest): (Vec<char>, Vec<char>) = text.chars().partition(is_ea);
+        if matches!(
+            fc,
+            FieldCode::StyleRef { .. } | FieldCode::If(_) | FieldCode::Seq { .. }
+        ) {
+            east_asian.extend(&styleref_ea);
+            rest.extend(&styleref_rest);
+        }
+        // By font as `split_field_result` will split the result.
+        let mut add = |font: &str, chars: Vec<char>| {
+            let key = crate::fonts::font_key_for(font, run.bold, run.italic);
+            extend_cased(used.entry(key).or_default(), run, chars);
+        };
+        add(&run.font_name, rest);
+        if !east_asian.is_empty() {
+            let font = run.east_asia_font_name.as_ref();
+            add(font.unwrap_or(&run.font_name), east_asian);
         }
     }
 
@@ -665,6 +666,21 @@ pub(super) fn collect_and_register_fonts(
         })
         .collect();
 
+    // The East Asian part of a header field's result is a run only once the
+    // result is split (`substitute_hf_runs`).
+    let field_fonts: Vec<Run> = (hf_paras.iter().flat_map(|p| &p.runs))
+        .filter(|r| r.field_code.is_some())
+        .filter_map(|r| {
+            Some(Run {
+                font_name: r.east_asia_font_name.clone()?,
+                bold: r.bold,
+                italic: r.italic,
+                ..Default::default()
+            })
+        })
+        .filter(|r| used_chars_per_font.contains_key(font_key_buf(r, &mut key_buf)))
+        .collect();
+
     let mut ligature_text: HashMap<String, String> = HashMap::new();
     let mut composition_text: HashMap<String, String> = HashMap::new();
     let mut figure_text: HashMap<String, Vec<(crate::model::NumberForms, String)>> = HashMap::new();
@@ -701,7 +717,8 @@ pub(super) fn collect_and_register_fonts(
         }
     }
 
-    for run in all_runs.iter().copied().chain(&sizing_marks) {
+    let drawn = all_runs.iter().copied();
+    for run in drawn.chain(&sizing_marks).chain(&field_fonts) {
         let key = font_key_buf(run, &mut key_buf);
         if !seen_fonts.contains_key(key) {
             let key_owned = key.to_string();

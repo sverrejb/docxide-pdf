@@ -174,12 +174,7 @@ pub(super) fn build_paragraph<R: std::io::Read + std::io::Seek>(
     if let Some(nts) = num_tab_stop
         && !tab_stops.iter().any(|t| (t.position - nts).abs() < 0.5)
     {
-        tab_stops.push(TabStop {
-            position: nts,
-            alignment: TabAlignment::Left,
-            leader: None,
-        });
-        tab_stops.sort_by(|a, b| a.position.total_cmp(&b.position));
+        insert_left_tab_stop(&mut tab_stops, nts);
     }
     // doNotUseIndentAsNumberingTabStop: the indent is no tab stop either
     // (`list_label::text_hanging` ranks it with the default stops).
@@ -416,6 +411,16 @@ pub(super) fn merge_field_code_paragraphs(blocks: &mut Vec<Block>) {
     blocks.pop();
 }
 
+/// Adds a left tab stop without a leader, keeping the stops in order.
+pub(super) fn insert_left_tab_stop(tab_stops: &mut Vec<TabStop>, position: f32) {
+    tab_stops.push(TabStop {
+        position,
+        alignment: TabAlignment::Left,
+        leader: None,
+    });
+    tab_stops.sort_by(|a, b| a.position.total_cmp(&b.position));
+}
+
 /// OOXML 17.3.1.38: a hanging indent implicitly sets a tab stop at the indent.
 pub(super) fn add_hanging_tab_stop(tab_stops: &mut Vec<TabStop>, indent_left: f32, hanging: f32) {
     if hanging <= 0.0 {
@@ -429,12 +434,7 @@ pub(super) fn add_hanging_tab_stop(tab_stops: &mut Vec<TabStop>, indent_left: f3
             stop.position = stop.position.min(indent_left);
         }
     } else {
-        tab_stops.push(TabStop {
-            position: indent_left,
-            alignment: TabAlignment::Left,
-            leader: None,
-        });
-        tab_stops.sort_by(|a, b| a.position.total_cmp(&b.position));
+        insert_left_tab_stop(tab_stops, indent_left);
     }
 }
 

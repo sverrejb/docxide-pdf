@@ -33,26 +33,12 @@ fn pct_target(table: &Table, available_w: f32, compat_mode: u32) -> Option<f32> 
 }
 
 /// A `tblLayout fixed` table's columns: from the cells' preferred widths in a
-/// percentage or auto-width table whose cells all name one, else the saved
-/// grid. A percentage table whose cells name none widens a narrower grid to its
-/// share in proportion (issue #206, Windows Word: a 100% table over a 396pt
-/// grid fills its 425pt column, exactly as over a 425pt grid); a wider grid is
-/// `apply_pct_width`'s to shrink.
+/// percentage or auto-width table whose cells all name one, else the saved grid.
 pub(super) fn fixed_columns(table: &Table, available_w: f32, compat_mode: u32) -> Vec<f32> {
     if (table.width_pct.is_some() || table.auto_width) && !table.cells_unsized {
         fixed_layout_columns(table, pct_target(table, available_w, compat_mode))
     } else {
-        let mut widths = table.col_widths.clone();
-        let total: f32 = widths.iter().sum();
-        if table.cells_unsized
-            && table.width_pct.is_some_and(|p| p <= 1.0)
-            && let Some(target) = pct_target(table, available_w, compat_mode)
-            && total > 0.0
-            && total < target
-        {
-            widths.iter_mut().for_each(|w| *w *= target / total);
-        }
-        widths
+        table.col_widths.clone()
     }
 }
 
@@ -143,8 +129,8 @@ fn fixed_layout_columns(table: &Table, table_w: Option<f32>) -> Vec<f32> {
 /// A real tblGrid only shrinks, to a share of at most 100% (Word probes: 100%
 /// and 80% tables over 575pt and 540pt grids; maine's 544.5pt grids wrap at
 /// its 540pt column). Word keeps the saved grid when the share would widen it
-/// (polish_ministry), is over 100%, or has no room for a nested table or
-/// picture.
+/// (polish_ministry; not a fixed layout without cell widths), is over 100%, or
+/// has no room for a nested table or picture.
 /// Before compat 15 the share is of the column plus the edge cells' left and
 /// right margins, the margins the table hangs out by (Word probe: 100% tables
 /// 550.7pt wide in a 540pt column with 5.4pt margins; cell spacing included).
@@ -163,6 +149,14 @@ pub(super) fn apply_pct_width(
     };
     let total: f32 = widths.iter().sum();
     if total <= 0.0 || target <= 0.0 {
+        return;
+    }
+    // A fixed layout whose cells name no width has only the grid's proportions
+    // to go by, and widens to its share too (issue #206, Windows Word: a 100%
+    // table over a 396pt grid fills its 425pt column, exactly as over a 425pt
+    // grid).
+    if table.fixed_layout && table.cells_unsized && pct <= 1.0 && total < target {
+        widths.iter_mut().for_each(|w| *w *= target / total);
         return;
     }
     // Columns sized from their content alone are squeezed into the share
@@ -1796,12 +1790,10 @@ mod tests {
         table.auto_width = false;
         table.width_pct = Some(1.0);
         table.cells_unsized = true;
-        let widths = fixed_columns(&table, 425.2, 15);
+        let mut widths = grid.clone();
+        apply_pct_width(&table, &HashMap::new(), &mut widths, 425.2, 15);
         assert!((widths.iter().sum::<f32>() - 425.2).abs() < 0.01);
         assert!((widths[0] / widths[1] - grid[0] / grid[1]).abs() < 1e-4);
-        // A share narrower than the grid is left to `apply_pct_width`.
-        table.width_pct = Some(0.6);
-        assert_eq!(fixed_columns(&table, 425.2, 15), grid);
     }
 
     #[test]

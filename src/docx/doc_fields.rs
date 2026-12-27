@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::io::Read;
 
-use crate::model::{Block, Document, LabelSuffix, Run, Section, TabAlignment, TabStop};
+use crate::model::{Block, Document, LabelSuffix, Run, Section, TabAlignment};
 
 use super::{
     ParseContext, WML_NS, field_code, is_east_asian_char, numbering, paragraph, runs, styles,
@@ -311,7 +311,8 @@ pub(super) fn expand_toc_fields<R: Read + std::io::Seek>(
         let sp = &sections[s].properties;
         let text_width = sp.page_width - sp.margin_left - sp.margin_right;
         let tab_pos = (text_width * 20.0).round() as i32 - 10;
-        let mut xmls: Vec<String> = entries
+        // Each entry, and whether a tab follows its label.
+        let mut xmls: Vec<(String, bool)> = entries
             .iter()
             .map(|(level, bookmark, (label, suff), text)| {
                 // A table of figures styles every entry "table of figures",
@@ -332,12 +333,12 @@ pub(super) fn expand_toc_fields<R: Read + std::io::Seek>(
                 };
                 let mut body = String::new();
                 if !label.is_empty() {
-                    let after = match suff {
-                        LabelSuffix::Tab => "</w:t></w:r><w:r><w:tab/></w:r>",
-                        LabelSuffix::Space => " </w:t></w:r>",
-                        LabelSuffix::Nothing => "</w:t></w:r>",
+                    let (space, tab) = match suff {
+                        LabelSuffix::Tab => ("", "<w:r><w:tab/></w:r>"),
+                        LabelSuffix::Space => (" ", ""),
+                        LabelSuffix::Nothing => ("", ""),
                     };
-                    body += &format!(r#"<w:r><w:t xml:space="preserve">{}{after}"#, xml_text(label));
+                    body += &format!(r#"<w:r><w:t xml:space="preserve">{}{space}</w:t></w:r>{tab}"#, xml_text(label));
                 }
                 body += &format!(r#"<w:r><w:t xml:space="preserve">{}</w:t></w:r>"#, xml_text(text));
                 if spec.page_numbers {
@@ -346,13 +347,15 @@ pub(super) fn expand_toc_fields<R: Read + std::io::Seek>(
                         r#"<w:r><w:tab/></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF {bookmark} \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>"#
                     );
                 }
-                format!(r#"<w:p xmlns:w="{WML_NS}"><w:pPr>{ppr}</w:pPr>{body}</w:p>"#)
+                let tabbed = !label.is_empty() && *suff == LabelSuffix::Tab;
+                (format!(r#"<w:p xmlns:w="{WML_NS}"><w:pPr>{ppr}</w:pPr>{body}</w:p>"#), tabbed)
             })
             .collect();
         if xmls.is_empty() {
-            xmls.push(format!(
+            let none = format!(
                 r#"<w:p xmlns:w="{WML_NS}"><w:r><w:t>No table of contents entries found.</w:t></w:r></w:p>"#
-            ));
+            );
+            xmls.push((none, false));
         }
         let opts = paragraph::ParagraphOptions {
             resolve_bookmarks: false,
@@ -364,16 +367,13 @@ pub(super) fn expand_toc_fields<R: Read + std::io::Seek>(
         };
         let mut generated: Vec<Block> = xmls
             .iter()
-            .enumerate()
-            .filter_map(|(i, xml)| Some((i, roxmltree::Document::parse(xml).ok()?)))
-            .map(|(i, doc)| {
+            .filter_map(|(xml, tabbed)| Some((roxmltree::Document::parse(xml).ok()?, *tabbed)))
+            .map(|(doc, tabbed)| {
                 ctx.fields = Default::default();
                 let mut lists = numbering::ListCounters::default();
                 let mut entry =
                     paragraph::build_paragraph(doc.root_element(), ctx, &mut lists, &opts);
-                if entries.get(i).is_some_and(|(_, _, (label, suff), _)| {
-                    !label.is_empty() && *suff == LabelSuffix::Tab
-                }) {
+                if tabbed {
                     add_toc_label_stop(&mut entry, ctx.styles.defaults.fonts);
                 }
                 Block::Paragraph(entry)
@@ -415,14 +415,7 @@ fn add_toc_label_stop(
         return;
     }
     let position = STEP * (((end + STEP) / STEP).floor() + 1.0);
-    entry.tab_stops.push(TabStop {
-        position,
-        alignment: TabAlignment::Left,
-        leader: None,
-    });
-    entry
-        .tab_stops
-        .sort_by(|a, b| a.position.total_cmp(&b.position));
+    paragraph::insert_left_tab_stop(&mut entry.tab_stops, position);
 }
 
 /// Every body paragraph, table cells included, in document order.
@@ -546,17 +539,13 @@ pub(super) fn resolve_body_stylerefs(doc: &mut Document) {
             )
         };
         if p.runs.iter().any(is_final) {
-            let split = |r: Run| {
+            for r in std::mem::take(&mut p.runs) {
                 if is_final(&r) {
-                    runs::split_field_result(r)
+                    runs::split_field_result(r, &mut p.runs);
                 } else {
-                    vec![r]
+                    p.runs.push(r);
                 }
-            };
-            p.runs = std::mem::take(&mut p.runs)
-                .into_iter()
-                .flat_map(split)
-                .collect();
+            }
         }
     }
     doc.style_id_to_name = names;

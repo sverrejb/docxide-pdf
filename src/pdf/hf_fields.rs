@@ -20,7 +20,7 @@ pub(super) fn substitute_hf_runs(runs: &[Run], sub: &HfSubstitution) -> Vec<Run>
             r.caps = false;
             r.small_caps = false;
         }
-        out.extend(split_field_result(r));
+        split_field_result(r, &mut out);
     }
     out
 }
