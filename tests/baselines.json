@@ -4651,6 +4651,16 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "cases/fixed-table-unsized-widths": {
+    "jaccard": 0.4638,
+    "ssim": 0.7725,
+    "text_boundary": 0.9375,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
   "cases/float-band-over-earlier-lines-moves-anchor": {
     "jaccard": 0.9985,
     "ssim": 1.0,
@@ -5122,8 +5132,8 @@
     "a11y_text": 1.0
   },
   "cases/header-styleref-cjk-font": {
-    "jaccard": 0.8265,
-    "ssim": 0.9153,
+    "jaccard": 0.9982,
+    "ssim": 1.0,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -9586,6 +9596,16 @@
     "a11y_missing": 0,
     "ua_deficit": 0,
     "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "cases/styleref-heading-level": {
+    "jaccard": 0.7282,
+    "ssim": 0.8041,
+    "text_boundary": 0.25,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.8,
     "a11y_text": 1.0
   },
   "cases/styleref-number-only": {

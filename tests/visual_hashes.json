@@ -1597,6 +1597,9 @@
   "cases/fixed-pct-unsized-columns": [
     "7302eb3ddbe65bdad099bb7331e76e3f19b2bce17cdf79adbe6e3932e91090ac"
   ],
+  "cases/fixed-table-unsized-widths": [
+    "bdc0a0f8e775d0e356973c96fa4ce83649103e330e6e9edf10421c782f0dd390"
+  ],
   "cases/float-band-over-earlier-lines-moves-anchor": [
     "2d2776e9c221e0963f0e675e5a5c08144b21b48d7445b133c03aaa7acb86d4ad",
     "91546ef84ff44fd5f627fef4f6149a8eed6c1cb7c031f2a7e7b71c21d9baf9fb",
@@ -3309,6 +3312,10 @@
   ],
   "cases/styleref-body-field": [
     "40653b220e60119a22ec22191ffae4c6e7216cc63cd3d3c47b8bbe4bd62b6811"
+  ],
+  "cases/styleref-heading-level": [
+    "3ee917096e86b97d4ecd3c2c019b14cabb0fcfad9aa0314b38c79adc39deda8e",
+    "7c12d0cd2155a634108cbae883918f455c3a865d421612cdb27d98bd350ee455"
   ],
   "cases/styleref-number-only": [
     "5e28882b9cdc17e8add03cbd60c0c2df239679420db7f280eaf1fcc09e327ebe"
