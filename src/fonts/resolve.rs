@@ -614,6 +614,27 @@ fn cjk_fallback_fonts(script: CjkScript, serif: bool) -> &'static [&'static str]
 
 const HAN_RESCUE_FONTS: [&str; 3] = ["MS Mincho", "Microsoft JhengHei", "Yu Gothic"];
 
+/// The advances of `text` in the named font, in em; `None` when the font is
+/// not installed. For the parser, which has no registered fonts yet.
+pub(crate) fn text_width_em(
+    font_index: Option<&FontIndex>,
+    name: &str,
+    bold: bool,
+    italic: bool,
+    text: &str,
+) -> Option<f32> {
+    let (source, face_index, ..) =
+        font_index?.find_font_file(primary_font_name(name), bold, italic)?;
+    source.probe(face_index, |face| {
+        let advances = text
+            .chars()
+            .filter_map(|c| face.glyph_hor_advance(face.glyph_index(c)?))
+            .map(f32::from)
+            .sum::<f32>();
+        advances / f32::from(face.units_per_em())
+    })
+}
+
 /// The chars the named font has glyphs for; none when it is not installed.
 fn covered_chars(name: &str, chars: &FastSet<char>, font_index: &FontIndex) -> FastSet<char> {
     let Some((source, face_index, ..)) = font_index.find_font_file(name, false, false) else {

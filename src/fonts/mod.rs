@@ -23,7 +23,7 @@ pub(crate) use encoding::{
 };
 pub(crate) use resolve::{
     FontContext, FontRefs, family_fallback, hhea_box, is_cjk_family, plain_complex_fonts,
-    register_font, rescue_fonts,
+    register_font, rescue_fonts, text_width_em,
 };
 
 /// Metrics extracted from a font file during embedding. Does not include font resolution

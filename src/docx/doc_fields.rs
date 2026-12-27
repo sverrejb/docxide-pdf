@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::io::Read;
 
-use crate::model::{Block, Document, Section};
+use crate::model::{Block, Document, LabelSuffix, Section, TabAlignment, TabStop};
 
 use super::{ParseContext, WML_NS, field_code, is_east_asian_char, numbering, paragraph, styles};
 
@@ -255,9 +255,10 @@ fn xml_text(s: &str) -> String {
 
 /// Regenerate the TOC fields whose cache is a single paragraph (issue #145's
 /// "Update field in Word."), as Word's field update does: one "toc N"
-/// paragraph per entry with its text, a dot-leader right tab 10 twips inside
-/// the margin and a PAGEREF to the entry's paragraph (a bookmark added here),
-/// then the field's own paragraph left empty. Later TOCs are expanded first
+/// paragraph per entry with its list label (`add_toc_label_stop`) and text, a
+/// dot-leader right tab 10 twips inside the margin and a PAGEREF to the
+/// entry's paragraph (a bookmark added here), then the field's own paragraph
+/// left empty. Later TOCs are expanded first
 /// so the earlier ones' block indices hold. ponytail: `\p` separators, `\b`
 /// scopes and TC fields are ignored; without a "toc N" style a level N entry
 /// is indented 11pt × (N − 1).
@@ -283,7 +284,8 @@ pub(super) fn expand_toc_fields<R: Read + std::io::Seek>(
         host.runs.clear();
         host.starts_toc_field = false;
 
-        // (level, bookmark, list label, text) of each entry, in document order.
+        // (level, bookmark, list label and its suffix, text) of each entry, in
+        // document order.
         let mut entries = Vec::new();
         let mut paras = Vec::new();
         for section in sections.iter_mut() {
@@ -300,7 +302,7 @@ pub(super) fn expand_toc_fields<R: Read + std::io::Seek>(
             let bookmark = format!("_Toc145_{bookmarks}");
             bookmarks += 1;
             p.bookmarks.push(bookmark.clone());
-            let label = p.list_label.clone();
+            let label = (p.list_label.clone(), p.list_label_suff);
             entries.push((level, bookmark, label, text.trim().to_string()));
         }
 
@@ -309,7 +311,7 @@ pub(super) fn expand_toc_fields<R: Read + std::io::Seek>(
         let tab_pos = (text_width * 20.0).round() as i32 - 10;
         let mut xmls: Vec<String> = entries
             .iter()
-            .map(|(level, bookmark, label, text)| {
+            .map(|(level, bookmark, (label, suff), text)| {
                 // A table of figures styles every entry "table of figures",
                 // whatever its level; a contents table "toc N". Without the
                 // style Word's stock definition applies: 24pt in (issue #146,
@@ -328,7 +330,12 @@ pub(super) fn expand_toc_fields<R: Read + std::io::Seek>(
                 };
                 let mut body = String::new();
                 if !label.is_empty() {
-                    body += &format!(r#"<w:r><w:t xml:space="preserve">{}</w:t></w:r><w:r><w:tab/></w:r>"#, xml_text(label));
+                    let after = match suff {
+                        LabelSuffix::Tab => "</w:t></w:r><w:r><w:tab/></w:r>",
+                        LabelSuffix::Space => " </w:t></w:r>",
+                        LabelSuffix::Nothing => "</w:t></w:r>",
+                    };
+                    body += &format!(r#"<w:r><w:t xml:space="preserve">{}{after}"#, xml_text(label));
                 }
                 body += &format!(r#"<w:r><w:t xml:space="preserve">{}</w:t></w:r>"#, xml_text(text));
                 if spec.page_numbers {
@@ -355,16 +362,19 @@ pub(super) fn expand_toc_fields<R: Read + std::io::Seek>(
         };
         let mut generated: Vec<Block> = xmls
             .iter()
-            .filter_map(|xml| roxmltree::Document::parse(xml).ok())
-            .map(|doc| {
+            .enumerate()
+            .filter_map(|(i, xml)| Some((i, roxmltree::Document::parse(xml).ok()?)))
+            .map(|(i, doc)| {
                 ctx.fields = Default::default();
                 let mut lists = numbering::ListCounters::default();
-                Block::Paragraph(paragraph::build_paragraph(
-                    doc.root_element(),
-                    ctx,
-                    &mut lists,
-                    &opts,
-                ))
+                let mut entry =
+                    paragraph::build_paragraph(doc.root_element(), ctx, &mut lists, &opts);
+                if entries.get(i).is_some_and(|(_, _, (label, suff), _)| {
+                    !label.is_empty() && *suff == LabelSuffix::Tab
+                }) {
+                    add_toc_label_stop(&mut entry, ctx.styles.defaults.fonts);
+                }
+                Block::Paragraph(entry)
             })
             .collect();
         if let Some(Block::Paragraph(first)) = generated.first_mut() {
@@ -372,6 +382,45 @@ pub(super) fn expand_toc_fields<R: Read + std::io::Seek>(
         }
         sections[s].blocks.splice(b..b, generated);
     }
+}
+
+/// The left tab stop Word sets between an entry's list label and its text: the
+/// first multiple of 11pt past the label's end and another 11pt (issue #206,
+/// Windows Word 16.0.20625: "Chapter 1" at 12pt → 66pt, "1.1" indented 18pt →
+/// 55pt; the stops saved in the corpus agree: "1.1" at 11pt → 44pt).
+/// ponytail: entries saved by some older Words step by the Normal style's size
+/// (12pt → 24, 48pt) instead; a "toc N" style with a left stop past the label
+/// keeps it, unprobed.
+fn add_toc_label_stop(
+    entry: &mut crate::model::Paragraph,
+    fonts: Option<&crate::fonts::FontIndex>,
+) {
+    const STEP: f32 = 11.0;
+    let label_w: f32 = (entry.runs.iter().take_while(|r| !r.is_tab))
+        .map(|r| {
+            let text = if r.caps || r.small_caps {
+                r.text.to_uppercase()
+            } else {
+                r.text.clone()
+            };
+            crate::fonts::text_width_em(fonts, &r.font_name, r.bold, r.italic, &text)
+                .unwrap_or(0.5 * text.chars().count() as f32)
+                * r.font_size
+        })
+        .sum();
+    let end = entry.indent_left + entry.indent_first_line - entry.indent_hanging + label_w;
+    if (entry.tab_stops.iter()).any(|t| t.alignment == TabAlignment::Left && t.position > end) {
+        return;
+    }
+    let position = STEP * (((end + STEP) / STEP).floor() + 1.0);
+    entry.tab_stops.push(TabStop {
+        position,
+        alignment: TabAlignment::Left,
+        leader: None,
+    });
+    entry
+        .tab_stops
+        .sort_by(|a, b| a.position.total_cmp(&b.position));
 }
 
 /// Every body paragraph, table cells included, in document order.
@@ -493,6 +542,34 @@ pub(super) fn resolve_body_stylerefs(doc: &mut Document) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn toc_label_stop_is_past_the_label_and_a_step() {
+        use crate::model::{Paragraph, Run, TabAlignment};
+        // Without fonts a character counts half an em, 6pt here.
+        let stop = |label: &str, indent_left: f32| {
+            let run = |text: &str, is_tab| Run {
+                text: text.into(),
+                is_tab,
+                font_size: 12.0,
+                ..Run::default()
+            };
+            let mut entry = Paragraph {
+                runs: vec![run(label, false), run("", true), run("Title", false)],
+                indent_left,
+                ..Paragraph::default()
+            };
+            super::add_toc_label_stop(&mut entry, None);
+            assert_eq!(entry.tab_stops.len(), 1);
+            assert_eq!(entry.tab_stops[0].alignment, TabAlignment::Left);
+            entry.tab_stops[0].position
+        };
+        assert_eq!(stop("1", 0.0), 22.0);
+        assert_eq!(stop("1.1", 18.0), 55.0);
+        assert_eq!(stop("Chapter 1", 0.0), 66.0);
+        // Exactly a step past the label is not past it.
+        assert_eq!(stop("1", 5.0), 33.0);
+    }
+
     #[test]
     fn toc_spec_reads_its_switches() {
         let spec = super::TocSpec::parse(r#" TOC \o "1-3" \h \z \u "#);
