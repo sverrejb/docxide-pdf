@@ -20,6 +20,11 @@ Open work only. Finished rounds, their rules and evidence live in git history
   heading whose line and space after cross its own picture's top moves to
   that top while the picture stays, french what-if V8), a second float,
   exact and at-least lines, compat 12.
+- EMF thin cosmetic pens (`thin_line_points`): only MoveTo/LineTo outside
+  a path sit on GDI's pixels; outlines and stroked paths with such a pen keep
+  their coordinates and PDF's default cap and join, and a record takes one
+  direction from its first to its last point. slovak_pedagogical's owl logo
+  (EMF) moved 22 pixels at 100 dpi with this round's EMF work, J −0.01.
 - Queue (`downloads/untracked-queue`, 69 cases): russian_resume_template_columns
   is a hit over quota (whole page about 3pt high at SSIM 99.5; we embed
   Helvetica Neue where Word online uses Arial and Sylfaen). Four queued
@@ -1391,6 +1396,20 @@ Backlog:
   row); wa_building_regulations pp. 10–21, the body starts 0.5pt high where
   a three-line running head pushes it down (130.80 in Word, ours 130.29),
   and p52's form table runs one row over the page.
+- Typed spaces after a comma in a math run (case221's ",  " before a nested
+  fraction: Word leaves 22pt, we leave 6.75). Probe 2026-12-27, display, 11pt
+  Cambria Math (downloads/math-comma-space-probe-2026-12-27 of the main
+  checkout), gap from the comma's end to what follows: no space 2.0, one
+  space 2.0, two spaces 22.0 (2 em; the same before a letter, a fraction, a
+  nested fraction, after a bracket, and with the comma and spaces in
+  separate runs), three spaces 9.0. After "x": one space 4.5, two 7.0; after
+  ";" two spaces 6.85; after "]" two spaces 6.9. So a space is 2.5pt
+  elsewhere, the first one after a comma adds nothing, and exactly two
+  after a comma make 2 em. Not built: one size cannot tell 2 em from 22pt,
+  and four spaces are unmeasured. Probe: ",  " at 9, 14 and 24pt, and
+  one to six spaces after a comma.
+- A nested fraction's outer bar overhangs the inner one by 1.25pt a side at
+  11pt in Word (9.0 against 6.5 wide); ours are equally wide (case221).
 - Contextual spacing: below compat 15 the paragraph above dropping its space
   after also drops the next one's space before (vietnamese_pspice p4, compat
   12, on → off). Two compat-15 documents keep it (radiographer_interventional
