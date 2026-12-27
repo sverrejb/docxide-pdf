@@ -837,7 +837,12 @@ pub(super) fn resolve_indents(
     {
         ind
     } else {
-        (None, None, None, None)
+        // The level's ind replaces the style's left, hanging and first line;
+        // a right indent only the style sets stays, as under numId 0
+        // (italian_school_exit_authorization items 6, 7, 9, 10: a direct
+        // numPr over a style with right=154 ends Word's lines at 539.4pt of
+        // a 547.1pt measure).
+        (None, style_ind.and_then(|s| s.1), None, None)
     };
     if let Some(v) = left {
         indent_left = v;
@@ -992,6 +997,28 @@ mod tests {
         };
         assert_eq!(ind(0), (0.0, 45.0, 0.0, 35.45));
         assert_eq!(ind(1), (35.45, 45.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn numbered_paragraph_keeps_its_styles_right_indent() {
+        let document = format!(
+            r#"<w:document xmlns:w="{WML_NS}"><w:body><w:p><w:pPr><w:pStyle w:val="L"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>x</w:t></w:r></w:p><w:sectPr/></w:body></w:document>"#
+        );
+        let styles = format!(
+            r#"<w:styles xmlns:w="{WML_NS}"><w:style w:type="paragraph" w:styleId="L"><w:pPr><w:ind w:left="833" w:right="154" w:hanging="361"/></w:pPr></w:style></w:styles>"#
+        );
+        let numbering = format!(
+            r#"<w:numbering xmlns:w="{WML_NS}"><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>"#
+        );
+        let parsed = crate::docx::parse_parts(&[
+            ("word/document.xml", &document),
+            ("word/styles.xml", &styles),
+            ("word/numbering.xml", &numbering),
+        ]);
+        let crate::model::Block::Paragraph(p) = &parsed.sections[0].blocks[0] else {
+            panic!("expected a paragraph");
+        };
+        assert_eq!((p.indent_left, p.indent_right, p.indent_hanging), (36.0, 7.7, 18.0));
     }
 
     #[test]
