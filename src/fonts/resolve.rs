@@ -811,7 +811,17 @@ pub(crate) fn register_font(
     // The declared script, not the sampled text, decides whether this is a CJK
     // slot: an empty Korean paragraph's mark font still resolves to Batang.
     let needs_cjk = script != CjkScript::Unknown || has_cjk_chars(ctx.used_chars);
-    let serif = table_entry.is_some_and(|e| e.family == FontFamily::Roman);
+    // No fontTable entry counts as roman, as in `family_fallback`, and Han text
+    // then is Simplified Chinese (issue #206, Windows Word: 楷体_GB2312 and
+    // NonExistentSC without an entry are SimSun, whatever the Normal style's
+    // font; FakeAutoSC and FakeSwissSC with one are Microsoft YaHei).
+    // ponytail: probed with Han text and no w:lang only.
+    let no_entry = table_entry.is_none() && ctx.word_text;
+    let serif = no_entry || table_entry.is_some_and(|e| e.family == FontFamily::Roman);
+    let script = match script {
+        CjkScript::Unknown if no_entry => CjkScript::SimplifiedChinese,
+        script => script,
+    };
     // List order, not glyph coverage: Word substitutes the whole run by script and
     // family and rescues single missing glyphs per character (`rescue_fonts`).
     let try_list =
@@ -1313,7 +1323,8 @@ mod tests {
     #[test]
     fn missing_fonts_resolve_as_word_does() {
         // Rows of the fixture fonts/missing_font_substitution.
-        let resolve = |run: &str, entry: Option<(&str, FontFamily, Option<&str>)>| {
+        type Entry<'a> = Option<(&'a str, FontFamily, Option<&'a str>)>;
+        let resolve_text = |text: &str, run: &str, entry: Entry| {
             let table: FontTable = entry
                 .map(|(name, family, alt)| {
                     let alt_name = alt.map(Into::into);
@@ -1333,7 +1344,7 @@ mod tests {
                 next += 1;
                 Ref::new(next)
             };
-            let chars: FastSet<char> = "Ab".chars().collect();
+            let chars: FastSet<char> = text.chars().collect();
             let ctx = FontContext {
                 embedded_fonts: &EmbeddedFonts::new(),
                 font_table: &table,
@@ -1361,6 +1372,7 @@ mod tests {
             };
             path.file_name().unwrap().to_string_lossy().to_lowercase()
         };
+        let resolve = |run: &str, entry: Entry| resolve_text("Ab", run, entry);
         use FontFamily::*;
         let aptos = Some("Aptos");
         // The altName only stands in for a missing font.
@@ -1382,6 +1394,13 @@ mod tests {
             "calibri.ttf"
         );
         assert_eq!(resolve("Zqx Alpha", None), "cambria.ttc");
+        // Han text: SimSun without an entry, by charset and family with one.
+        assert_eq!(resolve_text("摘要", "Zqx Han", None), "simsun.ttc");
+        assert_eq!(resolve_text("摘要", "楷体_GB2312", None), "simsun.ttc");
+        assert_eq!(
+            resolve_text("摘要", "Zqx Hauto", Some(("Zqx Hauto", Auto, None))),
+            "msyh.ttc"
+        );
         // A "X;Y" run has no entry even when "X" does.
         assert_eq!(
             resolve("Zqx Elist;sans-serif", Some(("Zqx Elist", Auto, None))),
