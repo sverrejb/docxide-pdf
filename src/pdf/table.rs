@@ -1031,21 +1031,30 @@ fn reborrow<'a>(
 /// 113.4 px and a centring offset of 160.6 put the edge at 274, not 113 + 161
 /// less the half pixel the outer bands differ by;
 /// usaf_sub_system_hazards_analysis: 230.4 + 4.1 is 235, not 230 + 4).
+/// In that layout a right-to-left table counts from the right: its own right
+/// edge, `width` on, or the area's, `area_right`
+/// (saudi_valuers_board_candidacy_form: a centred table 1895.6 px wide that
+/// ends 2137.4 px in has its rules on 2137 and 241, not on 242 and 2138;
+/// autofit-cell-widths-spans: rules 0.5, 50.5 and 150.5pt left of an edge
+/// 2154.4 px in are on 2152, 1952 and 1552, as from 2154, not on 2153, 1953
+/// and 1553 as from the left margin's 284).
 fn table_origin<'a>(
     ctx: &'a RenderContext,
     table: &Table,
-    area_x: f32,
+    (area_x, area_right): (f32, f32),
     left: f32,
+    width: f32,
 ) -> CellGuard<'a, TableOrigin> {
     use crate::model::HorizontalPosition as H;
     let aligned = match &table.position {
         Some(p) => matches!(p.h_position, H::AlignCenter | H::AlignRight),
         None => table.alignment != TableAlignment::Left,
     };
-    let x = if aligned && ctx.compat_mode >= 15 {
-        left
-    } else {
-        area_x
+    let x = match (ctx.compat_mode >= 15, aligned, table.bidi_visual) {
+        (true, true, true) => left + width,
+        (true, true, false) => left,
+        (true, false, true) => area_right,
+        _ => area_x,
     };
     let origin = TableOrigin {
         x,
@@ -1145,7 +1154,8 @@ fn render_nested_table(
         }
         TableAlignment::Left => nested_left(table, available_x + x_offset - edge_shift),
     };
-    let _origin = table_origin(ctx, table, available_x, table_left);
+    let area = (available_x, available_x + available_w);
+    let _origin = table_origin(ctx, table, area, table_left, table_total_w);
 
     let merge_spans = compute_merge_spans(table, row_layouts);
 
@@ -1842,18 +1852,33 @@ fn render_header_rows(
 /// and a centred one centres both bands (japanese_land_development_sign_form).
 /// A floating table's right edge is `Table::float_past_edge`. Before Word 2013
 /// only the grid counts.
+///
+/// A right-to-left table (`w:bidiVisual`) sits half its right band further
+/// left: the whole band counts on its right, its start, and none of it on the
+/// left. persian_isfahan_livestock_statistics' 0.5pt right rule covers
+/// 539.5-540.0 at a 540pt margin with an indent of -0.25pt (540.25 less the
+/// band), and saudi_valuers_board_candidacy_form's three centred tables,
+/// inline and floating, 474.85, 473.9 and 474.8pt wide in 493.2pt from 51.05,
+/// have their right grid lines on pixels 2139, 2137 and 2139 (534.825, 534.35
+/// and 534.8pt), not on 2140, 2138 and 2140.
 pub(super) fn word2013_span(table: &Table, width: f32, compat_mode: u32) -> Span {
     if compat_mode < 15 {
         return width.into();
     }
+    let lean = if table.bidi_visual {
+        table.right_band() / 2.0
+    } else {
+        0.0
+    };
     Span {
         size: width,
-        before: table.left_band() / 2.0,
-        after: if table.position.is_some() {
-            table.float_past_edge()
-        } else {
-            table.right_band() / 2.0
-        },
+        before: table.left_band() / 2.0 - lean,
+        after: lean
+            + if table.position.is_some() {
+                table.float_past_edge()
+            } else {
+                table.right_band() / 2.0
+            },
     }
 }
 
@@ -1896,7 +1921,15 @@ fn aligned_table_left(
         // its own tblCellMar (Word probes on section-mark-after-table-inline-
         // compat14: adding tblInd 0 moves the text from 77.5 to the margin;
         // case131's second column at the margin + 300pt + its 0.5pt margin).
-        TableAlignment::Left if compat_mode >= 15 => area_left + table.table_indent + span.before,
+        TableAlignment::Left if compat_mode >= 15 => {
+            // The band on the side the table starts from (mirrored below).
+            let band = if table.bidi_visual {
+                span.after
+            } else {
+                span.before
+            };
+            area_left + table.table_indent + band
+        }
         // Before compat 15 the left border is centred on the indent (table
         // probe 6: a 1.5pt band spans 71.25–72.75 from a 72pt margin).
         TableAlignment::Left if !(table.has_default_table_style || table.table_indent_explicit) => {
@@ -2100,7 +2133,8 @@ pub(super) fn render_table(
         }
         (left, None, (0.0, 0.0))
     };
-    let _origin = table_origin(ctx, table, area_origin(table, area.0), table_left);
+    let edges = (area_origin(table, area.0), area.0 + area.1);
+    let _origin = table_origin(ctx, table, edges, table_left, total_w);
     if let Some(fp) = &override_pos {
         pb.float_table_extent = Some(super::FloatTableExtent {
             left: table_left,
@@ -2878,7 +2912,11 @@ pub(super) fn render_header_footer_table(
             cursor_y,
         )
     };
-    let _origin = table_origin(ctx, table, area_origin(table, sp.margin_left), table_left);
+    let edges = (
+        area_origin(table, sp.margin_left),
+        sp.margin_left + sp.text_width(),
+    );
+    let _origin = table_origin(ctx, table, edges, table_left, col_widths.iter().sum());
 
     let merge_spans = compute_merge_spans(table, &row_layouts);
 
@@ -2991,7 +3029,7 @@ impl<'t> TextboxTable<'t> {
     ) {
         let total_w: f32 = self.col_widths.iter().sum();
         let left = aligned_table_left(self.table, area, total_w, ctx.compat_mode);
-        let _origin = table_origin(ctx, self.table, area.0, left);
+        let _origin = table_origin(ctx, self.table, (area.0, area.0 + area.1), left, total_w);
         let merge_spans = compute_merge_spans(self.table, &self.rows);
         *cursor_y -= outer_band(self.table.rows.first(), true) / 2.0;
         // ponytail: no comment balloons for text box cells; an enclosing
@@ -3204,6 +3242,28 @@ mod floating_nested_visibility_tests {
             panic!("table");
         };
         assert_eq!(nested_left(table, 71.75), 72.0);
+    }
+
+    #[test]
+    fn a_right_to_left_table_of_word_2013_sits_half_a_band_left() {
+        let left = |props: &str, area: (f32, f32), width: f32| {
+            let xml = format!(
+                r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:bidiVisual/>{props}<w:tblBorders><w:left w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:right w:val="single" w:sz="4" w:space="0" w:color="auto"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:sectPr/></w:body></w:document>"#
+            );
+            let doc = crate::docx::parse_document_xml(&xml);
+            let crate::model::Block::Table(table) = &doc.sections[0].blocks[0] else {
+                panic!("table");
+            };
+            aligned_table_left(table, area, width, 15)
+        };
+        // persian_isfahan_livestock_statistics: 479.3pt wide at a 540pt
+        // margin, indent -0.25pt; Word's right grid line is at 539.75.
+        let isfahan = left(r#"<w:tblInd w:w="-5" w:type="dxa"/>"#, (72.0, 468.0), 479.3);
+        assert!((isfahan + 479.3 - 539.75).abs() < 1e-3, "{isfahan}");
+        // saudi_valuers_board_candidacy_form: centred, 474.85pt wide in
+        // 493.2pt from 51.05; Word's right grid line is on pixel 2139.
+        let saudi = left(r#"<w:jc w:val="center"/>"#, (51.05, 493.2), 474.85);
+        assert!((saudi + 474.85 - 534.825).abs() < 1e-3, "{saudi}");
     }
 
     #[test]

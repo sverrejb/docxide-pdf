@@ -1292,6 +1292,23 @@ mod tests {
     }
 
     #[test]
+    fn column_rules_of_a_right_to_left_table_count_from_the_right() {
+        let from = |x: f32| super::super::TableOrigin { x, rtl: true };
+        // saudi_valuers_board_candidacy_form (A4): a centred table whose grid
+        // runs from 60.45 to 534.35pt. Word's 0.5pt rules are centred on
+        // 60.275 and 534.48, pixels 241 and 2137; from the left edge, 241.8 px
+        // in, they would be on 242 and 2138.
+        assert!((rule_x_on_grid(60.45, from(534.35), 595.3, 0.5) - 60.275).abs() < 0.01);
+        assert!((rule_x_on_grid(534.35, from(534.35), 595.3, 0.5) - 534.475).abs() < 0.01);
+        assert!((rule_x_on_grid(60.45, from(60.45), 595.3, 0.5) - 60.525).abs() < 0.01);
+        // autofit-cell-widths-spans (A4): a table at a right margin 538.6pt
+        // in, its grid lines 0.5 and 50.5pt left of it. Word's rules are
+        // centred on 538.23 and 488.2, pixels 2152 and 1952.
+        assert!((rule_x_on_grid(538.1, from(538.6), 595.3, 0.5) - 538.23).abs() < 0.01);
+        assert!((rule_x_on_grid(488.1, from(538.6), 595.3, 0.5) - 488.2).abs() < 0.01);
+    }
+
+    #[test]
     fn line_text_box_spans_the_tallest_runs() {
         let entry = |name: &str, lhr: f32, ar: f32| FontEntry {
             pdf_name: name.into(),
