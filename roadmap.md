@@ -921,20 +921,30 @@ Open queue from the large-corpus and focus-fixture rounds:
   above Word's at the page top to 0.7pt below at its foot) and 30% of the
   glyphs are a pixel left or right. The references that are not online
   exports account for the other drops.
-- **Desktop references of issue #206**: cjk-missing-font-no-table-entry,
-  fixed-pct-unsized-columns and header-styleref-cjk-font hold the reporter's
-  Windows Word PDFs (0.24pt grid), Word for Mac being unreachable that day.
-  Re-export them online. toc-numbered-headings-space has to stay as it is, like
-  the toc-* fixtures below.
-- **Issue #206's rules past what the report measured** (probes built, not
-  exported: `tests/output/i206/in/` of the main checkout, `gen.py` beside it):
-  - `tables-15`, `tables-14`: a fixed percentage table without cell widths at
-    60%, over 100%, with a bare grid, a spanned row, one sized cell, or a word
-    wider than its column. We widen in proportion up to 100%.
-  - `cjk-missing*`: kana, Hangul and Traditional Chinese in a missing font
-    without a fontTable entry, with and without `w:lang`, and without a
-    fontTable part. We take MS Mincho, Batang and SimSun by the text alone.
-  - `styleref-cjk`: spaces and quotes beside CJK text in a field result.
+- **Left by the issue #206 probes** (Word online, 2026-12-27; documents and
+  PDFs in `tests/output/i206/` of the main checkout):
+  - Table widths (fixed-table-unsized-widths, tables d, e and h): a fixed table
+    in twips with one sized cell fills `tblW`, an AutoFit one in twips without
+    cell widths sizes its columns by content and fills it, and an AutoFit 100%
+    table over a narrower grid with sized cells fills its column. We keep the
+    grid in all three; the last contradicts polish_ministry (`apply_pct_width`).
+  - AutoFit percentage tables without cell widths but with spanned cells keep
+    the saved grid (`grid_counts`), and cell spacing is counted into their
+    content widths where Word seems to scale the boxes and add the gaps after
+    (`in/spacing.docx`: the second column up to 11pt left of Word's at 10pt
+    spacing).
+  - Missing CJK fonts without a fontTable entry: Word online draws Han text
+    character by character in MS Mincho and Microsoft JhengHei, except under
+    the GB2312 names (SimSun); Chinese Windows Word uses SimSun for all, as we
+    do. Latin letters under such a name are Cambria, ours SimSun. A declared
+    charset 00, family auto draws kana in MS Mincho, ours MS Gothic.
+  - Typed text: the space between an ideograph and a Latin word takes the
+    Latin font's width (3pt at 12pt), ours the East Asian font's 6pt
+    (styleref-heading-level: the heading and the even header). A field's result
+    has it right.
+  - cjk-missing-font-no-table-entry and fixed-pct-unsized-columns keep the
+    reporter's desktop PDFs: the first for the rule above, the second because
+    the online export tags no header row there, for no reason we found.
 - **Nested percentage-width tables** (`apply_nested_pct_width`): whether Word
   keeps their outer border bands inside the share, as it does for others from
   compat 15, is unprobed.
@@ -1478,10 +1488,11 @@ Backlog:
   (`resolve_seq_fields` walks body paragraphs only). TOC regeneration
   ignores `\p` separators, `\b` scopes and TC fields, and indents a contents
   table "toc N" by 11pt × (N − 1) when the style is missing (unprobed). The
-  left stop after a list label steps by 11pt (`add_toc_label_stop`); some
-  Word-saved documents step by 10 or 12pt, and a "toc N" style with a left stop
-  of its own is unprobed (`tests/output/i206/in/toc-*`: have Word update the
-  field and save, `toc_update.py`). A
+  left stop after a list label steps by 11pt (`add_toc_label_stop`, Windows
+  Word); Word for Mac steps by 12pt at any size, and gives a short level-1
+  label twice its font size first (`tests/output/i206/upd/`). Its stock "toc N"
+  style is the Normal size × (N − 1) in with 5pt after, where the toc-*
+  fixtures' Windows Word leaves no space. A
   cell paragraph counts as at its row's top, so one a split row carries to
   the next page points at the row's first page; a Word-written TOC spanning
   paragraphs is still drawn as cached. PAGEREFs print the measured page, as Word's export does,
