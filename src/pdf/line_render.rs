@@ -18,7 +18,7 @@ use super::color::{fill_color_or_black, stroke_color_or_black};
 use super::layout::{MixedJustify, TextLine, WordChunk, char_justify_gaps, spaces_before_each};
 use super::line_sizing::{
     LineGrid, baseline_drop, drawn_text_x, glyph_fallbacks, inline_line_advance, line_text_box,
-    run_line_metrics, text_box, writer_text_x,
+    rtl_device_x, run_line_metrics, text_box, writer_text_x,
 };
 use super::link_tagger::{LinkAnnotation, LinkTagger};
 
@@ -1464,9 +1464,34 @@ pub(super) fn render_paragraph_lines(
         // Where Word's device pen stands at `x`: the line's device start plus
         // the rounded exact distance from the line start.
         let device_x = |x: f32| px(line_start.1) + px(x - line_start.0);
+        // A right-to-left paragraph's line: its exact right end and where Word
+        // lays that out (`rtl_device_x`). The slack of a centred or
+        // left-aligned line is whole pixels as in `text_align_offset`, seen
+        // from the right: case220's 822.8 px line in an 1872 px measure
+        // starts on pixel 1339 right-aligned, 815 centred (524 px of slack on
+        // its right, not 525) and 290 left-aligned.
+        let rtl_end = line.rtl_paragraph.then(|| {
+            let end = if is_justified || line.right_region.is_some() {
+                line_right
+            } else {
+                line_start_x + left_content_width
+            };
+            // Right-aligned, justified or overfull: no slack on the right.
+            if end > line_right - 0.01 {
+                return (end, px(end));
+            }
+            let from_right = match alignment {
+                Alignment::Left => Alignment::Right,
+                _ => Alignment::Center,
+            };
+            let slack = text_align_offset(from_right, eff_width, left_content_width);
+            (end, px(line_right) - slack)
+        });
+        let text_device_x =
+            |x: f32| rtl_end.map_or_else(|| device_x(x), |end| rtl_device_x(x, end));
         // Word starts and ends a run's lines and boxes where its text is drawn:
         // on the device grid, stretched like the text.
-        let drawn_x = |x: f32| writer_text_x(device_x(x), page_width);
+        let drawn_x = |x: f32| writer_text_x(text_device_x(x), page_width);
         let drawn_span = |x: f32, w: f32| {
             let left = drawn_x(x);
             (left, drawn_x(x + w) - left)
@@ -1684,7 +1709,8 @@ pub(super) fn render_paragraph_lines(
             .iter()
             .any(|c| c.inline_image_name.is_none() && (!c.text.is_empty() || c.underline));
 
-        // Right-to-left lines keep exact positions until they get a probe.
+        // Right-to-left lines are placed word by word (`rtl_device_x`), their
+        // glyphs at exact advances, until they get a probe.
         // A line wholly beside a float is drawn on the device grid too, from
         // the pixel nearest the float's edge (Word probes: beside drop caps
         // 37.15, 31.80 and 28.35pt wide the lines start 37.25, 31.75 and
@@ -1994,7 +2020,9 @@ pub(super) fn render_paragraph_lines(
                 // start moves the whole line: a word inside follows by the
                 // glyph advances, and stretching each one overshoots
                 // (cjk_fullwidth_opener_breaks).
-                let text_x = if line.rtl_paragraph || chunk.rtl_glyphs {
+                let text_x = if line.rtl_paragraph {
+                    drawn_x(x)
+                } else if chunk.rtl_glyphs {
                     writer_text_x(x, page_width)
                 } else {
                     x + drawn_x(line_start.0) - line_start.0

@@ -805,6 +805,20 @@ pub(super) fn drawn_text_x(x: f32, page_width: f32) -> f32 {
     writer_text_x(quarter_pt(x), page_width)
 }
 
+/// Where Word's device pen stands at `x` on a line of a right-to-left
+/// (`w:bidi`) paragraph whose exact right end `end` it lays out at
+/// `laid_out`. Word sets such a line from its right end in whole device
+/// pixels and draws its text one pixel right of that place: in rtl-tab-stops,
+/// rtl-tab-reorder and case220 (right margin on pixel 2160) every run at the
+/// margin ends on pixel 2161 and one at a tab stop on 2016 ends on 2017, left-
+/// to-right runs of those lines too; persian_thesis_defense_notice's margin
+/// at 2093.2 px ends them on 2094, arabic_morocco_consumer_price_index's at
+/// 2097.6 on 2099. Tab leaders and the lines of other paragraphs, Arabic or
+/// not (arabic_rice_benefits_article), stay where they are laid out.
+pub(super) fn rtl_device_x(x: f32, (end, laid_out): (f32, f32)) -> f32 {
+    laid_out + 0.25 - quarter_pt(end - x)
+}
+
 /// How far an inline picture lowers its line's baseline. Word sits the picture on
 /// the baseline, so a picture taller than the paragraph's text ascent pushes the
 /// baseline down by the difference. `ascent` is the paragraph's baseline offset
@@ -1209,6 +1223,28 @@ pub(super) fn grid_baseline_offset(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn right_to_left_text_sits_a_pixel_right_counted_from_the_line_end() {
+        // rtl-tab-stops, Letter with the right margin at 540pt: Word starts the
+        // "1" (Arial 12, 6.672pt) of a line's "1." at 533.72 and the "."
+        // (3.336pt) left of it at 530.47, pixels 2134 and 2121.
+        let at = |x: f32| writer_text_x(rtl_device_x(x, (540.0, 540.0)), 612.0);
+        assert!((at(540.0 - 6.672) - 533.725).abs() < 1e-3);
+        assert!((at(540.0 - 10.008) - 530.475).abs() < 1e-3);
+        // persian_thesis_defense_notice, A4 with the margin at 523.3pt: a
+        // line's last two Courier New 13 letters (15.6pt) start on pixel 2032
+        // and end on 2094.
+        let margin = (523.3, quarter_pt(523.3));
+        assert_eq!(rtl_device_x(523.3 - 15.6, margin), 508.0);
+        assert_eq!(rtl_device_x(523.3, margin), 523.5);
+        // case220's centred line, 205.7pt in a 468pt measure that ends at
+        // 540pt: the odd pixel of slack goes to its left, so it ends on 1637.
+        let end = 540.0 - (468.0 - 205.7) / 2.0;
+        let laid_out = 540.0
+            - crate::pdf::helpers::text_align_offset(crate::model::Alignment::Center, 468.0, 205.7);
+        assert_eq!(rtl_device_x(end, (end, laid_out)), 409.25);
+    }
 
     fn ltr(x: f32) -> super::super::TableOrigin {
         super::super::TableOrigin { x, rtl: false }

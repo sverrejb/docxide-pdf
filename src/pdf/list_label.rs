@@ -8,7 +8,8 @@ use crate::fonts::{FontEntry, font_key, font_key_for};
 use crate::model::{Alignment, LabelSuffix, Paragraph, Run};
 
 use super::color::fill_rgb;
-use super::line_sizing::drawn_text_x;
+use super::line_render::quarter_pt;
+use super::line_sizing::{drawn_text_x, rtl_device_x, writer_text_x};
 
 pub(super) fn label_font_key(para: &Paragraph) -> Option<String> {
     // Parsed labels carry the paragraph mark's font; paragraphs built by hand
@@ -334,8 +335,12 @@ pub(super) fn render_list_label(
         content.set_text_rendering_mode(pdf_writer::types::TextRenderingMode::FillStroke);
     }
     if para.bidi {
-        // Laid out right to left ("3." draws ".3"), read in logical order.
-        content.next_line(label_x, baseline_y);
+        // Laid out right to left ("3." draws ".3"), read in logical order,
+        // and drawn as the line's text is (case220: the "1" of "1." at the
+        // right margin ends on pixel 2161).
+        let end = label_x + label_width(para, fonts);
+        let x = rtl_device_x(label_x, (end, quarter_pt(end)));
+        content.next_line(writer_text_x(x, page_width), baseline_y);
         super::layout::show_visual(content, entry, &label);
     } else {
         let label_bytes = encode_label(entry, &label).unwrap_or_default();
