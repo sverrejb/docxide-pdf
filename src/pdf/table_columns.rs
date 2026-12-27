@@ -152,11 +152,13 @@ pub(super) fn apply_pct_width(
         return;
     }
     // A fixed layout whose cells name no width has only the grid's proportions
-    // to go by, and widens to its share too (issue #206, Windows Word: a 100%
-    // table over a 396pt grid fills its 425pt column, exactly as over a 425pt
-    // grid).
-    if table.fixed_layout && table.cells_unsized && pct <= 1.0 && total < target {
-        widths.iter_mut().for_each(|w| *w *= target / total);
+    // to go by, and takes its share whether that widens or narrows it (issue
+    // #206: a 100% table over a 396pt grid fills its 425pt column; Word online:
+    // a 120% one is 510pt over grids of 396pt and 600pt). `docx::tables` does
+    // the same for a width in twips.
+    if table.fixed_layout && table.cells_unsized {
+        let share = target * pct.max(1.0) / total;
+        widths.iter_mut().for_each(|w| *w *= share);
         return;
     }
     // Columns sized from their content alone are squeezed into the share
@@ -1794,6 +1796,9 @@ mod tests {
         apply_pct_width(&table, &HashMap::new(), &mut widths, 425.2, 15);
         assert!((widths.iter().sum::<f32>() - 425.2).abs() < 0.01);
         assert!((widths[0] / widths[1] - grid[0] / grid[1]).abs() < 1e-4);
+        table.width_pct = Some(1.2);
+        apply_pct_width(&table, &HashMap::new(), &mut widths, 425.2, 15);
+        assert!((widths.iter().sum::<f32>() - 510.24).abs() < 0.01);
     }
 
     #[test]

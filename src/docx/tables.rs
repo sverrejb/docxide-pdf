@@ -462,6 +462,23 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
         }
     }
 
+    // A fixed layout whose cells name no width is as wide as `tblW` says, the
+    // grid giving only the proportions (issue #206 probes, Word online: 8504
+    // twips over grids of 7919 and 12000, 10000 past the page's text area).
+    // Percentages: `table_columns::apply_pct_width`.
+    let grid_w: f32 = col_widths.iter().sum();
+    if fixed_layout
+        && cells_unsized
+        && grid_w > 0.0
+        && let Some(w) = tbl_pr
+            .and_then(|pr| wml(pr, "tblW"))
+            .filter(|n| n.attribute((WML_NS, "type")) == Some("dxa"))
+            .and_then(|n| twips_attr(n, "w"))
+            .filter(|w| *w > 0.0)
+    {
+        col_widths.iter_mut().for_each(|c| *c *= w / grid_w);
+    }
+
     let num_rows = tbl_rows.len();
     let num_cols = col_widths.len();
 
