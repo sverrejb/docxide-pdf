@@ -1104,7 +1104,7 @@ pub(super) fn render_textbox_paragraphs(
                 .as_ref()
                 .and_then(|id| ctx.style_id_to_name.get(id));
             let kind = super::para_tag_kind(tp, style_name);
-            tags.para_nodes(&mut lists, *sect, item, !tp.list_label.is_empty(), kind)
+            tags.para_nodes(&mut lists, *sect, item, tp.has_tagged_label(), kind)
         });
         let para_tag = tag_nodes.map(|(_, text)| text);
         let tp_text_w = (content_w - tp.indent_left - tp.indent_right).max(1.0);
@@ -1254,13 +1254,14 @@ pub(super) fn render_textbox_paragraphs(
                     label_x,
                     label_baseline,
                     tb_fs,
-                    page_width,
+                    (page_width, ctx.page_height.get()),
                 );
             }
         };
         match tag.as_mut().zip(tag_nodes) {
             Some((StoryTag { tags, page, .. }, nodes)) => {
-                tags.begin_para(content, *page, nodes, draw_label)
+                let picture = tp.list_label_picture.is_some();
+                tags.begin_para(content, *page, nodes, picture, draw_label)
             }
             None => draw_label(content),
         }

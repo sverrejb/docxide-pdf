@@ -770,6 +770,16 @@ fn writer_stretched(y: f32, page_height: f32) -> f32 {
     y * page / (page - 0.25)
 }
 
+/// The PDF y of the device-grid line the writer stretched to `y`: where a
+/// picture drawn on that baseline sits, since pictures keep their place.
+pub(super) fn unstretched_y(y: f32, page_height: f32) -> f32 {
+    let page = quarter_pt(page_height);
+    if page <= 0.25 {
+        return y;
+    }
+    page_height - quarter_pt((page_height - y) * (page - 0.25) / page)
+}
+
 /// Where the writer starts text whose device place is `x` points from the page's
 /// left edge: stretched like a baseline, then set on steps of a tenth of a
 /// device pixel (0.025pt), the next one from 0.44 of a step on. Over the

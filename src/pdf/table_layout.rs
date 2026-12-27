@@ -122,6 +122,8 @@ pub(super) struct CellParagraphLayout {
     /// `list_label::body_font_key`: the text font a Symbol bullet falls back to.
     pub(super) label_body_key: Option<String>,
     pub(super) label_font_size: f32,
+    /// `list_label::label_picture`: a picture bullet, drawn instead of the label.
+    pub(super) label_picture: Option<(usize, f32, f32)>,
     /// For L/LI tagging inside the cell.
     pub(super) list_item: Option<crate::model::ListItem>,
     /// Tagged as the Formula itself (`sole_formula`).
@@ -1173,6 +1175,7 @@ pub(super) fn compute_row_layouts(
                                     },
                                     label_body_key: super::list_label::body_font_key(para),
                                     label_font_size: para.list_label_font_size.unwrap_or(font_size),
+                                    label_picture: super::list_label::label_picture(para),
                                     list_item: para.list_item,
                                     label_color: para.list_label_color,
                                     image_name,

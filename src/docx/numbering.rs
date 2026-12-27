@@ -1,9 +1,17 @@
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek};
 
+use super::media::{MediaParts, read_image_from_zip};
 use super::styles::{ParagraphStyle, parse_font_size, rfonts_ascii_name};
-use super::{WML_NS, parse_hex_color, twips_attr, wml, wml_attr, wml_bool};
-use crate::model::{Alignment, LabelRevision, LabelSuffix, ListItem, Paragraph, Run};
+use super::vml_shape::vml_style_prop;
+use super::{
+    REL_NS, VML_NS, WML_NS, parse_hex_color, parse_pt, twips_attr, wml, wml_attr, wml_bool,
+};
+use crate::model::{
+    Alignment, EmbeddedImage, ImageFormat, LabelPicture, LabelRevision, LabelSuffix, ListItem,
+    Paragraph, Run,
+};
 use pdf_writer::types::ListNumbering;
 
 #[derive(Clone, Default)]
@@ -28,6 +36,8 @@ pub(super) struct LevelDef {
     pub(super) suff: String,
     pub(super) jc: Alignment,
     pub(super) label_font: Option<String>,
+    /// `w:lvlPicBulletId`: the `w:numPicBullet` drawn as the bullet.
+    pub(super) pic_bullet: Option<String>,
     /// §17.9.4 isLgl: render every %N reference in this level's lvlText as
     /// decimal regardless of the referenced level's own numFmt.
     pub(super) is_lgl: bool,
@@ -62,6 +72,7 @@ pub(super) struct ListLabelInfo {
     pub(super) renumbered: Option<usize>,
     pub(super) suff: String,
     pub(super) jc: Alignment,
+    pub(super) picture: Option<LabelPicture>,
     /// None when the paragraph shows no label.
     pub(super) item: Option<ListItem>,
 }
@@ -86,6 +97,7 @@ impl ListLabelInfo {
             list_label_renumbered: self.renumbered,
             list_label_jc: self.jc,
             list_label_suff: label_suffix(&self.suff),
+            list_label_picture: self.picture,
             list_item: self.item,
             ..Paragraph::default()
         }
@@ -141,6 +153,25 @@ pub(super) struct NumberingInfo {
     pub(super) level_overrides: HashMap<String, HashMap<u8, LevelDef>>,
     /// The document's highlight palette (`ThemeFonts::css_highlights`).
     pub(super) css_highlights: bool,
+    pub(super) picture_bullets: Vec<PictureBullet>,
+}
+
+/// A `w:numPicBullet`: its id, its picture at the size its VML shape gives,
+/// and whether a paragraph draws it.
+pub(super) struct PictureBullet {
+    id: String,
+    image: EmbeddedImage,
+    used: Cell<bool>,
+}
+
+impl NumberingInfo {
+    /// `Document::picture_bullets`.
+    pub(super) fn used_picture_bullets(&self) -> Vec<Option<EmbeddedImage>> {
+        self.picture_bullets
+            .iter()
+            .map(|b| b.used.get().then(|| b.image.clone()))
+            .collect()
+    }
 }
 
 fn parse_level_def(lvl: roxmltree::Node) -> Option<(u8, LevelDef)> {
@@ -193,6 +224,7 @@ fn parse_level_def(lvl: roxmltree::Node) -> Option<(u8, LevelDef)> {
         .and_then(|r| wml_attr(r, "highlight"))
         .map(str::to_string);
     let suff = wml_attr(lvl, "suff").unwrap_or("tab").to_string();
+    let pic_bullet = wml_attr(lvl, "lvlPicBulletId").map(str::to_string);
     let jc = match wml_attr(lvl, "lvlJc") {
         Some("center") => Alignment::Center,
         Some("right" | "end") => Alignment::Right,
@@ -220,6 +252,7 @@ fn parse_level_def(lvl: roxmltree::Node) -> Option<(u8, LevelDef)> {
             suff,
             jc,
             label_font: rpr_font,
+            pic_bullet,
             is_lgl,
             lvl_restart,
             pstyle,
@@ -227,7 +260,10 @@ fn parse_level_def(lvl: roxmltree::Node) -> Option<(u8, LevelDef)> {
     ))
 }
 
-pub(super) fn parse_numbering<R: Read + Seek>(zip: &mut zip::ZipArchive<R>) -> NumberingInfo {
+pub(super) fn parse_numbering<R: Read + Seek>(
+    zip: &mut zip::ZipArchive<R>,
+    media: &mut MediaParts,
+) -> NumberingInfo {
     let Some(xml_content) = super::read_zip_text(zip, "word/numbering.xml") else {
         return NumberingInfo::default();
     };
@@ -242,6 +278,8 @@ pub(super) fn parse_numbering<R: Read + Seek>(zip: &mut zip::ZipArchive<R>) -> N
     let mut start_overrides = HashMap::new();
     let mut level_overrides = HashMap::new();
     let mut inherit_start: Vec<(String, String, u8)> = Vec::new();
+    let mut picture_bullets = Vec::new();
+    let mut rels = None;
 
     let root = xml.root_element();
 
@@ -250,6 +288,34 @@ pub(super) fn parse_numbering<R: Read + Seek>(zip: &mut zip::ZipArchive<R>) -> N
             continue;
         }
         match node.tag_name().name() {
+            "numPicBullet" => {
+                // Word writes the picture as VML, inside an mc:Choice when it
+                // adds a DrawingML copy (saudi_valuers_board_candidacy_form).
+                // ponytail: a numPicBullet holding only a w:drawing is not read.
+                let image = node
+                    .descendants()
+                    .find(|n| n.has_tag_name((VML_NS, "imagedata")))
+                    .and_then(|data| {
+                        let style = data.parent()?.attribute("style")?;
+                        let pt = |key| vml_style_prop(style, key).and_then(parse_pt);
+                        let rels = rels.get_or_insert_with(|| {
+                            super::relationships::parse_part_relationships(
+                                zip,
+                                "word/numbering.xml",
+                            )
+                        });
+                        let id = data.attribute((REL_NS, "id"))?;
+                        read_image_from_zip(id, rels, zip, media, pt("width")?, pt("height")?)
+                    });
+                if let (Some(id), Some(image)) = (node.attribute((WML_NS, "numPicBulletId")), image)
+                {
+                    picture_bullets.push(PictureBullet {
+                        id: id.to_string(),
+                        image,
+                        used: Cell::new(false),
+                    });
+                }
+            }
             "abstractNum" => {
                 let Some(abs_id) = node.attribute((WML_NS, "abstractNumId")) else {
                     continue;
@@ -353,6 +419,7 @@ pub(super) fn parse_numbering<R: Read + Seek>(zip: &mut zip::ZipArchive<R>) -> N
         start_overrides,
         level_overrides,
         css_highlights: false,
+        picture_bullets,
     }
 }
 
@@ -845,6 +912,25 @@ pub(super) fn parse_list_info(
             expand(placeholder_span(&def.lvl_text), stream, current_counter),
         )
     };
+    let picture = def.pic_bullet.as_deref().and_then(|id| {
+        let bullets = &numbering.picture_bullets;
+        let bullet = bullets.iter().position(|b| b.id == id)?;
+        let image = &bullets[bullet].image;
+        // A raster's natural height is its pixel rows at 96 per inch; a
+        // metafile has none apart from its shape's.
+        let natural = match image.format {
+            ImageFormat::Emf | ImageFormat::Svg => image.display_height,
+            _ => image.pixel_height as f32 * 0.75,
+        };
+        (natural > 0.0).then(|| {
+            bullets[bullet].used.set(true);
+            LabelPicture {
+                bullet,
+                width: image.display_width / natural,
+                height: image.display_height / natural,
+            }
+        })
+    });
     // The mark's caps reach the label too: uk_commercial's SH Schedule
     // Heading style numbers its empty paragraphs "SCHEDULE 1".
     let (label, number) = if def.label_caps.unwrap_or(mark.is_some_and(|m| m.caps)) {
@@ -905,6 +991,7 @@ pub(super) fn parse_list_info(
         renumbered,
         suff: def.suff.clone(),
         jc: def.jc,
+        picture,
         item: Some(ListItem {
             level: ilvl,
             list_id: abs_key,
@@ -949,6 +1036,57 @@ pub(super) fn label_suffix(suff: &str) -> LabelSuffix {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn picture_bullet_reaches_the_paragraphs_that_use_it() {
+        let ns = format!(
+            r#"xmlns:w="{WML_NS}" xmlns:v="{VML_NS}" xmlns:r="{REL_NS}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006""#
+        );
+        let pict = |rid: &str| {
+            format!(
+                r#"<w:pict><v:shapetype id="t75"/><v:shape style="width:22.5pt;height:45pt"><v:imagedata r:id="{rid}"/></v:shape></w:pict>"#
+            )
+        };
+        // The second as Word 2010+ writes it, beside a DrawingML copy.
+        let numbering = format!(
+            r#"<w:numbering {ns}><w:numPicBullet w:numPicBulletId="0">{}</w:numPicBullet><w:numPicBullet w:numPicBulletId="1"><mc:AlternateContent><mc:Choice Requires="v">{}</mc:Choice><mc:Fallback><w:drawing/></mc:Fallback></mc:AlternateContent></w:numPicBullet><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="&#xF0B7;"/><w:lvlPicBulletId w:val="1"/><w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/></w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>"#,
+            pict("rId1"),
+            pict("rId1"),
+        );
+        let document = format!(
+            r#"<w:document {ns}><w:body><w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>item</w:t></w:r></w:p><w:sectPr/></w:body></w:document>"#
+        );
+        let rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>"#;
+        let mut png = Vec::new();
+        image::RgbImage::new(15, 30)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let doc = crate::docx::parse_parts(&[
+            ("word/document.xml", document.into_bytes()),
+            ("word/numbering.xml", numbering.into_bytes()),
+            ("word/_rels/numbering.xml.rels", rels.as_bytes().to_vec()),
+            ("word/media/image1.png", png),
+        ]);
+        let crate::model::Block::Paragraph(item) = &doc.sections[0].blocks[0] else {
+            panic!("list item")
+        };
+        assert_eq!(
+            item.list_label_picture,
+            Some(LabelPicture {
+                bullet: 1,
+                width: 1.0,
+                height: 2.0
+            }),
+            "a 15×30 px picture is 22.5pt tall at 96 per inch; its shape doubles it"
+        );
+        // Only the bullet a paragraph draws is kept for embedding.
+        let kept: Vec<_> = doc
+            .picture_bullets
+            .iter()
+            .map(|b| b.as_ref().map(|i| (i.pixel_width, i.pixel_height)))
+            .collect();
+        assert_eq!(kept, [None, Some((15, 30))]);
+    }
 
     #[test]
     fn placeholder_span_keeps_numbers_and_inner_delimiters() {

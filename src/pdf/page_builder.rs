@@ -497,7 +497,7 @@ impl PageBuilder {
             &mut self.lists,
             tagging::ROOT,
             para.list_item.filter(|_| para.outline_level.is_none()),
-            !para.list_label.is_empty(),
+            para.has_tagged_label(),
             para_tag_kind(para, style_name),
         )
     }
@@ -527,7 +527,7 @@ impl PageBuilder {
     /// The paragraph's elements with nothing drawn inside.
     pub(super) fn tag_empty_para(&mut self, para: &Paragraph, doc: &Document) {
         let mark = self.para_tags(para, doc);
-        self.begin_para_tags(mark, |_| {});
+        self.begin_para_tags(mark, false, |_| {});
         self.end_tag();
     }
 
@@ -536,11 +536,12 @@ impl PageBuilder {
     pub(super) fn begin_para_tags(
         &mut self,
         nodes: (Option<usize>, usize),
+        artifact_label: bool,
         draw_label: impl FnOnce(&mut Content),
     ) {
         let page = self.all_contents.len();
         self.tags
-            .begin_para(&mut self.content, page, nodes, draw_label);
+            .begin_para(&mut self.content, page, nodes, artifact_label, draw_label);
     }
 
     pub(super) fn end_frame_clip(&mut self) {

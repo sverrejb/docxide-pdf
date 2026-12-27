@@ -19,6 +19,21 @@ pub(super) fn label_boosted_line_h(
     if para.list_label.is_empty() {
         return text_line_h;
     }
+    if let Some((_, _, picture_h)) = super::list_label::label_picture(para) {
+        // A picture bullet counts by its height, not by its level's font:
+        // 9pt ones leave 11pt Calibri items at the plain 13.43pt pitch where
+        // Symbol bullets make it 14.0, and a 33.5pt one steps 36.5pt, its
+        // height over the text's descent (Word online probe 2026-12-27, single
+        // spacing; other spacing rules unmeasured, the text's line kept).
+        let boosted = matches!(effective_ls, LineSpacing::Auto(_))
+            && para.text_alignment != crate::model::TextAlignment::Center;
+        if !boosted {
+            return text_line_h;
+        }
+        let over = picture_h - text_font_size * text_ar.unwrap_or(0.75);
+        return (resolve_line_h(effective_ls, text_font_size, text_lhr) + over.max(0.0))
+            .max(text_line_h);
+    }
     let label_fs = para.list_label_font_size.unwrap_or(text_font_size);
     let Some(key) = label_font_key(para) else {
         return text_line_h;
@@ -77,6 +92,9 @@ pub(super) fn label_boosted_baseline_offset(
 ) -> f32 {
     if para.list_label.is_empty() || para.text_alignment == crate::model::TextAlignment::Center {
         return text_offset;
+    }
+    if let Some((_, _, picture_h)) = super::list_label::label_picture(para) {
+        return text_offset.max(picture_h);
     }
     let label_fs = para.list_label_font_size.unwrap_or(text_font_size);
     // Compared by ascent, not size: an 11pt Symbol bullet reaches 0.6pt above
@@ -343,6 +361,46 @@ mod tests {
             plain_ascender_ratio: Some(ar),
             ..FontEntry::stub()
         }
+    }
+
+    /// Probe rows H2 and H5 (Word online, 2026-12-27), 11pt Calibri at single
+    /// spacing: a 9pt picture bullet leaves the 13.43pt line a Symbol glyph
+    /// would raise to 14.0; a 33.5pt one steps 36.5pt.
+    #[test]
+    fn picture_bullet_counts_by_its_height() {
+        let (cal_lhr, cal_ar) = (1.220703, 0.952148);
+        let fonts = HashMap::from([("Symbol".to_string(), font(1.225098, 1.005371))]);
+        let para = |label_size: f32| Paragraph {
+            list_label: "\u{F0B7}".to_string(),
+            list_label_font: Some("Symbol".to_string()),
+            list_label_font_size: Some(label_size),
+            list_label_picture: Some(crate::model::LabelPicture {
+                bullet: 0,
+                width: 1.0,
+                height: 1.0,
+            }),
+            ..Default::default()
+        };
+        let line = 11.0 * cal_lhr;
+        let boosted = |para: &Paragraph| {
+            label_boosted_line_h(
+                para,
+                &fonts,
+                line,
+                LineSpacing::Auto(1.0),
+                11.0,
+                Some(cal_lhr),
+                Some(cal_ar),
+            )
+        };
+        assert_eq!(boosted(&para(11.0)), line);
+        let offset =
+            |para: &Paragraph| label_boosted_baseline_offset(para, &fonts, 11.0 * cal_ar, 11.0);
+        assert_eq!(offset(&para(11.0)), 11.0 * cal_ar);
+        // A 36pt level size: 34pt of picture over the text's 2.95pt descent.
+        let tall = para(36.0);
+        assert!((boosted(&tall) - (34.0 + 11.0 * (cal_lhr - cal_ar))).abs() < 0.001);
+        assert_eq!(offset(&tall), 34.0);
     }
 
     /// case33: an 11pt Symbol bullet on 11pt Calibri gives Word a 16.0pt line

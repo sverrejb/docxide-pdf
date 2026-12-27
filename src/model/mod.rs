@@ -329,6 +329,9 @@ pub struct Document {
     /// deleted table cell (`w:cellDel`) gets a "Deleted Cells" balloon.
     pub revision_pane: bool,
     pub font_table: FontTable,
+    /// numbering.xml's `w:numPicBullet` pictures in file order; None for one
+    /// no paragraph uses.
+    pub picture_bullets: Vec<Option<EmbeddedImage>>,
     pub even_and_odd_headers: bool,
     /// The body has a "Cover Pages" content control (`w:docPartGallery`), which
     /// NUMPAGES may leave out.
@@ -733,6 +736,17 @@ pub struct LabelRevision {
     pub moved: bool,
 }
 
+/// A picture bullet (`w:lvlPicBulletId`), drawn in place of the label's glyph.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LabelPicture {
+    /// Index into `Document::picture_bullets`.
+    pub bullet: usize,
+    /// The size its `w:numPicBullet` shape stores, as multiples of the
+    /// picture's natural height (`pdf::list_label::label_picture`).
+    pub width: f32,
+    pub height: f32,
+}
+
 #[derive(Default)]
 pub struct Paragraph {
     pub runs: Vec<Run>,
@@ -790,6 +804,7 @@ pub struct Paragraph {
     /// `w:lvlJc`: the label is left-, centre- or right-aligned on its position.
     pub list_label_jc: Alignment,
     pub list_label_suff: LabelSuffix,
+    pub list_label_picture: Option<LabelPicture>,
     /// For L/LI tagging.
     pub list_item: Option<ListItem>,
     /// A `TOC` field begins here. Word tags "toc N" paragraphs as TOC/TOCI
@@ -873,6 +888,12 @@ pub struct Paragraph {
 }
 
 impl Paragraph {
+    /// Whether the label gets an Lbl: a picture bullet is an artifact
+    /// (`pdf::tagging::Tags::begin_para`).
+    pub fn has_tagged_label(&self) -> bool {
+        !self.list_label.is_empty() && self.list_label_picture.is_none()
+    }
+
     /// The indent on the paragraph's start side: the left one, or the right
     /// one in a right-to-left paragraph, whose indents are stored mirrored
     /// (firstLine and hanging stay start-side amounts).

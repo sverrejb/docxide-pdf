@@ -2284,7 +2284,8 @@ pub(super) fn render_paragraph_block(
             let grid = line_grid(baseline_offset, state.pb.all_contents.len());
             let label_y =
                 layout::first_drawn_baseline(baseline_y, first_part, para_ascent, grid, false);
-            state.pb.begin_para_tags(tags, |content| {
+            let picture = para.list_label_picture.is_some();
+            state.pb.begin_para_tags(tags, picture, |content| {
                 render_list_label(
                     content,
                     para,
@@ -2292,7 +2293,7 @@ pub(super) fn render_paragraph_block(
                     label_x,
                     label_y,
                     font_size,
-                    ctx.page_width.get(),
+                    (ctx.page_width.get(), ctx.page_height.get()),
                 )
             });
 
@@ -3424,7 +3425,8 @@ pub(super) fn render_paragraph_block(
         let grid = line_grid(baseline_offset, state.pb.all_contents.len());
         let label_y =
             layout::first_drawn_baseline(baseline_y, &lines, para_ascent, grid, lines.len() <= 1);
-        state.pb.begin_para_tags(tags, |content| {
+        let picture = para.list_label_picture.is_some();
+        state.pb.begin_para_tags(tags, picture, |content| {
             render_list_label(
                 content,
                 para,
@@ -3432,7 +3434,7 @@ pub(super) fn render_paragraph_block(
                 label_x,
                 label_y,
                 font_size,
-                ctx.page_width.get(),
+                (ctx.page_width.get(), ctx.page_height.get()),
             )
         });
 

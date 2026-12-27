@@ -2358,7 +2358,7 @@ fn render_hf_textbox(
                 bp.lines.len() <= 1,
             ),
             bp.fs,
-            page_width,
+            (page_width, ctx.page_height.get()),
         );
         render_paragraph_lines(
             content,

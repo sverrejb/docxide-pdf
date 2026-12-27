@@ -1484,6 +1484,17 @@ pub(super) fn embed_all_images(
         }
     }
 
+    for (i, img) in doc.picture_bullets.iter().enumerate() {
+        if let Some(img) = img {
+            // Renamed from the `Im{n}` `embed` just registered to the name
+            // the label draws by (`picture_bullet_name`).
+            em.embed(img);
+            if let Some((name, _)) = em.xobjects.named.last_mut() {
+                *name = super::list_label::picture_bullet_name(i);
+            }
+        }
+    }
+
     em.finish_jpegs();
 
     EmbeddedImages {
@@ -2079,6 +2090,52 @@ mod tests {
         assert_eq!(images.image_xobjects.len(), 7);
         let cells: std::collections::HashSet<_> = images.table_cell_image_names.values().collect();
         assert_eq!(cells.len(), 2, "each cell keeps its own crop");
+    }
+
+    #[test]
+    fn picture_bullets_in_use_are_named_by_their_index() {
+        let ns = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
+        let bullet = |id: u8| {
+            format!(
+                r#"<w:numPicBullet w:numPicBulletId="{id}"><w:pict><v:shape style="width:6pt;height:6pt"><v:imagedata r:id="rId1"/></v:shape></w:pict></w:numPicBullet>"#
+            )
+        };
+        let numbering = format!(
+            r#"<w:numbering {ns}>{}{}<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="o"/><w:lvlPicBulletId w:val="1"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>"#,
+            bullet(0),
+            bullet(1),
+        );
+        let document = format!(
+            r#"<w:document {ns}><w:body><w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>item</w:t></w:r></w:p><w:sectPr/></w:body></w:document>"#
+        );
+        let rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>"#;
+        let mut png = Vec::new();
+        image::RgbImage::new(8, 8)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let doc = crate::docx::parse_parts(&[
+            ("word/document.xml", document.into_bytes()),
+            ("word/numbering.xml", numbering.into_bytes()),
+            ("word/_rels/numbering.xml.rels", rels.as_bytes().to_vec()),
+            ("word/media/image1.png", png),
+        ]);
+        let mut pdf = pdf_writer::Pdf::new();
+        let mut next = 1;
+        let images = super::embed_all_images(
+            &doc,
+            &mut pdf,
+            &mut || {
+                next += 1;
+                pdf_writer::Ref::new(next)
+            },
+            &std::collections::HashMap::new(),
+            true,
+            false,
+            None,
+        );
+        // The label draws `/Pb1 Do`; the bullet no paragraph uses is left out.
+        let names: Vec<_> = images.image_xobjects.iter().map(|(n, _)| &**n).collect();
+        assert_eq!(names, ["Pb1"]);
     }
 
     #[test]

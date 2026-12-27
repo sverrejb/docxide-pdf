@@ -1149,7 +1149,8 @@ fn parse_zip<R: Read + std::io::Seek>(
         _ => 512,
     };
     styles.defaults.ligatures_allowed = settings.open_type_features;
-    let mut numbering = parse_numbering(zip);
+    let mut media = media::MediaParts::default();
+    let mut numbering = parse_numbering(zip, &mut media);
     numbering.css_highlights = theme.css_highlights;
     let rels = parse_part_relationships(zip, "word/document.xml");
     let ft = parse_font_table(zip);
@@ -1166,7 +1167,6 @@ fn parse_zip<R: Read + std::io::Seek>(
             })
             .collect(),
     );
-    let mut media = media::MediaParts::default();
     let (footnotes, footnote_separator) = parse_footnotes(
         zip,
         &mut media,
@@ -1501,6 +1501,7 @@ fn parse_zip<R: Read + std::io::Seek>(
                 .descendants()
                 .any(|n| n.has_tag_name((WML_NS, "cellDel"))),
         font_table,
+        picture_bullets: numbering.used_picture_bullets(),
         even_and_odd_headers: settings.even_and_odd_headers,
         has_cover_page: root
             .descendants()

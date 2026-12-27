@@ -545,14 +545,21 @@ impl Tags {
 
     /// Open a paragraph's elements from `para_nodes`: the label is drawn in
     /// its Lbl, or in the text element when it has none; the text element
-    /// stays open.
+    /// stays open. An `artifact_label` is drawn before they open, in the
+    /// stream's default artifact: Word leaves a picture bullet one, its LI
+    /// holding only the LBody (pupil_digital_leader_role_poster).
     pub(super) fn begin_para(
         &mut self,
         content: &mut Content,
         page: usize,
         (label, text): (Option<usize>, usize),
+        artifact_label: bool,
         draw_label: impl FnOnce(&mut Content),
     ) {
+        if artifact_label {
+            draw_label(content);
+            return self.begin(content, page, text);
+        }
         self.begin(content, page, label.unwrap_or(text));
         draw_label(content);
         if label.is_some() {

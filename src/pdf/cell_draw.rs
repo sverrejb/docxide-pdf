@@ -601,6 +601,10 @@ pub(super) fn draw_cell_label(
     fonts: &HashMap<String, FontEntry>,
     page_width: f32,
 ) {
+    if let Some(picture) = para.label_picture {
+        let left = label_x + para.label_shift;
+        return super::list_label::draw_label_picture(content, picture, left, baseline_y);
+    }
     let x = super::line_sizing::drawn_text_x(label_x + para.label_shift, page_width);
     // A one-piece label shows in its own font; a mixed one piece by piece.
     let single = if para.label_pieces.len() > 1 {

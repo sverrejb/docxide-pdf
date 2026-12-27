@@ -91,6 +91,48 @@ pub(super) fn show_label_pieces<S: AsRef<str>>(
     }
 }
 
+/// The page-resource name of `Document::picture_bullets[index]`: derived
+/// from the index so no name map has to reach every label site.
+pub(super) fn picture_bullet_name(index: usize) -> String {
+    format!("Pb{index}")
+}
+
+/// The paragraph's picture bullet as (index, drawn width, drawn height).
+/// Word scales the picture's natural height to the label's size less 2pt
+/// (the level's `w:sz`, else the paragraph mark's; the fonts and the runs'
+/// sizes change nothing) and its shape's own scale with it. Word online probe
+/// 2026-12-27: a 150 px square is 9, 10 and 18pt beside 11, 12 and 20pt
+/// labels, a 15×30 px picture 5×10pt at 12pt, a 15 px square 8 and 9pt at 10
+/// and 11pt; pupil_digital_leader_role_poster's 15 px GIF is 18pt beside a
+/// 20pt mark.
+// ponytail: the probe's opaque 15 px pictures are a grid step or two off from
+// 12pt up (9.75, 17.75 and 33.5pt at 12, 20 and 36pt; 20.25 and 36.25pt in a
+// shape of twice their size, where this gives 20 and 36); cause not found.
+pub(super) fn label_picture(para: &Paragraph) -> Option<(usize, f32, f32)> {
+    let pic = para.list_label_picture?;
+    let size = (label_font_size(para) - 2.0).max(0.0);
+    let on_grid = |ratio: f32| super::line_render::quarter_pt(size * ratio);
+    Some((pic.bullet, on_grid(pic.width), on_grid(pic.height)))
+}
+
+/// Draws a picture bullet with its bottom on the baseline. Word leaves a
+/// picture where the layout put it, on the device grid, unlike the text
+/// beside it (`drawn_text_x`): pupil_digital_leader_role_poster's bullets
+/// start at 93.0, their items' text boxes at 93.05.
+pub(super) fn draw_label_picture(
+    content: &mut Content,
+    (bullet, width, height): (usize, f32, f32),
+    x: f32,
+    baseline_y: f32,
+) {
+    let x = super::line_render::quarter_pt(x);
+    content
+        .save_state()
+        .transform([width, 0.0, 0.0, height, x, baseline_y])
+        .x_object(Name(picture_bullet_name(bullet).as_bytes()))
+        .restore_state();
+}
+
 /// Symbol-font PUA bullet codepoints map to Unicode equivalents that any
 /// general-purpose font can render. When the labeled font is missing or
 /// can't encode the PUA char, fall back to these.
@@ -266,8 +308,8 @@ pub(super) fn render_list_label(
     label_x: f32,
     baseline_y: f32,
     fallback_font_size: f32,
-    // As `RenderOpts::page_width`.
-    page_width: f32,
+    // The width as `RenderOpts::page_width`, and the height.
+    (page_width, page_height): (f32, f32),
 ) {
     if para.list_label.is_empty() {
         return;
@@ -288,6 +330,14 @@ pub(super) fn render_list_label(
             baseline_y,
             fallback_font_size,
         );
+    }
+    if let Some(picture) = label_picture(para) {
+        let left = if para.bidi { label_x } else { label_x + shift };
+        // Its bottom is the baseline before the writer's stretch (probe: 92.0
+        // under text at 91.775, 710.5 under 710.47).
+        let bottom = super::line_sizing::unstretched_y(baseline_y, page_height);
+        draw_label_picture(content, picture, left, bottom);
+        return;
     }
     let pieces = label_pieces(para);
     let body_key = body_font_key(para);
@@ -427,6 +477,9 @@ pub(super) fn render_list_label(
 }
 
 fn label_width(para: &Paragraph, fonts: &HashMap<String, FontEntry>) -> f32 {
+    if let Some((_, width, _)) = label_picture(para) {
+        return width;
+    }
     label_pieces(para)
         .into_iter()
         .map(|(key, text)| label_text_width(para, fonts, key, text))
@@ -440,6 +493,9 @@ fn label_width(para: &Paragraph, fonts: &HashMap<String, FontEntry>) -> f32 {
 /// 36pt indent); "(1)" in SimSun 12 is exactly 18 (probe p23: it fits an 18pt
 /// one).
 fn label_device_width(para: &Paragraph, fonts: &HashMap<String, FontEntry>) -> f32 {
+    if let Some((_, width, _)) = label_picture(para) {
+        return width;
+    }
     let size = label_font_size(para);
     label_pieces(para)
         .into_iter()
@@ -610,6 +666,57 @@ mod tests {
     }
 
     #[test]
+    fn picture_bullet_is_drawn_in_place_of_the_glyph() {
+        let para = |size: f32, (width, height): (f32, f32)| Paragraph {
+            list_label: "\u{F0B7}".into(),
+            list_label_font: Some("Symbol".into()),
+            list_label_font_size: Some(size),
+            list_label_picture: Some(crate::model::LabelPicture {
+                bullet: 3,
+                width,
+                height,
+            }),
+            indent_left: 18.0,
+            indent_hanging: 18.0,
+            ..Default::default()
+        };
+        // Probe rows P8, P9, P4 and P7: squares at 12 and 20pt, a picture
+        // twice as tall as wide, a square in a shape of twice its size.
+        let size = |p: &Paragraph| label_picture(p).map(|(_, w, h)| (w, h));
+        assert_eq!(size(&para(12.0, (1.0, 1.0))), Some((10.0, 10.0)));
+        assert_eq!(size(&para(20.0, (1.0, 1.0))), Some((18.0, 18.0)));
+        assert_eq!(size(&para(12.0, (0.5, 1.0))), Some((5.0, 10.0)));
+        assert_eq!(size(&para(20.0, (2.0, 2.0))), Some((36.0, 36.0)));
+
+        // pupil_digital_leader_role_poster: 18pt bullets at 93.0, beside text
+        // on a baseline the writer stretched from 413.25pt down an A4 page to
+        // 428.63; they fill the 18pt hanging indent.
+        let item = para(20.0, (1.0, 1.0));
+        let mut content = Content::new();
+        let page = (595.25, 842.0);
+        render_list_label(
+            &mut content,
+            &item,
+            &HashMap::new(),
+            93.05,
+            428.63,
+            20.0,
+            page,
+        );
+        let stream = String::from_utf8_lossy(&content.finish()).into_owned();
+        assert!(
+            stream.contains("18 0 0 18 93 428.75 cm\n/Pb3 Do"),
+            "{stream}"
+        );
+        assert!(!stream.contains("BT"), "{stream}");
+        assert_eq!(text_hanging(&item, 36.0, &HashMap::new()), 0.0);
+        // Probe row P1: a 20pt wide picture overshoots the indent and the
+        // text goes on to the next default stop.
+        let wide = para(12.0, (2.0, 1.0));
+        assert_eq!(text_hanging(&wide, 36.0, &HashMap::new()), -18.0);
+    }
+
+    #[test]
     fn label_without_a_font_writes_no_text() {
         let para = Paragraph {
             list_label: "\u{F084}".into(),
@@ -624,7 +731,7 @@ mod tests {
             72.0,
             700.0,
             11.0,
-            612.0,
+            (612.0, 792.0),
         );
         assert!(content.finish().is_empty());
     }
@@ -650,7 +757,15 @@ mod tests {
             (format!("{}0", super::super::fonts::GLYPH_FALLBACK), rescue),
         ]);
         let mut content = Content::new();
-        render_list_label(&mut content, &para, &fonts, 72.0, 700.0, 11.0, 612.0);
+        render_list_label(
+            &mut content,
+            &para,
+            &fonts,
+            72.0,
+            700.0,
+            11.0,
+            (612.0, 792.0),
+        );
         let stream = String::from_utf8_lossy(&content.finish()).into_owned();
         assert!(stream.contains("/F2 11 Tf"), "{stream}");
     }
@@ -693,7 +808,7 @@ mod tests {
         };
         let draw = |p: &Paragraph| {
             let mut content = Content::new();
-            render_list_label(&mut content, p, &fonts, 60.0, 700.0, 11.0, 612.0);
+            render_list_label(&mut content, p, &fonts, 60.0, 700.0, 11.0, (612.0, 792.0));
             String::from_utf8_lossy(&content.finish()).into_owned()
         };
         let lit = draw(&para(Some([0, 255, 255])));

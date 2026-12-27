@@ -613,7 +613,7 @@ fn render_notes_downward(
                     para_text_x - para.indent_hanging,
                     baseline_y,
                     layout.font_size,
-                    ctx.page_width.get(),
+                    (ctx.page_width.get(), ctx.page_height.get()),
                 );
             }
 

@@ -217,7 +217,9 @@ fn collect_used_chars(
     // Headers' too: spanish_secondary's header table lists its options with
     // Wingdings boxes.
     for para in all_paras.iter().chain(hf_paras) {
-        if !para.list_label.is_empty() {
+        // A picture bullet draws no glyph: Word's
+        // pupil_digital_leader_role_poster embeds no Symbol.
+        if !para.list_label.is_empty() && para.list_label_picture.is_none() {
             // With the space `encode_label` ends the label with.
             for (key, text) in label_pieces(para) {
                 if let Some(key) = key {
