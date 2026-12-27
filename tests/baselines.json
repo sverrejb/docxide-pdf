@@ -4652,9 +4652,9 @@
     "a11y_text": 1.0
   },
   "cases/fixed-table-unsized-widths": {
-    "jaccard": 0.4638,
-    "ssim": 0.7725,
-    "text_boundary": 0.9375,
+    "jaccard": 0.9601,
+    "ssim": 0.9956,
+    "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 0,
@@ -9778,6 +9778,106 @@
     "a11y_struct": 0.3333,
     "a11y_text": 1.0
   },
+  "cases/table-width-from-cells-fixed": {
+    "jaccard": 0.9408,
+    "ssim": 0.9942,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "cases/table-width-from-cells-merged": {
+    "jaccard": 0.9637,
+    "ssim": 0.9962,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "cases/table-width-from-cells-merged-sized": {
+    "jaccard": 0.9401,
+    "ssim": 0.9948,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "cases/table-width-from-cells-merged-words": {
+    "jaccard": 0.8129,
+    "ssim": 0.9334,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "cases/table-width-from-cells-merged-words-squeezed": {
+    "jaccard": 0.9174,
+    "ssim": 0.967,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.8435,
+    "a11y_text": 0.7315
+  },
+  "cases/table-width-from-cells-nowrap": {
+    "jaccard": 0.9877,
+    "ssim": 0.9935,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "cases/table-width-from-cells-percent": {
+    "jaccard": 0.9831,
+    "ssim": 0.9955,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "cases/table-width-from-cells-percent-over": {
+    "jaccard": 0.9964,
+    "ssim": 0.9986,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "cases/table-width-from-cells-spacing": {
+    "jaccard": 0.2102,
+    "ssim": 0.4961,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "cases/table-width-from-cells-twips": {
+    "jaccard": 0.9922,
+    "ssim": 0.9967,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
   "cases/table-wrap-indent-inline-i5100-r0": {
     "jaccard": 0.9968,
     "ssim": 1.0,
@@ -11500,8 +11600,8 @@
     "a11y_text": 1.0
   },
   "scraped/chinese_costume_design_course": {
-    "jaccard": 0.7688,
-    "ssim": 0.8995,
+    "jaccard": 0.7748,
+    "ssim": 0.9053,
     "text_boundary": 0.8193,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -12507,8 +12607,8 @@
     "a11y_text": 1.0
   },
   "scraped/maine_criminal_history_record": {
-    "jaccard": 0.7868,
-    "ssim": 0.972,
+    "jaccard": 0.7879,
+    "ssim": 0.976,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
@@ -13760,8 +13860,8 @@
     "a11y_text": 0.8763
   },
   "scraped/vietnamese_pspice_solar_module_paper": {
-    "jaccard": 0.6878,
-    "ssim": 0.8846,
+    "jaccard": 0.7327,
+    "ssim": 0.9291,
     "text_boundary": 0.919,
     "ua_fail": 3,
     "a11y_missing": 0,

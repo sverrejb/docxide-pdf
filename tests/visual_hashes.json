@@ -1598,7 +1598,7 @@
     "7302eb3ddbe65bdad099bb7331e76e3f19b2bce17cdf79adbe6e3932e91090ac"
   ],
   "cases/fixed-table-unsized-widths": [
-    "bdc0a0f8e775d0e356973c96fa4ce83649103e330e6e9edf10421c782f0dd390"
+    "a19c27112b35b15d9233999203808f09ffe8978367bfb4e51833fb47799c4cd5"
   ],
   "cases/float-band-over-earlier-lines-moves-anchor": [
     "2d2776e9c221e0963f0e675e5a5c08144b21b48d7445b133c03aaa7acb86d4ad",
@@ -3404,6 +3404,49 @@
   "cases/table-style-valign-merged": [
     "160d3371b267bbfd1b75dfeec6b00aee5f88ab4b70d9999d56f57f1491a71738"
   ],
+  "cases/table-width-from-cells-fixed": [
+    "d27c8a5112f9619515f3043f7b4258f4bdbaa1d09051c9690a7ab19d3e6bce33"
+  ],
+  "cases/table-width-from-cells-merged": [
+    "7020cf2f0b50b6502b0d6311ee34fcd632ffb367504d1655945a62cfc7928692"
+  ],
+  "cases/table-width-from-cells-merged-sized": [
+    "329ace4c8e16bc5b613f78ba1449fa393df5f66ec62b2453b682d2ba0b1a2d73"
+  ],
+  "cases/table-width-from-cells-merged-words": [
+    "694a79604f4ca65551c0b5d1b6c326e286c7a533d838892765ec19d088c42282",
+    "7c9b38d77793fb239ddeddb8869d6e8e0292ee388cd6e2e7daa7bc498a4b53b5"
+  ],
+  "cases/table-width-from-cells-merged-words-squeezed": [
+    "62f154a7eaac44ec8038aeaaa3f387feb82611025aeddf21ea625b438f39ebee",
+    "b042835a94253260b0011d42bdf00e51933a076978735ed8181f5e0dd7a3243b",
+    "354e753d5b7896dc97091a449461fbe62fff433d92feac1b2d8ecc403b72c668",
+    "28a8c0c6e5637589e1f91fd12489b11cdc25d8e4ef92f43586132f69bc937c63",
+    "227f985a4671a171e3f7fd23e655c697ae19cc02f14dbefe370ccc37442ceb50",
+    "48e271408750d9dfadae6f8dcfc833e6ab1829f7429f9cd6cace15201af37039",
+    "ad414850966a59f6a670a01f13b81c5a8bb970067cadc8961ee5d1ba63384351",
+    "12506f2c193e6ab59b8d26621428648d2392e2d876dba54c29a5e388bc024237",
+    "79c406e2106236bc18e1ece7e10c6eba642e7e74b38f3f7c216b790a85050306",
+    "fd1f06ac8740f28dfae1d9bfaba4eeb1a8ce032be40e38523103a5b743b5edbb"
+  ],
+  "cases/table-width-from-cells-nowrap": [
+    "1bc1c3d3b88c24909e101e2f885317e85ca630be5dae72d160bcff4c4a6df711",
+    "82102a47950ef69abd2d8bb69832b84c497cf3c2204765cd7c8632e90ba6e04f"
+  ],
+  "cases/table-width-from-cells-percent": [
+    "49e5d39565704c8b9680cbe7e701c149ecfe6a48e657b60f178d75dbf6d80b87",
+    "138e87ed8580758e65c6f50fb96f33742730247fe48ddfeff0068cc5ab3639be"
+  ],
+  "cases/table-width-from-cells-percent-over": [
+    "5ec36de50212c9671b5ade075a84ec9c048ef1f6bafce8edfac83ddf633f0f40",
+    "4570c42d9779879753039d8d861dd81c554cb3d3d57309332b640f9667f7493b"
+  ],
+  "cases/table-width-from-cells-spacing": [
+    "e403d992d0bad19e4e8ad5f950cbc32dda50056710f7459f1499547441f967a7"
+  ],
+  "cases/table-width-from-cells-twips": [
+    "a1beffe27b6b997fdb022d14be31b68cdfdb7c738fa0a15252e4a902d77bd066"
+  ],
   "cases/table-wrap-indent-inline-i5100-r0": [
     "cdede7ab9dc4d7a2ab69d1428e73a13c5ab1c45867c13d38fc0e646fc14825f4"
   ],
@@ -4391,8 +4434,8 @@
     "4a401c3e1136ba0e31e7ee5574f6fb643e17575d6523b456a898302b6f21e3c0"
   ],
   "scraped/chinese_costume_design_course": [
-    "3b03b613f32a72b44b64ec8b7003312292eccec9e3d1ed3281e088781764a158",
-    "c32ba8c0eb484e70856d5d7552f72967b3f41fa84f6947d9bdc43cd249780877"
+    "073dd327749777beac5fbad15910736783a08183230c421a871a8c4352b7f712",
+    "d3fb03a3a89e7bf9e8673743d2522cf5e60fd8593b9586d4012c6ba111d4547c"
   ],
   "scraped/chinese_student_union_nomination_form": [
     "aa34de139ea22478e5006103c548613f9d7d3d6891d7e2e8cd6b5534b23f5857",
@@ -5389,7 +5432,7 @@
   ],
   "scraped/maine_criminal_history_record": [
     "a0e2378a7dafbc47ecbc7ffbb8f2c3c77b8cad2f2baa682258523e9bb666318a",
-    "d3650611ee8b39213a6a42637f000f45d327a7024adaf381ede4ca64c5e4b7f4",
+    "2351888b6a8c3a85922cdc2db12525cafa129cf82aaa9eba2aa854e756771d96",
     "9246be1924038ba51d3d3b2b9c2aaed60590b8228478952990690d2849d0850d",
     "ebd2c8ee009d3e485fc697a376de918a568916388d83351d38968d416d4a59c7"
   ],
@@ -5489,7 +5532,7 @@
     "09cf396d16bbceb73ce7d1c748cb80494b155b6c29d5a0eb859e4ed895b422ce",
     "85c01f905329dd5cbda9e0dbe107a816d80ffe91a29089d267e3ab728cb6379e",
     "d66eafac20b5dd668b2c2ec0d2a6cc05a883f5ec7125e2d02099e122d54a76b4",
-    "8d8ad324264a7f96a35c104d207e39cfb5c3effd42db3c380184e044da4eb5d9",
+    "9cea419d00a573f19b8c0d8da380656b71aae51fc6d1bf14d1b9ad4d4aae85b0",
     "8d93216c9a2697a5f0130c0f1984af4e5c8c8f4928b1d4009f9ab95aad35e6fd",
     "b8470780d1fb5b0e7f851478768b5ca1c71e2940302c6436013c002c3f27c2c8"
   ],
@@ -6586,10 +6629,10 @@
   ],
   "scraped/vietnamese_pspice_solar_module_paper": [
     "200652295837b53fef2d1c29f69f6b74ce13b2782e27d6c61b934ca8f31563c4",
-    "0540f848e831f49b8edd94706cddbc23344bda6a52a732c35f2e0d0aa35aa1b8",
-    "043f0776597cbc741d26a6f400d88c42b2d63397d41505ec490216f862e540d0",
+    "880744082860699d9f1438bef3f7435fdbe0b8f5a82bf130a61f86938874e2e6",
+    "198e8b79f79c6df699d6bfd99383815500dde02b9ab0cd2b3a3f7400044ef670",
     "a25d20c0e88a378578086ce9bde4bd3236e40b7f41c0884a744f6c4e2f09016f",
-    "3296ca693ef2855f188c136ee6753a9bbf119ecedab9c8a51b3e5c325d744ff8"
+    "5fed63b86b15f17b9839e55d68d22015cd16b33b5a5bf60da27acf5d7f991738"
   ],
   "scraped/vietnamese_surveying_mapping_norms": [
     "05562a4a39ec8c35d0ff9a5f2ead826c53c435103b12d02da103ed6c8fcf26c3",
