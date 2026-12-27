@@ -205,6 +205,10 @@ pub(super) struct PageBuilder {
     /// The other wrapping floats of the paragraph that set `float_zone`,
     /// next in line once the cursor passes it.
     pub(super) more_float_zones: Vec<FloatZone>,
+    /// The wrap zones of the margin- and page-anchored frames laid out so
+    /// far, each with the sheet it is on (`OpenFrame::close`). A section's
+    /// trial layout fills it for `place_page_frames`.
+    pub(super) page_frames: Vec<(usize, FloatZone)>,
     /// The last floating table's horizontal extent, kept after its zone is
     /// consumed or lost to a page break.
     pub(super) float_table_extent: Option<FloatTableExtent>,
@@ -368,6 +372,36 @@ impl PageBuilder {
         }
     }
 
+    /// Word places a page's margin- and page-anchored frames before it lays
+    /// out the page's lines, so what comes before a frame's anchor keeps clear
+    /// of its box too (Word online, compat 15). A line wraps on both sides:
+    /// hidden-ptab-frames-compat15 p2 sets "H1 body line" left of an empty
+    /// frame anchored by the next paragraph and "above an empty frame" right
+    /// of it, at 408.2. A table keeps its width and goes on below the box:
+    /// empty-margin-frame-long-prefix's split row starts 24.02pt below the
+    /// margin on page 2, under the two 12pt marks of the frame after it.
+    /// ponytail: a table going on at the page top steps below the frames that
+    /// reach it there; one further down the page is not looked for.
+    pub(super) fn place_page_frames(&mut self) {
+        let sheet = self.sheet();
+        let zones: Vec<FloatZone> = (self.page_frames.iter())
+            .filter(|(s, _)| *s == sheet)
+            .map(|(_, zone)| zone.clone())
+            .collect();
+        if let Some((left, right)) = self.table_extent {
+            while let Some(bottom) = (zones.iter())
+                .filter(|z| left < z.wrap_right() && right > z.wrap_left())
+                .filter(|z| self.slot_top <= z.top_y && self.slot_top > z.bottom_y)
+                .map(|z| z.bottom_y)
+                .reduce(f32::min)
+            {
+                self.slot_top = bottom;
+            }
+        }
+        self.set_float_zones(zones);
+        self.retire_passed_float_zones();
+    }
+
     /// A paragraph moved below a band or a floating table: its floating
     /// paragraph-relative drawings still hang from where it stood, while inline
     /// ones go with its line.
@@ -406,6 +440,7 @@ impl PageBuilder {
             page_hf_section: 0,
             float_zone: None,
             more_float_zones: Vec::new(),
+            page_frames: Vec::new(),
             float_table_extent: None,
             frame_bands: Vec::new(),
             bands_prescanned: None,
@@ -1050,6 +1085,7 @@ impl PageBuilder {
         if let Some((left, right)) = self.table_extent {
             self.slot_top = self.below_header_floats(sp, ctx, left, right);
         }
+        self.place_page_frames();
         self.column_top_y = self.slot_top;
         self.page_top_y = self.slot_top;
         *effective_margin_bottom =

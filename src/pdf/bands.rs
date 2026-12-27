@@ -949,9 +949,19 @@ impl<'a> OpenFrame<'a> {
         });
         // Empty frames draw nothing but keep their marks' lines as their box:
         // text wraps on both sides of it (empty-frame-control, Word online).
+        // The mark that ends the section adds no line, nor does a hidden one
+        // (Word online: empty-margin-frame-15-one-empty's two marks, the
+        // second the section's, hold a full-width table 12pt down, the three
+        // of -two-empty 24pt, the hidden ones of -hidden-marks not at all).
         let empty_h: f32 = frame_blocks(props, blocks)
             .filter_map(|b| match b {
-                Block::Paragraph(p) if is_empty_wrapping_frame(p) => Some(para_line_h(p, ctx)),
+                Block::Paragraph(p)
+                    if is_empty_wrapping_frame(p)
+                        && !p.is_section_break
+                        && !p.paragraph_mark_vanish =>
+                {
+                    Some(para_line_h(p, ctx))
+                }
                 _ => None,
             })
             .sum();
@@ -1056,10 +1066,8 @@ impl<'a> OpenFrame<'a> {
         };
         let top = sp.page_height - self.top;
         let bottom_y = top - wrap_height - self.props.v_space;
-        // A frame the flow has already passed (one anchored at the margin top
-        // by a paragraph lower down) leaves nothing to wrap around.
-        if !self.props.text_below && !full_width && state.pb.slot_top > bottom_y {
-            state.pb.float_zone.get_or_insert(FloatZone {
+        if !self.props.text_below && !full_width {
+            let zone = FloatZone {
                 top_y: top + self.props.v_space,
                 bottom_y,
                 obj_left: self.geometry.0,
@@ -1070,7 +1078,17 @@ impl<'a> OpenFrame<'a> {
                 wrap_text: WrapText::BothSides,
                 para_relative: false,
                 from_table: false,
-            });
+            };
+            // Placed against the margin or page, its box holds from the top of
+            // its page (`place_page_frames`); one without width has none.
+            if self.props.v_relative_from != VRelativeFrom::Paragraph && self.geometry.1 > 0.0 {
+                state.pb.page_frames.push((state.pb.sheet(), zone.clone()));
+            }
+            // A frame the flow has already passed (one anchored at the margin top
+            // by a paragraph lower down) leaves nothing to wrap around.
+            if state.pb.slot_top > bottom_y {
+                state.pb.float_zone.get_or_insert(zone);
+            }
         }
     }
 }
@@ -1299,153 +1317,6 @@ pub(super) fn frame_content_height(
     height + prev_space_after
 }
 
-/// Modern Word keeps a margin-anchored empty frame's box even though its
-/// paragraphs consume no body flow. A full-width inline table cannot wrap
-/// beside that box, nor can body text above the anchor (Word probes:
-/// empty-margin-frame-visible-body-before-frame). Only boxes whose anchor
-/// fits this page are collected; frames after forced breaks are left alone.
-pub(super) fn empty_frame_table_bands(
-    blocks: &[Block],
-    sp: &SectionProperties,
-    ctx: &RenderContext,
-    body_top: f32,
-    available_h: f32,
-    sheet: usize,
-) -> Vec<(f32, f32)> {
-    if ctx.compat_mode < 15 {
-        return Vec::new();
-    }
-    let mut bands = Vec::new();
-    let mut i = 0;
-    while i < blocks.len() {
-        let Block::Paragraph(p) = &blocks[i] else {
-            i += 1;
-            continue;
-        };
-        if p.is_section_break {
-            break;
-        }
-        let Some(fp) = p
-            .frame_props
-            .as_ref()
-            .filter(|_| is_empty_wrapping_frame(p))
-        else {
-            if p.runs.iter().any(|r| {
-                r.inline_image.is_some()
-                    || r.field_code.is_some()
-                    || r.checkbox.is_some()
-                    || r.footnote_id.is_some()
-                    || r.endnote_id.is_some()
-            }) || p.image.is_some()
-                || p.inline_chart.is_some()
-                || !p.smartart.is_empty()
-                || !p.floating_images.is_empty()
-                || !p.textboxes.is_empty()
-                || !p.connectors.is_empty()
-                || p.page_break_before
-                || p.page_break_after
-                || p.page_break_at.is_some()
-                || p.column_break_before
-                || p.column_break_after
-            {
-                break;
-            }
-            i += 1;
-            continue;
-        };
-        if fp.v_relative_from != VRelativeFrom::Margin
-            || !matches!(&fp.v_position, VerticalPosition::Offset(y) if *y == 0.0)
-            || fp.width <= 0.0
-            || p.paragraph_mark_vanish
-        {
-            i += 1;
-            continue;
-        }
-        let start = i;
-        let mut height = 0.0;
-        let mut prev_after: f32 = 0.0;
-        while let Some(Block::Paragraph(q)) = blocks.get(i) {
-            if q.is_section_break
-                || q.paragraph_mark_vanish
-                || !is_empty_wrapping_frame(q)
-                || q.frame_props.as_ref() != Some(fp)
-            {
-                break;
-            }
-            height += prev_after.max(q.space_before)
-                + plain_line_h(q, ctx) * line_count(q, ctx, fp.width).max(1) as f32;
-            prev_after = q.space_after;
-            i += 1;
-        }
-        let top = sp.margin_top - fp.v_space;
-        let bottom = sp.margin_top + height + prev_after + fp.v_space;
-        let x = resolve_h_position(
-            fp.h_relative_from,
-            &fp.h_position,
-            fp.width.into(),
-            sp,
-            sp.margin_left,
-            sp.text_width(),
-            sp.text_width(),
-            sheet,
-        );
-        if bottom <= body_top
-            || x + fp.width + fp.h_space <= sp.margin_left
-            || x - fp.h_space >= sp.page_width - sp.margin_right
-        {
-            continue;
-        }
-        // Conservatively count floating extents too. Never reserve a box on
-        // this page if its introductory anchor could already be on the next.
-        let mut prefix_h = height + prev_after;
-        let fits = blocks[..start].iter().all(|b| {
-            match b {
-                Block::Table(t) => {
-                    if t.all_paragraphs().any(|q| {
-                        q.page_break_before
-                            || q.page_break_after
-                            || q.page_break_at.is_some()
-                            || q.runs
-                                .iter()
-                                .any(|r| r.footnote_id.is_some() || r.endnote_id.is_some())
-                    }) {
-                        return false;
-                    }
-                    let widths = table_columns::auto_fit_columns(
-                        t,
-                        ctx.fonts,
-                        None,
-                        Some(sp.text_width()),
-                        t.autofit_overhang(ctx.compat_mode),
-                    );
-                    prefix_h += table_layout::compute_row_layouts(t, &widths, ctx, None)
-                        .iter()
-                        .map(|r| r.height)
-                        .sum::<f32>();
-                    if let Some(pos) = &t.position {
-                        prefix_h += pos.v_offset_pt.max(0.0)
-                            + pos.top_from_text.max(0.0)
-                            + pos.bottom_from_text.max(0.0);
-                    }
-                }
-                Block::Paragraph(q) => {
-                    if !is_empty_wrapping_frame(q) {
-                        prefix_h += q.space_before.max(0.0)
-                            + q.space_after.max(0.0)
-                            + plain_line_h(q, ctx)
-                                * line_count(q, ctx, sp.text_width()).max(1) as f32;
-                    }
-                }
-            }
-            prefix_h <= available_h
-        }) && prefix_h <= available_h;
-        if fits {
-            bands.push((top, bottom));
-        }
-    }
-    bands
-}
-
 /// Empty auto-height wrapping frames have no body-flow content. Ordinary
 /// empty paragraphs and explicit breaks retain their paragraph-mark lines.
 /// Inside a lifted frame the mark keeps its line too: Word spaces
@@ -1488,6 +1359,88 @@ pub(super) fn is_empty_wrapping_frame(para: &Paragraph) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Lays out a letter page with 1in margins and returns each bookmarked
+    /// paragraph's page and its top and bottom in points from the page top.
+    fn laid_out(body: &str, compat: u32) -> HashMap<String, (usize, f32, f32)> {
+        let w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        let document = format!(
+            r#"<w:document xmlns:w="{w}"><w:body>{body}<w:sectPr><w:type w:val="continuous"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>"#
+        );
+        let settings = format!(
+            r#"<w:settings xmlns:w="{w}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="{compat}"/></w:compat></w:settings>"#
+        );
+        let mut doc = crate::docx::parse_parts(&[
+            ("word/document.xml", document.as_str()),
+            ("word/settings.xml", settings.as_str()),
+        ]);
+        render_pass(
+            &mut doc,
+            None,
+            &[],
+            None,
+            &crate::ConvertOptions::default(),
+            None,
+        )
+        .unwrap();
+        bookmarks::take_bookmark_positions()
+            .into_iter()
+            .map(|b| (b.name, (b.page, 792.0 - b.top, 792.0 - b.bottom)))
+            .collect()
+    }
+
+    // Exact 20pt lines keep the heights off the fonts.
+    const EXACT_20: &str =
+        r#"<w:spacing w:before="0" w:after="0" w:line="400" w:lineRule="exact"/>"#;
+
+    fn para(name: &str, text: &str) -> String {
+        format!(
+            r#"<w:p><w:pPr>{EXACT_20}</w:pPr><w:bookmarkStart w:id="0" w:name="{name}"/><w:bookmarkEnd w:id="0"/><w:r><w:t>{text}</w:t></w:r></w:p>"#
+        )
+    }
+
+    /// An empty frame paragraph with no vAnchor: at the margin top from compat 15.
+    fn empty_frame(x: u32, width: u32, section_end: &str) -> String {
+        format!(
+            r#"<w:p><w:pPr><w:framePr w:w="{width}" w:wrap="auto" w:hAnchor="text" w:x="{x}"/>{EXACT_20}{section_end}</w:pPr></w:p>"#
+        )
+    }
+
+    #[test]
+    fn a_line_above_a_margin_frames_anchor_wraps_around_its_box() {
+        // The frame leaves strips of 50pt and 68pt: the text, one line of the
+        // 468pt column, takes a second line once its first is beside the box.
+        let text = "aaa bbb ccc ddd eee fff ggg hhh iii jjj kkk lll";
+        let body = para("above", text) + &empty_frame(1000, 7000, "") + &para("below", "x");
+        let modern = laid_out(&body, 15);
+        assert_eq!(modern["above"], (0, 72.0, 112.0));
+        assert_eq!(modern["below"], (0, 112.0, 132.0));
+        // Before compat 15 the frame sits at its own paragraph, below the line.
+        assert_eq!(laid_out(&body, 14)["above"], (0, 72.0, 92.0));
+    }
+
+    #[test]
+    fn a_margin_frame_holds_a_split_table_row_down_on_its_anchors_page() {
+        // 40 lines of 20pt in one row: 32 fill page 1's 648pt, 8 go on. The
+        // frame after the table is anchored on page 2, where its two marks
+        // (the third ends the section and adds no line) take 40pt.
+        let lines: String = (1..=40).map(|i| para(&format!("r{i}"), "x")).collect();
+        let table = format!(
+            r#"<w:tbl><w:tblPr><w:tblW w:w="9360" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9360"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="9360" w:type="dxa"/></w:tcPr>{lines}</w:tc></w:tr></w:tbl>"#
+        );
+        let section_end = r#"<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>"#;
+        let frame = empty_frame(1701, 4659, "");
+        let body = format!(
+            "{table}{frame}{frame}{}{}",
+            empty_frame(1701, 4659, section_end),
+            para("after", "x")
+        );
+        let at = laid_out(&body, 15);
+        assert_eq!(at["r1"], (0, 72.0, 92.0));
+        assert_eq!(at["r32"], (0, 692.0, 712.0));
+        assert_eq!(at["r33"], (1, 112.0, 132.0));
+        assert_eq!(at["after"], (1, 272.0, 292.0));
+    }
 
     #[test]
     fn space_only_wrapping_frame_is_empty_but_content_controls_keep_flow() {

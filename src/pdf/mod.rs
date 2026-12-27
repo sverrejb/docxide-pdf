@@ -63,12 +63,12 @@ use crate::fonts::font_key;
 use assembly::{HeadingEntry, assemble_pdf_pages};
 use bands::{
     Band, FlowFrame, OpenFrame, add_bands, auto_frame_width, block_para, column_geometry,
-    empty_frame_table_bands, first_line_reach, first_word_width, floating_table_band, flow_frame,
-    follows_floating_table, frame_beside_text, frame_content_height, has_bands, hf_page_bands,
-    inter_gap, is_empty_wrapping_frame, lays_out_nothing, leading_para, lifted_frame,
-    open_section_first_page, page_anchored, paragraph_line_count, place_first_line,
-    place_moved_first_line, prescan_new_page, prescan_page_bands, step_below_bands,
-    step_below_existing_bands, step_lines_below_bands, take_page_break_before,
+    first_line_reach, first_word_width, floating_table_band, flow_frame, follows_floating_table,
+    frame_beside_text, frame_content_height, has_bands, hf_page_bands, inter_gap,
+    is_empty_wrapping_frame, lays_out_nothing, leading_para, lifted_frame, open_section_first_page,
+    page_anchored, paragraph_line_count, place_first_line, place_moved_first_line,
+    prescan_new_page, prescan_page_bands, step_below_bands, step_below_existing_bands,
+    step_lines_below_bands, take_page_break_before,
 };
 use color::{fill_rgb, stroke_border, stroke_segment};
 use fonts::collect_and_register_fonts;
@@ -1410,19 +1410,6 @@ fn render_pass(
                 })
             })
             .flatten();
-        let empty_frame_anchor_page = state.pb.page_count();
-        let empty_frame_bands = if col_count == 1 {
-            empty_frame_table_bands(
-                &section.blocks,
-                sp,
-                &ctx,
-                sp.page_height - state.pb.slot_top,
-                state.pb.slot_top - sp.margin_bottom,
-                state.pb.sheet(),
-            )
-        } else {
-            Vec::new()
-        };
 
         let layout_blocks = |state: &mut LayoutState| {
             let mut frame: Option<OpenFrame> = None;
@@ -1522,23 +1509,6 @@ fn render_pass(
                     {
                         state.pb.slot_top = zone.bottom_y;
                         state.pb.float_zone = None;
-                    }
-                }
-
-                if frame.is_none()
-                    && !empty_frame_bands.is_empty()
-                    && state.pb.page_count() == empty_frame_anchor_page
-                    && matches!(block, Block::Table(t) if t.position.is_none()
-                        && t.col_widths.iter().sum::<f32>() >= text_width - 0.05)
-                {
-                    let top = sp.page_height - state.pb.slot_top;
-                    let bottom = empty_frame_bands
-                        .iter()
-                        .filter(|(start, end)| top >= *start && top < *end)
-                        .map(|(_, end)| *end)
-                        .fold(top, f32::max);
-                    if bottom > top {
-                        state.pb.slot_top = sp.page_height - bottom;
                     }
                 }
 
@@ -2079,6 +2049,27 @@ fn render_pass(
             state.pb.note_flow = None;
             None
         } else {
+            // A frame placed against the margin or page is in place before
+            // its page's lines (`place_page_frames`), and which page that is
+            // shows only once what precedes its anchor is laid out (a table
+            // row splitting across pages): a trial layout finds it.
+            // ponytail: the frames in place may move an anchor to another
+            // page than the trial's; lay out again from that page if it shows.
+            if ctx.compat_mode >= 15
+                && col_count == 1
+                && section.blocks.iter().any(|b| {
+                    lifted_frame(b).is_some_and(|fp| {
+                        fp.v_relative_from != VRelativeFrom::Paragraph && !fp.text_below
+                    })
+                })
+            {
+                let mut trial = state.trial(state.effective_margin_bottom);
+                // The open page's header bands hold in the trial too.
+                trial.pb.frame_bands = state.pb.frame_bands.clone();
+                layout_blocks(&mut trial);
+                state.pb.page_frames = trial.pb.page_frames;
+                state.pb.place_page_frames();
+            }
             layout_blocks(&mut state);
             None
         };
