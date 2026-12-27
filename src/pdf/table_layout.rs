@@ -108,10 +108,9 @@ pub(super) struct CellParagraphLayout {
     /// Extra left indent from wrapSquare/Tight floating images in this paragraph.
     /// Text lines are laid out narrower and rendered further right to avoid the image.
     pub(super) float_indent_left: f32,
-    /// The first `beside_lines` lines start `beside_indent` further right,
-    /// level with a left floating nested table.
-    pub(super) beside_indent: f32,
-    pub(super) beside_lines: usize,
+    /// How much further right each of the first lines starts, level with left
+    /// floating nested tables (`beside_float_indents`).
+    pub(super) beside_indents: Vec<f32>,
     /// `w:keepLines`: the paragraph never splits over a row break.
     pub(super) keep_lines: bool,
     /// Word 2013+ layout (compatibilityMode 15): a row break keeps two lines
@@ -186,6 +185,69 @@ impl CellParagraphLayout {
 // right strip; the transition is unchanged for 8–12 pt marks and no borders.
 const MIN_NESTED_FLOAT_STRIP: f32 = 18.75;
 
+/// A left floating nested table as the cell content after it meets it, from
+/// the cell's content top and text edge.
+struct CellFloat {
+    top: f32,
+    /// Below its last row's bottom border band.
+    bottom: f32,
+    /// The room right of it, its wrap distance taken off.
+    strip: f32,
+    /// Where text beside it starts.
+    text_indent: f32,
+}
+
+/// Where a box `height` tall that needs `room` beside a float lands when it
+/// would start at `y`: below every float it reaches into that leaves less.
+/// Word judges each line against each float: case142's first table leaves
+/// 18.75pt and its second, moved 11.55pt right, 15.55pt, so the mark that
+/// ends above the second table stays beside the first and the two after it
+/// go below the second (the row ends 23.0pt, two 10pt lines, under the
+/// table's bottom rule; in case139, 20.65pt beside the second, it ends at
+/// the rule).
+fn below_floats(floats: &[CellFloat], mut y: f32, height: f32, room: f32) -> f32 {
+    // Touching boxes computed along two paths differ in the last bits.
+    const TOUCH: f32 = 0.01;
+    while let Some(f) = floats
+        .iter()
+        .find(|f| f.strip < room && f.top < y + height - TOUCH && f.bottom > y + TOUCH)
+    {
+        y = f.bottom;
+    }
+    y
+}
+
+/// How much further right each line of a paragraph starting at `top` begins
+/// while floats with a usable strip reach into it; empty when none does.
+/// nested-floats-spaced-text-short-spacers: "Public" starts 242.4pt in, level
+/// with the first table, "visible" does not fit the 35.65pt beside the
+/// second and the text goes on below it at the cell's edge.
+// ponytail: a later line reaching into a float with no usable strip keeps
+// its place; only a paragraph's first line is moved below such a float.
+fn beside_float_indents(floats: &[CellFloat], top: f32, pitch: f32) -> Vec<f32> {
+    const TOUCH: f32 = 0.01;
+    let mut indents = Vec::new();
+    let mut y = top;
+    while floats.iter().any(|f| f.bottom > y + TOUCH) {
+        indents.push(
+            floats
+                .iter()
+                .filter(|f| {
+                    f.strip >= MIN_NESTED_FLOAT_STRIP
+                        && f.top < y + pitch - TOUCH
+                        && f.bottom > y + TOUCH
+                })
+                .map(|f| f.text_indent)
+                .fold(0.0, f32::max),
+        );
+        y += pitch.max(1.0);
+    }
+    while indents.last() == Some(&0.0) {
+        indents.pop();
+    }
+    indents
+}
+
 pub(super) enum CellContentItem {
     Paragraph(CellParagraphLayout),
     /// A table inside the cell, laid out (and drawn) at `col_widths`. A row
@@ -250,176 +312,9 @@ pub(super) struct HfSubstitution<'a> {
     pub(super) page_num_format: Option<&'a str>,
 }
 
-/// A one-row, text-anchored table floated at the cell's left margin with room
-/// for text beside it: its vertical extent below its anchor.
-fn registration_table_extent(table: &Table, cell_text_w: f32, ctx: &RenderContext) -> Option<f32> {
-    let pos = table.position.as_ref()?;
-    if table.rows.len() != 1
-        || pos.v_anchor != "text"
-        || pos.h_anchor != "margin"
-        || table.table_indent != 0.0
-        || table.alignment != crate::model::TableAlignment::Left
-    {
-        return None;
-    }
-    // A small offset from the margin keeps it a registration table
-    // (nested-floats-spaced-text-nonzero-x's 1pt tblpX); the offset eats
-    // into the strip beside it.
-    let HorizontalPosition::Offset(x) = pos.h_position else {
-        return None;
-    };
-    if x < 0.0 {
-        return None;
-    }
-    let mut widths = auto_fit_columns(
-        table,
-        ctx.fonts,
-        Some(cell_text_w),
-        None,
-        table.outer_bands_inside(),
-    );
-    apply_nested_pct_width(table, &mut widths, cell_text_w);
-    let strip = cell_text_w - x - table.float_reach(&widths, ctx.compat_mode) - pos.left_from_text;
-    if strip < MIN_NESTED_FLOAT_STRIP {
-        return None;
-    }
-    let height = compute_row_layouts(table, &widths, ctx, None)
-        .iter()
-        .map(|r| r.height)
-        .sum::<f32>();
-    Some(height + pos.v_offset_pt.max(0.0) + pos.top_from_text + pos.bottom_from_text)
-}
-
-/// A paragraph whose height is only its lines and spacing.
-fn plain_spacer(p: &crate::model::Paragraph) -> bool {
-    !(p.frame_props.is_some()
-        || p.paragraph_mark_vanish
-        || p.image.is_some()
-        || p.inline_chart.is_some()
-        || !p.smartart.is_empty()
-        || !p.floating_images.is_empty()
-        || !p.textboxes.is_empty()
-        || !p.connectors.is_empty()
-        || p.contextual_spacing
-        || p.space_before_auto
-        || p.space_after_auto
-        || p.runs.iter().any(|r| {
-            r.is_tab
-                || r.is_line_break
-                || r.inline_image.is_some()
-                || r.field_code.is_some()
-                || r.math.is_some()
-                || r.vanish
-                || r.footnote_id.is_some()
-                || r.endnote_id.is_some()
-        }))
-}
-
 pub(super) fn spacer_line_h(p: &crate::model::Paragraph, ctx: &RenderContext) -> f32 {
     let (fs, lhr, _) = super::layout::tallest_run_metrics(&p.runs, ctx.fonts);
     resolve_line_h(p.line_spacing.unwrap_or(ctx.doc_line_spacing), fs, lhr)
-}
-
-// Interleaved empty anchors contribute flow height; their floating tables do
-// not, provided that the accumulated spacer lines clear every table's extent.
-fn interleaved_spacers_clear_nested_registration(
-    cell: &crate::model::TableCell,
-    block_idx: usize,
-    cell_text_w: f32,
-    ctx: &RenderContext,
-    hf_sub: Option<&HfSubstitution>,
-) -> bool {
-    if hf_sub.is_some() || cell.text_direction != TextDirection::LrTb {
-        return false;
-    }
-    let mut flow = 0.0f32;
-    let mut occupied = 0.0f32;
-    let mut prev_after = 0.0f32;
-    let mut tables = 0;
-    for (index, block) in cell.content.iter().enumerate() {
-        match block {
-            Block::Table(table) => {
-                tables += 1;
-                if tables > 2 || (tables == 2 && flow <= 0.0) {
-                    return false;
-                }
-                let Some(extent) = registration_table_extent(table, cell_text_w, ctx) else {
-                    return false;
-                };
-                occupied = occupied.max(flow + prev_after + extent);
-            }
-            Block::Paragraph(p) => {
-                if !plain_spacer(p) {
-                    return false;
-                }
-                flow += prev_after.max(p.space_before);
-                if p.runs.iter().any(|r| !r.text.trim().is_empty()) {
-                    return tables == 2 && block_idx < index && flow >= occupied;
-                }
-                flow += spacer_line_h(p, ctx);
-                prev_after = p.space_after;
-            }
-        }
-    }
-    false
-}
-
-// Leading margin-anchored registration tables may precede visible cell text
-// without contributing to flow height when measured empty paragraphs already
-// clear their entire extent. Keep the old narrow path for all other layouts.
-fn spacers_clear_nested_registration(
-    cell: &crate::model::TableCell,
-    block_idx: usize,
-    cell_text_w: f32,
-    ctx: &RenderContext,
-    hf_sub: Option<&HfSubstitution>,
-) -> bool {
-    if hf_sub.is_some() || cell.text_direction != TextDirection::LrTb {
-        return false;
-    }
-    let tables: Vec<&Table> = cell
-        .content
-        .iter()
-        .map_while(|b| match b {
-            Block::Table(t) => Some(t),
-            Block::Paragraph(_) => None,
-        })
-        .collect();
-    if tables.is_empty() || tables.len() > 2 || block_idx >= tables.len() {
-        return false;
-    }
-    let mut occupied = 0.0f32;
-    for table in &tables {
-        let Some(extent) = registration_table_extent(table, cell_text_w, ctx) else {
-            return false;
-        };
-        occupied += extent;
-    }
-    let mut empty_space = 0.0f32;
-    let mut prev_after = 0.0f32;
-    let mut visible_seen = false;
-    for block in &cell.content[tables.len()..] {
-        let Block::Paragraph(p) = block else {
-            return false;
-        };
-        if !plain_spacer(p) {
-            return false;
-        }
-        if visible_seen {
-            continue;
-        }
-        empty_space += prev_after.max(p.space_before);
-        if p.runs.iter().any(|r| !r.text.trim().is_empty()) {
-            if empty_space < occupied {
-                return false;
-            }
-            visible_seen = true;
-        } else {
-            empty_space += spacer_line_h(p, ctx);
-            prev_after = p.space_after;
-        }
-    }
-    visible_seen
 }
 
 /// The single-line width of a paragraph of plain visible text with its
@@ -631,11 +526,7 @@ pub(super) fn compute_row_layouts(
                     };
                     let mut total_h: f32 = ecm.top + ecm.bottom;
                     let mut floating_extent: f32 = 0.0;
-                    let mut left_float_bottom: f32 = 0.0;
-                    let mut left_float_top: f32 = 0.0;
-                    let mut left_float_indent: f32 = 0.0;
-                    let mut first_positive_float = false;
-                    let mut left_float_right_gap: f32 = f32::INFINITY;
+                    let mut floats: Vec<CellFloat> = Vec::new();
                     let mut max_rotated_line_w: f32 = 0.0;
                     let mut items: Vec<CellContentItem> = Vec::new();
                     let mut prev_space_after = 0.0f32;
@@ -691,13 +582,17 @@ pub(super) fn compute_row_layouts(
                                 } else {
                                     para.content_height
                                 };
-                                let nested_float_clearance = if left_float_right_gap < MIN_NESTED_FLOAT_STRIP
-                                    && para.runs.iter().all(|r| r.text.trim().is_empty() && !r.is_tab && !r.is_line_break)
-                                {
-                                    let (fs,lhr,_) = super::layout::tallest_run_metrics(&para.runs,ctx.fonts);
-                                    let pitch=resolve_line_h(para.line_spacing.unwrap_or(ctx.doc_line_spacing),fs,lhr);
-                                    if !first_positive_float || total_h + pitch > left_float_top { (left_float_bottom-total_h).max(0.0) } else { 0.0 }
-                                } else { 0.0 };
+                                // A paragraph starts below the floats its first line
+                                // would reach into without a strip to stand in.
+                                let nested_float_clearance = if floats.is_empty() {
+                                    0.0
+                                } else {
+                                    let (fs, lhr, _) = super::layout::tallest_run_metrics(&para.runs, ctx.fonts);
+                                    let pitch = resolve_line_h(para.line_spacing.unwrap_or(ctx.doc_line_spacing), fs, lhr);
+                                    let top = total_h + prev_space_after.max(para.space_before);
+                                    let cleared = below_floats(&floats, top, pitch, MIN_NESTED_FLOAT_STRIP);
+                                    if cleared > top { cleared - total_h } else { 0.0 }
+                                };
                                 let substituted;
                                 let runs = if let Some(sub) = hf_sub {
                                     substituted = substitute_hf_runs(&para.runs, sub);
@@ -940,24 +835,14 @@ pub(super) fn compute_row_layouts(
                                 // Lines level with a left floating nested table
                                 // keep clear of it, the rest run full width, as
                                 // beside a wrapping picture.
-                                let beside_float = total_h < left_float_bottom
-                                    && total_h + line_h > left_float_top
-                                    && left_float_right_gap >= MIN_NESTED_FLOAT_STRIP;
-                                let mut beside_indent = if beside_float {
-                                    (left_float_indent - float_indent_left).max(0.0)
-                                } else {
-                                    0.0
-                                };
-                                let mut beside_lines = if beside_indent > 0.0 {
-                                    ((left_float_bottom - total_h) / line_h.max(1.0)).ceil().max(1.0) as usize
-                                } else {
-                                    0
-                                };
+                                let mut beside_indents: Vec<f32> = beside_float_indents(&floats, total_h, line_h)
+                                    .into_iter()
+                                    .map(|indent| (indent - float_indent_left).max(0.0))
+                                    .collect();
                                 // ponytail: tabbed lines take no per-line widths, so
                                 // a tabbed paragraph stays indented throughout.
-                                let float_indent_left = if beside_lines > 0 && runs.iter().any(|r| r.is_tab) {
-                                    beside_lines = 0;
-                                    float_indent_left + std::mem::take(&mut beside_indent)
+                                let float_indent_left = if !beside_indents.is_empty() && runs.iter().any(|r| r.is_tab) {
+                                    float_indent_left + std::mem::take(&mut beside_indents)[0]
                                 } else {
                                     float_indent_left
                                 };
@@ -1013,7 +898,10 @@ pub(super) fn compute_row_layouts(
                                             ctx.cjk(false, para),
                                         )
                                     } else {
-                                        let beside_widths = vec![(para_text_w - beside_indent).max(1.0); beside_lines];
+                                        let beside_widths: Vec<f32> = beside_indents
+                                            .iter()
+                                            .map(|indent| (para_text_w - indent).max(1.0))
+                                            .collect();
                                         build_paragraph_lines(
                                             runs,
                                             ctx.fonts,
@@ -1022,7 +910,7 @@ pub(super) fn compute_row_layouts(
                                             &inline_images,
                                             &inline_effects,
                                             None,
-                                            (beside_lines > 0).then_some(beside_widths.as_slice()),
+                                            (!beside_widths.is_empty()).then_some(beside_widths.as_slice()),
                                             None,
                                             ctx.cjk(para.auto_space_de || para.auto_space_dn, para),
                                         )
@@ -1267,8 +1155,7 @@ pub(super) fn compute_row_layouts(
                                     text_hanging: hanging,
                                     label_shift: super::list_label::label_shift(para, ctx.fonts),
                                     float_indent_left,
-                                    beside_indent,
-                                    beside_lines,
+                                    beside_indents,
                                     // Word 2010 layout splits a keepLines cell paragraph too.
                                     keep_lines: para.keep_lines && ctx.compat_mode >= 15,
                                     // Without widow control (and nothing keeping the row
@@ -1335,7 +1222,7 @@ pub(super) fn compute_row_layouts(
                                 // anchor below the table before the next float's
                                 // own offset is applied (not just to the table edge).
                                 if nested_table.position.as_ref().is_some_and(|p| p.v_anchor == "text")
-                                    && left_float_right_gap < MIN_NESTED_FLOAT_STRIP
+                                    && let Some(above) = floats.last().filter(|f| f.strip < MIN_NESTED_FLOAT_STRIP)
                                     // Modern expanded anchors are not relocated (Word 15).
                                     && !(ctx.compat_mode >= 15
                                         && cell.content.get(block_idx.saturating_sub(2))
@@ -1350,7 +1237,7 @@ pub(super) fn compute_row_layouts(
                                         .is_some_and(|b| matches!(b, Block::Paragraph(p) if is_text_empty(&p.runs)))
                                     && anchor.image_name.is_none() && anchor.floating_images.is_empty()
                                 {
-                                    negative_anchor_shift = (left_float_bottom + anchor.line_h - total_h).max(0.0);
+                                    negative_anchor_shift = (above.bottom + anchor.line_h - total_h).max(0.0);
                                 }
                                 // The widths the nested table is drawn at, so a split's
                                 // line cursors index the lines it draws.
@@ -1366,11 +1253,31 @@ pub(super) fn compute_row_layouts(
                                     compute_row_layouts(nested_table, &nested_cw, ctx, hf_sub);
                                 let nested_h = nested_layouts.iter().map(|rl| rl.height).sum::<f32>();
                                 let plain_side_text = plain_text_fits_nested_strip(cell, block_idx, nested_table, &nested_cw, cell_text_w, ctx);
+                                let float_x = match nested_table.position.as_ref().map(|pos| pos.h_position) {
+                                    Some(HorizontalPosition::Offset(x)) => x,
+                                    _ => 0.0,
+                                };
                                 // The room a float leaves on its right.
-                                let gap_beside = nested_table.position.as_ref().map_or(0.0, |pos| {
-                                    let float_x = match pos.h_position { HorizontalPosition::Offset(x) => x, _ => 0.0 };
+                                let gap_beside = nested_table.position.as_ref().map_or(0.0, |_| {
                                     cell_text_w - float_x - nested_table.float_reach(&nested_cw, ctx.compat_mode)
                                 });
+                                let auto_left_float = nested_table.position.as_ref().is_some_and(|p|
+                                    matches!(p.h_position, crate::model::HorizontalPosition::Offset(v) if (p.h_anchor == "margin" && v + nested_cw.iter().sum::<f32>() > 0.0)
+                                        || (p.h_anchor == "column" && plain_side_text && v == 0.0)))
+                                    && nested_table.alignment == crate::model::TableAlignment::Left
+                                    && nested_table.table_indent == 0.0;
+                                // A one-row table floated at the cell's left margin
+                                // with a usable strip beside it floats whatever follows
+                                // and however the cell is aligned: the marks and text
+                                // after it wrap beside it line by line
+                                // (nested-floats-spaced-text-short-spacers: text right
+                                // after the tables starts beside the first;
+                                // -bottom-cell lays out like the top-aligned -long-two).
+                                let wraps_beside = auto_left_float
+                                    && !is_rotated
+                                    && float_x >= 0.0
+                                    && nested_table.position.as_ref().is_some_and(|p| p.h_anchor == "margin")
+                                    && gap_beside >= MIN_NESTED_FLOAT_STRIP;
                                 let blank = |p: &crate::model::Paragraph| {
                                     p.runs.iter().all(|r| r.text.trim().is_empty()
                                         && !r.is_tab && !r.is_line_break && r.inline_image.is_none() && r.field_code.is_none())
@@ -1381,7 +1288,7 @@ pub(super) fn compute_row_layouts(
                                 // text: the text flows beside it (advocacy's picture
                                 // tables with their stories to the right).
                                 let mut floating_offset = nested_table.position.as_ref()
-                                    .filter(|pos| pos.v_anchor == "text" && (nested_table.rows.len() == 1 || plain_side_text) && (top_aligned || pos.v_offset_pt < 0.0 || (block_idx == 0 && pos.v_offset_pt > 0.0)))
+                                    .filter(|pos| pos.v_anchor == "text" && (nested_table.rows.len() == 1 || plain_side_text) && (top_aligned || wraps_beside || pos.v_offset_pt < 0.0 || (block_idx == 0 && pos.v_offset_pt > 0.0)))
                                     .filter(|pos| {
                                         let at_left_edge = matches!(pos.h_position, HorizontalPosition::Offset(v) if v == 0.0);
                                         let next_is_blank = matches!(
@@ -1397,8 +1304,7 @@ pub(super) fn compute_row_layouts(
                                             ),
                                         }) || plain_side_text
                                             || text_above_floats
-                                            || (top_aligned && (spacers_clear_nested_registration(cell, block_idx, cell_text_w, ctx, hf_sub)
-                                                || interleaved_spacers_clear_nested_registration(cell, block_idx, cell_text_w, ctx, hf_sub)))
+                                            || wraps_beside
                                     })
                                     // Word keeps a table at the cell's top when its first
                                     // text anchor has a negative vertical offset.
@@ -1406,16 +1312,14 @@ pub(super) fn compute_row_layouts(
                                     .map(|offset| offset + negative_anchor_shift);
                                 let space_before = prev_space_after;
                                 let mut floating_x_offset = None;
-                                let auto_left_float = nested_table.position.as_ref().is_some_and(|p|
-                                    matches!(p.h_position, crate::model::HorizontalPosition::Offset(v) if (p.h_anchor == "margin" && v + nested_cw.iter().sum::<f32>() > 0.0)
-                                        || (p.h_anchor == "column" && plain_side_text && v == 0.0)))
-                                    && nested_table.alignment == crate::model::TableAlignment::Left
-                                    && nested_table.table_indent == 0.0;
                                 if auto_left_float && let Some(offset) = floating_offset {
                                     let top = total_h + space_before + offset;
-                                    if left_float_bottom > top {
-                                        floating_offset = Some(offset + left_float_bottom - top);
-                                        floating_x_offset = Some(nested_table.position.as_ref().unwrap().left_from_text);
+                                    if let Some(above) = floats.last().filter(|f| f.bottom > top) {
+                                        floating_offset = Some(offset + above.bottom - top);
+                                        // It lands its leftFromText right of the margin, half
+                                        // a point with none (case140's "On" at 91.0 for 90.5;
+                                        // case139's 9pt at 99.5).
+                                        floating_x_offset = Some(nested_table.position.as_ref().unwrap().left_from_text.max(0.5));
                                     }
                                 }
                                 // An inline table straight after a left float that
@@ -1423,29 +1327,47 @@ pub(super) fn compute_row_layouts(
                                 // top (nested-float-no-spacer-inline).
                                 if nested_table.position.is_none()
                                     && matches!(items.last(), Some(CellContentItem::NestedTable { floating_offset: Some(_), .. }))
-                                    && left_float_bottom > total_h
-                                    && nested_cw.iter().sum::<f32>() <= left_float_right_gap
+                                    && let Some(float) = floats.last()
+                                    && float.bottom > total_h
+                                    && nested_cw.iter().sum::<f32>() <= float.strip
                                 {
-                                    floating_offset = Some(left_float_top - total_h - space_before);
-                                    floating_x_offset = Some(cell_text_w - left_float_right_gap);
+                                    floating_offset = Some(float.top - total_h - space_before);
+                                    // Where text beside the float would start: Word's
+                                    // "Reference" is 120.8pt right of "Registration" in
+                                    // its 120pt borderless table.
+                                    floating_x_offset = Some(float.text_indent);
                                 }
+                                // Any other table in the flow starts below the floats it
+                                // would reach into (nested-floats-spaced-text-inline-
+                                // reference: the second table straight under the first).
+                                let space_before = if floating_offset.is_none() {
+                                    let top = total_h + space_before;
+                                    space_before + below_floats(&floats, top, nested_h, nested_cw.iter().sum()) - top
+                                } else {
+                                    space_before
+                                };
                                 // An inline nested table's outer border bands sit inside
                                 // the cell's flow, as a top-level table's do: Word starts
                                 // autofit-cell-widths-nested's inner top band where the
                                 // host's ends, and the host's bottom band below its own.
-                                let (top_band, bottom_band) = if floating_offset.is_none() {
-                                    outer_half_bands(nested_table)
-                                } else {
-                                    (0.0, 0.0)
-                                };
+                                // A float ends below its bottom band too: what goes under
+                                // case141's first table (0.5pt bottom borders) and the row
+                                // under its second are each 0.25pt lower in Word than the
+                                // last row's edge. Its top band is unmeasured.
+                                let (top_band, bottom_band) = outer_half_bands(nested_table);
+                                let top_band = if floating_offset.is_none() { top_band } else { 0.0 };
                                 if let Some(offset) = floating_offset {
-                                    floating_extent = floating_extent.max(total_h + space_before + offset + nested_h);
+                                    let top = total_h + space_before + offset;
+                                    let bottom = top + nested_h + bottom_band;
+                                    floating_extent = floating_extent.max(bottom);
                                     if auto_left_float {
-                                        left_float_bottom = total_h + space_before + offset + nested_h;
-                                        left_float_top = total_h + space_before + offset;
-                                        left_float_indent = if plain_side_text { nested_table.float_text_indent(&nested_cw) } else { 0.0 };
-                                        first_positive_float = block_idx == 0 && nested_table.position.as_ref().is_some_and(|p| p.v_offset_pt >= 0.0);
-                                        left_float_right_gap = gap_beside;
+                                        let shift = floating_x_offset.unwrap_or(0.0);
+                                        floats.push(CellFloat {
+                                            top,
+                                            bottom,
+                                            strip: gap_beside - shift,
+                                            text_indent: float_x + shift + nested_table.float_text_indent(&nested_cw),
+                                        });
                                     }
                                 } else {
                                     total_h += space_before + top_band + nested_h + bottom_band;
@@ -1462,7 +1384,7 @@ pub(super) fn compute_row_layouts(
                                 // A lone end-of-cell mark directly anchoring a
                                 // wide float does not add a line below that float.
                                 final_float_mark_hidden = block_idx + 2 == block_count
-                                    && auto_left_float && left_float_right_gap < MIN_NESTED_FLOAT_STRIP
+                                    && auto_left_float && floats.last().is_some_and(|f| f.strip < MIN_NESTED_FLOAT_STRIP)
                                     && floating_offset.is_some_and(|offset| offset >= 0.0)
                                     && matches!(cell.content.get(block_idx+1),Some(Block::Paragraph(p)) if is_text_empty(&p.runs));
                                 prev_was_nested_table = mark_after_nested_hidden(block_idx, floating_offset, final_float_mark_hidden, negative_anchor_shift);
@@ -1624,6 +1546,70 @@ mod tests {
             length(TextDirection::TbRl, VMerge::None, Some(70.2)),
             10000.0
         );
+    }
+
+    fn float(top: f32, bottom: f32, strip: f32, text_indent: f32) -> CellFloat {
+        CellFloat {
+            top,
+            bottom,
+            strip,
+            text_indent,
+        }
+    }
+
+    #[test]
+    fn a_mark_goes_below_the_float_it_reaches_without_a_strip() {
+        let mark = |floats: &[CellFloat], y, pitch| {
+            below_floats(floats, y, pitch, MIN_NESTED_FLOAT_STRIP)
+        };
+        // case142, from the cell's top: 240.75pt and 232.4pt tables 11.55pt
+        // from text in 271.05pt, the second set under the first and 11.55pt
+        // right.
+        let floats = [
+            float(20.0, 48.1, 18.75, 253.05),
+            float(48.1, 89.99, 15.55, 256.25),
+        ];
+        assert_eq!(mark(&floats, 21.65, 11.5), 21.65);
+        assert_eq!(mark(&floats, 33.15, 11.5), 33.15);
+        let below = mark(&floats, 44.65, 11.5);
+        assert_eq!(below, 89.99);
+        // Word's row is 113.02pt: that mark and the last one under the table.
+        assert!((below + 2.0 * 11.5 - 113.02).abs() < 0.05);
+        // case139: 9pt from text leaves 20.65pt beside the second table, and
+        // Word's row ends at its bottom rule.
+        let floats = [
+            float(20.0, 48.1, 21.3, 250.5),
+            float(48.1, 89.99, 20.65, 251.15),
+        ];
+        assert_eq!(mark(&floats, 44.65, 11.5), 44.65);
+        // case145: 11.75pt leaves 18.55pt, and the first table's 8pt anchor
+        // mark goes under it.
+        assert_eq!(mark(&[float(20.0, 48.1, 18.55, 253.25)], 21.65, 9.2), 48.1);
+        // nested-floats-spaced-text-inline-reference: a 232.5pt inline table
+        // has no room in the 45.4pt beside the float before it.
+        let first = [float(0.0, 16.1, 45.4, 242.25)];
+        assert_eq!(below_floats(&first, 0.0, 16.1, 232.5), 16.1);
+    }
+
+    #[test]
+    fn lines_level_with_floats_start_beside_them() {
+        // nested-floats-spaced-text-short-spacers and -bottom-cell: two
+        // 232.5pt tables 9pt from text in 286.9pt, the second 9pt right.
+        let floats = [
+            float(0.0, 16.1, 45.4, 242.25),
+            float(16.1, 32.2, 36.4, 251.25),
+        ];
+        assert_eq!(beside_float_indents(&floats, 0.0, 16.1), [242.25, 251.25]);
+        assert!(beside_float_indents(&floats, 32.2, 16.1).is_empty());
+        // The twelve 11pt marks of -bottom-cell stay beside the tables.
+        for line in 0..3 {
+            let y = line as f32 * 12.65;
+            assert_eq!(below_floats(&floats, y, 12.65, MIN_NESTED_FLOAT_STRIP), y);
+        }
+        // nested-side-text-sp42-w4681-y600: a line above the float keeps the
+        // cell's edge.
+        let low = [float(30.0, 115.05, 233.15, 243.8)];
+        assert_eq!(beside_float_indents(&low, 0.0, 16.1)[..2], [0.0, 243.8]);
     }
 
     #[test]

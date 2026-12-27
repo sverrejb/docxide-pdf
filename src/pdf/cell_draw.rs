@@ -564,23 +564,17 @@ pub(super) fn render_simple_textbox(
 }
 
 /// Per-line (x, width) for a cell paragraph whose first lines run beside a
-/// left floating nested table (`CellParagraphLayout::beside_lines`).
+/// left floating nested table (`CellParagraphLayout::beside_indents`).
 pub(super) fn beside_float_geometry(
     para: &CellParagraphLayout,
     text_x: f32,
     text_w: f32,
 ) -> Option<Vec<(f32, f32)>> {
-    (para.beside_lines > 0).then(|| {
+    (!para.beside_indents.is_empty()).then(|| {
         (0..para.lines.len())
             .map(|i| {
-                if i < para.beside_lines {
-                    (
-                        text_x + para.beside_indent,
-                        (text_w - para.beside_indent).max(1.0),
-                    )
-                } else {
-                    (text_x, text_w)
-                }
+                let indent = para.beside_indents.get(i).copied().unwrap_or(0.0);
+                (text_x + indent, (text_w - indent).max(1.0))
             })
             .collect()
     })
@@ -594,11 +588,7 @@ pub(super) fn cell_label_alignment_offset(para: &CellParagraphLayout, inner_w: f
         - para.indent_left
         - para.indent_right
         - para.float_indent_left
-        - if para.beside_lines > 0 {
-            para.beside_indent
-        } else {
-            0.0
-        };
+        - para.beside_indents.first().copied().unwrap_or(0.0);
     let first_width = para.lines.first().map_or(0.0, |line| line.total_width);
     super::helpers::text_align_offset(para.alignment, text_w + para.text_hanging, first_width)
 }
@@ -665,8 +655,7 @@ mod tests {
             lines: (0..3)
                 .map(|_| super::super::layout::TextLine::default())
                 .collect(),
-            beside_indent: 90.0,
-            beside_lines: 2,
+            beside_indents: vec![90.0, 90.0],
             ..Default::default()
         };
         assert_eq!(

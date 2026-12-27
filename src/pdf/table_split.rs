@@ -285,6 +285,7 @@ pub(super) fn partial_cell_height(
             space_before,
             floating_offset: Some(offset),
             floating_x_offset,
+            bottom_band,
             ..
         } = item
         {
@@ -295,8 +296,9 @@ pub(super) fn partial_cell_height(
                 continues_whole(&c, start),
                 &mut reanchor_shift,
             );
-            floating_extent =
-                floating_extent.max(h + anchor_gap + rows.iter().map(|r| r.height).sum::<f32>());
+            floating_extent = floating_extent.max(
+                h + anchor_gap + rows.iter().map(|r| r.height).sum::<f32>() + bottom_band,
+            );
         }
         let sb = chunk_space_before(item, c.item, start);
         h += sb + item_chunk_height(item, &c, start, room - h - sb);
