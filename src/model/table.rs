@@ -239,6 +239,11 @@ pub struct Table {
     /// `w:tblW w:type="pct"`: table width as a fraction of the available
     /// content width (5000ths in the XML; 1.0 = full width).
     pub width_pct: Option<f32>,
+    /// `w:tblW w:type="dxa"`: the table's width.
+    pub width_pts: Option<f32>,
+    /// The table's own `w:tblCellSpacing`, already part of `cell_margins` in
+    /// its rows.
+    pub cell_spacing: f32,
     /// True when the required `w:tblGrid` was missing and col_widths were
     /// synthesized from row cell widths.
     pub grid_inferred: bool,
@@ -437,6 +442,10 @@ pub struct TableCell {
     /// `w:tcW w:type="pct"`: the preferred width as a fraction of the table
     /// width (`width` then holds the raw 5000ths, read as twips).
     pub width_pct: Option<f32>,
+    /// `tcW` absent, auto or 0.
+    pub no_width: bool,
+    /// `w:noWrap`: AutoFit keeps the cell as wide as its text or its `tcW`.
+    pub no_wrap: bool,
     pub content: Vec<Block>,
     pub borders: CellBorders,
     pub shading: Option<[u8; 3]>,

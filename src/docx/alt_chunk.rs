@@ -720,6 +720,8 @@ fn convert_table(
             cells.push(TableCell {
                 width: w_pt,
                 width_pct: None,
+                no_width: false,
+                no_wrap: false,
                 content: cell_paras.into_iter().map(Block::Paragraph).collect(),
                 borders,
                 shading: None,
@@ -769,6 +771,8 @@ fn convert_table(
         fixed_layout: false,
         auto_width: true,
         width_pct: None,
+        width_pts: None,
+        cell_spacing: 0.0,
         grid_inferred: false,
         cells_unsized: false,
         cells_twip_sized: false,

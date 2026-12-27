@@ -67,9 +67,10 @@ Commands: `python3 tools/line_diff.py <ref> <gen>`, `python3 tools/pdf_lines.py
 ### 2.2 Remaining focus fixtures (§4)
 
 1. **maine (4.6 → 39.4): nested layout tables with `tblCellSpacing`.**
-   - **Done (2026-10-13), width:** a real grid now shrinks to its pct share
-     (≤ 100%), but never grows to it, never above 100%, and never when the
-     share has no room for a nested table or inline picture. The 42-document
+   - **Done (2026-10-13), width:** a real grid shrinks to its pct share, but
+     never when the share has no room for a nested table or inline picture.
+     Superseded 2026-12-27 (#206): a stated `tblW` is filled from the cells'
+     widths and content, up and down, over 100% too (`preferred_columns`). The 42-document
      pct-vs-grid corpus subset was re-exported with Word's **online** preset
      (`subsets/pct_grid_online/`): 43.64 → 44.05 with the rule alone, no
      document down more than 0.6. Evidence for each exception: a 93% table

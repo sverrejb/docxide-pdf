@@ -240,6 +240,12 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
         })
         .filter(|p| *p > 0.0);
 
+    let width_pts = tbl_pr
+        .and_then(|pr| wml(pr, "tblW"))
+        .filter(|n| n.attribute((WML_NS, "type")) == Some("dxa"))
+        .and_then(|n| twips_attr(n, "w"))
+        .filter(|w| *w > 0.0);
+
     let tbl_style = tbl_pr
         .and_then(|pr| wml_attr(pr, "tblStyle"))
         .and_then(|id| ctx.styles.table_styles.get(id));
@@ -424,12 +430,13 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
         .flatten()
         .map(|tc| wml(*tc, "tcPr").and_then(|pr| wml(pr, "tcW")))
         .collect();
-    let cells_unsized = cell_widths.iter().all(|w| {
+    let unsized_cell = |w: Option<roxmltree::Node>| {
         w.is_none_or(|w| {
             matches!(w.attribute((WML_NS, "type")), Some("auto" | "nil"))
                 || twips_attr(w, "w").is_none_or(|v| v == 0.0)
         })
-    });
+    };
+    let cells_unsized = cell_widths.iter().all(|w| unsized_cell(*w));
     let cells_twip_sized = cell_widths.iter().all(|w| {
         w.is_some_and(|w| {
             matches!(
@@ -460,23 +467,6 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
                 col_widths = row_widths;
             }
         }
-    }
-
-    // A fixed layout whose cells name no width is as wide as `tblW` says, the
-    // grid giving only the proportions (issue #206 probes, Word online: 8504
-    // twips over grids of 7919 and 12000, 10000 past the page's text area).
-    // Percentages: `table_columns::apply_pct_width`.
-    let grid_w: f32 = col_widths.iter().sum();
-    if fixed_layout
-        && cells_unsized
-        && grid_w > 0.0
-        && let Some(w) = tbl_pr
-            .and_then(|pr| wml(pr, "tblW"))
-            .filter(|n| n.attribute((WML_NS, "type")) == Some("dxa"))
-            .and_then(|n| twips_attr(n, "w"))
-            .filter(|w| *w > 0.0)
-    {
-        col_widths.iter_mut().for_each(|c| *c *= w / grid_w);
     }
 
     let num_rows = tbl_rows.len();
@@ -1003,6 +993,8 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
             cells.push(TableCell {
                 width: cell_width,
                 width_pct: cell_width_pct,
+                no_width: unsized_cell(tc_w),
+                no_wrap: tc_pr.and_then(|pr| wml_bool(pr, "noWrap")).unwrap_or(false),
                 content: cell_blocks,
                 borders,
                 shading,
@@ -1057,6 +1049,8 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
         fixed_layout,
         auto_width,
         width_pct,
+        width_pts,
+        cell_spacing: table_spacing,
         grid_inferred,
         cells_unsized,
         cells_twip_sized,

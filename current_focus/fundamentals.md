@@ -44,8 +44,8 @@ Fitted on one or two documents, or never probed, ranked by expected gain:
    −0.14 em (`pdf/layout.rs vert_y_offset`), highlight box −0.2 to +1.15 em,
    0.65 super/sub size fallback. OS/2 carries superscript offsets.
 5. **Table autofit** `natural × 0.9` for nested tables
-   (`pdf/table_layout.rs`), and `apply_pct_width` keeping grid proportions
-   where Word re-splits by content (150:425 came out 200:350).
+   (`pdf/table_layout.rs`), and `apply_nested_pct_width` keeping grid
+   proportions where Word re-splits by content (150:425 came out 200:350).
 
 Structural, no probe needed:
 

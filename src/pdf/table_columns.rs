@@ -1,12 +1,16 @@
 //! Table column widths: fixed and percentage layouts and Word's AutoFit.
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 use crate::fonts::{FontEntry, font_key_buf};
 
 use crate::model::{Block, CellMargins, Table, TableCell, TextDirection};
 
 use super::layout::word_width_for_run;
+
+/// How far a saved grid may be from the table's width and still fill it.
+const GRID_FITS: f32 = 0.5;
 
 pub(super) fn cell_span_width(col_widths: &[f32], grid_col: usize, span: usize) -> f32 {
     // Clamp the start too: malformed tables (missing tblGrid, gridSpan
@@ -17,10 +21,13 @@ pub(super) fn cell_span_width(col_widths: &[f32], grid_col: usize, span: usize) 
         .sum()
 }
 
-/// The width a `w:tblW type="pct"` table is scaled to (`apply_pct_width`'s
-/// target); `None` for a table without a percentage width.
-fn pct_target(table: &Table, available_w: f32, compat_mode: u32) -> Option<f32> {
-    let pct = table.width_pct?;
+/// The width `w:tblW` gives the table, in percent or twips; `None` for an
+/// auto-width one. Neither is capped at the text column (Word online,
+/// table-width-from-cells: 120% and 11000 twips in a 425pt column).
+fn width_target(table: &Table, available_w: f32, compat_mode: u32) -> Option<f32> {
+    let Some(pct) = table.width_pct else {
+        return table.width_pts;
+    };
     // Word 2013+ keeps the outer border bands inside that width
     // (text-box-table-widths' 100% and 60% tables, italian_project_proposal).
     let basis = if compat_mode >= 15 {
@@ -28,15 +35,14 @@ fn pct_target(table: &Table, available_w: f32, compat_mode: u32) -> Option<f32> 
     } else {
         available_w + table.first_cell_left_margin() + table.last_cell_right_margin()
     };
-    // Word caps a table's width at the text column width.
-    Some(basis * pct.min(1.0))
+    Some(basis * pct)
 }
 
 /// A `tblLayout fixed` table's columns: from the cells' preferred widths in a
 /// percentage or auto-width table whose cells all name one, else the saved grid.
 pub(super) fn fixed_columns(table: &Table, available_w: f32, compat_mode: u32) -> Vec<f32> {
     if (table.width_pct.is_some() || table.auto_width) && !table.cells_unsized {
-        fixed_layout_columns(table, pct_target(table, available_w, compat_mode))
+        fixed_layout_columns(table, width_target(table, available_w, compat_mode))
     } else {
         table.col_widths.clone()
     }
@@ -71,6 +77,7 @@ fn fixed_layout_columns(table: &Table, table_w: Option<f32>) -> Vec<f32> {
             }
             match cell.width_pct {
                 Some(p) => pct[col] = Some(pct[col].map_or(p, |q| q.max(p))),
+                None if cell.no_width => {}
                 None => dxa[col] = dxa[col].max(cell.width),
             }
         }
@@ -88,14 +95,13 @@ fn fixed_layout_columns(table: &Table, table_w: Option<f32>) -> Vec<f32> {
             })
             .collect();
     };
-    // ponytail: a column only spanned cells cover keeps the saved grid; how
-    // Word splits a spanned preference over its columns is unprobed. A table
-    // over 100% keeps it too, as in `apply_pct_width` (a 105% table in the
-    // fixtures fills its 478pt grid, wider than the 454pt column).
-    if table.width_pct.is_some_and(|p| p > 1.0)
-        || (0..used).any(|i| pct[i].is_none() && dxa[i] <= 0.0)
-    {
-        return table.col_widths.clone();
+    // A column whose cells name no width goes by the grid's (Word online,
+    // table-width-from-cells: one 3000-twip cell beside three 2084-twip grid
+    // columns).
+    for i in 0..used {
+        if pct[i].is_none() && dxa[i] <= 0.0 {
+            dxa[i] = table.col_widths[i];
+        }
     }
     let mut widths = vec![0.0f32; n];
     for starved in 0..=used {
@@ -103,16 +109,30 @@ fn fixed_layout_columns(table: &Table, table_w: Option<f32>) -> Vec<f32> {
         let base = w - MIN_COL * starved as f32;
         let pct_sum: f32 = (0..live).filter_map(|i| pct[i]).sum();
         let dxa_cols: Vec<usize> = (0..live).filter(|&i| pct[i].is_none()).collect();
-        if live == 0 || pct_sum * base + dxa_cols.len() as f32 * MIN_COL <= base + 0.01 {
+        if live == 0
+            || pct_sum == 0.0
+            || pct_sum * base + dxa_cols.len() as f32 * MIN_COL <= base + 0.01
+        {
             for i in 0..live {
                 if let Some(p) = pct[i] {
                     widths[i] = p * base;
                 }
             }
             let remaining = base - pct_sum * base;
-            let dxa_pref: f32 = dxa_cols.iter().map(|&i| dxa[i].max(MIN_COL)).sum();
-            for &i in &dxa_cols {
-                widths[i] = remaining * dxa[i].max(MIN_COL) / dxa_pref;
+            // Too wide together, they give up room above their padding; too
+            // narrow, they grow in proportion (Word online,
+            // table-width-from-cells: 1000/2084/2084 twips in 212.6pt are
+            // 42.0/85.3/85.3pt).
+            let mut shared: Vec<f32> = dxa_cols.iter().map(|&i| dxa[i]).collect();
+            let dxa_pref: f32 = shared.iter().sum();
+            if dxa_pref > remaining {
+                let padding = table.cell_margins.left + table.cell_margins.right;
+                squeeze_to_width(&mut shared, &vec![padding; dxa_cols.len()], remaining);
+            } else {
+                shared.iter_mut().for_each(|w| *w *= remaining / dxa_pref);
+            }
+            for (&i, w) in dxa_cols.iter().zip(shared) {
+                widths[i] = w;
             }
             for width in &mut widths[live..used] {
                 *width = MIN_COL;
@@ -123,86 +143,282 @@ fn fixed_layout_columns(table: &Table, table_w: Option<f32>) -> Vec<f32> {
     widths
 }
 
-/// Scale column widths so the table occupies its `w:tblW type="pct"` share
-/// of the available content width. tcW pct values are mis-read as twips at
-/// parse time, but their proportions survive — only the total needs fixing.
-/// A real tblGrid only shrinks, to a share of at most 100% (Word probes: 100%
-/// and 80% tables over 575pt and 540pt grids; maine's 544.5pt grids wrap at
-/// its 540pt column). Word keeps the saved grid when the share would widen it
-/// (polish_ministry; not a fixed layout without cell widths), is over 100%, or
-/// has no room for a nested table or picture.
-/// Before compat 15 the share is of the column plus the edge cells' left and
-/// right margins, the margins the table hangs out by (Word probe: 100% tables
-/// 550.7pt wide in a 540pt column with 5.4pt margins; cell spacing included).
-// ponytail: keeps the grid's proportions; Word's autofit re-splits columns
-// by content (a 150:425 grid came out 200:350).
-pub(super) fn apply_pct_width(
+/// The columns of a top-level table whose `w:tblW` names a width, in percent
+/// or twips: its cells' widths and its content fill that width, whatever the
+/// saved grid says (`preferred_columns`). `widths` are the columns found
+/// without it.
+/// Before compat 15 a percentage is of the column plus the edge cells' left
+/// and right margins, the margins the table hangs out by (Word probe: 100%
+/// tables 550.7pt wide in a 540pt column with 5.4pt margins; cell spacing
+/// included).
+pub(super) fn apply_table_width(
     table: &Table,
     fonts: &HashMap<String, FontEntry>,
     widths: &mut [f32],
     available_w: f32,
     compat_mode: u32,
 ) {
-    let (Some(pct), Some(target)) = (table.width_pct, pct_target(table, available_w, compat_mode))
-    else {
+    let Some(target) = width_target(table, available_w, compat_mode) else {
         return;
     };
-    let total: f32 = widths.iter().sum();
-    if total <= 0.0 || target <= 0.0 {
+    if widths.is_empty() || target <= 0.0 {
         return;
     }
-    // A fixed layout whose cells name no width has only the grid's proportions
-    // to go by, and takes its share whether that widens or narrows it (issue
-    // #206: a 100% table over a 396pt grid fills its 425pt column; Word online:
-    // a 120% one is 510pt over grids of 396pt and 600pt). `docx::tables` does
-    // the same for a width in twips.
-    if table.fixed_layout && table.cells_unsized {
-        let share = target * pct.max(1.0) / total;
-        widths.iter_mut().for_each(|w| *w *= share);
-        return;
-    }
-    // Columns sized from their content alone are squeezed into the share
-    // itself, not into the text width and then scaled:
-    // autofit-pct-unsized-overflow's second column rule is 612 pixels from
-    // the first in Word, where 153.06pt puts it squeezed at its 469pt; the
-    // scaled 153.16pt is a pixel on.
-    // ponytail: measured a second time, `auto_fit_columns` not knowing the
-    // compatibility mode the share depends on.
-    if let Some(fitted) = content_columns(table, fonts, &autofit_min_widths(table, fonts), target)
-        && fitted.len() == widths.len()
-    {
-        widths.copy_from_slice(&fitted);
-        if fitted.iter().sum::<f32>() >= target - 0.01 {
-            return;
-        }
-    }
-    let total: f32 = widths.iter().sum();
-    let scale = target / total;
-    let keeps_grid = || {
-        pct > 1.0
-            || scale > 1.0
-            || widths
-                .iter()
-                .zip(hard_content_widths(table, true))
-                .any(|(w, m)| w * scale < m - 0.5)
-    };
-    if grid_counts(table) && keeps_grid() {
-        // Keeping the grid means the saved one, not columns content-fitted
-        // below it: a 100% CV table over a 450pt grid fills its 451pt column
-        // in Word (white cell shading over grey table shading), where ours
-        // shrank to its 355pt of text.
-        let grid: f32 = table.col_widths.iter().sum();
-        if pct <= 1.0
-            && grid > total
-            && grid <= target + 0.5
-            && widths.len() == table.col_widths.len()
-        {
+    // A grid that already fills the width is Word's own result, which our
+    // text measurement would only drift from.
+    // ponytail: Word sizes these from the cells again too.
+    let grid: f32 = table.col_widths.iter().sum();
+    let grid_fits = !table.grid_inferred && (grid - target).abs() <= GRID_FITS;
+    let by_content = table.cells_unsized && table.width_pct.is_some();
+    if table.fixed_layout {
+        if grid_fits {
             widths.copy_from_slice(&table.col_widths);
+        } else {
+            widths.copy_from_slice(&fixed_layout_columns(table, Some(target)));
         }
         return;
     }
-    for w in widths {
-        *w *= scale;
+    if grid_fits && !by_content {
+        return;
+    }
+    if let Some(fitted) = preferred_columns(table, fonts, target) {
+        widths.copy_from_slice(&fitted);
+        return;
+    }
+    // The saved grid, shrunk into the width unless that would clip a nested
+    // table or picture (maine_criminal_history_record's 544.5pt grids in a
+    // 540pt column).
+    let scale = target / widths.iter().sum::<f32>();
+    let hard = hard_content_widths(table, true);
+    if scale < 1.0 && widths.iter().zip(hard).all(|(w, m)| w * scale >= m - 0.5) {
+        widths.iter_mut().for_each(|w| *w *= scale);
+    }
+}
+
+/// An AutoFit table's columns in a given width, from Word online's
+/// table-width-from-cells probes: a column is as wide as its widest `tcW`
+/// (percentages are of `target`), at least its longest word, or its content on
+/// one line where no cell names a width. Too wide together, they are squeezed;
+/// too narrow, the columns without a width share what is left in proportion to
+/// their content, else all of them in proportion to their widths.
+/// Percentages stop at 100% from the first column on (60/40/30% are 60, 40
+/// and 0), and what a column lacks to its longest word the others give up in
+/// equal parts.
+/// `None` when only merged cells cover a column and none settles its width.
+fn preferred_columns(
+    table: &Table,
+    fonts: &HashMap<String, FontEntry>,
+    target: f32,
+) -> Option<Vec<f32>> {
+    let n = table.col_widths.len();
+    let mut twips: Vec<Option<f32>> = vec![None; n];
+    let mut pct = twips.clone();
+    let mut merged_twips = Vec::new();
+    let mut merged_pct = Vec::new();
+    let mut own_cell = vec![table.cells_unsized; n];
+    for row in &table.rows {
+        for (col, span, cell) in row.grid_cells().filter(|&(c, _, _)| c < n) {
+            let (columns, merged, w) = match cell.width_pct {
+                Some(p) => (&mut pct, &mut merged_pct, p),
+                None => (&mut twips, &mut merged_twips, cell.width),
+            };
+            own_cell[col] |= span == 1;
+            if cell.no_width {
+                continue;
+            }
+            if span == 1 {
+                columns[col] = Some(columns[col].unwrap_or(0.0).max(w));
+            } else {
+                merged.push((col..(col + span).min(n), w));
+            }
+        }
+    }
+    for (columns, merged) in [(&mut pct, &merged_pct), (&mut twips, &merged_twips)] {
+        settle_merged_widths(columns, merged);
+        let known = merged
+            .iter()
+            .filter(|(cols, _)| columns[cols.clone()].iter().all(Option::is_some))
+            .cloned()
+            .collect::<Vec<_>>();
+        widen_to_merged(columns, &known, table.bidi_visual);
+    }
+    if (0..n).any(|i| !own_cell[i] && pct[i].is_none() && twips[i].is_none()) {
+        return None;
+    }
+    let mut left = 1.0f32;
+    for p in pct.iter_mut().flatten() {
+        *p = p.min(left);
+        left -= *p;
+    }
+    let (minw, maxw) = content_bounds(
+        table,
+        fonts,
+        &table.cell_margins,
+        &autofit_min_widths(table, fonts),
+    );
+    // Cell spacing is set aside first: Word shares out what is left of the
+    // width by content and puts the gaps back (probes with 0.75, 5 and 10pt).
+    // Percentages are of what is left too (maine_criminal_history_record's
+    // 34/66% rows).
+    let gaps = column_gaps(table);
+    let target = target - gaps.iter().sum::<f32>();
+    let less_gaps = |w: Vec<f32>| -> Vec<f32> { w.iter().zip(&gaps).map(|(w, g)| w - g).collect() };
+    let (mut minw, mut widths) = (less_gaps(minw), less_gaps(maxw));
+    // A column holds at least its indents, the first line's too, and a nested
+    // table, and the table its columns' least widths
+    // (karelia_rural_property_management_rules: 200 + 180 + 567 twips of
+    // indents make a table of 840 twips 946 wide).
+    let one_line = |cell: &TableCell| {
+        let margins = cell.cell_margins.as_ref().unwrap_or(&table.cell_margins);
+        let paragraphs = cell.all_paragraphs().into_iter();
+        let lines = paragraphs.map(|p| single_line_width(p, fonts));
+        margins.left + margins.right + lines.fold(0.0, f32::max)
+    };
+    let least_of = |cell: &TableCell| {
+        let margins = cell.cell_margins.as_ref().unwrap_or(&table.cell_margins);
+        let inset = |p: &crate::model::Paragraph| {
+            p.indent_left + p.indent_right + p.indent_first_line.max(0.0)
+        };
+        let paragraphs = cell.all_paragraphs();
+        let pad = margins.left + margins.right;
+        let indents = paragraphs.iter().map(|p| inset(p)).fold(0.0, f32::max);
+        // A `w:noWrap` cell gives up nothing of its width in twips, and any
+        // other nothing of its text on one line (Word online,
+        // table-width-from-cells-nowrap).
+        let unwrapped = if !cell.no_wrap {
+            0.0
+        } else if cell.no_width || cell.width_pct.is_some() {
+            one_line(cell)
+        } else {
+            cell.width
+        };
+        (pad + indents)
+            .max(unwrapped)
+            .max(cell_hard_content_width(table, cell, true))
+    };
+    for ((min, least), gap) in minw.iter_mut().zip(column_max(table, least_of)).zip(&gaps) {
+        *min = min.max(least - gap);
+    }
+    // A merged cell's least width is its columns' too, shared in proportion
+    // to their stated widths, in twips each with its own least width added
+    // (Word online, table-width-from-cells-merged-words). ponytail: in a table
+    // squeezed to its least width whose columns ask for more than the word,
+    // Word gives the left ones up to 10pt more.
+    let own_line = column_max(table, one_line);
+    let stated: Vec<f32> = (0..n)
+        .map(|i| match pct[i] {
+            Some(p) => p * target,
+            None => twips[i].unwrap_or(own_line[i]).max(minw[i]),
+        })
+        .collect();
+    let weights: Vec<f32> = (0..n)
+        .map(|i| stated[i] + if pct[i].is_some() { 0.0 } else { minw[i] })
+        .collect();
+    for row in &table.rows {
+        for (col, span, cell) in row.grid_cells().filter(|&(c, s, _)| s > 1 && c < n) {
+            let cols = col..(col + span).min(n);
+            let word = cell_min_content_width(table, cell, fonts, false);
+            let need = least_of(cell).max(word) - gaps[cols.clone()].iter().sum::<f32>();
+            let weight: f32 = weights[cols.clone()].iter().sum();
+            if weight > 0.0 && need > minw[cols.clone()].iter().sum() {
+                // Columns stated wide enough together stay within that.
+                let fits = stated[cols.clone()].iter().sum::<f32>() >= need;
+                for i in cols.clone() {
+                    let share = need * weights[i] / weight;
+                    minw[i] = minw[i].max(if fits { share.min(stated[i]) } else { share });
+                }
+                let short = need - minw[cols.clone()].iter().sum::<f32>();
+                let room = |i: usize| (stated[i] - minw[i]).max(0.0);
+                let rooms: Vec<f32> = cols.clone().map(room).collect();
+                let total: f32 = rooms.iter().sum();
+                if fits && short > 0.0 && total > 0.0 {
+                    for (i, room) in cols.zip(rooms) {
+                        minw[i] += short * room / total;
+                    }
+                }
+            }
+        }
+    }
+    let least: f32 = minw.iter().sum();
+    let target = if least > target {
+        // The grid Word saved at that width, as in `apply_table_width`.
+        let grid: f32 = table.col_widths.iter().sum();
+        if (grid - least - gaps.iter().sum::<f32>()).abs() <= GRID_FITS {
+            return Some(table.col_widths.clone());
+        }
+        least
+    } else {
+        target
+    };
+    let unsized_col = |i: usize| pct[i].is_none() && twips[i].is_none();
+    for i in 0..n {
+        if unsized_col(i) {
+            widths[i] = widths[i].max(minw[i]);
+            continue;
+        }
+        let share = pct[i].map_or(0.0, |p| p * target);
+        widths[i] = share.max(twips[i].unwrap_or(0.0)).max(minw[i]);
+    }
+    let total: f32 = widths.iter().sum();
+    if total > target && pct.iter().all(Option::is_some) {
+        take_equally(&mut widths, &minw, total - target);
+    } else if total > target {
+        squeeze_to_width(&mut widths, &minw, target);
+    } else {
+        let any_unsized = (0..n).any(unsized_col);
+        let growing: Vec<usize> = (0..n).filter(|&i| !any_unsized || unsized_col(i)).collect();
+        let grown: f32 = growing.iter().map(|&i| widths[i]).sum();
+        if grown <= 0.0 {
+            return None;
+        }
+        for i in growing {
+            widths[i] *= (target - total + grown) / grown;
+        }
+    }
+    Some(widths.iter().zip(&gaps).map(|(w, g)| w + g).collect())
+}
+
+/// Take `excess` off the columns above their least width, the same from each.
+fn take_equally(widths: &mut [f32], min: &[f32], mut excess: f32) {
+    while excess > 0.01 {
+        let rich: Vec<usize> = (0..widths.len())
+            .filter(|&i| widths[i] > min[i] + 0.001)
+            .collect();
+        if rich.is_empty() {
+            break;
+        }
+        let share = excess / rich.len() as f32;
+        for i in rich {
+            let taken = share.min(widths[i] - min[i]);
+            widths[i] -= taken;
+            excess -= taken;
+        }
+    }
+}
+
+/// A merged cell whose other columns are known settles its last unknown
+/// one first: federal_procurement's 3192 tw span over two unsized columns
+/// waits for the 5256 tw span beside a 3084 tw cell to fix the first.
+fn settle_merged_widths(columns: &mut [Option<f32>], merged: &[(Range<usize>, f32)]) {
+    while let Some((col, w)) = merged.iter().find_map(|(cols, width)| {
+        let mut unknown = cols.clone().filter(|&c| columns[c].is_none());
+        let col = unknown.next().filter(|_| unknown.next().is_none())?;
+        let known: f32 = cols.clone().filter_map(|c| columns[c]).sum();
+        Some((col, (width - known).max(0.0)))
+    }) {
+        columns[col] = Some(w);
+    }
+}
+
+/// A merged cell wider than its columns widens the last of them, in reading
+/// order.
+fn widen_to_merged(columns: &mut [Option<f32>], merged: &[(Range<usize>, f32)], bidi: bool) {
+    for (cols, width) in merged {
+        let spanned: f32 = columns[cols.clone()].iter().flatten().sum();
+        if *width > spanned {
+            let last = if bidi { cols.start } else { cols.end - 1 };
+            columns[last] = Some(columns[last].unwrap_or(0.0) + width - spanned);
+        }
     }
 }
 
@@ -315,6 +531,36 @@ pub(super) fn cell_x_offset(col_widths: &[f32], table_left: f32, grid_col: usize
 /// For nested auto-fit tables (`available_width` is Some and not fixed layout),
 /// Word shrinks columns to content-based minimum widths rather than using the
 /// gridCol preferred widths.
+/// The paragraph set on one line, its indents included.
+fn single_line_width(para: &crate::model::Paragraph, fonts: &HashMap<String, FontEntry>) -> f32 {
+    let mut key_buf = String::new();
+    let mut para_w = 0.0f32;
+    // Spaces the text ends with take no room (issue #206 probe, Word online:
+    // six after "July 20" move no column).
+    let mut trailing_w = 0.0f32;
+    for run in &para.runs {
+        let key = font_key_buf(run, &mut key_buf);
+        let Some(entry) = fonts.get(key) else {
+            continue;
+        };
+        let fs = run.font_size;
+        let text = super::layout::caps_word(run, &run.text);
+        para_w += super::layout::soft_split_width(&text, |t| word_width_for_run(entry, run, t, fs));
+        let body = text.trim_end_matches(' ');
+        if !body.is_empty() {
+            trailing_w = 0.0;
+        }
+        trailing_w += word_width_for_run(entry, run, &text[body.len()..], fs);
+    }
+    // A paragraph's single line starts at its left indent, pulled out by a
+    // hanging indent but never pushed in by a first-line one (Word probe
+    // 2026-12-11, "Таблица 1.2" in a `tblW auto` cell, text 60.8pt: left 5pt →
+    // 66.1pt, right 20pt → 81.1pt, left 20pt hanging 10pt → 71.1pt, first line
+    // 28.35pt → 61.1pt).
+    let (before, after) = super::helpers::border_box_indents(para);
+    para_w - trailing_w + before + after
+}
+
 /// Per-column natural (unwrapped, single-line) content width including cell
 /// horizontal padding. This is the "max" width input to Word's AutoFit.
 /// Columns holding nested tables are raised to fit them.
@@ -325,6 +571,7 @@ fn natural_widths(
 ) -> Vec<f32> {
     let ncols = table.col_widths.len();
     let mut natural = vec![0.0f32; ncols];
+    let gaps = column_gaps(table);
     for spanning in [false, true] {
         for row in &table.rows {
             for (grid_col, span, cell) in row.grid_cells() {
@@ -332,45 +579,27 @@ fn natural_widths(
                     continue;
                 }
                 let ecm = cell.cell_margins.as_ref().unwrap_or(cm);
-                let h_pad = ecm.left + ecm.right;
-                let mut key_buf = String::new();
+                let end = (grid_col + span).min(ncols);
+                // Without the cell spacing, which would weigh in the shares
+                // of a merged cell below.
+                let h_pad = ecm.left + ecm.right - gaps[grid_col..end].iter().sum::<f32>();
                 for para in cell.all_paragraphs() {
-                    let mut para_w = 0.0f32;
-                    // Spaces the text ends with take no room (issue #206 probe,
-                    // Word online: six after "July 20" move no column).
-                    let mut trailing_w = 0.0f32;
-                    for run in &para.runs {
-                        let key = font_key_buf(run, &mut key_buf);
-                        let Some(entry) = fonts.get(key) else {
-                            continue;
-                        };
-                        let fs = run.font_size;
-                        let text = super::layout::caps_word(run, &run.text);
-                        para_w += super::layout::soft_split_width(&text, |t| {
-                            word_width_for_run(entry, run, t, fs)
-                        });
-                        let body = text.trim_end_matches(' ');
-                        if !body.is_empty() {
-                            trailing_w = 0.0;
-                        }
-                        trailing_w += word_width_for_run(entry, run, &text[body.len()..], fs);
-                    }
-                    para_w -= trailing_w;
-                    let end = (grid_col + span).min(ncols);
                     let current: f32 = natural[grid_col..end].iter().sum();
-                    // A paragraph's single line starts at its left indent,
-                    // pulled out by a hanging indent but never pushed in by a
-                    // first-line one (Word probe 2026-12-11, "Таблица 1.2" in
-                    // a `tblW auto` cell, text 60.8pt: left 5pt → 66.1pt,
-                    // right 20pt → 81.1pt, left 20pt hanging 10pt → 71.1pt,
-                    // first line 28.35pt → 61.1pt).
-                    let (before, after) = super::helpers::border_box_indents(para);
-                    let required = para_w + h_pad + before + after;
+                    let required = single_line_width(para, fonts) + h_pad;
                     if required > current {
-                        let preferred: f32 = table.col_widths[grid_col..end].iter().sum();
-                        for col in grid_col..end {
-                            let share = if preferred > 0.0 {
-                                table.col_widths[col] / preferred
+                        // Shared by what the columns hold already, so an
+                        // empty one gets nothing; the grid counts only when
+                        // all are empty (Word online: the same columns over
+                        // 4000/4504 and 2000/6504 grids).
+                        let weights = if current > 0.0 {
+                            natural[grid_col..end].to_vec()
+                        } else {
+                            table.col_widths[grid_col..end].to_vec()
+                        };
+                        let total: f32 = weights.iter().sum();
+                        for (col, weight) in (grid_col..end).zip(weights) {
+                            let share = if total > 0.0 {
+                                weight / total
                             } else {
                                 1.0 / (end - grid_col) as f32
                             };
@@ -381,11 +610,29 @@ fn natural_widths(
             }
         }
     }
+    for (w, gap) in natural.iter_mut().zip(&gaps) {
+        *w += gap;
+    }
     raise_natural_for_nested_tables(table, fonts, cm, &mut natural);
     natural
 }
 
-/// Each column's min- and max-content width, both at least the cell padding.
+/// The `w:tblCellSpacing` in each column: its cells' share of
+/// `docx::table_borders::apply_cell_spacing`, twice as much at the table's
+/// edges.
+fn column_gaps(table: &Table) -> Vec<f32> {
+    let n = table.col_widths.len();
+    (0..n)
+        .map(|i| {
+            let edges = usize::from(i == 0) + usize::from(i + 1 == n);
+            table.cell_spacing * (2 + edges) as f32
+        })
+        .collect()
+}
+
+/// Each column's min- and max-content width, both at least the cell padding
+/// where the column has a cell of its own (Word online leaves one that only
+/// merged cells cover no width at all).
 fn content_bounds(
     table: &Table,
     fonts: &HashMap<String, FontEntry>,
@@ -393,7 +640,12 @@ fn content_bounds(
     min_widths: &[f32],
 ) -> (Vec<f32>, Vec<f32>) {
     let min_cell = cm.left + cm.right;
-    let minw: Vec<f32> = min_widths.iter().map(|m| m.max(min_cell)).collect();
+    let own_cell = column_max(table, |_| min_cell);
+    let minw: Vec<f32> = min_widths
+        .iter()
+        .zip(own_cell)
+        .map(|(m, pad)| m.max(pad))
+        .collect();
     let maxw = natural_widths(table, fonts, cm)
         .iter()
         .zip(&minw)
@@ -441,31 +693,16 @@ fn raise_natural_for_nested_tables(
     }
 }
 
-/// Whether the saved grid has a say in an AutoFit table's columns. Not when it
-/// was missing, nor in a percentage table whose cells name no width (Word
-/// online: the same columns over three 75pt and three 141.7pt ones,
-/// fixed-table-unsized-widths).
-// ponytail: with spanned cells it does; maine_criminal_history_record's grid is
-// half a point from what our content widths give, how Word shares a span's
-// width there is unknown.
-fn grid_counts(table: &Table) -> bool {
-    let spans = || {
-        let mut cells = table.rows.iter().flat_map(|r| &r.cells);
-        cells.any(|c| c.grid_span > 1)
-    };
-    !table.grid_inferred && (table.width_pct.is_none() || !table.cells_unsized || spans())
-}
-
-/// The columns of an AutoFit table with neither cell widths nor a grid that
-/// counts, from its content alone: max-content, squeezed into `target` when
-/// that is narrower. `None` for any other table.
+/// The columns of an AutoFit table with neither a saved grid nor cell widths,
+/// from its content alone: max-content, squeezed into `target` when that is
+/// narrower. `None` for any other table.
 fn content_columns(
     table: &Table,
     fonts: &HashMap<String, FontEntry>,
     min_widths: &[f32],
     target: f32,
 ) -> Option<Vec<f32>> {
-    if grid_counts(table) || !table.cells_unsized || table.fixed_layout {
+    if !table.grid_inferred || !table.cells_unsized || table.fixed_layout {
         return None;
     }
     let (minw, mut widths) = content_bounds(table, fonts, &table.cell_margins, min_widths);
@@ -706,29 +943,10 @@ fn cell_preferred_widths(
     if widths.iter().any(|w| w.is_some_and(|w| w <= 0.0)) {
         return None;
     }
-    // A merged cell whose other columns are known settles its last unknown
-    // one first: federal_procurement's 3192 tw span over two unsized columns
-    // waits for the 5256 tw span beside a 3084 tw cell to fix the first.
-    while let Some((col, w)) = merged().find_map(|(cols, cell)| {
-        let mut unknown = cols.clone().filter(|&c| widths[c].is_none());
-        let col = unknown.next().filter(|_| unknown.next().is_none())?;
-        let known: f32 = cols.filter_map(|c| widths[c]).sum();
-        Some((col, (cell.width - known).max(0.0)))
-    }) {
-        widths[col] = Some(w);
-    }
+    let merged_widths: Vec<_> = merged().map(|(cols, cell)| (cols, cell.width)).collect();
+    settle_merged_widths(&mut widths, &merged_widths);
+    widen_to_merged(&mut widths, &merged_widths, table.bidi_visual);
     let mut widths: Vec<f32> = widths.into_iter().map(|w| w.unwrap_or(0.0)).collect();
-    for (cols, cell) in merged() {
-        let spanned: f32 = widths[cols.clone()].iter().sum();
-        if cell.width > spanned {
-            let last = if table.bidi_visual {
-                cols.start
-            } else {
-                cols.end - 1
-            };
-            widths[last] += cell.width - spanned;
-        }
-    }
     if widths.iter().sum::<f32>() <= 0.0 {
         return None;
     }
@@ -844,18 +1062,13 @@ pub(super) fn auto_fit_columns(
     // tcW absent or auto) is sized from its content alone: max-content columns
     // when they fit, else each column keeps its longest word and shares the
     // rest by max − min. A percentage table's columns then scale up to it
-    // (`apply_pct_width`; issue #189, Word probes 2026-12-13: "x" beside a
+    // (`apply_table_width`; issue #189, Word probes 2026-12-13: "x" beside a
     // 430pt sentence gets 7.5pt of a 100% table; 180pt of words beside 727pt
     // gets 103pt), an auto one's stay within the room beside its indent
     // (issue #201, Word probes 2026-12-18, columns within 1pt), in its host
     // cell for a nested one (probes 2026-12-21: a wrapping nested table
     // fills the cell, its outer border edges inside it).
-    // A percentage is squeezed at the text width here and again at its own
-    // basis in `apply_pct_width`, which knows the compatibility mode.
-    let content_target = match table.width_pct {
-        Some(pct) => fill_width.map(|w| w * pct.min(1.0)),
-        None => room.or(cell_room).filter(|_| table.auto_width),
-    };
+    let content_target = room.or(cell_room).filter(|_| table.auto_width);
     if let Some(target) = content_target.filter(|t| *t > 0.0)
         && let Some(widths) = content_columns(table, fonts, &min_widths, target)
     {
@@ -1317,7 +1530,7 @@ mod tests {
         };
         let fonts = HashMap::from([("TestFont".into(), FontEntry::stub())]);
         let mut widths = auto_fit_columns(table, &fonts, None, Some(468.0), 0.0);
-        apply_pct_width(table, &fonts, &mut widths, 468.0, 15);
+        apply_table_width(table, &fonts, &mut widths, 468.0, 15);
         // Issue #189: the one-letter column stays narrow instead of half the table.
         assert!(
             widths[0] < 40.0 && (widths.iter().sum::<f32>() - 468.0).abs() < 0.01,
@@ -1345,7 +1558,7 @@ mod tests {
         let mut widths = auto_fit_columns(table, &fonts, None, Some(468.0), 0.0);
         let scaled = widths[0] * 478.0 / 468.0;
         // Before compat 15 a 100% table is the text width and both 5pt margins.
-        apply_pct_width(table, &fonts, &mut widths, 468.0, 14);
+        apply_table_width(table, &fonts, &mut widths, 468.0, 14);
         assert!((widths.iter().sum::<f32>() - 478.0).abs() < 0.01);
         // Scaling widens the narrow column by more than its share of the room.
         assert!(widths[0] < scaled - 0.05, "{widths:?} {scaled}");
@@ -1373,10 +1586,8 @@ mod tests {
         };
         let long = "several words ".repeat(20);
         let indent = r#"<w:tblInd w:w="600" w:type="dxa"/>"#;
-        let half = r#"<w:tblW w:w="50%" w:type="pct"/>"#;
         // Issue #201: the one-letter column stays narrow and the table fills
-        // the room beside its indent, or its percentage of the text width;
-        // content that fits is not stretched.
+        // the room beside its indent; content that fits is not stretched.
         // A nested one fills its host cell the same way (Word probes
         // 2026-12-21, autofit-nested-unsized-columns), less half its outer
         // borders (a negative overhang).
@@ -1384,7 +1595,6 @@ mod tests {
             ("", 0.0, 200.0, false),
             (indent, 0.0, 170.0, false),
             ("", 5.4, 205.4, false),
-            (half, 0.0, 100.0, false),
             ("", 0.0, 200.0, true),
             (indent, 0.0, 170.0, true),
             ("", -0.5, 199.5, true),
@@ -1716,6 +1926,8 @@ mod tests {
                     .map(|width| TableCell {
                         width,
                         width_pct: None,
+                        no_width: false,
+                        no_wrap: false,
                         content: vec![],
                         borders: Default::default(),
                         shading: None,
@@ -1746,6 +1958,8 @@ mod tests {
             fixed_layout: false,
             auto_width: true,
             width_pct: None,
+            width_pts: None,
+            cell_spacing: 0.0,
             grid_inferred: false,
             cells_unsized: false,
             cells_twip_sized: false,
@@ -1816,24 +2030,65 @@ mod tests {
         table.auto_width = false;
         table.width_pct = Some(1.0);
         table.cells_unsized = true;
+        table.rows[0]
+            .cells
+            .iter_mut()
+            .for_each(|c| c.no_width = true);
         let mut widths = grid.clone();
-        apply_pct_width(&table, &HashMap::new(), &mut widths, 425.2, 15);
+        apply_table_width(&table, &HashMap::new(), &mut widths, 425.2, 15);
         assert!((widths.iter().sum::<f32>() - 425.2).abs() < 0.01);
         assert!((widths[0] / widths[1] - grid[0] / grid[1]).abs() < 1e-4);
         table.width_pct = Some(1.2);
-        apply_pct_width(&table, &HashMap::new(), &mut widths, 425.2, 15);
+        apply_table_width(&table, &HashMap::new(), &mut widths, 425.2, 15);
         assert!((widths.iter().sum::<f32>() - 510.24).abs() < 0.01);
+        // One 3000-twip cell in a table of 425.2pt in twips: too wide with the
+        // grid's three, so all give up room above their 10.8pt padding.
+        table.width_pct = None;
+        table.width_pts = Some(425.2);
+        table.cells_unsized = false;
+        table.rows[0].cells[0].no_width = false;
+        table.rows[0].cells[0].width = 150.0;
+        apply_table_width(&table, &HashMap::new(), &mut widths, 425.2, 15);
+        assert!((widths[0] - 137.6).abs() < 0.05, "{widths:?}");
     }
 
     #[test]
-    fn unsized_pct_table_ignores_its_grid_unless_cells_span() {
-        let mut table = one_row_table(vec![50.0, 100.0], vec![0.0; 2]);
-        table.width_pct = Some(1.0);
-        assert!(grid_counts(&table));
-        table.cells_unsized = true;
-        assert!(!grid_counts(&table));
-        table.rows[0].cells[0].grid_span = 2;
-        assert!(grid_counts(&table));
+    fn sized_cells_fill_an_autofit_table_and_unsized_ones_take_the_rest() {
+        let mut table = one_row_table(vec![75.0; 3], vec![50.0, 100.0, 75.0]);
+        table.auto_width = false;
+        table.width_pts = Some(450.0);
+        let columns = |table: &Table| {
+            let mut widths = table.col_widths.clone();
+            apply_table_width(table, &HashMap::new(), &mut widths, 425.2, 15);
+            widths
+        };
+        assert_eq!(columns(&table), vec![100.0, 200.0, 150.0]);
+        table.cell_margins.left = 5.0;
+        for cell in &mut table.rows[0].cells[1..] {
+            cell.no_width = true;
+        }
+        assert_eq!(columns(&table), vec![50.0, 200.0, 200.0]);
+        table.rows[0].cells[0].width_pct = Some(0.5);
+        assert_eq!(columns(&table), vec![225.0, 112.5, 112.5]);
+        table.cell_margins.left = 30.0;
+        table.cell_margins.right = 0.0;
+        for (cell, pct) in table.rows[0].cells.iter_mut().zip([0.6, 0.4, 0.3]) {
+            cell.width_pct = Some(pct);
+            cell.no_width = false;
+        }
+        let capped = columns(&table);
+        let word = [255.0, 165.0, 30.0];
+        assert!(
+            capped.iter().zip(word).all(|(a, b)| (a - b).abs() < 0.01),
+            "{capped:?}"
+        );
+        table.cell_margins.left = 0.0;
+        for cell in &mut table.rows[0].cells {
+            cell.width_pct = None;
+            cell.width = 250.0;
+        }
+        table.rows[0].cells[1].no_wrap = true;
+        assert_eq!(columns(&table), vec![100.0, 250.0, 100.0]);
     }
 
     #[test]

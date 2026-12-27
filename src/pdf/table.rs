@@ -22,7 +22,7 @@ use super::layout::{
     LinkAnnotation, LinkTagger, RenderOpts, encode_text_for_pdf, render_paragraph_lines,
 };
 use super::table_columns::{
-    apply_pct_width, auto_fit_columns, autofit_min_widths, cell_span_width, cell_x_offset,
+    apply_table_width, auto_fit_columns, autofit_min_widths, cell_span_width, cell_x_offset,
     fixed_columns, min_content_widths, squeeze_floor_widths, squeeze_to_width,
 };
 use super::table_layout::{
@@ -2010,7 +2010,7 @@ pub(super) fn resolved_col_widths(
             table.autofit_overhang(ctx.compat_mode),
         )
     };
-    apply_pct_width(table, ctx.fonts, &mut col_widths, fit_w, ctx.compat_mode);
+    apply_table_width(table, ctx.fonts, &mut col_widths, fit_w, ctx.compat_mode);
     col_widths
 }
 
@@ -2846,7 +2846,7 @@ pub(super) fn hf_col_widths(table: &Table, ctx: &RenderContext, content_w: f32) 
         Some(content_w),
         table.autofit_overhang(ctx.compat_mode),
     );
-    apply_pct_width(
+    apply_table_width(
         table,
         ctx.fonts,
         &mut col_widths,
@@ -2997,7 +2997,7 @@ impl<'t> TextboxTable<'t> {
             }
             widths
         };
-        apply_pct_width(table, ctx.fonts, &mut col_widths, area_w, ctx.compat_mode);
+        apply_table_width(table, ctx.fonts, &mut col_widths, area_w, ctx.compat_mode);
         let rows = compute_row_layouts(table, &col_widths, ctx, hf_sub);
         Self {
             table,
