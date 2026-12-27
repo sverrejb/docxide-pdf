@@ -921,6 +921,20 @@ Open queue from the large-corpus and focus-fixture rounds:
   above Word's at the page top to 0.7pt below at its foot) and 30% of the
   glyphs are a pixel left or right. The references that are not online
   exports account for the other drops.
+- **Desktop references of issue #206**: cjk-missing-font-no-table-entry,
+  fixed-pct-unsized-columns and header-styleref-cjk-font hold the reporter's
+  Windows Word PDFs (0.24pt grid), Word for Mac being unreachable that day.
+  Re-export them online. toc-numbered-headings-space has to stay as it is, like
+  the toc-* fixtures below.
+- **Issue #206's rules past what the report measured** (probes built, not
+  exported: `tests/output/i206/in/` of the main checkout, `gen.py` beside it):
+  - `tables-15`, `tables-14`: a fixed percentage table without cell widths at
+    60%, over 100%, with a bare grid, a spanned row, one sized cell, or a word
+    wider than its column. We widen in proportion up to 100%.
+  - `cjk-missing*`: kana, Hangul and Traditional Chinese in a missing font
+    without a fontTable entry, with and without `w:lang`, and without a
+    fontTable part. We take MS Mincho, Batang and SimSun by the text alone.
+  - `styleref-cjk`: spaces and quotes beside CJK text in a field result.
 - **Nested percentage-width tables** (`apply_nested_pct_width`): whether Word
   keeps their outer border bands inside the share, as it does for others from
   compat 15, is unprobed.
@@ -1463,7 +1477,11 @@ Backlog:
 - Field codes: SEQ fields in text boxes, headers and footers keep their cache
   (`resolve_seq_fields` walks body paragraphs only). TOC regeneration
   ignores `\p` separators, `\b` scopes and TC fields, and indents a contents
-  table "toc N" by 11pt × (N − 1) when the style is missing (unprobed); a
+  table "toc N" by 11pt × (N − 1) when the style is missing (unprobed). The
+  left stop after a list label steps by 11pt (`add_toc_label_stop`); some
+  Word-saved documents step by 10 or 12pt, and a "toc N" style with a left stop
+  of its own is unprobed (`tests/output/i206/in/toc-*`: have Word update the
+  field and save, `toc_update.py`). A
   cell paragraph counts as at its row's top, so one a split row carries to
   the next page points at the row's first page; a Word-written TOC spanning
   paragraphs is still drawn as cached. PAGEREFs print the measured page, as Word's export does,
