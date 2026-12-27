@@ -414,7 +414,7 @@ pub(super) fn floating_table_band(
         return None;
     }
     let top = sp.page_height - fp.y;
-    let height = table::hf_rows_height(t, &col_widths, ctx);
+    let height = table::hf_rows_height(t, &col_widths, ctx, None);
     Some(Band::new(
         top - fp.top_from_text,
         top + height + fp.bottom_from_text,

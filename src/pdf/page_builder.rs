@@ -1189,11 +1189,15 @@ impl LayoutState {
 }
 
 /// Each page's number and number format (None = decimal), each section's
-/// page count, and what NUMPAGES shows (`numpages`).
+/// page count, and what NUMPAGES shows (`numpages`); each page's STYLEREF
+/// values, and whether a header or footer showing the pass's values bounds
+/// its page's body elsewhere than the pass laid it out.
 pub(crate) struct BodyPageFields {
     pub(super) pages: Vec<(usize, Option<String>)>,
     pub(super) section_pages: Vec<usize>,
     pub(super) total: usize,
+    pub(super) styleref: Vec<HashMap<String, String>>,
+    pub(super) hf_resized: bool,
 }
 
 /// How many pages each section is on (SECTIONPAGES). A page where a

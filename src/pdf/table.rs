@@ -2823,12 +2823,18 @@ pub(super) fn hf_col_widths(table: &Table, ctx: &RenderContext, content_w: f32) 
 }
 
 pub(super) fn compute_hf_table_height(table: &Table, ctx: &RenderContext, content_w: f32) -> f32 {
-    hf_rows_height(table, &hf_col_widths(table, ctx, content_w), ctx)
+    hf_rows_height(table, &hf_col_widths(table, ctx, content_w), ctx, None)
 }
 
-/// A header or footer table's rows' height at its `col_widths`.
-pub(super) fn hf_rows_height(table: &Table, col_widths: &[f32], ctx: &RenderContext) -> f32 {
-    compute_row_layouts(table, col_widths, ctx, None)
+/// A header or footer table's rows' height at its `col_widths`, its fields
+/// showing `hf_sub`'s values (their cached results without).
+pub(super) fn hf_rows_height(
+    table: &Table,
+    col_widths: &[f32],
+    ctx: &RenderContext,
+    hf_sub: Option<&HfSubstitution>,
+) -> f32 {
+    compute_row_layouts(table, col_widths, ctx, hf_sub)
         .iter()
         .map(|r| r.height)
         .sum()

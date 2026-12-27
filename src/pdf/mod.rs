@@ -1016,6 +1016,10 @@ pub fn render(doc: &mut Document, options: &ConvertOptions) -> Result<Vec<u8>, E
     let mut pictures = may_repeat.then(images::Pictures::default);
     let (pdf, page_fields, valign_offsets, moved_refs) =
         render_pass(doc, None, &[], None, options, pictures.as_mut())?;
+    // A header or footer whose fields give it another height on a page than
+    // the pages were laid out with (a running head that wraps on some pages)
+    // moves those pages' body: the next pass measures it with their values.
+    let has_page_fields = has_page_fields || page_fields.hf_resized;
     if !has_page_fields && !valign_offsets.iter().any(|&off| off > 0.0) && moved_refs.is_none() {
         return Ok(pdf);
     }
@@ -2335,6 +2339,8 @@ fn render_pass(
         }
     }
     let mut page_styleref_merged: HashMap<String, String> = HashMap::new();
+    let mut page_stylerefs: Vec<HashMap<String, String>> = vec![HashMap::new(); total_pages];
+    let mut hf_resized = false;
     let mut all_hf_contents: Vec<Option<Content>> = (0..total_pages).map(|_| None).collect();
     for (page_idx, hf_content) in all_hf_contents.iter_mut().enumerate() {
         let (si, is_first, _content_si) = state.pb.page_section_indices[page_idx];
@@ -2402,7 +2408,7 @@ fn render_pass(
                 styleref_values: page_styleref,
                 page_num_format: effective_page_num_format,
             };
-            render_header_footer(
+            hf_resized |= render_header_footer(
                 &mut hf,
                 data,
                 &ctx,
@@ -2415,6 +2421,7 @@ fn render_pass(
             );
             has_hf = true;
         }
+        page_stylerefs[page_idx].clone_from(page_styleref);
 
         // The header's and footer's own revised lines bar at the same x
         // (Word for Mac probe p09: bars beside the header's and footer's
@@ -2537,6 +2544,8 @@ fn render_pass(
             .collect(),
         section_pages: section_page_counts,
         total: numpages,
+        styleref: page_stylerefs,
+        hf_resized,
     };
     Ok((
         objstm::pack(pdf.finish()),

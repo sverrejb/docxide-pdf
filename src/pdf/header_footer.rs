@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use super::canvas::Content;
@@ -11,9 +12,9 @@ use super::color::stroke_border;
 use super::helpers::{align_offset, draw_horizontal_rule};
 use super::hf_fields::substitute_hf_runs;
 use super::layout::{
-    LineOpts, LinkAnnotation, RenderOpts, TextLine, build_lines, is_text_empty,
-    line_h_with_picture, lines_height, picture_line_bottom, position_stretch,
-    render_paragraph_lines, runs_max_image_h, size_lines_by_own_runs, tallest_run_metrics,
+    LineOpts, LinkAnnotation, RenderOpts, TextLine, build_lines, is_text_empty, lines_height,
+    picture_line_bottom, render_paragraph_lines, runs_max_image_h, size_lines_by_own_runs,
+    tallest_run_metrics,
 };
 use super::positioning::resolve_h_position;
 use super::table;
@@ -313,67 +314,6 @@ fn wrapped_picture_trailing_descent(
     }
 }
 
-fn wrapped_header_picture_height(para: &Paragraph, ctx: &RenderContext, width: f32) -> Option<f32> {
-    if para
-        .runs
-        .iter()
-        .filter(|r| r.inline_image.is_some())
-        .count()
-        < 2
-        || para
-            .runs
-            .iter()
-            .any(|r| !r.text.trim().is_empty() || r.field_code.is_some())
-    {
-        return None;
-    }
-    let images: HashMap<usize, String> = para
-        .runs
-        .iter()
-        .enumerate()
-        .filter(|(_, r)| r.inline_image.is_some())
-        .map(|(i, _)| (i, format!("Im{i}")))
-        .collect();
-    let (font_size, lhr, ar) = tallest_run_metrics(&para.runs, ctx.fonts);
-    let spacing = para.line_spacing.unwrap_or(ctx.doc_line_spacing);
-    let line_h = resolve_line_h(spacing, font_size, lhr);
-    let mut lines = build_lines(
-        &para.runs,
-        ctx,
-        (width - para.indent_left - para.indent_right).max(1.0),
-        ctx.cjk(true, para),
-        &LineOpts {
-            inline_images: Some(&images),
-            tab_stops: &para.tab_stops,
-            indent_left: para.indent_left,
-            indent_right: para.indent_right,
-            hanging: para.indent_hanging - para.indent_first_line,
-            ..Default::default()
-        },
-    );
-    if lines.len() < 2 {
-        return None;
-    }
-    let metrics = (
-        font_size * ar.unwrap_or(0.75),
-        font_size * super::layout::descender_ratio(lhr, ar),
-    );
-    if !matches!(spacing, LineSpacing::Exact(_)) {
-        size_lines_by_own_runs(
-            &mut lines,
-            ctx.fonts,
-            spacing,
-            line_h,
-            metrics.0,
-            1.0,
-            para.text_alignment,
-        );
-        super::size_tab_mark_line(&mut lines, para, spacing, lhr, ctx.fonts);
-    }
-    let trailing_descent = wrapped_picture_trailing_descent(para, font_size, metrics.1, spacing);
-    Some(lines_height(&lines, line_h, metrics) - trailing_descent)
-}
-
 // Inline groups are flattened into an invisible flow box and positioned leaves.
 // Keep the terminal tab on the following line when the group fills the line,
 // and advance past the box before laying out subsequent header paragraphs.
@@ -414,8 +354,9 @@ fn inline_canvas_tab_height(para: &Paragraph, width: f32, line_h: f32) -> Option
 }
 
 /// A header/footer (by address, it lives as long as the document) and the
-/// section geometry its measured height depends on.
-pub(super) type HfHeightKey = (usize, [u32; 8], bool, bool, bool);
+/// section geometry its measured height depends on; the page too, when it is
+/// measured with the page's field values.
+pub(super) type HfHeightKey = (usize, [u32; 8], bool, bool, bool, Option<usize>);
 
 /// The header's height, cached per section geometry; without the floats, the
 /// extent of the header's own text flow.
@@ -438,21 +379,65 @@ fn header_height(
         sp.footer_margin,
     ]
     .map(f32::to_bits);
+    // A running head that wraps to another line on some pages has those
+    // pages' own height (wa_building_regulations pp. 10-21: Word starts the
+    // body 0.4pt under the top margin where "Part 4 Building applications
+    // and applications for building approval certificates" takes two lines
+    // of the header table, and at the margin elsewhere).
+    let fields = ctx
+        .body_page_fields
+        .filter(|_| has_fields(hf))
+        .and_then(|_| counted_fields(ctx, sp, sheet));
     let key = (
         hf as *const HeaderFooter as usize,
         geometry,
         is_header,
         with_floats,
         sheet % 2 == 1,
+        fields.is_some().then_some(sheet),
     );
     if let Some(&h) = ctx.hf_heights.borrow().get(&key) {
         return h;
     }
-    let h = measure_header_height(hf, ctx, sp, is_header, with_floats, sheet);
+    let h = measure_header_height(hf, ctx, sp, is_header, with_floats, sheet, fields.as_ref());
     ctx.hf_heights.borrow_mut().insert(key, h);
     h
 }
 
+/// Whether any of the header's (footer's) text is a field's result.
+fn has_fields(hf: &HeaderFooter) -> bool {
+    hf_paragraphs(hf)
+        .iter()
+        .any(|p| p.runs.iter().any(|r| r.field_code.is_some()))
+}
+
+/// What the fields of page `sheet`'s header and footer showed in the pass
+/// before this one; None in the first pass, which knows no page's values.
+fn counted_fields<'a>(
+    ctx: &RenderContext<'a>,
+    sp: &SectionProperties,
+    sheet: usize,
+) -> Option<HfSubstitution<'a>> {
+    let fields = ctx.body_page_fields?;
+    let page = sheet.checked_sub(super::page_builder::first_page_number(ctx.sections))?;
+    let (page_num, format) = fields.pages.get(page)?;
+    let section = ctx
+        .sections
+        .iter()
+        .position(|s| std::ptr::eq(&s.properties, sp))?;
+    Some(HfSubstitution {
+        sheet,
+        page_num: *page_num,
+        total_pages: fields.total,
+        section_pages: *fields.section_pages.get(section)?,
+        styleref_values: fields.styleref.get(page)?,
+        page_num_format: format.as_deref(),
+    })
+}
+
+/// The height the header's (footer's) flow takes, its paragraphs laid out as
+/// `render_header_footer` draws them; `fields` are the values its fields
+/// show on the page, the cached results without them.
 fn measure_header_height(
     hf: &HeaderFooter,
     ctx: &RenderContext,
@@ -460,6 +445,7 @@ fn measure_header_height(
     is_header: bool,
     with_floats: bool,
     sheet: usize,
+    fields: Option<&HfSubstitution>,
 ) -> f32 {
     let text_width = sp.text_width();
     let mut height = 0.0f32;
@@ -489,8 +475,11 @@ fn measure_header_height(
                     hf_own_space_before(prev_para, prev_space_after, para, ctx.compat_mode);
                 let group = BorderGroup::of(&hf.blocks, bi);
                 prev_para = Some(para);
-                let (font_size, tallest_lhr, tallest_ar) =
-                    hf_run_metrics(&para.runs, para, ctx.fonts);
+                let runs = match fields {
+                    Some(sub) => Cow::Owned(substitute_hf_runs(&para.runs, sub)),
+                    None => Cow::Borrowed(&para.runs[..]),
+                };
+                let (font_size, tallest_lhr, tallest_ar) = hf_run_metrics(&runs, para, ctx.fonts);
                 let effective_ls = para.line_spacing.unwrap_or(ctx.doc_line_spacing);
                 let line_h = resolve_line_h(effective_ls, font_size, tallest_lhr);
                 // Drawings hang from where the paragraph was before a table
@@ -508,57 +497,46 @@ fn measure_header_height(
                     + gap;
                 height = below_blocking_frames(sp.header_margin + height, line_h, &bands)
                     - sp.header_margin;
-                let count_lines = |geometry: Option<&((f32, f32), Vec<(f32, f32)>)>| {
-                    let per_line_widths: Option<Vec<f32>> =
-                        geometry.map(|(_, g)| g.iter().map(|&(_, w)| w).collect());
-                    let (shift, width) = geometry.map_or(
-                        (
-                            0.0,
-                            (text_width - para.indent_left - para.indent_right).max(1.0),
-                        ),
-                        |&((x, w), _)| (x - (sp.margin_left + para.indent_left), w),
-                    );
-                    build_lines(
-                        &para.runs,
+                let line_ascent = super::layout::boxed_line_ascent(
+                    effective_ls,
+                    line_h,
+                    font_size,
+                    tallest_lhr,
+                    tallest_ar,
+                    &runs,
+                    ctx.fonts,
+                )
+                .unwrap_or(font_size * tallest_ar.unwrap_or(0.75));
+                // Only where the pictures stand matters here, not their XObjects.
+                let pictures: HashMap<usize, String> = runs
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, r)| r.inline_image.is_some())
+                    .map(|(ri, _)| (ri, String::new()))
+                    .collect();
+                let lay = |geometry| {
+                    hf_paragraph_text(
+                        para,
+                        &runs,
+                        &pictures,
+                        geometry,
+                        (font_size, tallest_lhr, tallest_ar),
+                        line_h,
+                        line_ascent,
+                        sp,
                         ctx,
-                        width,
-                        ctx.cjk(true, para),
-                        &LineOpts {
-                            tab_stops: &shifted_tab_stops(para, shift),
-                            indent_left: para.indent_left,
-                            indent_right: para.indent_right,
-                            hanging: para.indent_hanging - para.indent_first_line,
-                            per_line_widths: per_line_widths.as_deref(),
-                            ..Default::default()
-                        },
                     )
-                    .len()
-                    .max(1)
                 };
-                // Positioned runs and marks stretch their lines as in the render.
-                let stretch = if is_text_empty(&para.runs) {
-                    super::mark_position_stretch(para, effective_ls, false, ctx.fonts)
-                } else {
-                    position_stretch(&para.runs, effective_ls)
-                };
+                let text_empty =
+                    is_text_empty(&para.runs) && !para.runs.iter().any(|r| r.field_code.is_some());
                 // Header lines flow beside the wrapping floats their boxes
                 // overlap, as rendered, and Word reserves all of them.
                 // ponytail: a footer's floats are placed from where it ends up,
                 // which its height decides; its lines keep the full width here.
-                let geometry = if is_header {
+                let mut beside = None;
+                if is_header {
                     let slot_top = sp.page_height - sp.header_margin - height;
                     let top = slot_top - group.top - float_text_push(para, text_width);
-                    let baseline = top
-                        - super::layout::boxed_line_ascent(
-                            effective_ls,
-                            line_h,
-                            font_size,
-                            tallest_lhr,
-                            tallest_ar,
-                            &para.runs,
-                            ctx.fonts,
-                        )
-                        .unwrap_or(font_size * tallest_ar.unwrap_or(0.75));
                     float_zones.extend(
                         para.floating_images
                             .iter()
@@ -568,60 +546,49 @@ fn measure_header_height(
                                 hf_float_zone(fi, sp, top, own_before, sheet)
                             }),
                     );
-                    let zones = hf_float_zones(
-                        hf,
-                        bi,
-                        para,
-                        &para.runs,
-                        &float_zones,
-                        top,
-                        line_h,
-                        sp,
-                        ctx,
-                        sheet,
-                    );
-                    // ponytail: Word fills both sides of a float with room
-                    // on each (ut_koer's centred logo between two
-                    // columns), the render only the wider side; such
-                    // lines are measured at full width.
-                    hf_line_geometry(&zones, para, sp, (top, baseline), line_h).filter(|g| {
-                        let bottom = top - count_lines(Some(g)) as f32 * (line_h + stretch);
-                        zones
-                            .iter()
-                            .filter(|z| top > z.bottom && bottom < z.top)
-                            .all(|z| {
-                                let (left, right) =
-                                    HfFloatZone::side_room(sp, z.text_edges(z.top, z.bottom));
-                                left < MIN_WRAP_ROOM || right < MIN_WRAP_ROOM
-                            })
-                    })
+                    if !text_empty {
+                        let zones = hf_float_zones(
+                            hf,
+                            bi,
+                            para,
+                            &runs,
+                            &float_zones,
+                            top,
+                            line_h,
+                            sp,
+                            ctx,
+                            sheet,
+                        );
+                        // ponytail: Word fills both sides of a float with room
+                        // on each (ut_koer's centred logo between two
+                        // columns), the render only the wider side; such
+                        // lines are measured at full width.
+                        beside =
+                            hf_line_geometry(&zones, para, sp, (top, top - line_ascent), line_h)
+                                .map(|g| lay(Some(g)))
+                                .filter(|text| {
+                                    let bottom = top - text.height;
+                                    zones
+                                        .iter()
+                                        .filter(|z| top > z.bottom && bottom < z.top)
+                                        .all(|z| {
+                                            let (left, right) = HfFloatZone::side_room(
+                                                sp,
+                                                z.text_edges(z.top, z.bottom),
+                                            );
+                                            left < MIN_WRAP_ROOM || right < MIN_WRAP_ROOM
+                                        })
+                                });
+                    }
+                }
+                // The lines the render draws (`hf_paragraph_text`), an empty
+                // paragraph its mark's line: Word bottom-aligns a nine-line
+                // footer at the footer margin, and a paragraph of lines in
+                // several sizes takes each line's own height.
+                let mut content_h = if text_empty {
+                    line_h + super::mark_position_stretch(para, effective_ls, false, ctx.fonts)
                 } else {
-                    None
-                };
-                let line_h = line_h + stretch;
-                // Mirrors the render loop's advance: a picture line is the
-                // picture plus the text descent (`inline_line_advance`).
-                let picture_h = runs_max_image_h(&para.runs);
-                let wrapped_h = wrapped_header_picture_height(para, ctx, text_width);
-                // A text paragraph is as many lines as it wraps to (Word bottom-
-                // aligns a nine-line footer at the footer margin; one line per
-                // paragraph put it 100pt low, off the page); its w:br breaks
-                // are among those lines.
-                let text_lines = (wrapped_h.is_none() && picture_h <= 0.0)
-                    .then(|| count_lines(geometry.as_ref()));
-                let mut content_h = if let Some(h) = wrapped_h {
-                    h
-                } else if picture_h > 0.0 {
-                    line_h_with_picture(
-                        picture_h,
-                        &para.runs,
-                        para,
-                        ctx.fonts,
-                        effective_ls,
-                        line_h,
-                    )
-                } else {
-                    text_lines.unwrap_or(1) as f32 * line_h
+                    beside.unwrap_or_else(|| lay(None)).height
                 } + if with_floats {
                     float_text_push(para, text_width)
                 } else {
@@ -710,15 +677,10 @@ fn measure_header_height(
                     }
                 }
 
-                // Each w:br (line break) in the paragraph creates an additional line.
                 if is_header && with_floats {
                     if let Some(canvas_h) = inline_canvas_tab_height(para, text_width, line_h) {
                         content_h = content_h.max(canvas_h);
                     }
-                }
-                let br_count = para.runs.iter().filter(|r| r.is_line_break).count();
-                if wrapped_h.is_none() && text_lines.is_none() {
-                    content_h += br_count as f32 * line_h;
                 }
 
                 height += group.top + content_h + group.bottom.1;
@@ -739,7 +701,12 @@ fn measure_header_height(
                 // b7e67597aa).
                 height += prev_space_after
                     + top_band
-                    + table::compute_hf_table_height(table, ctx, content_w)
+                    + table::hf_rows_height(
+                        table,
+                        &table::hf_col_widths(table, ctx, content_w),
+                        ctx,
+                        fields,
+                    )
                     + bottom_band;
                 prev_space_after = 0.0;
                 prev_para = None;
@@ -932,7 +899,7 @@ pub(super) fn hf_table_bands(
             let width: f32 = widths.iter().sum();
             let top = sp.page_height - fp.y;
             let (top_band, bottom_band) = super::table_layout::outer_half_bands(t);
-            let height = top_band + table::hf_rows_height(t, &widths, ctx) + bottom_band;
+            let height = top_band + table::hf_rows_height(t, &widths, ctx, None) + bottom_band;
             Some(super::Band {
                 x: (fp.x - fp.left_from_text, fp.x + width + fp.right_from_text),
                 beside: true,
@@ -1338,6 +1305,164 @@ fn hf_box_paragraph(
     }
 }
 
+/// An in-flow header or footer paragraph's text, laid out. `header_height`
+/// and `render_header_footer` both take it from `hf_paragraph_text`, so the
+/// body starts (and a footer ends) where the drawn lines do.
+struct HfText {
+    lines: Vec<TextLine>,
+    /// Where the lines start and their measure; beside a float the first
+    /// line's, the others' in `geometry`.
+    x: f32,
+    width: f32,
+    hanging: f32,
+    geometry: Option<Vec<(f32, f32)>>,
+    /// Line top to first baseline, and what a picture line keeps below its
+    /// picture (`inline_line_advance`).
+    metrics: (f32, f32),
+    /// What the lines take of the flow.
+    height: f32,
+}
+
+/// Lays out the text of an in-flow header or footer paragraph: `runs` are
+/// its runs as drawn, `geometry` its lines beside floats (`hf_line_geometry`),
+/// `line_h` and `line_ascent` the box of its tallest run.
+fn hf_paragraph_text(
+    para: &Paragraph,
+    runs: &[Run],
+    inline_images: &HashMap<usize, String>,
+    geometry: Option<((f32, f32), Vec<(f32, f32)>)>,
+    (font_size, tallest_lhr, tallest_ar): (f32, Option<f32>, Option<f32>),
+    line_h: f32,
+    line_ascent: f32,
+    sp: &SectionProperties,
+    ctx: &RenderContext,
+) -> HfText {
+    let effective_ls = para.line_spacing.unwrap_or(ctx.doc_line_spacing);
+    let hanging = if !para.list_label.is_empty() {
+        if let Some(nts) = para.num_level_tab_stop {
+            if nts < para.indent_left && (para.indent_left - para.indent_hanging).abs() < 0.5 {
+                (para.indent_left - nts).max(0.0)
+            } else if para.indent_first_line > 0.0 && para.indent_hanging == 0.0 {
+                -para.indent_first_line
+            } else {
+                0.0
+            }
+        } else if para.indent_first_line > 0.0 && para.indent_hanging == 0.0 {
+            -para.indent_first_line
+        } else {
+            0.0
+        }
+    } else if para.indent_hanging > 0.0 {
+        para.indent_hanging
+    } else {
+        -para.indent_first_line
+    };
+
+    let (first, geometry) = geometry.unzip();
+    let (x, width) = first.unwrap_or((
+        sp.margin_left + para.indent_left,
+        (sp.text_width() - para.indent_left - para.indent_right).max(1.0),
+    ));
+    let per_line_widths: Option<Vec<f32>> = geometry
+        .as_ref()
+        .map(|g: &Vec<(f32, f32)>| g.iter().map(|&(_, w)| w).collect());
+
+    // Tab stops are measured from the column, so a paragraph that
+    // starts beside a float (its lines shifted right of a logo)
+    // sees them that much nearer: bulgarian_farmland's letterhead
+    // tabs to 63.8pt from the margin, not from the emblem's edge.
+    // ponytail: default-interval stops are not shifted.
+    let shifted_stops = shifted_tab_stops(para, x - (sp.margin_left + para.indent_left));
+
+    let mut lines = build_lines(
+        runs,
+        ctx,
+        width,
+        ctx.cjk(true, para),
+        &LineOpts {
+            inline_images: Some(inline_images),
+            tab_stops: &shifted_stops,
+            indent_left: para.indent_left,
+            indent_right: para.indent_right,
+            hanging,
+            per_line_widths: per_line_widths.as_deref(),
+            ..Default::default()
+        },
+    );
+
+    // Inline pictures sit on the baseline and grow their line to the
+    // picture plus the text descent (`inline_line_advance`).
+    let picture_bottom = if runs_max_image_h(runs) > 0.0 {
+        picture_line_bottom(runs, para, ctx.fonts, effective_ls)
+    } else {
+        0.0
+    };
+    // A single short picture sits, effect extents included, on the
+    // paragraph mark's natural line baseline, like the body path.
+    // An empty tab can keep the picture in runs instead of
+    // Paragraph.image, so handle that slot too.
+    // The picture then hangs from that baseline as it is: it lowers
+    // the line no further (Word examples: 10.5pt at single spacing
+    // and 40pt under a 40pt minimum end at the line foot).
+    let mut picture_ascent = None;
+    if lines.len() == 1 && runs.iter().all(|r| r.text.trim().is_empty()) {
+        let mut images = runs.iter().filter_map(|r| r.inline_image.as_ref());
+        if let Some(image) = images.next()
+            && images.next().is_none()
+            && image.display_height + image.layout_extra_height <= line_h
+        {
+            picture_ascent = Some(match effective_ls {
+                LineSpacing::AtLeast(_) => line_h,
+                _ => font_size * tallest_lhr.unwrap_or(1.2),
+            });
+        }
+    }
+    let wrapped_pictures = lines.len() > 1
+        && runs.iter().filter(|r| r.inline_image.is_some()).count() > 1
+        && runs.iter().all(|r| r.text.trim().is_empty());
+    // A wrapped image-only running head retains the paragraph
+    // mark's descent between its picture lines.
+    let wrapped_picture_bottom = if wrapped_pictures {
+        font_size * super::layout::descender_ratio(tallest_lhr, tallest_ar)
+    } else {
+        picture_bottom
+    };
+    let metrics = (
+        picture_ascent.unwrap_or(line_ascent),
+        wrapped_picture_bottom,
+    );
+    // Each line as tall as its own runs, as in the body.
+    if !matches!(effective_ls, LineSpacing::Exact(_)) {
+        size_lines_by_own_runs(
+            &mut lines,
+            ctx.fonts,
+            effective_ls,
+            line_h,
+            line_ascent,
+            1.0,
+            para.text_alignment,
+        );
+        super::size_tab_mark_line(&mut lines, para, effective_ls, tallest_lhr, ctx.fonts);
+    }
+    let trailing_descent = if wrapped_pictures {
+        wrapped_picture_trailing_descent(para, font_size, wrapped_picture_bottom, effective_ls)
+    } else {
+        0.0
+    };
+    HfText {
+        height: lines_height(&lines, line_h, metrics) - trailing_descent,
+        lines,
+        x,
+        width,
+        hanging,
+        geometry,
+        metrics,
+    }
+}
+
+/// Draws a page's header (footer). True when the values its fields show on
+/// this page bound the body elsewhere than the page was laid out with: the
+/// document then needs laying out again with each page's values.
 pub(super) fn render_header_footer(
     content: &mut Content,
     hf: &HeaderFooter,
@@ -1349,7 +1474,7 @@ pub(super) fn render_header_footer(
     change_bars: &mut super::layout::ChangeBars,
     // The page's header/footer links; the text stays an artifact.
     links: &mut Vec<LinkAnnotation>,
-) {
+) -> bool {
     let sheet = pc.sheet;
     let sub = HfSubstitution {
         sheet,
@@ -1360,10 +1485,15 @@ pub(super) fn render_header_footer(
         page_num_format: pc.page_num_format,
     };
     let text_width = sp.text_width();
+    // The pages were laid out before this page's values were known, with the
+    // cached results or the values of the pass before (`header_height`).
+    let paginated = || header_height(hf, ctx, sp, is_header, true, sheet);
+    let shown = has_fields(hf)
+        .then(|| measure_header_height(hf, ctx, sp, is_header, true, sheet, Some(&sub)));
     let mut cursor_y = if is_header {
         sp.page_height - sp.header_margin
     } else {
-        sp.footer_margin + header_height(hf, ctx, sp, false, true, sheet)
+        sp.footer_margin + shown.unwrap_or_else(paginated)
     };
 
     let mut pi = 0usize;
@@ -1564,7 +1694,7 @@ pub(super) fn render_header_footer(
                     ctx.fonts,
                 )
                 .unwrap_or(font_size * ascender_ratio);
-                let mut baseline_y = cursor_y - line_ascent;
+                let baseline_y = cursor_y - line_ascent;
 
                 // Paint pictures and text boxes interleaved in z-order:
                 // renewable_dispatch's white "Agenda" box sits above the banner
@@ -1710,14 +1840,6 @@ pub(super) fn render_header_footer(
                     continue;
                 }
 
-                // Inline pictures sit on the baseline and grow their line to the
-                // picture plus the text descent (`inline_line_advance`).
-                let picture_bottom = if runs_max_image_h(&para.runs) > 0.0 {
-                    picture_line_bottom(&substituted_runs, para, ctx.fonts, effective_ls)
-                } else {
-                    0.0
-                };
-
                 // VML horizontal rules (o:hr) are carried on otherwise-empty
                 // paragraphs, so draw them before the text_empty skip below —
                 // mirrors the body render path in pdf::mod.
@@ -1765,31 +1887,6 @@ pub(super) fn render_header_footer(
                     .map(|((_, ri), name)| (*ri, name.clone()))
                     .collect();
 
-                let mut para_text_x = sp.margin_left + para.indent_left;
-                let mut para_text_width =
-                    (text_width - para.indent_left - para.indent_right).max(1.0);
-                let text_hanging = if !para.list_label.is_empty() {
-                    if let Some(nts) = para.num_level_tab_stop {
-                        if nts < para.indent_left
-                            && (para.indent_left - para.indent_hanging).abs() < 0.5
-                        {
-                            (para.indent_left - nts).max(0.0)
-                        } else if para.indent_first_line > 0.0 && para.indent_hanging == 0.0 {
-                            -para.indent_first_line
-                        } else {
-                            0.0
-                        }
-                    } else if para.indent_first_line > 0.0 && para.indent_hanging == 0.0 {
-                        -para.indent_first_line
-                    } else {
-                        0.0
-                    }
-                } else if para.indent_hanging > 0.0 {
-                    para.indent_hanging
-                } else {
-                    -para.indent_first_line
-                };
-
                 let zones = hf_float_zones(
                     hf,
                     bi,
@@ -1802,103 +1899,26 @@ pub(super) fn render_header_footer(
                     ctx,
                     sheet,
                 );
-                let hdr_line_geom =
-                    hf_line_geometry(&zones, para, sp, (cursor_y, baseline_y), line_h).map(
-                        |(first, geom)| {
-                            (para_text_x, para_text_width) = first;
-                            geom
-                        },
-                    );
-
-                let per_line_widths: Option<Vec<f32>> = hdr_line_geom
-                    .as_ref()
-                    .map(|g| g.iter().map(|&(_, w)| w).collect());
-
-                // Tab stops are measured from the column, so a paragraph that
-                // starts beside a float (its lines shifted right of a logo)
-                // sees them that much nearer: bulgarian_farmland's letterhead
-                // tabs to 63.8pt from the margin, not from the emblem's edge.
-                // ponytail: default-interval stops are not shifted.
-                let shifted_stops =
-                    shifted_tab_stops(para, para_text_x - (sp.margin_left + para.indent_left));
-
-                let mut lines = build_lines(
+                let HfText {
+                    lines,
+                    x: para_text_x,
+                    width: para_text_width,
+                    hanging: text_hanging,
+                    geometry: hdr_line_geom,
+                    metrics,
+                    height: text_h,
+                } = hf_paragraph_text(
+                    para,
                     &substituted_runs,
+                    &block_inline_images,
+                    hf_line_geometry(&zones, para, sp, (cursor_y, baseline_y), line_h),
+                    (font_size, tallest_lhr, tallest_ar),
+                    line_h,
+                    line_ascent,
+                    sp,
                     ctx,
-                    para_text_width,
-                    ctx.cjk(true, para),
-                    &LineOpts {
-                        inline_images: Some(&block_inline_images),
-                        tab_stops: &shifted_stops,
-                        indent_left: para.indent_left,
-                        indent_right: para.indent_right,
-                        hanging: text_hanging,
-                        per_line_widths: per_line_widths.as_deref(),
-                        ..Default::default()
-                    },
                 );
-
-                // A single short picture sits, effect extents included, on the
-                // paragraph mark's natural line baseline, like the body path.
-                // An empty tab can keep the picture in runs instead of
-                // Paragraph.image, so handle that slot too.
-                // The picture then hangs from that baseline as it is: it lowers
-                // the line no further (Word examples: 10.5pt at single spacing
-                // and 40pt under a 40pt minimum end at the line foot).
-                let mut picture_ascent = None;
-                if lines.len() == 1 && substituted_runs.iter().all(|r| r.text.trim().is_empty()) {
-                    let mut images = substituted_runs
-                        .iter()
-                        .filter_map(|r| r.inline_image.as_ref());
-                    if let Some(image) = images.next()
-                        && images.next().is_none()
-                        && image.display_height + image.layout_extra_height <= line_h
-                    {
-                        let foot = match effective_ls {
-                            LineSpacing::AtLeast(_) => line_h,
-                            _ => font_size * tallest_lhr.unwrap_or(1.2),
-                        };
-                        baseline_y = cursor_y - foot;
-                        picture_ascent = Some(foot);
-                    }
-                }
-                let wrapped_pictures = lines.len() > 1
-                    && substituted_runs
-                        .iter()
-                        .filter(|r| r.inline_image.is_some())
-                        .count()
-                        > 1
-                    && substituted_runs.iter().all(|r| r.text.trim().is_empty());
-                // A wrapped image-only running head retains the paragraph
-                // mark's descent between its picture lines.
-                let wrapped_picture_bottom = if wrapped_pictures {
-                    font_size * super::layout::descender_ratio(tallest_lhr, tallest_ar)
-                } else {
-                    picture_bottom
-                };
-                let metrics = (
-                    picture_ascent.unwrap_or(line_ascent),
-                    wrapped_picture_bottom,
-                );
-                // Each line as tall as its own runs, as in the body.
-                if !matches!(effective_ls, LineSpacing::Exact(_)) {
-                    size_lines_by_own_runs(
-                        &mut lines,
-                        ctx.fonts,
-                        effective_ls,
-                        line_h,
-                        line_ascent,
-                        1.0,
-                        para.text_alignment,
-                    );
-                    super::size_tab_mark_line(
-                        &mut lines,
-                        para,
-                        effective_ls,
-                        tallest_lhr,
-                        ctx.fonts,
-                    );
-                }
+                let baseline_y = cursor_y - metrics.0;
                 draw_para_shading(content, cursor_y - lines_height(&lines, line_h, metrics));
                 let effects_band = super::line_render::effects_band(
                     sp.page_width,
@@ -1941,17 +1961,7 @@ pub(super) fn render_header_footer(
                     },
                 );
 
-                let trailing_descent = if wrapped_pictures {
-                    wrapped_picture_trailing_descent(
-                        para,
-                        font_size,
-                        wrapped_picture_bottom,
-                        effective_ls,
-                    )
-                } else {
-                    0.0
-                };
-                let mut para_h = lines_height(&lines, line_h, metrics) - trailing_descent;
+                let mut para_h = text_h;
                 if is_header {
                     if let Some(canvas_h) = inline_canvas_tab_height(para, text_width, line_h) {
                         para_h = para_h.max(canvas_h);
@@ -1965,6 +1975,13 @@ pub(super) fn render_header_footer(
             }
         }
     }
+    let (distance, margin, fixed) = if is_header {
+        (sp.header_margin, sp.margin_top, sp.margin_top_fixed)
+    } else {
+        (sp.footer_margin, sp.margin_bottom, sp.margin_bottom_fixed)
+    };
+    let bound = |h: f32| (distance + h).max(margin);
+    !fixed && shown.is_some_and(|h| (bound(h) - bound(paginated())).abs() > 0.01)
 }
 
 /// A framed (`w:framePr`) header or footer paragraph: drawn where its frame
@@ -2519,6 +2536,105 @@ mod footer_float_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const W_NS: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+
+    /// The baselines (PDF y) of the first page of a document whose header is
+    /// `header` (the content of a w:hdr), 36pt from the page top like the
+    /// top margin: any header line pushes the body down.
+    fn baselines_under_header(header: &str, body: &str, styles: &str) -> Vec<(String, f32)> {
+        use crate::display::Item;
+        let document = format!(
+            r#"<w:document xmlns:w="{W_NS}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>{body}<w:sectPr><w:headerReference w:type="default" r:id="rId1"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="720" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>"#
+        );
+        let rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/></Relationships>"#;
+        let header = format!(r#"<w:hdr xmlns:w="{W_NS}">{header}</w:hdr>"#);
+        let styles = format!(r#"<w:styles xmlns:w="{W_NS}">{styles}</w:styles>"#);
+        let mut doc = crate::docx::parse_parts(&[
+            ("word/document.xml", document.as_str()),
+            ("word/_rels/document.xml.rels", rels),
+            ("word/header1.xml", header.as_str()),
+            ("word/styles.xml", styles.as_str()),
+        ]);
+        let recording = super::super::canvas::Recording::start();
+        super::super::render(&mut doc, &crate::ConvertOptions::default()).unwrap();
+        let display = recording.finish().unwrap();
+        fn collect(items: &[Item], out: &mut Vec<(String, f32)>) {
+            for item in items {
+                match item {
+                    Item::Group(items) => collect(items, out),
+                    Item::Text(run) => {
+                        let text = run.glyphs.iter().map(|g| g.text.as_str()).collect();
+                        out.push((text, run.matrix[5]));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let mut out = Vec::new();
+        collect(&display.pages[0].items, &mut out);
+        out
+    }
+
+    const LINE: &str =
+        r#"<w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>"#;
+
+    #[test]
+    fn the_body_starts_under_the_header_lines_as_drawn() {
+        // One header paragraph of a 20pt line and two 10pt lines: each line
+        // is as tall as its own runs, so the body's first 10pt baseline
+        // follows the header's last by the step between the two 10pt lines
+        // (three lines of the paragraph's tallest run put it 23pt lower).
+        let small = |t: &str| format!(r#"<w:r><w:rPr><w:sz w:val="20"/></w:rPr>{t}</w:r>"#);
+        let header = format!(
+            r#"<w:p>{LINE}<w:r><w:rPr><w:sz w:val="40"/></w:rPr><w:t>Big</w:t></w:r>{}{}{}{}</w:p>"#,
+            small("<w:br/>"),
+            small("<w:t>Second</w:t>"),
+            small("<w:br/>"),
+            small("<w:t>Third</w:t>"),
+        );
+        let body = format!("<w:p>{LINE}{}</w:p>", small("<w:t>Body</w:t>"));
+        let ys = baselines_under_header(&header, &body, "");
+        let y = |text: &str| ys.iter().find(|(t, _)| t.trim() == text).unwrap().1;
+        let step = y("Second") - y("Third");
+        assert!(y("Big") - y("Second") > step + 1.0, "{ys:?}");
+        assert!((y("Third") - y("Body") - step).abs() < 0.3, "{ys:?}");
+    }
+
+    #[test]
+    fn a_running_head_that_wraps_on_its_page_moves_that_pages_body() {
+        // The header's STYLEREF is cached as one word; on the page it shows
+        // the heading, which takes two lines of the header. The body starts
+        // under both (wa_building_regulations pp. 10-21).
+        let run =
+            |t: &str| format!(r#"<w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>{t}</w:t></w:r>"#);
+        let header = format!(
+            r#"<w:p>{LINE}<w:fldSimple w:instr=" STYLEREF &quot;heading 1&quot; ">{}</w:fldSimple></w:p>"#,
+            run("Cached")
+        );
+        let heading = "Head ".repeat(40);
+        let body = format!(
+            r#"<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>{}</w:p><w:p>{LINE}{}</w:p>"#,
+            run(heading.trim()),
+            run("Body")
+        );
+        let styles = format!(
+            r#"<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/>{LINE}</w:style>"#
+        );
+        let mut ys: Vec<f32> = baselines_under_header(&header, &body, &styles)
+            .iter()
+            .map(|&(_, y)| y)
+            .collect();
+        ys.sort_by(|a, b| b.total_cmp(a));
+        // Three header lines, the heading's three and the body line, one
+        // 10pt line apart: none of the body's on a header line.
+        let step = ys[0] - ys[1];
+        assert_eq!(ys.len(), 7, "{ys:?}");
+        assert!(
+            ys.windows(2).all(|w| (w[0] - w[1] - step).abs() < 0.3),
+            "{ys:?}"
+        );
+    }
 
     /// dienten_sewer_connection_application's header crest: box x 23.95 to
     /// 70.85, wrapped through a polygon that reaches 20725/21600 of its
