@@ -867,8 +867,28 @@ fn rtl_device_grid(
             let base = out.positions.len();
             out.positions
                 .extend(drawn_positions_rtl(device_x(end), page_width, seq));
+            // A run with a mark its font positions is written glyph by glyph,
+            // each at a device place (TD moves in quarter points, no TJ), and
+            // those are not the plain advances': MV Boli letters 24.29 px wide
+            // step 23, 24 and 25 (dhivehi_performance_review_form; so is
+            // persian_classroom_anxiety_questionnaire's one line with a
+            // tanween). Its words keep the places `rtl_device_x` gives them.
+            let marked = |glyphs: &std::ops::Range<usize>, chunk: &WordChunk| {
+                chunk.rtl_glyphs && glyphs.len() < chunk.text.chars().count()
+            };
+            let mut runs: Vec<(usize, bool)> = Vec::new();
+            for (chunk, glyphs) in members.iter() {
+                let marked = marked(glyphs, &line.chunks[*chunk]);
+                match runs.last_mut() {
+                    Some(run) if !seq[glyphs.start].run_start => run.1 |= marked,
+                    _ => runs.push((glyphs.start, marked)),
+                }
+            }
             for (chunk, glyphs) in members.drain(..) {
-                out.ranges[chunk] = base + glyphs.start..base + glyphs.end;
+                let run = runs.iter().rev().find(|run| run.0 <= glyphs.start);
+                if run.is_none_or(|run| !run.1) {
+                    out.ranges[chunk] = base + glyphs.start..base + glyphs.end;
+                }
             }
             seq.clear();
         };
@@ -3272,6 +3292,19 @@ mod tests {
             );
         };
         close(grid.get(1).unwrap(), [515.45, 520.45]);
+        close(grid.get(0).unwrap(), [530.475, 535.475]);
+        // A mark in the right-to-left run takes its words off the grid; the
+        // left-to-right word, a text matrix of its own, stays on it.
+        let mut marked = word("a\u{64b}b", 0.0);
+        marked.rtl_glyphs = true;
+        let x = |_: usize, c: &WordChunk| 540.0 - 15.0 - marked.width + c.x_offset;
+        let line = TextLine {
+            chunks: vec![word("cd", marked.width + 5.0), marked.clone()],
+            rtl_paragraph: true,
+            ..TextLine::default()
+        };
+        let grid = rtl_device_grid(&line, &entries, &x, &device_x, 612.0);
+        assert!(grid.get(1).is_none());
         close(grid.get(0).unwrap(), [530.475, 535.475]);
     }
 
