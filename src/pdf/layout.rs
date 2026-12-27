@@ -1690,13 +1690,13 @@ fn push_word_chunks(
         }
     } else if (split_punct || (run.kerns_at(eff_fs) && adjacent_marks(word) > 0))
         && original.is_none()
-        && punct_segments(word, run.east_asia_hint).len() > 1
+        && punct_segments(word, run.east_asia_hint, east_asian_text_lang(run)).len() > 1
     {
         // UAX #14 glues quotes to their neighbours and brackets to a number
         // (LB30: 2021《), but `compress_punctuation` squeezes a mark only at a
         // chunk's edge: give each its own.
         let mut seg_x = x_start;
-        let segs = punct_segments(word, run.east_asia_hint);
+        let segs = punct_segments(word, run.east_asia_hint, east_asian_text_lang(run));
         for (i, seg_text) in segs.iter().enumerate() {
             let mut seg_w = spaced_width(entry, run, seg_text, eff_fs);
             let mut chunk = WordChunk::text(entry, run, seg_text, eff_fs, cs, y_off, seg_x, seg_w);
@@ -1745,12 +1745,14 @@ fn adjacent_marks(word: &str) -> usize {
 }
 
 /// `word` cut before each compressible opening mark and after each closing
-/// one (the curly quotes only count in a `hint="eastAsia"` run).
-fn punct_segments(word: &str, hint: bool) -> Vec<&str> {
+/// one (the curly quotes only count in a `hint="eastAsia"` run), and before
+/// a mark centred in `lang`'s text, which moves on its own (`centred_mark`).
+fn punct_segments<'a>(word: &'a str, hint: bool, lang: Option<&str>) -> Vec<&'a str> {
     let mut segs = Vec::new();
     let mut start = 0;
     for (i, c) in word.char_indices() {
-        if (is_compressible_opening(c) || (hint && hinted_opening(c))) && i > start {
+        let opens = is_compressible_opening(c) || (hint && hinted_opening(c));
+        if (opens || centred_mark(c, lang)) && i > start {
             segs.push(&word[start..i]);
             start = i;
         }
@@ -2184,6 +2186,25 @@ fn hanging_mark_cut(over: f32, mark_w: f32) -> Option<f32> {
     }
 }
 
+/// Marks `compressPunctuation` trims on both sides, half the cut each, so the
+/// mark moves left over the glyph before it: the middle dot, and the comma and
+/// ideographic comma of Taiwanese text, which Word takes as centred in their
+/// em whatever glyph the font draws. tokyo_startup (compat 15, justified
+/// 10.5pt Yu Mincho, 14 dots): "連携・協働し、" draws 携 and ・ 9.25pt wide
+/// each beside a "、" of 7.75. taiwanese_education_fraud_ruling (compat 14,
+/// 16pt YaHei, 16 marks): "任，負" 14.0 + 14.0 with the comma's ink over 任's
+/// edge, "項，詐" 12.0 + 12.0. Issue #139's probe11 (compat 15, 12pt KaiTi,
+/// zh-CN document): 测 and ， 10.25 each in runs with `w:lang
+/// w:eastAsia="zh-TW"`, 12.0 and 8.5 in the same rows without it.
+fn centred_mark(c: char, lang: Option<&str>) -> bool {
+    c == '・' || (matches!(c, '，' | '、') && lang == Some("zh-TW"))
+}
+
+/// The language of a run's East Asian text (`run_lang`).
+fn east_asian_text_lang(run: &Run) -> Option<&str> {
+    run_lang(run, Script::EastAsian).map(|lang| &**lang)
+}
+
 /// Full-width opening brackets, blank on their left, which `compressPunctuation`
 /// squeezes from that side: japanese_medical's "（" sits 2pt into the gap
 /// before it on a tight line.
@@ -2288,9 +2309,8 @@ fn pull_free_share(base: f32, line: &[WordChunk], word: &str) -> f32 {
 /// gives 0.5 em on its comma and on that final mark). Returns that word's cut
 /// (0 without one), or None, touching nothing, when the marks cannot give enough.
 /// The chunks `compress_punctuation` can squeeze: (chunk, how many sides
-/// squeeze, whether it squeezes at its start).
-fn compressible_marks(chunks: &[WordChunk]) -> Vec<(usize, f32, bool)> {
-    // (chunk, squeezes at its end, squeezes at its start)
+/// squeeze, the share of its cut that comes off its start).
+fn compressible_marks(chunks: &[WordChunk]) -> Vec<(usize, f32, f32)> {
     chunks
         .iter()
         .enumerate()
@@ -2307,7 +2327,23 @@ fn compressible_marks(chunks: &[WordChunk]) -> Vec<(usize, f32, bool)> {
                 && c.text.chars().next().is_some_and(|ch| {
                     is_compressible_opening(ch) || (c.east_asia_hint && hinted_opening(ch))
                 });
-            (i, end as u8 as f32 + start as u8 as f32, start)
+            let sides = end as u8 as f32 + start as u8 as f32;
+            // A centred mark set as its own chunk (`punct_segments`) gives
+            // half at each side; at the line's start it has nothing to move over.
+            let mut text = c.text.chars();
+            let centred = i > 0
+                && text
+                    .next()
+                    .is_some_and(|ch| centred_mark(ch, c.lang.as_deref()))
+                && text.next().is_none();
+            let lead = if start {
+                1.0 / sides
+            } else if centred {
+                0.5
+            } else {
+                0.0
+            };
+            (i, sides, lead)
         })
         .filter(|&(_, sides, _)| sides > 0.0)
         .collect()
@@ -2354,12 +2390,12 @@ fn compress_punctuation(
     for (i, chunk) in chunks.iter_mut().enumerate() {
         chunk.x_offset -= shift;
         if k < marks.len() && marks[k].0 == i {
-            let (_, sides, start) = marks[k];
+            let (_, sides, lead) = marks[k];
             let cut = (level * sides - chunk.punct_compressed).max(0.0);
             // An opening bracket loses its blank left: the chunk slides into
             // the gap before it by its share of the cut, and only the rest
             // comes off its right end.
-            let lead = if start { cut / sides } else { 0.0 };
+            let lead = cut * lead;
             chunk.x_offset -= lead;
             chunk.width -= cut - lead;
             chunk.punct_compressed += cut;
@@ -5108,11 +5144,88 @@ mod tests {
 
     #[test]
     fn hinted_quotes_get_their_own_segments() {
-        assert_eq!(punct_segments("在“测”船", true), vec!["在", "“测”", "船"]);
-        assert_eq!(punct_segments("在“测”船", false), vec!["在“测”船"]);
-        assert_eq!(punct_segments("“测试", true), vec!["“测试"]);
-        assert_eq!(punct_segments("试”", true), vec!["试”"]);
-        assert_eq!(punct_segments("2021《进出", false), vec!["2021", "《进出"]);
+        assert_eq!(
+            punct_segments("在“测”船", true, None),
+            vec!["在", "“测”", "船"]
+        );
+        assert_eq!(punct_segments("在“测”船", false, None), vec!["在“测”船"]);
+        assert_eq!(punct_segments("“测试", true, None), vec!["“测试"]);
+        assert_eq!(punct_segments("试”", true, None), vec!["试”"]);
+        assert_eq!(
+            punct_segments("2021《进出", false, None),
+            vec!["2021", "《进出"]
+        );
+        // A centred mark stands alone: the dot anywhere, the commas in Taiwanese text.
+        assert_eq!(punct_segments("連携・", false, None), vec!["連携", "・"]);
+        assert_eq!(
+            punct_segments("任，", false, Some("zh-TW")),
+            vec!["任", "，"]
+        );
+        assert_eq!(punct_segments("任，", false, Some("zh-CN")), vec!["任，"]);
+        assert_eq!(punct_segments("員。", false, Some("zh-TW")), vec!["員。"]);
+    }
+
+    #[test]
+    fn a_centred_mark_gives_half_its_cut_on_each_side() {
+        let chunk = |text: &str, x: f32, lang: Option<&str>| WordChunk {
+            text: text.into(),
+            lang: lang.map(Into::into),
+            ..WordChunk::blank("F1".into(), 10.5, x, text.chars().count() as f32 * 10.5)
+        };
+        // tokyo_startup p3 "連携・協働し、": 5.25pt off two marks, the dot's
+        // 2.625 half before it and half after, the comma's all after.
+        let mut line = vec![
+            chunk("連携", 0.0, None),
+            chunk("・", 21.0, None),
+            chunk("協働し、", 31.5, None),
+            chunk("ネ", 73.5, None),
+        ];
+        assert_eq!(compress_punctuation(&mut line, 5.25, None), Some(0.0));
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
+        assert!(near(line[1].x_offset, 21.0 - 1.3125) && near(line[1].width, 10.5 - 1.3125));
+        assert!(near(line[2].x_offset, 31.5 - 2.625) && near(line[2].width, 42.0 - 2.625));
+        assert!(near(line[3].x_offset, 73.5 - 5.25));
+        // The next word's cut splits the same way.
+        assert_eq!(compress_punctuation(&mut line, 2.0, None), Some(0.0));
+        assert!(near(line[1].x_offset, 21.0 - 1.8125) && near(line[1].punct_compressed, 3.625));
+        // taiwanese_education_fraud_ruling "任，負": the comma moves in
+        // Taiwanese text only, and nothing moves at the line's start.
+        let comma = |lang| {
+            vec![
+                chunk("任", 0.0, lang),
+                chunk("，", 10.5, lang),
+                chunk("負", 21.0, lang),
+            ]
+        };
+        let (mut tw, mut cn) = (comma(Some("zh-TW")), comma(Some("zh-CN")));
+        assert!(compress_punctuation(&mut tw, 4.0, None).is_some());
+        assert!(compress_punctuation(&mut cn, 4.0, None).is_some());
+        assert!(near(tw[1].x_offset, 8.5) && near(tw[1].width, 8.5) && near(tw[2].x_offset, 17.0));
+        assert!(near(cn[1].x_offset, 10.5) && near(cn[1].width, 6.5) && near(cn[2].x_offset, 17.0));
+        let mut first = vec![chunk("・", 0.0, None), chunk("協", 10.5, None)];
+        assert!(compress_punctuation(&mut first, 2.0, None).is_some());
+        assert!(near(first[0].x_offset, 0.0) && near(first[1].x_offset, 8.5));
+        // From a run: the chunks carry its East Asian language.
+        let entry = FontEntry::stub();
+        let run = Run {
+            text_lang: Some("en-US".into()),
+            text_lang_east_asia: Some("zh-TW".into()),
+            ..Run::default()
+        };
+        let wr = WordRun {
+            entry: &entry,
+            run: &run,
+            eff_fs: 16.0,
+            cs: 0.0,
+            y_off: 0.0,
+        };
+        let mut pushed = Vec::new();
+        push_word_chunks(&mut pushed, &wr, "任，", None, 0.0, 32.0, false, true);
+        push_word_chunks(&mut pushed, &wr, "負", None, 32.0, 16.0, false, true);
+        let comma_x = pushed[1].x_offset;
+        assert_eq!(pushed[1].text, "，");
+        assert!(compress_punctuation(&mut pushed, 4.0, None).is_some());
+        assert!(near(pushed[1].x_offset, comma_x - 2.0));
     }
 
     #[test]
