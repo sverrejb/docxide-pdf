@@ -815,9 +815,12 @@ pub(crate) fn register_font(
     // then is Simplified Chinese (issue #206, Windows Word: 楷体_GB2312 and
     // NonExistentSC without an entry are SimSun, whatever the Normal style's
     // font; FakeAutoSC and FakeSwissSC with one are Microsoft YaHei).
-    // ponytail: probed with Han text and no w:lang only.
+    // Word online agrees for the GB2312 names only: it draws Han text in other
+    // unknown names in MS Mincho and Microsoft JhengHei by the character, w:lang
+    // or not. One face for all of it is kept. Hangul is Malgun Gothic there.
     let no_entry = table_entry.is_none() && ctx.word_text;
-    let serif = no_entry || table_entry.is_some_and(|e| e.family == FontFamily::Roman);
+    let serif = (no_entry && script != CjkScript::Korean)
+        || table_entry.is_some_and(|e| e.family == FontFamily::Roman);
     let script = match script {
         CjkScript::Unknown if no_entry => CjkScript::SimplifiedChinese,
         script => script,
@@ -1397,6 +1400,7 @@ mod tests {
         // Han text: SimSun without an entry, by charset and family with one.
         assert_eq!(resolve_text("摘要", "Zqx Han", None), "simsun.ttc");
         assert_eq!(resolve_text("摘要", "楷体_GB2312", None), "simsun.ttc");
+        assert_eq!(resolve_text("한국어", "Zqx Hangul", None), "malgun.ttf");
         assert_eq!(
             resolve_text("摘要", "Zqx Hauto", Some(("Zqx Hauto", Auto, None))),
             "msyh.ttc"
