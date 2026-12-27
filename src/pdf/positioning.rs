@@ -1076,6 +1076,48 @@ pub(super) fn float_overlap_h(line_h: f32, leading: f32, compat_mode: u32) -> f3
     }
 }
 
+/// How far a `keepLines` paragraph starts below its place when the top of a
+/// wrapping float, `above` points under the paragraph's first line top, would
+/// cut it. Before compatibility mode 15 Word does not let a float's top edge
+/// divide such a paragraph (probes 2026-12-27, Arial 10 single, a square
+/// float stepped through one- and three-line paragraphs):
+/// - a first line the float narrows moves to the float's top (float 11, 6 and
+///   0.5pt under the line top: the line starts exactly there);
+/// - with whole lines clear above it, the paragraph restarts where its first
+///   narrowed line stood (three lines, float 17pt down: 11.5 lower; 29pt
+///   down: 23 lower), and is not moved again though its first line now
+///   straddles the float's top;
+/// - one whose lines all clear the float but whose space after reaches it
+///   moves to the float's top too (8pt after, float 13 or 17pt down; 21pt
+///   down leaves it).
+///
+/// keepNext alone and mode 15 leave all of these in place.
+/// `lines` counts the paragraph's lines at its full measure.
+pub(super) fn kept_lines_drop(
+    above: f32,
+    line_h: f32,
+    space_after: f32,
+    lines: impl FnOnce() -> usize,
+) -> f32 {
+    // The 0.1pt of `FloatZone::reached_by`: boxes that meet do not wrap.
+    const MEET: f32 = 0.1;
+    if above <= MEET || line_h <= 0.0 {
+        return 0.0;
+    }
+    let clear = ((above + MEET) / line_h).floor();
+    if clear < 1.0 {
+        return above;
+    }
+    let n = lines() as f32;
+    if n > clear {
+        clear * line_h
+    } else if n * line_h + space_after > above + MEET {
+        above
+    } else {
+        0.0
+    }
+}
+
 /// Where an inline table `height` tall, spanning `x` in the column `area`,
 /// starts when its flow has reached `top`: below every wrapping float whose
 /// wrap area (box plus text distances) it would run into. A table keeps its
@@ -1746,6 +1788,27 @@ pub(super) fn rectangular_polygon_clearance(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_floats_top_does_not_divide_kept_lines() {
+        let drop = |above, after, n| super::kept_lines_drop(above, 11.5, after, || n);
+        // One line: the float's top inside it moves it there; a float that
+        // only meets the line's foot leaves it.
+        assert_eq!(drop(11.0, 0.0, 1), 11.0);
+        assert_eq!(drop(0.5, 0.0, 1), 0.5);
+        assert_eq!(drop(12.0, 0.0, 1), 0.0);
+        // Three lines: restart where the first narrowed line stood.
+        assert_eq!(drop(6.0, 0.0, 3), 6.0);
+        assert_eq!(drop(17.0, 0.0, 3), 11.5);
+        assert_eq!(drop(29.0, 0.0, 3), 23.0);
+        // The space after reaching the float moves a clear line too.
+        assert_eq!(drop(13.0, 8.0, 1), 13.0);
+        assert_eq!(drop(17.0, 8.0, 1), 17.0);
+        assert_eq!(drop(21.0, 8.0, 1), 0.0);
+        // A paragraph that starts at or under the float's top is beside it.
+        assert_eq!(drop(0.0, 0.0, 3), 0.0);
+        assert_eq!(drop(-20.0, 8.0, 3), 0.0);
+    }
+
     #[test]
     fn a_line_reaches_a_float_however_little_its_box_enters() {
         let zone = |top_y| super::FloatZone {

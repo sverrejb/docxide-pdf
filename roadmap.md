@@ -12,10 +12,14 @@ Open work only. Finished rounds, their rules and evidence live in git history
 - vietnamese_pspice_solar_module_paper (68.8 J): pages 1, 2 and 5 are
   64–72% and were not looked at; the Visio EMF text is 1.6% small (Pictures).
 - pupil_digital_leader_role_poster (84.2 J): picture bullets (Pictures).
-- french_sexual_health_youth_strategy p2: the first list item beside a
-  wrapTight picture sits 4.25pt high (baseline 27.25pt under the heading's
-  in Word, 23.0 in ours; later items step alike). The `w:position` picture
-  rule stopped hiding 3pt of it.
+- keepLines paragraphs and float tops before compat 15 (`kept_lines_drop`,
+  probes in downloads/float-keep-probe-2026-12-27 and
+  french-list-gap-probe-2026-12-27 of the main checkout): only floats from
+  earlier paragraphs and the first zone are looked at, and borders are left
+  out of the paragraph's extent. Unmodelled: the paragraph's own float (a
+  heading whose line and space after cross its own picture's top moves to
+  that top while the picture stays, french what-if V8), a second float,
+  exact and at-least lines, compat 12.
 - Queue (`downloads/untracked-queue`, 69 cases): russian_resume_template_columns
   is a hit over quota (whole page about 3pt high at SSIM 99.5; we embed
   Helvetica Neue where Word online uses Arial and Sylfaen). Four queued
@@ -1386,8 +1390,7 @@ Backlog:
   15.95 / 10.25; 2.25pt borders, a vMerged first column, a superscript
   row); wa_building_regulations pp. 10–21, the body starts 0.5pt high where
   a three-line running head pushes it down (130.80 in Word, ours 130.29),
-  and p52's form table runs one row over the page; french_sexual_health p2,
-  the first list item beside a wrapTight picture sits 4.25pt high.
+  and p52's form table runs one row over the page.
 - Contextual spacing: below compat 15 the paragraph above dropping its space
   after also drops the next one's space before (vietnamese_pspice p4, compat
   12, on → off). Two compat-15 documents keep it (radiographer_interventional

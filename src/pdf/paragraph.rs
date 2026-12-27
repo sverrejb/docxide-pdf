@@ -423,6 +423,37 @@ pub(super) fn render_paragraph_block(
     let mut para_text_width = (col_w - para.indent_left - para.indent_right).max(1.0);
     let mut label_x = list_label::label_x(para, col_x, col_w, ctx.fonts);
 
+    // Before mode 15 a float's top does not divide a keepLines paragraph: it
+    // starts lower instead (`kept_lines_drop`), as under a wider gap, so the
+    // narrowing and the per-line geometry below see it at its new top.
+    // french_sexual_health_youth_strategy p2: the first bullet's line top is
+    // the logo's top, 4.25pt under where the heading's space after puts it.
+    // ponytail: floats from earlier paragraphs only, the first zone, borders
+    // left out of the paragraph's extent; its own floats stay where they are.
+    if para.keep_lines
+        && ctx.compat_mode < 15
+        && !is_text_empty(&para.runs)
+        && let Some(fz) = state.pb.float_zone.as_ref().filter(|z| !z.from_table)
+    {
+        let above = state.pb.slot_top - inter_gap - fz.top_y;
+        inter_gap += positioning::kept_lines_drop(above, line_h, effective_space_after, || {
+            build_lines(
+                &para.runs,
+                ctx,
+                para_text_width,
+                ctx.cjk(para.auto_space_de || para.auto_space_dn, para),
+                &LineOpts {
+                    tab_stops: &para.tab_stops,
+                    indent_left: para.indent_left,
+                    indent_right: para.indent_right,
+                    hanging: list_label::text_hanging(para, ctx.default_tab_stop, ctx.fonts),
+                    ..LineOpts::default()
+                },
+            )
+            .len()
+        });
+    }
+
     // When inside a floating object zone, narrow the paragraph to
     // fit beside the object rather than overlapping it.
     // The paragraph's first line starts below the gap: a centred line under
