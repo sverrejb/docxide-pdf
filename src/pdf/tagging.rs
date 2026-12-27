@@ -411,6 +411,19 @@ impl Tags {
         id
     }
 
+    /// Takes back the hoisted element just made when nothing was tagged in
+    /// it. Word writes no Sect for a shape without a text body (none in
+    /// group-align-vertical, picture-connector-outline-compound or
+    /// italian_school_exit_authorization), and an empty one tells a reader
+    /// nothing. A text box whose paragraphs are empty keeps its Sect, as in
+    /// Word (americas_counter_terrorism_agenda).
+    pub(super) fn unhoist_empty(&mut self, id: usize) {
+        if id + 1 == self.nodes.len() && self.nodes[id].kids.is_empty() {
+            self.nodes.pop();
+            self.hoisted.retain(|&(_, n)| n != id);
+        }
+    }
+
     /// A hoisted Figure with the picture's alt text when it has one.
     pub(super) fn hoist_figure(&mut self, alt: Option<&str>, anchor_seq: u32) -> usize {
         let id = self.hoist(StructType::Figure, anchor_seq);
@@ -877,6 +890,20 @@ mod tests {
         assert_eq!(order, [before, anchor, sect, figure]);
         tags.attach_hoisted();
         assert_eq!(tags.nodes[ROOT].kids.len(), 4);
+    }
+
+    #[test]
+    fn an_empty_hoisted_element_is_taken_back() {
+        let mut tags = Tags::new();
+        let empty = tags.hoist(StructType::Sect, 0);
+        tags.unhoist_empty(empty);
+        let kept = tags.hoist(StructType::Sect, 1);
+        tags.add(kept, StructType::P);
+        tags.unhoist_empty(kept);
+        tags.attach_hoisted();
+        let order: Vec<usize> = tags.nodes[ROOT].child_nodes().collect();
+        assert_eq!(order, [kept]);
+        assert_eq!(tags.nodes.len(), 3);
     }
 
     #[test]

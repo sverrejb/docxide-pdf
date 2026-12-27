@@ -912,9 +912,18 @@ pub(super) fn render_single_textbox(
         color: None,
         labels: true,
         links: page_links,
-        tag: Some(StoryTag { tags, page, sect }),
+        tag: Some(StoryTag {
+            tags: &mut *tags,
+            page,
+            sect,
+        }),
     };
     render_textbox_paragraphs(&box_text, pass, content, ctx, gradient_specs, change_bars);
+    // A linked box that shows none of its chain's story keeps its Sect too
+    // (text-box-table-linked-tall).
+    if tb.paragraphs.is_empty() && tb.link.is_none() {
+        tags.unhoist_empty(sect);
+    }
 
     if needs_clip {
         content.restore_state();
