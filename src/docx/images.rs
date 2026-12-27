@@ -1,6 +1,6 @@
 use std::io::{Read, Seek};
 
-use super::styles::ThemeFonts;
+use super::styles::{StyleDefaults, ThemeFonts};
 
 use crate::model::{
     ConnectorShape, DiagramAnchor, EffectExtent, EmbeddedImage, FloatingImage, HRelativeFrom,
@@ -534,6 +534,7 @@ pub(super) struct DrawingInfo {
 
 pub(super) fn parse_anchor_position(
     container: roxmltree::Node,
+    legacy_page_align: bool,
 ) -> (
     HorizontalPosition,
     HRelativeFrom,
@@ -562,6 +563,17 @@ pub(super) fn parse_anchor_position(
         HorizontalPosition::Offset(parse_emu_text(text))
     } else {
         HorizontalPosition::AlignLeft
+    };
+    // Centre, inside and outside count from the page's edges in every mode
+    // (Word probes: 80pt objects centred at x 266, inside and outside at 532
+    // and 0 on an even 612pt page in modes 12 to 15).
+    let h_relative = match h_position {
+        HorizontalPosition::AlignLeft | HorizontalPosition::AlignRight
+            if legacy_page_align && h_relative == HRelativeFrom::Page =>
+        {
+            HRelativeFrom::LegacyPage
+        }
+        _ => h_relative,
     };
 
     let pos_v = wpd(container, "positionV");
@@ -598,12 +610,12 @@ pub(super) fn place_anchored(
     container: roxmltree::Node,
     (width_pt, height_pt): (f32, f32),
     base: Textbox,
-    wrapping_in_front: bool,
+    defaults: &StyleDefaults,
 ) -> Textbox {
     let (h_position, h_relative_from, v_position, v_relative_from) =
-        parse_anchor_position(container);
+        parse_anchor_position(container, defaults.legacy_page_align);
     let (wrap_type, wrap_text, wrap_polygon) = parse_wrap_type(container);
-    let (behind_doc, z_index) = anchor_z_order(container, wrapping_in_front);
+    let (behind_doc, z_index) = anchor_z_order(container, defaults.wrapping_floats_in_front);
     let (dist_top, dist_bottom) = wrap_dist_top_bottom(container);
     let (dist_left, dist_right) = wrap_dist_left_right(container, wrap_polygon.is_some());
     Textbox {
@@ -740,15 +752,12 @@ fn parse_placed_drawing<R: Read + Seek>(
                     container,
                     (display_w, display_h),
                     base,
-                    ctx.styles.defaults.wrapping_floats_in_front,
+                    &ctx.styles.defaults,
                 );
                 return Some(RunDrawingResult::TextBox(textbox));
             }
-            if let Some(conn) = parse_connector_from_wsp(
-                container,
-                ctx.theme,
-                ctx.styles.defaults.wrapping_floats_in_front,
-            ) {
+            if let Some(conn) = parse_connector_from_wsp(container, ctx.theme, &ctx.styles.defaults)
+            {
                 return Some(RunDrawingResult::Connector(conn));
             }
             if let Some(img) =
@@ -759,7 +768,7 @@ fn parse_placed_drawing<R: Read + Seek>(
                 })
             {
                 let (h_position, h_relative, v_position, v_relative) =
-                    parse_anchor_position(container);
+                    parse_anchor_position(container, ctx.styles.defaults.legacy_page_align);
                 let (wrap_type, wrap_text, wrap_polygon) = parse_wrap_type(container);
                 let (behind_doc, z_index) =
                     anchor_z_order(container, ctx.styles.defaults.wrapping_floats_in_front);
@@ -798,7 +807,7 @@ fn parse_placed_drawing<R: Read + Seek>(
                 let mut diagram = parse_smartart_drawing(container, ctx, display_h);
                 if parse_wrap_type(container).0 == WrapType::None {
                     let (h_position, h_relative_from, v_position, v_relative_from) =
-                        parse_anchor_position(container);
+                        parse_anchor_position(container, ctx.styles.defaults.legacy_page_align);
                     diagram.anchor = Some(DiagramAnchor {
                         h_position,
                         h_relative_from,
@@ -819,7 +828,7 @@ fn parse_placed_drawing<R: Read + Seek>(
                     .any(|n| n.has_tag_name((WPS_NS, "wsp")))
             {
                 let (h_position, h_relative_from, v_position, v_relative_from) =
-                    parse_anchor_position(container);
+                    parse_anchor_position(container, ctx.styles.defaults.legacy_page_align);
                 let (behind_doc, z_index) =
                     anchor_z_order(container, ctx.styles.defaults.wrapping_floats_in_front);
                 return Some(RunDrawingResult::TextBox(Textbox {
@@ -1070,7 +1079,7 @@ mod tests {
                 r#"<wp:anchor xmlns:wp="{WPD_NS}"><wp:positionH relativeFrom="{from}"><wp:align>right</wp:align></wp:positionH></wp:anchor>"#
             );
             let doc = roxmltree::Document::parse(&xml).unwrap();
-            parse_anchor_position(doc.root_element()).1
+            parse_anchor_position(doc.root_element(), false).1
         };
         assert_eq!(h_relative("leftMargin"), HRelativeFrom::LeftMargin);
         assert_eq!(h_relative("rightMargin"), HRelativeFrom::RightMargin);
@@ -1078,6 +1087,27 @@ mod tests {
         assert_eq!(h_relative("outsideMargin"), HRelativeFrom::OutsideMargin);
         assert_eq!(h_relative("margin"), HRelativeFrom::Margin);
         assert_eq!(h_relative("character"), HRelativeFrom::Column);
+    }
+
+    #[test]
+    fn only_left_and_right_page_alignment_is_legacy() {
+        let area = |from: &str, pos: &str, legacy: bool| {
+            let xml = format!(
+                r#"<wp:anchor xmlns:wp="{WPD_NS}"><wp:positionH relativeFrom="{from}">{pos}</wp:positionH></wp:anchor>"#
+            );
+            let doc = roxmltree::Document::parse(&xml).unwrap();
+            parse_anchor_position(doc.root_element(), legacy).1
+        };
+        let align = |a: &str| format!("<wp:align>{a}</wp:align>");
+        use HRelativeFrom::{LegacyPage, Margin, Page};
+        assert_eq!(area("page", &align("left"), true), LegacyPage);
+        assert_eq!(area("page", &align("right"), true), LegacyPage);
+        assert_eq!(area("page", &align("left"), false), Page);
+        for other in ["center", "inside", "outside"] {
+            assert_eq!(area("page", &align(other), true), Page);
+        }
+        assert_eq!(area("page", "<wp:posOffset>0</wp:posOffset>", true), Page);
+        assert_eq!(area("margin", &align("left"), true), Margin);
     }
 
     #[test]

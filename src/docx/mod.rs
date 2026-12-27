@@ -1159,6 +1159,7 @@ fn parse_zip<R: Read + std::io::Seek>(
     styles.defaults.no_indent_as_num_tab = settings.no_indent_as_num_tab;
     styles.defaults.frames_default_to_text = settings.compat_mode < 15;
     styles.defaults.wrapping_floats_in_front = settings.compat_mode >= 15;
+    styles.defaults.legacy_page_align = settings.compat_mode < 15;
     styles.defaults.writer_piece = match settings.compat_mode {
         15.. => 256,
         // An older document with an East Asian theme language splits its

@@ -22,7 +22,11 @@ pub(crate) fn resolve_h_position(
     text_width: f32,
     sheet: usize,
 ) -> f32 {
-    let (origin, area_width) = h_relative_from.area(sp, col_x, col_w, text_width, sheet);
+    let aligned = match *h_position {
+        HorizontalPosition::InGroup { group_w, .. } => group_w.into(),
+        _ => obj,
+    };
+    let (origin, area_width) = h_relative_from.area(sp, col_x, col_w, text_width, sheet, aligned);
     h_position.on_page(sheet).place(origin, area_width, obj)
 }
 
@@ -2039,6 +2043,75 @@ mod tests {
         assert_eq!(x(InsideMargin, AlignLeft, 2), 495.3);
         assert_eq!(x(OutsideMargin, AlignLeft, 1), 495.3);
         assert_eq!(x(OutsideMargin, AlignLeft, 2), 0.0);
+    }
+
+    /// Word probes (modes 12, 14 and none; 612pt page, margins 72 and 108pt):
+    /// the x of objects aligned left and right on the page.
+    #[test]
+    fn legacy_page_alignment_puts_the_object_beside_the_text() {
+        let doc = crate::docx::parse_document_xml(
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p/><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="2160" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>"#,
+        );
+        let sp = &doc.sections[0].properties;
+        let tw = sp.text_width();
+        let at = |pos: HorizontalPosition, obj: Span| {
+            let from = HRelativeFrom::LegacyPage;
+            resolve_h_position(from, &pos, obj, sp, sp.margin_left, tw, tw, 1)
+        };
+        use HorizontalPosition::{AlignLeft, AlignRight, InGroup};
+        let left = [40.0, 60.0, 80.0, 200.0, 604.0].map(|w: f32| at(AlignLeft, w.into()));
+        assert_eq!(left, [32.0, 12.0, 0.0, 0.0, 0.0]);
+        let right = [40.0, 80.0, 120.0, 200.0, 604.0].map(|w: f32| at(AlignRight, w.into()));
+        assert_eq!(right, [504.0, 504.0, 492.0, 412.0, 8.0]);
+        let effects = crate::model::EffectExtent {
+            left: 6.0,
+            right: 6.0,
+            ..Default::default()
+        }
+        .horizontal(80.0);
+        assert_eq!(
+            (at(AlignLeft, effects), at(AlignRight, effects)),
+            (6.0, 504.0)
+        );
+        // A group is placed as a whole: 130pt wide, its shape 5pt in.
+        let in_group = |align| InGroup {
+            align,
+            group_w: 130.0,
+            x: 5.0,
+        };
+        use crate::model::GroupAlign::{Left, Right};
+        let shape = Span::from(20.0);
+        assert_eq!(
+            (at(in_group(Left), shape), at(in_group(Right), shape)),
+            (5.0, 487.0)
+        );
+    }
+
+    /// group-align-vertical (compatibilityMode 14, a 612pt page, 90pt
+    /// margins): Word draws the 80pt text boxes and groups aligned left on
+    /// the page from x 10 and those aligned right from x 522.
+    #[test]
+    fn compat_14_page_aligned_boxes_sit_in_the_side_margins() {
+        let bytes = include_bytes!("../../tests/fixtures/cases/group-align-vertical/input.docx");
+        let doc = crate::docx::parse_bytes(bytes, crate::RevisionView::Final).unwrap();
+        let sp = &doc.sections[0].properties;
+        let tw = sp.text_width();
+        let xs: Vec<f32> = doc.sections[0]
+            .blocks
+            .iter()
+            .filter_map(|b| match b {
+                Block::Paragraph(p) => Some(&p.textboxes),
+                Block::Table(_) => None,
+            })
+            .flatten()
+            .filter(|tb| tb.h_relative_from == HRelativeFrom::LegacyPage)
+            .filter(|tb| (tb.width_pt - 80.0).abs() < 0.01)
+            .map(|tb| textbox_x(tb, sp, (sp.margin_left, tw), tw, 1).round())
+            .collect();
+        let at = |x: f32| xs.iter().filter(|&&v| v == x).count();
+        // Seven on each side: a group's box on page 2, three groups' boxes
+        // and three single boxes on page 4.
+        assert_eq!((xs.len(), at(10.0), at(522.0)), (14, 7, 7));
     }
 
     /// inside-outside-alignment-hf's floating tables: tblpXSpec inside and

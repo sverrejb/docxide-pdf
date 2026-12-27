@@ -569,6 +569,10 @@ impl VerticalPosition {
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum HRelativeFrom {
     Page,
+    /// The page, for an object aligned left or right on it before
+    /// compatibilityMode 15: Word then puts it beside the text, in the side
+    /// margin (`area`).
+    LegacyPage,
     Margin,
     #[default]
     Column,
@@ -585,7 +589,8 @@ pub enum HRelativeFrom {
 impl HRelativeFrom {
     /// Left edge and width of the area positions count from on page `sheet`
     /// (counted as for `HorizontalPosition::on_page`); `col_x` and `col_w`
-    /// are the anchor's column, `text_width` the width between the margins.
+    /// are the anchor's column, `text_width` the width between the margins,
+    /// `aligned` the object (or its group) an alignment places.
     pub fn area(
         self,
         sp: &SectionProperties,
@@ -593,12 +598,28 @@ impl HRelativeFrom {
         col_w: f32,
         text_width: f32,
         sheet: usize,
+        aligned: Span,
     ) -> (f32, f32) {
         let left = (0.0, sp.margin_left);
         let right = (sp.page_width - sp.margin_right, sp.margin_right);
         let odd = sheet % 2 == 1;
         match self {
             Self::Page => (0.0, sp.page_width),
+            // Word probes in modes 12, 14 and without the setting (612pt
+            // page, margins 72 and 108pt): a left-aligned object ends at the
+            // left margin (40 and 60pt wide: x 32 and 12), a right-aligned
+            // one starts at the right margin (40 and 80pt wide: x 504, also
+            // with a 6pt effect extent). One too wide for its margin stays on
+            // the page, effects included (80 to 604pt: x 0, with a 6pt effect
+            // x 6, or ending at 612). Text boxes, shapes, groups, pictures
+            // and lines alike, whatever their wrapping; group-align-vertical's
+            // 80pt objects beside 90pt margins sit at x 10 and 522.
+            Self::LegacyPage => {
+                let left = (sp.margin_left - aligned.size - aligned.before).max(0.0);
+                let right = (sp.page_width - sp.margin_right + aligned.size + aligned.after)
+                    .min(sp.page_width);
+                (left, right - left)
+            }
             Self::Column => (col_x, col_w),
             Self::Margin => (sp.margin_left, text_width),
             Self::LeftMargin => left,

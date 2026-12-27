@@ -54,6 +54,9 @@ pub(super) struct StyleDefaults {
     /// with the shapes in front of the text whatever its `behindDoc`
     /// (`images::anchor_z_order`).
     pub(super) wrapping_floats_in_front: bool,
+    /// Before compatibilityMode 15 an anchor aligned left or right on the
+    /// page goes beside the text (`HRelativeFrom::LegacyPage`).
+    pub(super) legacy_page_align: bool,
     /// The characters of a run Word writes as one text matrix
     /// (`runs::break_into_writer_pieces`).
     pub(super) writer_piece: usize,

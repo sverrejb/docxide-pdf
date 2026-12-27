@@ -179,7 +179,8 @@ pub(super) fn parse_canvas_or_group<R: Read + Seek>(
     let (display_w, display_h) = extent_dimensions(container);
 
     let base = if is_anchor {
-        let (h_pos, h_rel, v_pos, v_rel) = parse_anchor_position(container);
+        let (h_pos, h_rel, v_pos, v_rel) =
+            parse_anchor_position(container, ctx.styles.defaults.legacy_page_align);
         let (behind_doc, z_index) =
             anchor_z_order(container, ctx.styles.defaults.wrapping_floats_in_front);
         let h_align = match h_pos {
@@ -256,7 +257,7 @@ pub(super) fn parse_canvas_or_group<R: Read + Seek>(
             container,
             (display_w, display_h),
             base,
-            ctx.styles.defaults.wrapping_floats_in_front,
+            &ctx.styles.defaults,
         );
         out.push(RunDrawingResult::TextBox(textbox));
     }
