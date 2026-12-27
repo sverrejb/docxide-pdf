@@ -4,7 +4,7 @@ use super::canvas::Content;
 use pdf_writer::{Filter, Name, Pdf, Rect, Ref, Str, TextStr};
 
 use crate::fonts::FontEntry;
-use crate::model::{Document, PageBorderDisplay, PageBorders, ParagraphBorder, SectionProperties};
+use crate::model::{Document, PageBorderDisplay, PageBorders, ParagraphBorder};
 
 use super::GradientSpec;
 use super::comments::{page_zoom, render_comment_pane};
@@ -19,55 +19,98 @@ pub(crate) struct HeadingEntry {
     pub(super) y_position: f32,
 }
 
-/// Draw a `w:pgBorders` box for one page into its own content stream (page
-/// coordinates, unscaled). Each edge is stroked independently so asymmetric
-/// borders work; horizontal edges overrun by the adjacent vertical edge's
-/// half-width to close the butt-capped corners.
-fn render_page_borders(pb: &PageBorders, sp: &SectionProperties) -> Content {
+/// How far inside its band's outer edge each line of `b` starts, innermost
+/// line first; `top_or_left` is the side of the page box the border is on.
+fn line_insets(b: &ParagraphBorder, top_or_left: bool) -> Vec<f32> {
+    let mut stripes = b.style.stripes(b.width_pt);
+    if !top_or_left {
+        stripes.reverse();
+    }
+    let mut at = 0.0;
+    let mut insets = Vec::new();
+    for (i, thickness) in stripes.into_iter().enumerate() {
+        if i % 2 == 0 && thickness > 0.0 {
+            insets.push(at);
+        }
+        at += thickness;
+    }
+    insets.reverse();
+    insets
+}
+
+/// Draw a `w:pgBorders` box for one page of `width` × `height` points into
+/// its own content stream (page coordinates, unscaled). `margins` are the
+/// section's top, bottom, left and right ones. Each edge is stroked
+/// independently so asymmetric borders work; at a corner each line runs to
+/// the outer edge of the line it meets, counted from the inside, as Word
+/// closes the rings of double and thin-and-thick borders (its online export
+/// of persian_health_training_curriculum and of the 2026-12-27 probe, where
+/// a thick outer line meets a thin one).
+fn render_page_borders(
+    pb: &PageBorders,
+    (width, height): (f32, f32),
+    [margin_top, margin_bottom, margin_left, margin_right]: [f32; 4],
+) -> Content {
     let mut content = Content::new();
-    // For offsetFrom="page", @space is the gap from the page edge to the border;
-    // the stroke is centered on (space + width/2) inward. For "text", @space is
-    // measured outward from the text margins.
-    let edge_pos = |b: &ParagraphBorder, margin: f32| {
-        let inset = b.space_pt + b.extent() / 2.0;
+    // For offsetFrom="page", @space is the gap from the page edge to the band;
+    // for "text" it is measured outward from the text margins.
+    let near = |b: &ParagraphBorder, margin: f32| {
         if pb.offset_from_page {
-            inset
+            b.space_pt
         } else {
-            margin - inset
+            margin - b.space_pt - b.extent()
         }
     };
-    let left_x = pb.left.as_ref().map(|b| edge_pos(b, sp.margin_left));
-    let right_x = pb
-        .right
+    // The right and bottom bands lie a device pixel (0.25pt) further out, on
+    // Word's quarter-point grid: 588.25 and 768.25 on Letter, 571.5 and
+    // 818.25 on a 595.3 × 841.9 page at 24pt from the page edge, 549.25 and
+    // 747.25 at 24pt from 90 and 72pt text margins (case68,
+    // persian_thesis_defense_notice, the 2026-12-27 probe).
+    let far =
+        |b: &ParagraphBorder, size: f32, margin: f32| quarter_pt(size - near(b, margin)) + 0.25;
+    let left = pb.left.as_ref().map(|b| near(b, margin_left));
+    let right = pb.right.as_ref().map(|b| far(b, width, margin_right));
+    let top = pb.top.as_ref().map(|b| height - near(b, margin_top));
+    let bottom = pb
+        .bottom
         .as_ref()
-        .map(|b| sp.page_width - edge_pos(b, sp.margin_right));
-    let top_y = pb
-        .top
-        .as_ref()
-        .map(|b| sp.page_height - edge_pos(b, sp.margin_top));
-    let bottom_y = pb.bottom.as_ref().map(|b| edge_pos(b, sp.margin_bottom));
+        .map(|b| height - far(b, height, margin_bottom));
 
-    // Fall back to the opposite/adjacent edge's coordinate so a line still spans
-    // the full box when only some edges are present.
-    let lx = left_x.unwrap_or(0.0);
-    let rx = right_x.unwrap_or(sp.page_width);
-    let ty = top_y.unwrap_or(sp.page_height);
-    let by = bottom_y.unwrap_or(0.0);
-    let l_ext = pb.left.as_ref().map(|b| b.extent() / 2.0).unwrap_or(0.0);
-    let r_ext = pb.right.as_ref().map(|b| b.extent() / 2.0).unwrap_or(0.0);
+    // Fall back to the page edge so a line still spans the full box when only
+    // some edges are present.
+    let lx = left.unwrap_or(0.0);
+    let rx = right.unwrap_or(width);
+    let ty = top.unwrap_or(height);
+    let by = bottom.unwrap_or(0.0);
+    // How much shorter a line ends where it meets `side`: by the inset of the
+    // line it joins there, the outermost one when `side` has fewer lines.
+    let joined = |side: &Option<ParagraphBorder>, top_or_left: bool| {
+        let insets = side
+            .as_ref()
+            .map_or(Vec::new(), |b| line_insets(b, top_or_left));
+        move |nth: usize| -insets.get(nth).or(insets.last()).copied().unwrap_or(0.0)
+    };
+    let (at_left, at_right) = (joined(&pb.left, true), joined(&pb.right, false));
+    let (at_top, at_bottom) = (joined(&pb.top, true), joined(&pb.bottom, false));
+    let across = |nth| (at_left(nth), at_right(nth));
+    let down = |nth| (at_top(nth), at_bottom(nth));
 
-    let stroke = super::color::stroke_border;
-    if let (Some(b), Some(y)) = (&pb.top, top_y) {
-        stroke(&mut content, b, (lx - l_ext, y), (rx + r_ext, y), -1.0);
+    use super::color::stroke_border_joined as stroke;
+    if let (Some(b), Some(y)) = (&pb.top, top) {
+        let y = y - b.extent() / 2.0;
+        stroke(&mut content, b, (lx, y), (rx, y), -1.0, across);
     }
-    if let (Some(b), Some(y)) = (&pb.bottom, bottom_y) {
-        stroke(&mut content, b, (lx - l_ext, y), (rx + r_ext, y), 1.0);
+    if let (Some(b), Some(y)) = (&pb.bottom, bottom) {
+        let y = y + b.extent() / 2.0;
+        stroke(&mut content, b, (lx, y), (rx, y), 1.0, across);
     }
-    if let (Some(b), Some(x)) = (&pb.left, left_x) {
-        stroke(&mut content, b, (x, ty), (x, by), 1.0);
+    if let (Some(b), Some(x)) = (&pb.left, left) {
+        let x = x + b.extent() / 2.0;
+        stroke(&mut content, b, (x, ty), (x, by), 1.0, down);
     }
-    if let (Some(b), Some(x)) = (&pb.right, right_x) {
-        stroke(&mut content, b, (x, ty), (x, by), -1.0);
+    if let (Some(b), Some(x)) = (&pb.right, right) {
+        let x = x - b.extent() / 2.0;
+        stroke(&mut content, b, (x, ty), (x, by), -1.0, down);
     }
     content
 }
@@ -472,7 +515,16 @@ pub(super) fn assemble_pdf_pages(
                 PageBorderDisplay::NotFirstPage => !is_first,
             };
             if show {
-                let mut borders = render_page_borders(pb, sp);
+                let mut borders = render_page_borders(
+                    pb,
+                    (sp.page_width, sp.page_height),
+                    [
+                        sp.margin_top,
+                        sp.margin_bottom,
+                        sp.margin_left,
+                        sp.margin_right,
+                    ],
+                );
                 borders_recorded = Some(borders.take_recording());
                 let borders = borders.finish();
                 super::tagging::wrap_artifact(&mut combined, borders.as_slice(), false);
@@ -760,5 +812,92 @@ pub(super) fn assemble_pdf_pages(
             let document = builder.finish(doc, lang, structure, outline, claims_ua);
             session.document = Some(document);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::render_page_borders;
+    use crate::model::{BorderGap, BorderStyle, PageBorders, ParagraphBorder};
+
+    fn drawn(pb: &PageBorders, size: (f32, f32)) -> String {
+        let content = render_page_borders(pb, size, [72.0, 72.0, 90.0, 90.0]);
+        String::from_utf8(content.finish().to_vec()).unwrap()
+    }
+
+    fn side(style: BorderStyle, sz: f32) -> Option<ParagraphBorder> {
+        Some(ParagraphBorder {
+            width_pt: sz / 8.0,
+            space_pt: 24.0,
+            color: [0, 0, 0],
+            style,
+        })
+    }
+
+    #[test]
+    fn thin_thick_page_border_lines_keep_their_side_and_meet_at_the_corners() {
+        // Probe 2026-12-27, page 27: thinThickMediumGap sz 48 on all four
+        // sides of a Letter page, 24pt from the page edge. From the page top
+        // the top band is thick 24-30 and thin 33-36, the bottom band thick
+        // 756.25-762.25 and thin 765.25-768.25; from the left edge the left
+        // band is thick 24-30 and thin 33-36, the right band thick
+        // 576.25-582.25 and thin 585.25-588.25.
+        let thin_thick = || side(BorderStyle::ThinThick(BorderGap::Medium), 48.0);
+        let pb = PageBorders {
+            top: thin_thick(),
+            bottom: thin_thick(),
+            left: thin_thick(),
+            right: thin_thick(),
+            offset_from_page: true,
+            ..Default::default()
+        };
+        let ops = drawn(&pb, (612.0, 792.0));
+        for line in [
+            "6 w\n24 765 m\n588.25 765 l",
+            "3 w\n33 757.5 m\n582.25 757.5 l",
+            "6 w\n33 32.75 m\n582.25 32.75 l",
+            "3 w\n24 25.25 m\n588.25 25.25 l",
+            "6 w\n27 768 m\n27 23.75 l",
+            "3 w\n34.5 759 m\n34.5 29.75 l",
+            "6 w\n579.25 759 m\n579.25 29.75 l",
+            "3 w\n586.75 768 m\n586.75 23.75 l",
+        ] {
+            assert!(ops.contains(line), "{line:?} not in {ops}");
+        }
+    }
+
+    #[test]
+    fn right_and_bottom_page_borders_lie_a_pixel_further_out() {
+        // persian_classroom_anxiety_questionnaire (595.3 x 841.9pt page,
+        // thinThickSmallGap sz 24 on the right): thick 567-570 and thin
+        // 570.75-571.5 from the left edge.
+        let pb = PageBorders {
+            right: side(BorderStyle::ThinThick(BorderGap::Small), 24.0),
+            offset_from_page: true,
+            ..Default::default()
+        };
+        let ops = drawn(&pb, (595.3, 841.9));
+        assert!(ops.contains("3 w\n568.5 "), "{ops}");
+        assert!(ops.contains("0.75 w\n571.125 "), "{ops}");
+        // Probe 2026-12-27, page 31: a 3pt line 24pt outside the text margins
+        // of a Letter page is 45-48 from the top, 63-66 from the left,
+        // 546.25-549.25 from the left and 744.25-747.25 from the top.
+        let single = || side(BorderStyle::Single, 24.0);
+        let pb = PageBorders {
+            top: single(),
+            bottom: single(),
+            left: single(),
+            right: single(),
+            ..Default::default()
+        };
+        let ops = drawn(&pb, (612.0, 792.0));
+        for line in [
+            "63 745.5 m\n549.25 745.5 l",
+            "63 46.25 m\n549.25 46.25 l",
+            "64.5 747 m\n64.5 44.75 l",
+            "547.75 747 m\n547.75 44.75 l",
+        ] {
+            assert!(ops.contains(line), "{line:?} not in {ops}");
+        }
     }
 }

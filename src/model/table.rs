@@ -33,30 +33,59 @@ pub enum BorderStyle {
     DashDotDot,
     Double,
     Wave,
-    /// Thin line inside, thick line outside (`thinThick*Gap`).
-    ThinThick,
-    /// Thick line inside, thin line outside (`thickThin*Gap`).
-    ThickThin,
-    ThinThickThin,
+    /// Thick line at the band's top or left, thin line at its bottom or
+    /// right (`thinThick*Gap`).
+    ThinThick(BorderGap),
+    /// Thin line at the band's top or left, thick line at its bottom or
+    /// right (`thickThin*Gap`).
+    ThickThin(BorderGap),
+    ThinThickThin(BorderGap),
+}
+
+/// The `SmallGap` / `MediumGap` / `LargeGap` of a thin-and-thick border.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BorderGap {
+    Small,
+    Medium,
+    Large,
 }
 
 /// How paragraph, run and page borders draw (`pdf::color::stroke_border`);
 /// cell borders keep their own conventions in `pdf::table::draw_border`.
 /// From Word's online export of `paragraph-border-styles` (sz 12, butt caps).
 impl BorderStyle {
-    /// The lines of the band as (offset, width) in line widths, offsets
-    /// positive toward what the border encloses: a double border is two
-    /// lines a line apart, thinThick*Gap a full line inside, a half gap and
-    /// a half line outside (the online converter puts the thick line inside;
-    /// desktop Word the thin one, as the spec reads). Dashed styles are one
-    /// line; the wave is a path.
-    pub fn layers(self) -> &'static [(f32, f32)] {
+    /// The band of a border `w` points wide (`w:sz` / 8) as the thicknesses
+    /// of line, gap, line, gap, line from its top or left edge, 0 where the
+    /// style has none. A double border is three equal stripes. The thin and
+    /// thick styles keep their thick line on the same side of the band on
+    /// all four sides of a box, so the online converter's thinThick has it
+    /// outside at the top and left and inside at the bottom and right. Their
+    /// stripes, from Word's online export of page, paragraph and table
+    /// borders at sz 6, 12, 18, 24 and 48 (probe 2026-12-27): SmallGap a
+    /// `w` line with a 0.75pt gap and a 0.75pt line; MediumGap `w` with a
+    /// gap and a line of half of it in whole device pixels (0.25pt at sz 6,
+    /// 1pt at sz 18); LargeGap a 1.5pt and a 0.75pt line `w` apart.
+    /// thinThickThin repeats the thin line and the gap on both sides. Dashed
+    /// styles are one line; the wave is a path.
+    // ponytail: below sz 4 the MediumGap half would be no pixel; unmeasured, one pixel
+    pub fn stripes(self, w: f32) -> [f32; 5] {
+        use BorderGap::{Large, Medium, Small};
+        const THIN: f32 = 0.75;
+        const THICK: f32 = 1.5;
+        let half = (w * 2.0).floor().max(1.0) / 4.0;
         match self {
-            BorderStyle::Double => &[(1.0, 1.0), (-1.0, 1.0)],
-            BorderStyle::ThinThick => &[(0.5, 1.0), (-0.75, 0.5)],
-            BorderStyle::ThickThin => &[(0.75, 0.5), (-0.5, 1.0)],
-            BorderStyle::ThinThickThin => &[(1.25, 0.5), (0.0, 1.0), (-1.25, 0.5)],
-            _ => &[(0.0, 1.0)],
+            BorderStyle::Double => [w, w, w, 0.0, 0.0],
+            BorderStyle::ThinThick(Small) => [w, THIN, THIN, 0.0, 0.0],
+            BorderStyle::ThinThick(Medium) => [w, half, half, 0.0, 0.0],
+            BorderStyle::ThinThick(Large) => [THICK, w, THIN, 0.0, 0.0],
+            BorderStyle::ThickThin(gap) => {
+                let [thick, gap, thin, ..] = BorderStyle::ThinThick(gap).stripes(w);
+                [thin, gap, thick, 0.0, 0.0]
+            }
+            BorderStyle::ThinThickThin(Small) => [THIN, THIN, w, THIN, THIN],
+            BorderStyle::ThinThickThin(Medium) => [half, half, w, half, half],
+            BorderStyle::ThinThickThin(Large) => [THIN, w, THICK, w, THIN],
+            _ => [w, 0.0, 0.0, 0.0, 0.0],
         }
     }
 
@@ -108,23 +137,17 @@ impl CellBorder {
 
     /// Thickness of the band the border paints: all its lines and the gaps
     /// between them (Word online probes dbl6/dbl12/tt12: double 3×, thickThin
-    /// 2× the width, as `BorderStyle::layers`).
+    /// 2× the width, as `BorderStyle::stripes`; the 2026-12-27 probe's
+    /// one-cell tables keep a 24.75pt row between bands of 2.25 to 12pt).
     pub fn band(&self) -> f32 {
         if !self.present {
             return 0.0;
         }
-        let (lo, hi) = self
-            .style
-            .layers()
-            .iter()
-            .fold((0.0f32, 0.0f32), |(lo, hi), &(off, w)| {
-                (lo.min(off - w / 2.0), hi.max(off + w / 2.0))
-            });
         let w = match self.style {
             BorderStyle::Double => self.width.max(0.25),
             _ => self.width,
         };
-        (hi - lo) * w
+        self.style.stripes(w).iter().sum()
     }
 }
 
@@ -454,7 +477,57 @@ mod tests {
         let band = |style, width| CellBorder::visible(None, width, style).band();
         assert_eq!(band(BorderStyle::Single, 1.0), 1.0);
         assert_eq!(band(BorderStyle::Double, 0.75), 2.25);
-        assert_eq!(band(BorderStyle::ThickThin, 1.5), 3.0);
+        assert_eq!(band(BorderStyle::ThickThin(BorderGap::Medium), 1.5), 3.0);
         assert_eq!(CellBorder::default().band(), 0.0);
+    }
+
+    #[test]
+    fn thin_and_thick_stripes_follow_gap_and_size() {
+        use BorderGap::{Large, Medium, Small};
+        let stripes = |style: BorderStyle, sz: f32| style.stripes(sz / 8.0);
+        // persian_classroom_anxiety_questionnaire and
+        // persian_health_training_curriculum (page borders, sz 24).
+        assert_eq!(
+            stripes(BorderStyle::ThinThick(Small), 24.0),
+            [3.0, 0.75, 0.75, 0.0, 0.0]
+        );
+        assert_eq!(
+            stripes(BorderStyle::ThickThin(Medium), 24.0),
+            [1.5, 1.5, 3.0, 0.0, 0.0]
+        );
+        // Probe 2026-12-27.
+        assert_eq!(
+            stripes(BorderStyle::ThinThick(Small), 48.0),
+            [6.0, 0.75, 0.75, 0.0, 0.0]
+        );
+        assert_eq!(
+            stripes(BorderStyle::ThinThick(Medium), 6.0),
+            [0.75, 0.25, 0.25, 0.0, 0.0]
+        );
+        assert_eq!(
+            stripes(BorderStyle::ThickThin(Medium), 18.0),
+            [1.0, 1.0, 2.25, 0.0, 0.0]
+        );
+        assert_eq!(
+            stripes(BorderStyle::ThinThick(Large), 6.0),
+            [1.5, 0.75, 0.75, 0.0, 0.0]
+        );
+        assert_eq!(
+            stripes(BorderStyle::ThickThin(Large), 48.0),
+            [0.75, 6.0, 1.5, 0.0, 0.0]
+        );
+        assert_eq!(
+            stripes(BorderStyle::ThinThickThin(Small), 18.0),
+            [0.75, 0.75, 2.25, 0.75, 0.75]
+        );
+        assert_eq!(
+            stripes(BorderStyle::ThinThickThin(Medium), 18.0),
+            [1.0, 1.0, 2.25, 1.0, 1.0]
+        );
+        assert_eq!(
+            stripes(BorderStyle::ThinThickThin(Large), 24.0),
+            [0.75, 3.0, 1.5, 3.0, 0.75]
+        );
+        assert_eq!(stripes(BorderStyle::Double, 4.0), [0.5, 0.5, 0.5, 0.0, 0.0]);
     }
 }

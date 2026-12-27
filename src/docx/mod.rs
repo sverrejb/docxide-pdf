@@ -382,10 +382,15 @@ pub(super) fn parse_one_border(node: roxmltree::Node) -> Option<ParagraphBorder>
     })
 }
 
-/// A border's `w:val` as drawn. ponytail: the thin/thick pairs' small,
-/// medium and large gaps draw alike (medium measured); `triple`, `thick`,
+/// A border's `w:val` as drawn. ponytail: `triple`, `thick`,
 /// 3-D and inset/outset borders draw as one line.
 pub(super) fn border_style(val: &str) -> BorderStyle {
+    use crate::model::BorderGap::{Large, Medium, Small};
+    let gap = || match val {
+        v if v.ends_with("SmallGap") => Small,
+        v if v.ends_with("LargeGap") => Large,
+        _ => Medium,
+    };
     match val {
         "dotted" => BorderStyle::Dotted,
         "dashed" => BorderStyle::Dashed,
@@ -394,9 +399,9 @@ pub(super) fn border_style(val: &str) -> BorderStyle {
         "dotDotDash" | "dashDotDot" => BorderStyle::DashDotDot,
         "double" => BorderStyle::Double,
         "wave" | "doubleWave" => BorderStyle::Wave,
-        v if v.starts_with("thinThickThin") => BorderStyle::ThinThickThin,
-        v if v.starts_with("thinThick") => BorderStyle::ThinThick,
-        v if v.starts_with("thickThin") => BorderStyle::ThickThin,
+        v if v.starts_with("thinThickThin") => BorderStyle::ThinThickThin(gap()),
+        v if v.starts_with("thinThick") => BorderStyle::ThinThick(gap()),
+        v if v.starts_with("thickThin") => BorderStyle::ThickThin(gap()),
         _ => BorderStyle::Single,
     }
 }
@@ -1672,10 +1677,20 @@ mod tests {
 
     #[test]
     fn border_styles_parse_and_size_their_bands() {
-        use crate::model::BorderStyle;
+        use crate::model::{BorderGap, BorderStyle};
         let style = super::border_style;
-        assert_eq!(style("thinThickMediumGap"), BorderStyle::ThinThick);
-        assert_eq!(style("thickThinSmallGap"), BorderStyle::ThickThin);
+        assert_eq!(
+            style("thinThickMediumGap"),
+            BorderStyle::ThinThick(BorderGap::Medium)
+        );
+        assert_eq!(
+            style("thickThinSmallGap"),
+            BorderStyle::ThickThin(BorderGap::Small)
+        );
+        assert_eq!(
+            style("thinThickThinLargeGap"),
+            BorderStyle::ThinThickThin(BorderGap::Large)
+        );
         assert_eq!(style("dotDash"), BorderStyle::DashDot);
         assert_eq!(style("triple"), BorderStyle::Single);
         let xml = r#"<w:bottom xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" w:val="double" w:sz="12"/>"#;

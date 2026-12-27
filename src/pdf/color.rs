@@ -45,15 +45,29 @@ pub(super) fn set_border_dashes(content: &mut Content, style: BorderStyle, w: f3
 }
 
 /// Stroke a paragraph, run or page border whose band is centred on the line
-/// `p0`→`p1`, in the style's `layers` and `dashes`. `inward` is +1 when what
+/// `p0`→`p1`, in the style's `stripes` and `dashes`. `inward` is +1 when what
 /// the border encloses lies to the left of the line's direction (above a
 /// left-to-right line, right of a downward one), -1 when to the right.
 pub(super) fn stroke_border(
     content: &mut Content,
     b: &ParagraphBorder,
+    p0: (f32, f32),
+    p1: (f32, f32),
+    inward: f32,
+) {
+    stroke_border_joined(content, b, p0, p1, inward, |_| (0.0, 0.0));
+}
+
+/// `stroke_border` with each line lengthened past `p0` and `p1` by what
+/// `ends` gives for its place in the band, counted from the innermost line,
+/// so that the lines of two sides can meet line by line at a corner.
+pub(super) fn stroke_border_joined(
+    content: &mut Content,
+    b: &ParagraphBorder,
     (x0, y0): (f32, f32),
     (x1, y1): (f32, f32),
     inward: f32,
+    ends: impl Fn(usize) -> (f32, f32),
 ) {
     let w = b.width_pt;
     let (dx, dy) = (x1 - x0, y1 - y0);
@@ -61,18 +75,38 @@ pub(super) fn stroke_border(
     if len <= 0.0 {
         return;
     }
-    let (ix, iy) = (-dy / len * inward, dx / len * inward);
+    let (ux, uy) = (dx / len, dy / len);
+    let (ix, iy) = (-uy * inward, ux * inward);
     if b.style == BorderStyle::Wave {
         return stroke_wave(content, b, (x0, y0), (x1, y1), (ix, iy));
     }
     content.save_state();
     stroke_rgb(content, b.color);
     set_border_dashes(content, b.style, w);
-    for &(offset, width) in b.style.layers() {
-        content.set_line_width(width * w);
-        content.move_to(x0 + ix * offset * w, y0 + iy * offset * w);
-        content.line_to(x1 + ix * offset * w, y1 + iy * offset * w);
-        content.stroke();
+    // The stripes run from the band's top or left edge whichever side of
+    // its box the border is on (`BorderStyle::stripes`), and the lines are
+    // drawn innermost first: that edge is the outer one when the box lies
+    // below or to the right.
+    let mut stripes = b.style.stripes(w);
+    if ix - iy > 0.0 {
+        stripes.reverse();
+    }
+    let mut at = stripes.iter().sum::<f32>() / 2.0;
+    let mut nth = 0;
+    for (i, thickness) in stripes.into_iter().enumerate() {
+        if i % 2 == 0 && thickness > 0.0 {
+            let offset = at - thickness / 2.0;
+            let (before, after) = ends(nth);
+            nth += 1;
+            content.set_line_width(thickness);
+            content.move_to(
+                x0 + ix * offset - ux * before,
+                y0 + iy * offset - uy * before,
+            );
+            content.line_to(x1 + ix * offset + ux * after, y1 + iy * offset + uy * after);
+            content.stroke();
+        }
+        at -= thickness;
     }
     content.restore_state();
 }
