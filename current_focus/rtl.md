@@ -73,15 +73,26 @@ evidence and the next steps.
 
 ## 3. Open, ranked by expected impact
 
-### 3.1 Right-margin offset (every right-to-left line)
-Word's right-to-left lines end 0.3–0.5pt past the right margin; ours end on
-it. rtl-tab-stops and rtl-tab-reorder have every word within 0.6pt of Word
-and still score J 50–64, so this offset alone costs those two cases about 30
-points, and it is on every line of every fixture above. Lines without tabs show
-it too. Measure first: Word's last-glyph xMax against the margin for several
-fonts and sizes (Arial, Times New Roman, Calibri at 10/12/20pt), and whether
-it tracks the glyph's side bearing, the 288 dpi device grid
-(`pdf::glyph_grid`) or the font size. One probe export.
+### 3.1 Right-to-left device grid (in place 2026-12-27; residue)
+Word lays a `w:bidi` paragraph's line out on the 288 dpi grid from its right
+end (column edge and right indent rounded apart, then one pixel right), with
+device advances counted leftwards and one text matrix per run, so the
+writer's TJ drift runs rightwards (`glyph_grid::drawn_positions_rtl`,
+`line_sizing::rtl_device_x`). Measured on rtl-tab-stops, rtl-tab-reorder,
+case220, persian_thesis, arabic_morocco, textbox-wrap-beside. Open:
+- Runs with a font-positioned mark are written glyph by glyph (TD moves, no
+  TJ), with device steps that are not the plain advances (MV Boli letters
+  24.29 px wide step 23, 24, 25; half-up rounding fits 39 of 57 letters).
+  Those runs stay word by word. Word writes shaped fonts the same way
+  (saudi_valuers' Sakkal Majalla: 1152 TD against 144 TJ on a page).
+- Float-split and character-justified lines stay word by word.
+- Not modelled: the 125-glyph matrix limit, hinted widths for Hebrew and
+  Arabic, Word's leading space glyph, the list label's split right edge.
+- Table cells round the right edge as one sum (one classroom cell edge
+  0.07 px over a boundary: Word 1956, ours 1957).
+- Compat-15 `w:bidiVisual` tables: right grid line a whole band in, rules
+  counted from the right (isfahan, saudi, autofit-cell-widths-spans; 0.5pt
+  borders only). Right-aligned and `tblpX` floating ones are unverified.
 
 ### 3.2 Dhivehi: mixed runs in a left-to-right paragraph
 dhivehi_performance_review_form now draws in MV Boli as Word does (font in
@@ -94,8 +105,11 @@ Start with the runs' `w:rtl` flags and `bidi::reorder_lines`.
 ### 3.3 Dubai documents reflow
 arabic_uae_food_security (9 pages) and arabic_uae_renewable_energy (6 pages)
 lose a few lines per page to different line breaks (the Dubai font is
-vendored). Not triaged: start with `tools/line_diff.py` on the first page that
-drifts, then `word_x_diff.py` on the first differing line.
+vendored). Cause (2026-12-27): Word shapes the Dubai font, so its words are
+narrower (food_security p2: the "ي" of "في" advances 19 px against its
+30.29 px width, "ى" 23 against 30.29); the measure is not wider. Same gap as
+§3.7. Separate: renewable_energy p1's TOC lines span 107.3–496.0pt in Word,
+94.4–483.1 in ours.
 
 ### 3.4 Moroccan CPI note
 Title position and the empty-paragraph offset are fixed; J is still 37.4.
@@ -104,14 +118,20 @@ Word's PDF embeds Traditional Arabic (the Normal style's cs font), which is not 
 (Windows) or note it.
 
 ### 3.5 Page borders
-persian_health_training_curriculum and persian_classroom_anxiety_questionnaire
-have double or art page borders that we draw too thick. Not RTL-specific; read
-the documents' `w:pgBorders` first.
+Done 2026-12-27 (`BorderStyle::stripes`; residue under "Compound borders"
+in `roadmap.md`).
 
-### 3.6 Arabic in a plain run
-Probe (run-probe P6/P7, 2026-12-15): a run without w:rtl draws all its text,
-Arabic included, in its ascii font when that font has the glyphs (Courier
-New). We use the cs font. arabic_rice_benefits_article is affected.
+### 3.6 Complex-script letters in a plain run
+In place 2026-12-27 (`fonts::plain_complex_fonts`, 73-row probe): a run
+without `w:rtl`/`w:cs` ignores the cs font; a letter its face has stays,
+any other takes a stand-in in the run's style (monospaced → Courier New,
+script design → Times New Roman, PANOSE sans → Arial, the rest → Times New
+Roman), and italic Arabic the stand-in lacks goes on to Sakkal Majalla (Arial
+Unicode MS after Courier New). arabic_rice_benefits_article was never
+affected (Aptos has no Arabic; Arial is its stand-in) and its baselines
+match Word's. Open: Sakkal Majalla is not in `fonts/`; faces with no italic
+of their own keep the cs font where Word draws empty boxes; bold italic and
+decorative faces are unprobed.
 
 ### 3.7 Font shaping beyond presentation forms
 saudi_valuers_board_candidacy_form (Sakkal Majalla): Word applies the font's

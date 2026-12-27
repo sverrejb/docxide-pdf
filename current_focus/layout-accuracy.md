@@ -283,10 +283,8 @@ blockers in roadmap.md): cases/deleted-cell-opens-markup-pane@markup 25.8,
 slovak_pedagogical_practice_agreement 27.2 (header rules, Korinna BT),
 arabic_morocco_consumer_price_index 38.4,
 cases/horizontal-rule-among-text-own-line 38.8 (o:hr),
-fonts/missing_font_substitution 39.4, arabic_uae_food_security 40.3,
-cases/nested-floats-spaced-text-bottom-cell 42.8, fonts/multi_font 46.7
-(font), cases/empty-margin-frame-long-prefix 47.5 (band on a split row's
-page). Several low-J fixtures (turkish_ancient_religions_plan 46) match
+fonts/missing_font_substitution 39.4, arabic_uae_food_security 45.5,
+fonts/multi_font 46.7 (font). Several low-J fixtures (turkish_ancient_religions_plan 46) match
 visually: sparse dotted rules a pixel apart. cases/case37 is skipped (broken input SmartArt). italian_project_proposal's
 "every line differs" is caps ActualText in extraction, not layout.
 
