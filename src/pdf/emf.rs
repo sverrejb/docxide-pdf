@@ -140,6 +140,45 @@ impl Mapper {
 /// One device pixel: GDI's width for a zero-width pen.
 const PIXEL: f32 = 1.0;
 
+/// The path Word strokes for a line drawn with a thin cosmetic pen, in frame
+/// pixels (Y up). GDI fills the row or column of pixels such a line runs
+/// along, and Word draws that: the line moved half a pixel across its
+/// direction (down for a level line, right for an upright one) onto the pixel
+/// centres, each end pulled in half a pixel and closed with a square cap.
+/// potamites_genetic_distance_table: an upright MoveTo/LineTo one pixel long
+/// is a zero-length stroke half a pixel right of it at its middle
+/// (ProjectingSquareCap, one pixel wide); a level rule's centre is half a
+/// pixel under its coordinates and its path half a pixel short at both ends.
+/// ponytail: one direction per record, from its first to its last point.
+fn thin_line_points(pts: &[(f32, f32)]) -> Vec<(f32, f32)> {
+    let half = PIXEL / 2.0;
+    let level = match (pts.first(), pts.last()) {
+        (Some(a), Some(b)) => (b.0 - a.0).abs() >= (b.1 - a.1).abs(),
+        _ => true,
+    };
+    let across = if level { (0.0, -half) } else { (half, 0.0) };
+    let mut out: Vec<(f32, f32)> = pts
+        .iter()
+        .map(|&(x, y)| (x + across.0, y + across.1))
+        .collect();
+    let pull = |from: (f32, f32), to: (f32, f32)| {
+        let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+        let len = dx.hypot(dy);
+        if len <= 0.0 {
+            return from;
+        }
+        let t = half.min(len / 2.0) / len;
+        (from.0 + dx * t, from.1 + dy * t)
+    };
+    if let [first, second, ..] = out[..] {
+        let n = out.len();
+        let (last, before) = (out[n - 1], out[n - 2]);
+        out[0] = pull(first, second);
+        out[n - 1] = pull(last, before);
+    }
+    out
+}
+
 /// The XFORM that applies `first`, then `then` (XFORMs act on row vectors).
 fn xform_concat(first: &[f64; 6], then: &[f64; 6]) -> [f64; 6] {
     let (a, b) = (first, then);
@@ -457,6 +496,14 @@ impl Translator<'_> {
     /// current pen (spreadsheet gridlines); inside one they only extend the path.
     fn line_to(&mut self, pts: &[(i32, i32)]) {
         let open = !self.state.in_path;
+        if open
+            && let Some(pen) = self.state.selected_pen
+            && pen.shape.is_none()
+            && pen.width <= 1
+        {
+            self.thin_line(pen, pts);
+            return;
+        }
         if open {
             self.start_at_current();
         }
@@ -479,6 +526,31 @@ impl Translator<'_> {
             let (ex, ey) = m(triple[2]);
             self.content.cubic_to(c1x, c1y, c2x, c2y, ex, ey);
         }
+    }
+
+    /// A line outside a path with a cosmetic pen a pixel wide (`thin_line_points`).
+    /// ponytail: lines only; outlines and paths stroked with such a pen keep
+    /// their coordinates and PDF's default cap and join, unmeasured.
+    fn thin_line(&mut self, pen: Pen, pts: &[(i32, i32)]) {
+        let mapped: Vec<(f32, f32)> = std::iter::once(self.state.current_pt)
+            .chain(pts.iter().copied())
+            .map(|(x, y)| self.mapper.map(&self.state, x, y))
+            .collect();
+        let path = thin_line_points(&mapped);
+        self.content.move_to(path[0].0, path[0].1);
+        for &(u, v) in &path[1..] {
+            self.content.line_to(u, v);
+        }
+        if let Some(&last) = pts.last() {
+            self.state.current_pt = last;
+        }
+        self.set_pen(pen);
+        let style = (LineCapStyle::ProjectingSquareCap, LineJoinStyle::RoundJoin);
+        if style != self.state.line_style {
+            self.content.set_line_cap(style.0).set_line_join(style.1);
+            self.state.line_style = style;
+        }
+        self.content.stroke();
     }
 
     fn start_at_current(&mut self) {
@@ -658,6 +730,25 @@ fn stroke_width_in_form(state: &EmfState, mapper: &Mapper, w: i32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thin_pen_lines_sit_on_the_pixels_they_fill() {
+        // Upright and one pixel long: a dot at the pixel's centre.
+        assert_eq!(
+            thin_line_points(&[(0.0, 10.0), (0.0, 9.0)]),
+            [(0.5, 9.5), (0.5, 9.5)]
+        );
+        // A level rule: half a pixel down, half a pixel in at both ends.
+        assert_eq!(
+            thin_line_points(&[(2.0, 10.0), (12.0, 10.0)]),
+            [(2.5, 9.5), (11.5, 9.5)]
+        );
+        // Inner corners only move with the rest.
+        assert_eq!(
+            thin_line_points(&[(0.0, 10.0), (10.0, 10.0), (10.0, 0.0)]),
+            [(0.5, 9.5), (10.0, 9.5), (10.0, 0.0)]
+        );
+    }
 
     #[test]
     fn a_world_transform_maps_points_before_the_window() {

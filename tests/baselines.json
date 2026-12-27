@@ -12825,8 +12825,8 @@
     "a11y_text": 1.0
   },
   "scraped/potamites_genetic_distance_table": {
-    "jaccard": 0.7631,
-    "ssim": 0.9199,
+    "jaccard": 0.7722,
+    "ssim": 0.9219,
     "text_boundary": 1.0,
     "ua_fail": 3,
     "a11y_missing": 0,
