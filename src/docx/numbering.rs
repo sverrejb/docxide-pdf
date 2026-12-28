@@ -503,6 +503,27 @@ pub(crate) fn format_number(value: u32, num_fmt: &str) -> String {
                 _ => value.to_string(),
             }
         }
+        // East Asian counting, as the spec spells the sequences out. Below 100
+        // the Chinese, Taiwanese and Japanese systems agree (一 … 十, 十一 …
+        // 九十九; Word's 九、十、十一 in jinhu_nursing_room_usage_rules).
+        // ponytail: from 100 only the "thousand" systems are written out
+        // (一百零一, standard reading, no Word sample); the others fall back to
+        // decimal until a fixture shows Word's 一○○ form.
+        "taiwaneseCountingThousand" | "chineseCountingThousand" => cjk_counting(value, '零'),
+        "taiwaneseCounting" | "chineseCounting" | "japaneseCounting" if value < 100 => {
+            cjk_counting(value, '零')
+        }
+        "ideographDigital" | "taiwaneseDigital" | "japaneseDigitalTenThousand" => value
+            .to_string()
+            .chars()
+            .map(|c| CJK_DIGITS[c as usize - '0' as usize])
+            .collect(),
+        "ideographTraditional" if (1..=10).contains(&value) => {
+            HEAVENLY_STEMS[value as usize - 1].to_string()
+        }
+        "ideographZodiac" if (1..=12).contains(&value) => {
+            EARTHLY_BRANCHES[value as usize - 1].to_string()
+        }
         "cardinalText" => english_words(value, false),
         "ordinalText" => english_words(value, true),
         "ordinal" => {
@@ -518,6 +539,38 @@ pub(crate) fn format_number(value: u32, num_fmt: &str) -> String {
         "none" => String::new(),
         _ => value.to_string(),
     }
+}
+
+const CJK_DIGITS: [char; 10] = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+const HEAVENLY_STEMS: [char; 10] = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
+const EARTHLY_BRANCHES: [char; 12] = [
+    '子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥',
+];
+
+/// Chinese numerals with place words: 十, 十一, 二十, 一百零一, 一千一百一十.
+fn cjk_counting(value: u32, zero: char) -> String {
+    if value == 0 || value > 9999 {
+        return value.to_string();
+    }
+    let mut out = String::new();
+    let mut gap = false;
+    for (place, unit) in [(1000, Some('千')), (100, Some('百')), (10, Some('十')), (1, None)] {
+        let digit = value / place % 10;
+        if digit == 0 {
+            gap = !out.is_empty();
+            continue;
+        }
+        if gap {
+            out.push(zero);
+            gap = false;
+        }
+        // Ten to nineteen drop the leading one: 十一, not 一十一.
+        if !(place == 10 && digit == 1 && out.is_empty()) {
+            out.push(CJK_DIGITS[digit as usize]);
+        }
+        out.extend(unit);
+    }
+    out
 }
 
 /// Word's cardinalText / ordinalText in English: "One", "Twenty-one",
@@ -1132,6 +1185,21 @@ mod tests {
         assert_eq!(format_number(1, "aiueoFullWidth"), "ア");
         assert_eq!(format_number(46, "aiueoFullWidth"), "ン");
         assert_eq!(format_number(47, "aiueoFullWidth"), "47");
+        let thousand = |n| format_number(n, "taiwaneseCountingThousand");
+        assert_eq!(thousand(9), "九");
+        assert_eq!(thousand(10), "十");
+        assert_eq!(thousand(13), "十三");
+        assert_eq!(thousand(20), "二十");
+        assert_eq!(thousand(99), "九十九");
+        assert_eq!(thousand(101), "一百零一");
+        assert_eq!(thousand(110), "一百一十");
+        assert_eq!(thousand(1010), "一千零一十");
+        assert_eq!(format_number(21, "japaneseCounting"), "二十一");
+        assert_eq!(format_number(100, "chineseCounting"), "100");
+        assert_eq!(format_number(120, "ideographDigital"), "一二〇");
+        assert_eq!(format_number(3, "ideographTraditional"), "丙");
+        assert_eq!(format_number(11, "ideographTraditional"), "11");
+        assert_eq!(format_number(12, "ideographZodiac"), "亥");
     }
 
     // --- Letters ---
