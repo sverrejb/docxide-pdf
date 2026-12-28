@@ -986,10 +986,27 @@ impl<'a> OpenFrame<'a> {
         // A frame never splits: one anchored to the text that runs past the
         // bottom moves to the next column or page with its anchor (Word example,
         // fixture frame-moves-exact-height: a 100pt frame with 54pt left opens page 2).
-        if props.v_relative_from == VRelativeFrom::Paragraph && props.drop_cap.is_none() {
+        // The offset of a frame anchored to the text counts from where its
+        // paragraph would start, below the space after the paragraph above
+        // (Word example, catholic_school_workbook_victoria: boxes at w:y 1
+        // under 3pt, 6pt and 12pt of space after have their top edge 3, 6
+        // and 12pt below the line above).
+        let text_anchored =
+            props.v_relative_from == VRelativeFrom::Paragraph && props.drop_cap.is_none();
+        let space_above = |state: &LayoutState| {
+            if text_anchored {
+                (state.pb)
+                    .page_top_gap(sp, 0.0, state.prev_space_after)
+                    .unwrap_or(state.prev_space_after)
+            } else {
+                cap_gap
+            }
+        };
+        if text_anchored {
             let box_h = frame_box_h(props, blocks, ctx, width);
             advance_until_fits(state, sp, ctx, (sect_idx, col_geometry.len()), |state| {
-                top_y(state.pb.slot_top) - box_h >= state.effective_margin_bottom
+                top_y(state.pb.slot_top - space_above(state)) - box_h
+                    >= state.effective_margin_bottom
             });
         }
         let (col_x, col_w) = col_geometry[state.current_col];
@@ -1011,7 +1028,7 @@ impl<'a> OpenFrame<'a> {
                 state.pb.sheet(),
             ),
         };
-        let top = sp.page_height - top_y(state.pb.slot_top - cap_gap);
+        let top = sp.page_height - top_y(state.pb.slot_top - space_above(state));
         let flow = SavedFlow {
             slot_top: std::mem::replace(&mut state.pb.slot_top, sp.page_height - top),
             // A frame never breaks across pages: 3ec631ca50's bottom-aligned
@@ -1417,6 +1434,33 @@ mod tests {
         assert_eq!(modern["below"], (0, 112.0, 132.0));
         // Before compat 15 the frame sits at its own paragraph, below the line.
         assert_eq!(laid_out(&body, 14)["above"], (0, 72.0, 92.0));
+    }
+
+    /// A 20pt line with 12pt of space after.
+    const SPACED_ABOVE: &str = r#"<w:p><w:pPr><w:spacing w:before="0" w:after="240" w:line="400" w:lineRule="exact"/></w:pPr><w:bookmarkStart w:id="0" w:name="above"/><w:bookmarkEnd w:id="0"/><w:r><w:t>x</w:t></w:r></w:p>"#;
+
+    /// A 20pt line in a column-wide frame 50pt tall, 1pt below its anchor.
+    fn framed_line(name: &str, attrs: &str) -> String {
+        format!(
+            r#"<w:p><w:pPr>{attrs}<w:framePr w:w="9360" w:h="1000" w:wrap="around" w:vAnchor="text" w:hAnchor="page" w:x="1440" w:y="20"/>{EXACT_20}</w:pPr><w:bookmarkStart w:id="1" w:name="{name}"/><w:bookmarkEnd w:id="1"/><w:r><w:t>x</w:t></w:r></w:p>"#
+        )
+    }
+
+    #[test]
+    fn a_text_frame_starts_below_the_space_after_above() {
+        let frame = framed_line("box", "");
+        let body = format!("{SPACED_ABOVE}{frame}{}", para("below", "x"));
+        let at = laid_out(&body, 15);
+        assert_eq!(at["above"], (0, 72.0, 92.0));
+        assert_eq!(at["box"].1, 105.0);
+        assert_eq!(at["below"], (0, 155.0, 175.0));
+        // A page top has no space above to keep: 32 lines fill page 1.
+        let lines: String = (1..=32).map(|i| para(&format!("l{i}"), "x")).collect();
+        let at = laid_out(&format!("{lines}{SPACED_ABOVE}{frame}"), 15);
+        assert_eq!((at["above"].0, at["box"].0, at["box"].1), (1, 1, 105.0));
+        let broken = framed_line("box", "<w:pageBreakBefore/>");
+        let at = laid_out(&format!("{lines}{SPACED_ABOVE}{broken}"), 15);
+        assert_eq!((at["box"].0, at["box"].1), (2, 73.0));
     }
 
     #[test]
