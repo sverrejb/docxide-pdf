@@ -4,7 +4,7 @@ use std::io::Read;
 
 use crate::model::{
     ConnectorShape, ConnectorType, HRelativeFrom, HorizontalPosition, ShapeFill, ShapeGeometry,
-    TextDirection, Textbox, VRelativeFrom, VerticalPosition,
+    TextDirection, Textbox, VRelativeFrom, VerticalPosition, WrapType,
 };
 
 use super::images::{extent_dimensions, place_anchored};
@@ -365,6 +365,33 @@ pub(super) fn vml_style_prop<'a>(style: &'a str, key: &str) -> Option<&'a str> {
         .find_map(|(k, v)| (k.trim() == key).then_some(v.trim()))
 }
 
+/// Whether a VML shape or group stands in the text flow. Without
+/// `position:absolute` it is static: it sits where its run stands and its
+/// offsets do not count (ISO 29500-1 L.5.2.2.2). Word writes such a shape with
+/// `mso-position-horizontal-relative:char` and `-vertical-relative:line`.
+pub(super) fn vml_in_line(style: &str) -> bool {
+    !matches!(
+        vml_style_prop(style, "position"),
+        Some("absolute" | "relative")
+    )
+}
+
+/// A shape in the text flow takes its extent on the line, like an inline
+/// DrawingML text box.
+fn in_line(tb: Textbox) -> Textbox {
+    Textbox {
+        h_position: HorizontalPosition::Offset(0.0),
+        h_relative_from: HRelativeFrom::Column,
+        v_offset_pt: 0.0,
+        v_position: VerticalPosition::Offset(0.0),
+        v_relative_from: VRelativeFrom::Paragraph,
+        wrap_type: WrapType::TopAndBottom,
+        behind_doc: false,
+        on_line: true,
+        ..tb
+    }
+}
+
 pub(super) fn parse_textbox_from_vml<R: Read + std::io::Seek>(
     pict_node: roxmltree::Node,
     ctx: &mut ParseContext<'_, R>,
@@ -372,7 +399,12 @@ pub(super) fn parse_textbox_from_vml<R: Read + std::io::Seek>(
     let shape = pict_node.children().find(|n| {
         n.tag_name().namespace() == Some(VML_NS) && matches!(n.tag_name().name(), "shape" | "rect")
     })?;
-    vml_shape_textbox(shape, ctx)
+    let tb = vml_shape_textbox(shape, ctx)?;
+    Some(if vml_in_line(shape.attribute("style").unwrap_or("")) {
+        in_line(tb)
+    } else {
+        tb
+    })
 }
 
 /// A VML shape's text box, WordArt or preset geometry, placed by its own style.
@@ -818,6 +850,43 @@ mod tests {
         // A text box type is its box: no custom geometry.
         assert!(geometry(r##"<v:shape type="#_x0000_t202"/>"##).is_none());
         assert!(geometry(r##"<v:shape type="#_x0000_t999"/>"##).is_none());
+    }
+
+    #[test]
+    fn a_shape_without_absolute_position_stands_on_the_line() {
+        // stubbington_medical_practice_newsletter's text boxes, as its docx
+        // writes them: Word draws the two side by side on one line.
+        assert!(vml_in_line(
+            "width:198.45pt;height:183.15pt;mso-wrap-style:square;mso-position-horizontal:absolute;mso-position-horizontal-relative:char;mso-position-vertical:absolute;mso-position-vertical-relative:line;v-text-anchor:top"
+        ));
+        assert!(vml_in_line(
+            "position:static;left:10pt;width:60pt;height:60pt"
+        ));
+        assert!(!vml_in_line(
+            "position:absolute;margin-left:281.6pt;margin-top:-55.65pt;width:197.35pt"
+        ));
+        assert!(!vml_in_line("position: relative; left: 4pt"));
+        let tb = in_line(Textbox {
+            width_pt: 198.45,
+            height_pt: 183.15,
+            h_position: HorizontalPosition::Offset(12.0),
+            h_relative_from: HRelativeFrom::Page,
+            v_offset_pt: 5.0,
+            v_position: VerticalPosition::Offset(5.0),
+            v_relative_from: VRelativeFrom::Page,
+            behind_doc: true,
+            ..Textbox::default()
+        });
+        assert!(tb.on_line && !tb.behind_doc);
+        assert_eq!(tb.wrap_type, WrapType::TopAndBottom);
+        assert_eq!(tb.h_position, HorizontalPosition::Offset(0.0));
+        assert_eq!(tb.h_relative_from, HRelativeFrom::Column);
+        assert_eq!(tb.v_position, VerticalPosition::Offset(0.0));
+        assert_eq!(tb.v_relative_from, VRelativeFrom::Paragraph);
+        assert_eq!(
+            (tb.v_offset_pt, tb.width_pt, tb.height_pt),
+            (0.0, 198.45, 183.15)
+        );
     }
 
     #[test]

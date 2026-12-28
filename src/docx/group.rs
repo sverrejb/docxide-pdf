@@ -469,17 +469,42 @@ pub(super) fn parse_vml_group<R: Read + Seek>(
     let style = group.attribute("style").unwrap_or("");
     let box_style = parse_vml_box_style(style);
     let (behind_doc, z_index) = vml_z_order(box_style.z_index);
-    let base = BaseAnchor {
-        h_rel: box_style.h_relative,
-        v_rel: box_style.v_relative,
-        behind_doc,
-        z_index,
-        ..Default::default()
+    let in_line = super::vml_shape::vml_in_line(style);
+    let base = if in_line {
+        BaseAnchor {
+            z_index,
+            on_line: true,
+            ..Default::default()
+        }
+    } else {
+        BaseAnchor {
+            h_rel: box_style.h_relative,
+            v_rel: box_style.v_relative,
+            behind_doc,
+            z_index,
+            ..Default::default()
+        }
     };
     let mut out = Vec::new();
     walk_vml_group(group, GroupTransform::IDENTITY, &base, 0, ctx, &mut out);
     if out.is_empty() {
         return None;
+    }
+    // A group in the text flow takes its extent on the line, as an inline
+    // canvas does; its shapes are placed from that line.
+    if in_line {
+        out.insert(
+            0,
+            RunDrawingResult::TextBox(Textbox {
+                width_pt: box_style.width,
+                height_pt: box_style.height,
+                wrap_type: WrapType::TopAndBottom,
+                no_text_wrap: true,
+                on_line: true,
+                ..Textbox::default()
+            }),
+        );
+        return Some(RunDrawingResult::Group(out));
     }
     // A wrapping group moves text as one box over its extent, as an anchored
     // DrawingML group does (italian_school_exit_authorization's topAndBottom

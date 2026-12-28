@@ -2125,7 +2125,18 @@ pub(super) fn parse_runs<R: Read + Seek>(
                     } else if let Some(connector) = parse_connector_from_vml(child) {
                         connectors.push(connector);
                     } else if let Some(tb) = parse_textbox_from_vml(child, ctx) {
-                        push_textbox(&floating_images, &mut textboxes, tb);
+                        handle_drawing_result!(
+                            Some(RunDrawingResult::TextBox(tb)),
+                            fmt,
+                            runs,
+                            floating_images,
+                            textboxes,
+                            inline_chart,
+                            smartart,
+                            connectors,
+                            pending_text,
+                            drawing_line
+                        );
                     }
                 }
                 "object" if fields_visible(&field_stack) => {
@@ -2416,6 +2427,45 @@ mod tests {
         assert!(fmt.ptab_run(TabAlignment::Left).vanish);
         assert!(fmt.styled_run().vanish);
         assert!(!Run::default().minimal_run().vanish);
+    }
+
+    #[test]
+    fn vml_shapes_in_the_text_flow_take_their_place_on_the_line() {
+        let doc = crate::docx::parse_bytes(
+            include_bytes!(
+                "../../tests/fixtures/scraped/stubbington_medical_practice_newsletter/input.docx"
+            ),
+            crate::RevisionView::Final,
+        )
+        .unwrap();
+        let on_line: Vec<Vec<(f32, f32, f32)>> = doc
+            .sections
+            .iter()
+            .flat_map(|s| &s.blocks)
+            .filter_map(|b| match b {
+                crate::model::Block::Paragraph(p) => Some(p),
+                crate::model::Block::Table(_) => None,
+            })
+            .map(|p| {
+                p.textboxes
+                    .iter()
+                    .filter(|tb| tb.on_line && !tb.in_group)
+                    .map(|tb| (tb.h_position.offset_or_zero(), tb.width_pt, tb.height_pt))
+                    .collect::<Vec<_>>()
+            })
+            .filter(|boxes| !boxes.is_empty())
+            .collect();
+        // Word's PDF: the bank holiday group is 465.5 x 113.8pt at the left
+        // margin with the next paragraph below it, and the last paragraph's
+        // two boxes start 198.8pt apart with their first lines level.
+        assert_eq!(
+            on_line,
+            [
+                vec![(0.0, 146.25, 66.75)],
+                vec![(0.0, 465.5, 113.85)],
+                vec![(0.0, 198.45, 183.15), (198.45, 323.05, 183.15)],
+            ]
+        );
     }
 
     #[test]
