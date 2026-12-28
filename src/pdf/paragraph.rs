@@ -3004,34 +3004,42 @@ pub(super) fn render_paragraph_block(
     // floating shapes spans paragraphs.
     let page = state.pb.all_contents.len();
     let sheet = state.pb.sheet();
-    render_floating_images(
-        &render_images,
-        |_| true,
-        state.global_block_idx,
-        &images.floating_image_pdf_names,
-        &images.effect_floating_names,
-        sp,
-        col_x,
-        col_w,
-        text_width,
-        anchor,
-        &mut state.pb.behind_shapes,
-        &mut state.pb.deferred_shapes,
-        &mut state.pb.tags,
-        page,
-        sheet,
-    );
-    for tb in &para.textboxes {
-        render_para_textbox(
-            tb,
-            para,
-            anchor,
-            sp,
-            (col_x, col_w),
-            text_width,
-            ctx,
-            &mut state.pb,
-        );
+    // Equal heights keep the order they are pushed in (`flush_page`).
+    let picture_seqs: Vec<u32> = render_images.iter().map(|fi| fi.anchor_seq).collect();
+    let box_seqs: Vec<u32> = para.textboxes.iter().map(|tb| tb.anchor_seq).collect();
+    let pictures = positioning::pictures_between_boxes(&picture_seqs, &box_seqs);
+    for (i, before) in pictures.iter().enumerate() {
+        if !before.is_empty() {
+            render_floating_images(
+                &render_images,
+                |fi| before.iter().any(|&p| std::ptr::eq(fi, &render_images[p])),
+                state.global_block_idx,
+                &images.floating_image_pdf_names,
+                &images.effect_floating_names,
+                sp,
+                col_x,
+                col_w,
+                text_width,
+                anchor,
+                &mut state.pb.behind_shapes,
+                &mut state.pb.deferred_shapes,
+                &mut state.pb.tags,
+                page,
+                sheet,
+            );
+        }
+        if let Some(tb) = para.textboxes.get(i) {
+            render_para_textbox(
+                tb,
+                para,
+                anchor,
+                sp,
+                (col_x, col_w),
+                text_width,
+                ctx,
+                &mut state.pb,
+            );
+        }
     }
 
     // Draw paragraph shading (background), extending outward to match borders

@@ -253,6 +253,31 @@ pub(super) fn render_floating_images(
     }
 }
 
+/// A paragraph's floating pictures split around its boxes in document order
+/// (`anchor_seq`): entry `i` holds the pictures to draw before box `i`, the
+/// last entry those after every box. Drawings whose relativeHeight ties then
+/// stack as the document lists them, the later one on top: a group's shapes
+/// and pictures share their group's height. Word example
+/// (stubbington_medical_practice_newsletter's bank holiday group): two
+/// pictures listed after the green band they stand on are painted over it.
+/// A picture and a box with the same `anchor_seq` (set by neither) keep the
+/// picture below.
+pub(super) fn pictures_between_boxes(picture_seqs: &[u32], box_seqs: &[u32]) -> Vec<Vec<usize>> {
+    let mut drawn = vec![false; picture_seqs.len()];
+    let mut take = |upto: Option<u32>| -> Vec<usize> {
+        (0..picture_seqs.len())
+            .filter(|&i| {
+                let wanted = !drawn[i] && upto.is_none_or(|u| picture_seqs[i] <= u);
+                drawn[i] |= wanted;
+                wanted
+            })
+            .collect()
+    };
+    let mut out: Vec<Vec<usize>> = box_seqs.iter().map(|&seq| take(Some(seq))).collect();
+    out.push(take(None));
+    out
+}
+
 /// Render a single floating image (with shadow/glow/clip/border effects) into
 /// `content`. Returns true if an image was actually emitted (i.e. it had a
 /// registered XObject name).
@@ -1959,6 +1984,35 @@ mod tests {
         let tw = sp.text_width();
         let (_, y) = connector_top_left(conn, sp, sp.margin_left, tw, tw, 500.0, 1);
         assert!((sp.page_height - y - 60.6).abs() < 0.1);
+    }
+
+    #[test]
+    fn pictures_and_boxes_stack_in_document_order() {
+        // stubbington_medical_practice_newsletter's group: two paths and four
+        // text boxes (after the extent box), then the two pictures Word
+        // paints over the green band.
+        assert_eq!(
+            pictures_between_boxes(&[7, 8], &[0, 1, 2, 3, 4, 5, 6]),
+            [
+                vec![],
+                vec![],
+                vec![],
+                vec![],
+                vec![],
+                vec![],
+                vec![],
+                vec![0, 1]
+            ]
+        );
+        // A picture listed first stays below the boxes after it.
+        assert_eq!(
+            pictures_between_boxes(&[0, 2], &[1, 3]),
+            [vec![0], vec![1], vec![]]
+        );
+        // Drawings without an order keep pictures below boxes.
+        assert_eq!(pictures_between_boxes(&[0, 0], &[0]), [vec![0, 1], vec![]]);
+        assert_eq!(pictures_between_boxes(&[0, 1], &[]), [vec![0, 1]]);
+        assert_eq!(pictures_between_boxes(&[], &[0]), [vec![], vec![]]);
     }
 
     #[test]
