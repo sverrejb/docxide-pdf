@@ -210,6 +210,11 @@ pub(super) fn parse_vml_wordart(
     // sets it), so it is on unless the shape's own textpath turns it off.
     // ponytail: fitpath / unfitted WordArt would need the shapetype looked up.
     let fit_shape = !matches!(textpath.attribute("fitshape"), Some("f" | "false" | "0"));
+    // Classic WordArt writes both `fitpath` and `trim`, a watermark neither.
+    // ponytail: the one reference with them (podenzana) has both, so which
+    // of the two tightens the sides is taken from their names.
+    let on = |name| super::vml_object::vml_on(textpath.attribute(name));
+    let fit_ink = (on("fitpath"), on("trim"));
 
     Some(Textbox {
         paragraphs: vec![para],
@@ -240,6 +245,7 @@ pub(super) fn parse_vml_wordart(
         z_index,
         rotation_deg: bs.rotation_deg,
         fit_shape,
+        fit_ink,
         no_text_wrap: true,
         auto_fit: if fit_shape {
             AutoFit::None

@@ -669,6 +669,10 @@ pub struct Textbox {
     /// VML `fitshape`: the warped glyphs stretch to the box width as well as
     /// its height (a DrawingML warp keeps the text's natural width, centred).
     pub fit_shape: bool,
+    /// VML `fitpath` and `trim` under `fitshape`: the glyphs' ink, not their
+    /// advance width and line box, reaches the box's sides (`fitpath`) and
+    /// its top and bottom (`trim`).
+    pub fit_ink: (bool, bool),
     /// A box in a linked chain (`wps:txbx id` / `wps:linkedTxbx id seq`).
     pub link: Option<TextboxLink>,
     /// `a:effectLst` glow, reflection, soft edge and outer shadow on the shape.

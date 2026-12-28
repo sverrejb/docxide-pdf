@@ -96,6 +96,11 @@ pub(super) fn vml_off(value: Option<&str>) -> bool {
     matches!(value, Some("f" | "false" | "0"))
 }
 
+/// A VML boolean written as true.
+pub(super) fn vml_on(value: Option<&str>) -> bool {
+    matches!(value, Some("t" | "true" | "1"))
+}
+
 /// `<v:fill type="frame" r:id="..."/>`: a picture stretched over the whole
 /// shape.
 fn is_vml_frame_fill(node: roxmltree::Node) -> bool {

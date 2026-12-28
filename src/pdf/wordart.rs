@@ -559,6 +559,24 @@ fn ink_box(face: &ttf_parser::Face, char_advances: &[(char, f64)], scale: f64) -
     ink.filter(|i| i[2] > i[0] && i[3] > i[1])
 }
 
+/// What VML `fitshape` stretches over the shape's box, as (x, y, width,
+/// height) of the text set on one baseline: its `line` box, or with `fitpath`
+/// and `trim` its `ink` box (`[left, bottom, right, top]`) across and up.
+/// podenzana's 480 × 49.8pt banner has both and its ink is 479.98 × 49.77pt,
+/// 49.20 to 529.18 for a box from 49.2.
+fn fitshape_source(line: [f64; 4], ink: Option<[f64; 4]>, fit_ink: (bool, bool)) -> [f64; 4] {
+    let mut source = line;
+    if let Some(ink) = ink {
+        if fit_ink.0 {
+            (source[0], source[2]) = (ink[0], ink[2] - ink[0]);
+        }
+        if fit_ink.1 {
+            (source[1], source[3]) = (ink[1], ink[3] - ink[1]);
+        }
+    }
+    source
+}
+
 fn render_warped(
     tb: &Textbox,
     info: &WordArtTextInfo,
@@ -585,10 +603,9 @@ fn render_warped(
         let descender = face.descender() as f64 * scale;
         let ascender = face.ascender() as f64 * scale;
         let text_h = info.font_size as f64 * ascender / (ascender - descender);
-        (
-            rect.w as f64,
-            [0.0, descender, total_advance.max(1.0), text_h],
-        )
+        let line = [0.0, descender, total_advance.max(1.0), text_h];
+        let ink = ink_box(face, &char_advances, scale);
+        (rect.w as f64, fitshape_source(line, ink, tb.fit_ink))
     } else {
         let Some(ink) = ink_box(face, &char_advances, scale) else {
             return false;
@@ -947,5 +964,28 @@ fn emit_all_glyphs(
             emit_glyph_commands(&glyph, content, |gx, gy| transform(cursor_x, gx, gy));
         }
         cursor_x += advance;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fitpath_and_trim_stretch_the_ink_over_the_shape() {
+        // Impact 24pt, "SEGNALAZIONI DA PARTE DEI CITTADINI": the line box is
+        // the advance width from the descender up, the ink the caps' own.
+        let line = [0.0, -5.06, 356.5, 19.85];
+        let ink = Some([0.57, -0.4, 355.5, 19.37]);
+        assert_eq!(fitshape_source(line, ink, (false, false)), line);
+        let both = fitshape_source(line, ink, (true, true));
+        assert!((both[0] - 0.57).abs() < 1e-9 && (both[2] - 354.93).abs() < 1e-9);
+        assert!((both[1] + 0.4).abs() < 1e-9 && (both[3] - 19.77).abs() < 1e-9);
+        // Each attribute alone tightens its own direction.
+        let trim = fitshape_source(line, ink, (false, true));
+        assert_eq!((trim[0], trim[2]), (line[0], line[2]));
+        assert!((trim[3] - 19.77).abs() < 1e-9);
+        // Text with no ink (spaces) keeps the line box.
+        assert_eq!(fitshape_source(line, None, (true, true)), line);
     }
 }

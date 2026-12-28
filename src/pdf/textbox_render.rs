@@ -691,11 +691,15 @@ pub(super) fn render_single_textbox(
     let align_w = natural_w;
 
     // WordArt uses the full frame height, including the vertical insets.
-    let needs_clip = !matches!(tb.auto_fit, crate::model::AutoFit::Shape)
-        || story
-            .paragraphs
-            .iter()
-            .any(|tp| exact_picture_line(tp, ctx));
+    // VML WordArt fitted to its shape is not clipped to it, as a header's is
+    // not: podenzana's banner has its shadow 2pt past the box's right and
+    // bottom edges.
+    let needs_clip = !(warped && tb.fit_shape)
+        && (!matches!(tb.auto_fit, crate::model::AutoFit::Shape)
+            || story
+                .paragraphs
+                .iter()
+                .any(|tp| exact_picture_line(tp, ctx)));
     let inner_bottom = ty_top - th + txt_b + mb;
     let inner_h = (text_top - mt - inner_bottom).max(0.0);
     let picture_clip =
