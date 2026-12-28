@@ -1842,6 +1842,16 @@ fn space_underline(
     Some(chunk.struck_like(run))
 }
 
+/// The width of the pending spaces up to the last one its own run leaves
+/// without an underline: what an underlined tab after them does not cover.
+fn bare_space_width(spaces: &[PendingSpaceRun]) -> f32 {
+    let bare = spaces
+        .iter()
+        .rposition(|sp| !underlines_spaces(sp.run))
+        .map_or(0, |i| i + 1);
+    spaces[..bare].iter().map(|sp| sp.width).sum()
+}
+
 /// Record `width` of spaces from `run` and add it to `pending_w`, the space
 /// already waiting, zero when the spaces recorded before were placed.
 fn push_pending_space<'a>(
@@ -4337,6 +4347,15 @@ pub(super) fn build_tabbed_line(
             if !has_explicit_after {
                 state.current_x += pending_space_w;
             }
+            // The tab stands after the spaces before it: those their own run
+            // does not underline stay bare under an underlined tab
+            // (essential_records_questionnaire: "Date: " then an underlined
+            // tab, Word's line starts a space width past the colon).
+            let mut bare_spaces = if has_explicit_after && pending_space_w > 0.0 {
+                bare_space_width(&pending_spaces)
+            } else {
+                0.0
+            };
             // A positional tab (w:ptab) resolves against the margin box with its own
             // alignment, bypassing the paragraph's tab stops. Left→box left, Center→box
             // center, Right→box right edge. This is what produces Word's left/center/right
@@ -4461,6 +4480,7 @@ pub(super) fn build_tabbed_line(
                 soft = None;
                 state.new_line();
                 state.tab_wrapped_line = true;
+                bare_spaces = 0.0;
                 let (new_stop, new_target) = if ptab_align.is_some() {
                     (stop.clone(), effective_tab_target)
                 } else {
@@ -4504,9 +4524,10 @@ pub(super) fn build_tabbed_line(
             // Tab runs with `<w:u>` render the tab gap as an underlined line
             // (Word pattern for signature/HR lines). Emit a decoration-only
             // chunk so the underline decoration pass picks it up.
+            let underline_from = state.current_x + bare_spaces;
             if let Some(tab_run) = tab_run_before
                 && tab_run.underline
-                && seg_start > state.current_x + 0.01
+                && seg_start > underline_from + 0.01
             {
                 // A tab alone on its line, only tabs and spaces up to
                 // its break or mark, underlines at its own size, not
@@ -4540,8 +4561,8 @@ pub(super) fn build_tabbed_line(
                     tab_run.underline_color.or(tab_run.color),
                     tab_run.underline_style,
                     tab_run.border.clone(),
-                    state.current_x,
-                    seg_start - state.current_x,
+                    underline_from,
+                    seg_start - underline_from,
                 ));
             }
 
@@ -6244,6 +6265,55 @@ mod tests {
             .map(|s| (s.x_offset, s.width))
             .collect();
         assert_eq!(trail, [(20.0, 15.0)]);
+    }
+
+    #[test]
+    fn an_underlined_tab_leaves_the_bare_spaces_before_it_bare() {
+        let run = |text: &str, underline: bool| Run {
+            text: text.to_string(),
+            underline,
+            is_tab: text.is_empty(),
+            ..make_run(10.0, VertAlign::Baseline, false)
+        };
+        let mut fonts = HashMap::new();
+        fonts.insert("Arial".to_string(), FontEntry::stub());
+        let stops = [TabStop {
+            position: 100.0,
+            alignment: TabAlignment::Right,
+            leader: None,
+        }];
+        // The tab's underline (x, width) after "aaaa" and one space, 5pt a
+        // character.
+        let tab_line = |space_underlined: bool| {
+            let runs = [
+                run("aaaa", false),
+                run(" ", space_underlined),
+                run("", true),
+            ];
+            let lines = build_tabbed_line(
+                &runs,
+                &fonts,
+                &stops,
+                0.0,
+                200.0,
+                0.0,
+                0.0,
+                &HashMap::new(),
+                &HashMap::new(),
+                36.0,
+                &[],
+                15,
+                plain_layout(false),
+            );
+            let tab = lines[0]
+                .chunks
+                .iter()
+                .find(|c| c.underline && c.text.is_empty())
+                .expect("tab underline");
+            (tab.x_offset, tab.width)
+        };
+        assert_eq!(tab_line(false), (25.0, 75.0));
+        assert_eq!(tab_line(true), (20.0, 80.0));
     }
 
     #[test]
