@@ -570,6 +570,29 @@ fn place_cell_float(
     }
 }
 
+/// Left edge of a line shape `width` wide anchored in the cell `(x, width)`.
+/// Like a picture's or a text box's, its margin or column offset counts from
+/// where the cell's text starts, `text_inset` inside the cell
+/// (essential_records_questionnaire: a 468pt line at column offset 0 in a
+/// cell with 5.4pt padding runs 77.7..545.6pt in Word, from the cell's text
+/// at 77.8pt and out past the table's right edge at 540pt).
+fn cell_connector_x(
+    pos: crate::model::HorizontalPosition,
+    from: crate::model::HRelativeFrom,
+    (cell_x, col_w): (f32, f32),
+    text_inset: f32,
+    width: f32,
+) -> f32 {
+    match pos {
+        crate::model::HorizontalPosition::Offset(o)
+            if from != crate::model::HRelativeFrom::Page =>
+        {
+            cell_x + text_inset + o
+        }
+        p => p.place(cell_x, col_w, width.into()),
+    }
+}
+
 /// Render floating textboxes and connectors anchored to a cell paragraph.
 fn render_cell_floating_shapes(
     content: &mut Content,
@@ -591,10 +614,13 @@ fn render_cell_floating_shapes(
     let sheet = cell_sheet(tagger, hf_sub, ctx);
     // Positioned relative to the cell column origin and paragraph top.
     for conn in &para.connectors {
-        let x = conn
-            .h_position
-            .on_page(sheet)
-            .place(cell_x, col_w, conn.width.into());
+        let x = cell_connector_x(
+            conn.h_position.on_page(sheet),
+            conn.h_relative_from,
+            (cell_x, col_w),
+            text_inset,
+            conn.width,
+        );
         render_connector(
             conn,
             content,
@@ -3082,6 +3108,19 @@ fn move_cell_comment_anchors(ctx: &RenderContext, page: &mut Vec<(u32, f32, f32,
 #[cfg(test)]
 mod floating_nested_visibility_tests {
     use super::*;
+
+    #[test]
+    fn a_cell_line_offset_counts_from_the_cell_text() {
+        use crate::model::{HRelativeFrom, HorizontalPosition};
+        // essential_records_questionnaire: cell at 72.3pt, 5.4pt padding.
+        let x = |pos, from| cell_connector_x(pos, from, (72.3, 467.5), 5.4, 468.0);
+        let at = |o| HorizontalPosition::Offset(o);
+        assert!((x(at(0.0), HRelativeFrom::Column) - 77.7).abs() < 1e-3);
+        assert!((x(at(6.0), HRelativeFrom::Margin) - 83.7).abs() < 1e-3);
+        // A page offset and an alignment keep the cell's edge.
+        assert!((x(at(6.0), HRelativeFrom::Page) - 78.3).abs() < 1e-3);
+        assert!((x(HorizontalPosition::AlignLeft, HRelativeFrom::Column) - 72.3).abs() < 1e-3);
+    }
 
     #[test]
     fn unstyled_tables_shift_after_the_first_page() {
