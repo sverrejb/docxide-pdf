@@ -9749,8 +9749,8 @@
     "a11y_text": 1.0
   },
   "cases/table-row-split-lines": {
-    "jaccard": 0.9182,
-    "ssim": 0.9875,
+    "jaccard": 0.9391,
+    "ssim": 0.9888,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -11578,6 +11578,16 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "scraped/catholic_school_workbook_victoria": {
+    "jaccard": 0.9695,
+    "ssim": 0.9938,
+    "text_boundary": 0.9957,
+    "ua_fail": 4,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.9588,
+    "a11y_text": 0.9509
+  },
   "scraped/centrifugal_water_chillers": {
     "jaccard": 0.9755,
     "ssim": 0.9906,
@@ -11588,6 +11598,16 @@
     "ua_deficit": 0,
     "a11y_struct": 0.9311,
     "a11y_text": 0.9751
+  },
+  "scraped/chest_pain_perception_questionnaire": {
+    "jaccard": 0.9496,
+    "ssim": 0.9998,
+    "text_boundary": 0.3088,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
+    "a11y_text": 1.0
   },
   "scraped/chinese_asset_disposal_appraisal": {
     "jaccard": 0.9783,
@@ -11679,6 +11699,16 @@
     "ua_deficit": 0,
     "a11y_struct": 0.8492,
     "a11y_text": 1.0
+  },
+  "scraped/council_europe_ministers_deputies_cm": {
+    "jaccard": 0.9145,
+    "ssim": 0.9788,
+    "text_boundary": 1.0,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.9103,
+    "a11y_text": 0.9961
   },
   "scraped/covid_insomnia_mental_health": {
     "jaccard": 0.6857,
@@ -12085,6 +12115,16 @@
     "a11y_struct": 0.8048,
     "a11y_text": 0.8056
   },
+  "scraped/essential_records_questionnaire": {
+    "jaccard": 0.9823,
+    "ssim": 0.9794,
+    "text_boundary": 0.9574,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.958,
+    "a11y_text": 1.0
+  },
   "scraped/estonian_community_development_grant": {
     "jaccard": 0.9719,
     "ssim": 0.9896,
@@ -12136,6 +12176,16 @@
     "ua_deficit": 0,
     "a11y_struct": 0.9925,
     "a11y_text": 0.9805
+  },
+  "scraped/finnish_event_rescue_plan_template": {
+    "jaccard": 0.9622,
+    "ssim": 0.9899,
+    "text_boundary": 0.9908,
+    "ua_fail": 3,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 0.9792,
+    "a11y_text": 0.9781
   },
   "scraped/florida_fast_progress_parent_letter": {
     "jaccard": 0.9586,
@@ -12321,13 +12371,13 @@
     "a11y_text": 0.8412
   },
   "scraped/italian_academic_cv_form": {
-    "jaccard": 0.6496,
-    "ssim": 0.6589,
+    "jaccard": 0.9902,
+    "ssim": 0.9942,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 0,
-    "a11y_struct": 0.9632,
+    "a11y_struct": 0.9693,
     "a11y_text": 0.7331
   },
   "scraped/italian_boat_hoist_association_notice": {
@@ -12363,8 +12413,8 @@
     "a11y_text": 1.0
   },
   "scraped/italian_school_exit_authorization": {
-    "jaccard": 0.8959,
-    "ssim": 0.969,
+    "jaccard": 0.8964,
+    "ssim": 0.9693,
     "text_boundary": 1.0,
     "ua_fail": 4,
     "a11y_missing": 0,
@@ -12394,7 +12444,7 @@
   },
   "scraped/japanese_hr_consultation_application": {
     "jaccard": 0.7385,
-    "ssim": 0.8429,
+    "ssim": 0.843,
     "text_boundary": 0.7556,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -12414,8 +12464,8 @@
     "a11y_text": 1.0
   },
   "scraped/japanese_land_development_sign_form": {
-    "jaccard": 0.7439,
-    "ssim": 0.9072,
+    "jaccard": 0.7652,
+    "ssim": 0.9261,
     "text_boundary": 1.0,
     "ua_fail": 4,
     "a11y_missing": 0,
@@ -12451,6 +12501,16 @@
     "a11y_missing": 0,
     "ua_deficit": 0,
     "a11y_struct": 0.9574,
+    "a11y_text": 1.0
+  },
+  "scraped/jinhu_nursing_room_usage_rules": {
+    "jaccard": 0.9467,
+    "ssim": 0.9651,
+    "text_boundary": 0.48,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
   "scraped/k4_regulations_synthesis_document": {
@@ -12869,6 +12929,16 @@
     "a11y_struct": 1.0,
     "a11y_text": 1.0
   },
+  "scraped/podenzana_municipality_report_form": {
+    "jaccard": 0.908,
+    "ssim": 0.9873,
+    "text_boundary": 1.0,
+    "ua_fail": 0,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.9692,
+    "a11y_text": 0.988
+  },
   "scraped/polish_archery_range_plan": {
     "jaccard": 0.9816,
     "ssim": 0.9944,
@@ -13105,9 +13175,9 @@
     "a11y_text": 1.0
   },
   "scraped/romanian_quality_evaluation_strategy": {
-    "jaccard": 0.835,
-    "ssim": 0.8705,
-    "text_boundary": 0.9821,
+    "jaccard": 0.9661,
+    "ssim": 0.9858,
+    "text_boundary": 0.9861,
     "ua_fail": 2,
     "a11y_missing": 0,
     "ua_deficit": 0,
@@ -13212,6 +13282,16 @@
     "a11y_missing": 0,
     "ua_deficit": 0,
     "a11y_struct": 1.0,
+    "a11y_text": 1.0
+  },
+  "scraped/russian_resume_template_columns": {
+    "jaccard": 0.9949,
+    "ssim": 0.9976,
+    "text_boundary": 0.9259,
+    "ua_fail": 3,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.9742,
     "a11y_text": 1.0
   },
   "scraped/russian_school_uniform_requirements": {
@@ -13491,9 +13571,9 @@
     "a11y_text": 1.0
   },
   "scraped/stem_partnerships_guide": {
-    "jaccard": 0.9308,
-    "ssim": 0.9775,
-    "text_boundary": 0.9821,
+    "jaccard": 0.9442,
+    "ssim": 0.9907,
+    "text_boundary": 1.0,
     "convert_ms": 32.2,
     "ua_fail": 0,
     "a11y_missing": 0,
@@ -13530,6 +13610,16 @@
     "ua_deficit": 0,
     "a11y_struct": 0.7185,
     "a11y_text": 0.8008
+  },
+  "scraped/stubbington_medical_practice_newsletter": {
+    "jaccard": 0.8818,
+    "ssim": 0.9526,
+    "text_boundary": 0.9589,
+    "ua_fail": 2,
+    "a11y_missing": 0,
+    "ua_deficit": 1,
+    "a11y_struct": 0.9574,
+    "a11y_text": 1.0
   },
   "scraped/student_seizure_information_sheet": {
     "jaccard": 0.9829,
@@ -13622,9 +13712,9 @@
     "a11y_text": 1.0
   },
   "scraped/taiwanese_university_student_wage_form": {
-    "jaccard": 0.8016,
-    "ssim": 0.9215,
-    "text_boundary": 0.8947,
+    "jaccard": 0.8941,
+    "ssim": 0.9788,
+    "text_boundary": 0.9474,
     "ua_fail": 0,
     "a11y_missing": 0,
     "ua_deficit": 0,
@@ -13808,7 +13898,7 @@
     "a11y_text": 1.0
   },
   "scraped/usaf_sub_system_hazards_analysis_example": {
-    "jaccard": 0.9038,
+    "jaccard": 0.9039,
     "ssim": 0.9694,
     "text_boundary": 1.0,
     "ua_fail": 3,
@@ -13911,7 +14001,7 @@
   },
   "scraped/wa_local_government_regulations": {
     "jaccard": 0.8862,
-    "ssim": 0.9284,
+    "ssim": 0.9289,
     "text_boundary": 0.9948,
     "ua_fail": 2,
     "a11y_missing": 0,
@@ -13939,6 +14029,16 @@
     "ua_deficit": 0,
     "a11y_struct": 0.9618,
     "a11y_text": 0.8339
+  },
+  "scraped/wencheng_innovation_enclave_rules": {
+    "jaccard": 0.8763,
+    "ssim": 0.9306,
+    "text_boundary": 0.8208,
+    "ua_fail": 3,
+    "a11y_missing": 0,
+    "ua_deficit": 0,
+    "a11y_struct": 0.8895,
+    "a11y_text": 0.9867
   },
   "scraped/wenzhou_job_application_form": {
     "jaccard": 0.9175,

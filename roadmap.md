@@ -5,6 +5,84 @@ Open work only. Finished rounds, their rules and evidence live in git history
 
 ## Open fixture leads
 
+**Hunt round 2026-12-28** (probe in downloads/gutter-probe-2026-12-28 of the main
+checkout):
+- Gutter on even pages (`pdf::gutter_shift`): the page is moved as drawn, so a
+  float anchored to the page edge and a gradient's pattern space move with
+  it; layout has no per-page margins. Even
+  pages of council_europe_ministers_deputies_cm start at 53.875pt, Word's at
+  53.775. Unprobed: `w:mirrorMargins` with a gutter, `w:rtlGutter`,
+  `w:gutterAtTop` on even pages.
+- Text-anchored frames (catholic_school_workbook_victoria, compat 15):
+  `w:y` counts from below the previous paragraph's space after, and a border
+  box reaches down to `w:h`. Unprobed: space before on the frame paragraph or
+  the paragraph after it, shading (probably fills the frame), `hRule="exact"`
+  with a border, several paragraphs in one frame, compat 14. Probe: a 12pt-after
+  paragraph, a full-width frame (`w:h="1000"`, `w:y="20"`, box border), body
+  text; vary those one per page. p24's label "Monologue School" is 1.6pt low.
+- `w:hint="eastAsia"` runs draw quotes and marks in the East Asian font
+  (wencheng_innovation_enclave_rules). Proven for “ ” and ※ only; the rest of
+  `is_hint_ambiguous` (dashes, ellipsis, bullets, Latin-1 symbols) and
+  characters outside it (→ ≤ ① ★) are not, and a hint on a paragraph style or
+  in docDefaults is not inherited. Probe: Times New Roman + SimSun, one run
+  per character, hint eastAsia / default / none, then the hint on a style.
+- wencheng (87.6 J) still differs where a line pulls one more character:
+  p6 Word pulls 决 with 2.45pt free and six marks (ours wants 1.1% free
+  because the line holds a digit), p8 Word wraps 月 with 6.4pt free and two
+  marks (ours pulls), p11 Word cuts ）： 3.25pt each in a cell. Its footer page
+  number, in a `framePr xAlign="outside"` frame with `w:ind` 480 each side,
+  sits 24pt further in than ours on every page.
+- Cells of a bordered table style keep Word's built-in paragraph defaults
+  when the document has no `pPrDefault` (wencheng: 18.0pt steps for 12pt
+  lines, rows of 18n + 8): one fixture, two tables.
+- A footer float with room beside it pushes no footer paragraph
+  (essential_records_questionnaire, `blocks_footer_lines`). The fixture cannot
+  tell "room beside" from "`behindDoc` floats never push", and the 18pt strip
+  is the body's. Probe from its footer: `behindDoc="0"`; the picture widened to
+  the column; the right strip at 30, 18 and 10pt.
+- A split row's lines stay above the band that closes the page
+  (`page_end_extra`): measured for 0 and 0.5pt rules; wider and double
+  bands rest on the whole-row probe. wa_local_government_regulations p46 is
+  still split where Word moves the heading, header row and a row of eight
+  empty paragraphs whole to p47. The split path leaves out the footnote room
+  the whole-row test counts. Probe: one row of 60 exact one-line paragraphs,
+  page height stepped by 0.05pt, bottom borders sz 4, 12, 24 and double sz 6,
+  compat 14 and 15.
+- VML WordArt (podenzana_municipality_report_form, 90.8 J): the tight wrap
+  area is taken from `wrapcoords` (the fixture only shows it reaches more than
+  0.25pt below the box; the shadow and outline would fit too); `fitpath` is
+  read as the sides and `trim` as top and bottom (one reference has both);
+  kerning is gated on `v-text-kern:t` unseen off; `w10:wrap` is read for
+  WordArt only, not for VML text boxes and plain shapes; shadow types double,
+  perspective and emboss are not drawn; the whole-line step also applies to
+  DrawingML tight/through boxes with no room beside (no fixture). Page 1 is
+  0.5pt off twice: the inline VML picture (62.4 × 71.4pt) line, and the block
+  after the bordered paragraphs. Probe list in the round's memory note.
+- VML shapes without `position:absolute` stand on the line
+  (stubbington_medical_practice_newsletter, 88.2 J): they are placed at parse
+  time, so text on the line does not move them and a line of pictures and
+  boxes wider than the column does not wrap; a stroked box sits 0.70pt right
+  and 0.75pt above ours (one sample); the document-order tie for equal
+  relativeHeight is body paragraphs only, not cells or headers. This online
+  reference draws both pictures of an inline VML group, against the earlier
+  note that online drops pictures in VML groups (anchored groups unchecked).
+- East Asian list numbers (`cjk_counting`): from 100 only the "thousand"
+  formats are written out, by the standard reading and without a Word sample;
+  `chineseCounting`, `taiwaneseCounting` and `japaneseCounting` fall back to
+  decimal there (Word: 一○○), and the Korean, iroha, half-width aiueo, legal
+  and zodiac-combined formats are still decimal.
+- fonts/missing_font_substitution (desktop reference) draws its Helvetica
+  Neue row in Apple's face; we now follow the online export's Sylfaen.
+- Queue (`downloads/untracked-queue`, 85 cases;
+  `pool-hashes-drawn.txt` there lists pool documents already drawn):
+  trachea_seal_dressing_instructions is a hit over quota (a numbered
+  Heading 2 in a five-column section hangs about 30pt left of its column;
+  85.9 J). bratislava_transport_company_contract (90.9 J): TOC entries whose
+  text reaches the right tab wrap leader and number to the next line in Word
+  (compat 14). german_it_company_profile (83.2 J): Freestyle Script is not
+  in fonts/, and p5's table rows differ. Four cases from 2026-12-26 have no
+  reference (Word timed out at 120 s).
+
 **Hunt round 2026-12-26:**
 - saudi_valuers_board_candidacy_form (77.6 J, 73.5 SSIM, below the SSIM
   threshold): every Sakkal Majalla line is 2–6% wider than Word's, see
@@ -24,10 +102,6 @@ Open work only. Finished rounds, their rules and evidence live in git history
   their coordinates and PDF's default cap and join, and a record takes one
   direction from its first to its last point. slovak_pedagogical's owl logo
   (EMF) moved 22 pixels at 100 dpi with this round's EMF work, J −0.01.
-- Queue (`downloads/untracked-queue`, 69 cases): russian_resume_template_columns
-  is a hit over quota (whole page about 3pt high at SSIM 99.5; we embed
-  Helvetica Neue where Word online uses Arial and Sylfaen). Four queued
-  cases have no reference because Word timed out on them at 120 s.
 - A nested table anchored to the page (`tblpX`, wider than its cell) starts
   at the host cell's inner edge in Word (toporec, 429.65) and at the text
   start in ours (434.9); mostly hidden by the exact row's clip. Probe:
