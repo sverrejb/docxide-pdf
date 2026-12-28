@@ -756,7 +756,7 @@ fn render_warped(
         // at 100%, 6pt at 200%). Stroked only outside the glyphs (even-odd
         // with a rect round them), so a translucent shadow's edge is not
         // painted twice.
-        if let Some(outline) = &info.outline {
+        if let Some(outline) = info.outline.as_ref().filter(|_| !sh.glyphs_only) {
             let pad = outline.width_pt;
             let (x0, y0) = (env_x as f32 - pad, rect.top - rect.h - pad);
             content.rect(x0, y0, env_w as f32 + 2.0 * pad, rect.h + 2.0 * pad);

@@ -1295,6 +1295,9 @@ pub struct TextShadow {
     /// Legacy emboss/imprint: Word leaves the gray copy on the pen position,
     /// moves the face by -offset and draws a black copy at -2 × offset.
     pub relief: bool,
+    /// A VML `v:shadow` copies the filled glyphs alone; a `w14:shadow` their
+    /// outline too.
+    pub glyphs_only: bool,
 }
 
 impl Default for TextShadow {
@@ -1310,6 +1313,7 @@ impl Default for TextShadow {
             scale: (1.0, 1.0),
             anchor: (0.5, 1.0),
             relief: false,
+            glyphs_only: false,
         }
     }
 }

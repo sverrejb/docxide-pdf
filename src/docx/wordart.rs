@@ -179,6 +179,38 @@ fn vml_text_outline(shape: roxmltree::Node) -> Option<TextOutline> {
     })
 }
 
+/// A VML shape's `v:shadow` under its WordArt: a sharp copy of the filled
+/// glyphs, gray and 2pt right and down unless written otherwise. podenzana's
+/// banner (`on="t" color="#900"`): Word fills each glyph again in 0.6 0 0,
+/// 2.00pt right and 2.00pt down, under the fill and with no stroke of its own.
+/// ponytail: the double, perspective and emboss types are not drawn.
+fn vml_text_shadow(shape: roxmltree::Node) -> Option<TextShadow> {
+    let shadow = find_child(shape, "shadow", super::VML_NS)?;
+    let single = matches!(shadow.attribute("type"), None | Some("single"));
+    if !super::vml_object::vml_on(shadow.attribute("on")) || !single {
+        return None;
+    }
+    let mut offset = (shadow.attribute("offset").unwrap_or(""))
+        .split(',')
+        .map(parse_pt);
+    let mut next = || offset.next().flatten().unwrap_or(2.0);
+    let (right, down) = (next(), next());
+    Some(TextShadow {
+        color: shadow
+            .attribute("color")
+            .and_then(parse_vml_color)
+            .unwrap_or([128, 128, 128]),
+        offset_x: right,
+        offset_y: -down,
+        alpha: shadow
+            .attribute("opacity")
+            .and_then(super::vml_object::vml_fraction)
+            .unwrap_or(1.0),
+        glyphs_only: true,
+        ..TextShadow::default()
+    })
+}
+
 /// Parse VML WordArt when v:textpath is present instead of v:textbox.
 pub(super) fn parse_vml_wordart(
     shape: roxmltree::Node,
@@ -227,6 +259,7 @@ pub(super) fn parse_vml_wordart(
             .then_some(f32::MIN_POSITIVE),
         color: fill_color,
         text_outline: vml_text_outline(shape),
+        text_shadow: vml_text_shadow(shape),
         ..Run::default()
     };
 
@@ -428,6 +461,27 @@ mod tests {
         // Watermarks are written unstroked.
         assert_eq!(outline(r#"stroked="f""#, ""), None);
         assert_eq!(outline("", r#"<v:stroke on="f"/>"#), None);
+    }
+
+    #[test]
+    fn vml_wordart_takes_its_shapes_shadow() {
+        let shadow = |children| {
+            let tb = banner("", children);
+            tb.paragraphs[0].runs[0].text_shadow.clone()
+        };
+        // Word's PDF: each glyph again in 0.6 0 0, 2pt right and 2pt down.
+        let s = shadow(r##"<v:shadow on="t" color="#900"/>"##).unwrap();
+        assert_eq!(s.color, [0x99, 0, 0]);
+        assert_eq!((s.offset_x, s.offset_y), (2.0, -2.0));
+        assert!(s.alpha == 1.0 && s.blur_pt == 0.0 && s.glyphs_only);
+        let s = shadow(r#"<v:shadow on="t" offset="-1pt,3pt" opacity=".5"/>"#).unwrap();
+        assert_eq!(s.color, [128, 128, 128]);
+        assert_eq!((s.offset_x, s.offset_y, s.alpha), (-1.0, -3.0, 0.5));
+        let s = shadow(r#"<v:shadow on="t" offset=",4pt"/>"#).unwrap();
+        assert_eq!((s.offset_x, s.offset_y), (2.0, -4.0));
+        assert_eq!(shadow(r#"<v:shadow color="red"/>"#), None);
+        assert_eq!(shadow(r#"<v:shadow on="t" type="perspective"/>"#), None);
+        assert_eq!(shadow(""), None);
     }
 
     #[test]
