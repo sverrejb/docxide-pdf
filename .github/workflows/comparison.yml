@@ -126,11 +126,32 @@ jobs:
           touch -d "$published" "$d"/*
           echo "$d" >> "$GITHUB_PATH"
           "$d/stirling-office-convert" --version
+      - name: Install Oxidocs   # its latest static binary; crates.io lags. Fonts come from ~/.local/share/fonts (below)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: Ryujiyasu/oxi
+        run: |
+          d="$RUNNER_TEMP/oxidocs"
+          # The repo's "latest" release is the desktop app; the command line has tags of its own.
+          read -r tag published < <(gh release list -R "$REPO" --limit 200 --json tagName,publishedAt \
+            --jq '[.[] | select(.tagName | test("^oxidocs-v.*-static"))] | max_by(.publishedAt) | "\(.tagName) \(.publishedAt)"')
+          gh release download "$tag" -R "$REPO" -p oxidocs-x86_64-unknown-linux-musl.tar.gz -D "$d"
+          mkdir "$d/bin" && tar xzf "$d"/*.tar.gz -C "$d/bin" --strip-components=1
+          # Several releases carry one crate version; engine_compare.py reconverts when the banner changes, so
+          # answer with the tag, and date the launcher by the release as for Stirling.
+          printf '#!/bin/sh\n[ "$1" = --version ] && exec echo "oxidocs %s"\nexec %s "$@"\n' \
+            "${tag#oxidocs-v}" "$d/bin/oxidocs" > "$d/oxidocs"
+          chmod +x "$d/oxidocs"
+          touch -d "$published" "$d/oxidocs"
+          echo "$d" >> "$GITHUB_PATH"
+          "$d/oxidocs" --version
+          # The first conversion unpacks its bundled fonts next to the binary; do that before the parallel ones.
+          "$d/oxidocs" docx-to-pdf tests/fixtures/cases/case1/input.docx "$d/first.pdf"
       - name: Link private assets
         run: |
           ln -s "$PWD/assets/fonts" fonts
           for g in scraped; do [ ! -d "assets/fixtures/$g" ] || ln -s "$PWD/assets/fixtures/$g" "tests/fixtures/$g"; done
-          mkdir -p ~/.local/share && ln -s "$PWD/assets/fonts" ~/.local/share/fonts && fc-cache -f   # LibreOffice and dxpdf see them via fontconfig, WordCraft by scanning the folder
+          mkdir -p ~/.local/share && ln -s "$PWD/assets/fonts" ~/.local/share/fonts && fc-cache -f   # LibreOffice and dxpdf see them via fontconfig, WordCraft and Oxidocs by scanning the folder
           python3 tools/restore_mtime.py . && python3 tools/restore_mtime.py assets
       - name: Word fonts where jubarte looks for them
         # jubarte reads no Linux font directory and no fontconfig. It resolves its catalogue faces (Calibri,

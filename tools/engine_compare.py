@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Side-by-side engine comparison: Word reference | docxide-pdf | LibreOffice | MiniPdf | rdocx | office2pdf | jubarte-redlines | dxpdf | WordCraft |
-Stirling Office Convert.
+Stirling Office Convert | Oxidocs.
 
 Reuses PNGs the test harness already produced under tests/output/<group>/<case>/ (reference/, and
 generated/ while its PDF is byte-identical to this run's conversion with the current binary). Conversions and
@@ -34,6 +34,9 @@ WordCraft: `wordcraft-cli` on PATH (from its GitHub release archives; not on cra
 Stirling Office Convert: `stirling-office-convert` on PATH or STIRLING_OFFICE_CONVERT_BIN, a launcher for the
 CLI jar of its GitHub releases (Java 25+) that answers --version itself, since the jar has no such flag;
 CI writes one.
+Oxidocs: `oxidocs` on PATH or OXIDOCS_BIN, from the oxidocs-v*-static.* releases of github.com/Ryujiyasu/oxi
+(crates.io lags behind). The binary reports its crate version only, the same for several of those releases,
+so CI puts a launcher in front that answers --version with the release tag.
 Accessibility scores need verapdf and pdfinfo on PATH (brew install verapdf poppler); without them the column is empty.
 
 Fonts, so every engine sees the same Word fonts: ours reads DOCXIDE_FONTS=fonts/; minipdf, rdocx,
@@ -49,7 +52,8 @@ the OS has; its CI column is the fair one. dxpdf is the same: no font flag, it r
 and CoreText on macOS, so it gets fonts/ on CI only. WordCraft likewise has no font flag; it scans the
 OS font folders (on Linux /usr/share/fonts and ~/.local/share/fonts, without fontconfig), so it too gets
 fonts/ on CI only. Stirling Office Convert takes fonts/ itself (--fonts; it walks the CloudFonts
-subfolders too).
+subfolders too). Oxidocs has no font flag and scans the same Linux folders as WordCraft, so it gets
+fonts/ on CI only.
 """
 from __future__ import annotations
 
@@ -99,6 +103,7 @@ ENGINES = [
     ("dxpdf", "dxpdf"),
     ("wordcraft", "WordCraft"),
     ("stirling", "Stirling Office Convert"),
+    ("oxidocs", "Oxidocs"),
 ]
 COMPETITORS = [k for k, _ in ENGINES if k != "reference"]
 
@@ -217,6 +222,14 @@ def find_stirling() -> Path | None:
         return Path(env)
     found = shutil.which("stirling-office-convert")
     return Path(found) if found else None
+
+
+def find_oxidocs() -> Path | None:
+    env = os.environ.get("OXIDOCS_BIN")
+    if env and Path(env).is_file():
+        return Path(env)
+    found = shutil.which("oxidocs") or str(Path.home() / ".cargo" / "bin" / "oxidocs")
+    return Path(found) if Path(found).is_file() else None
 
 
 def ensure_built(bin_path: Path, cwd: Path, *cargo_args: str, always: bool = False) -> Path | None:
@@ -464,6 +477,19 @@ def convert_stirling(stirling: Path, docx: Path, pdf: Path) -> bool:
     return converted(r, pdf)
 
 
+def convert_oxidocs(oxidocs: Path, docx: Path, pdf: Path) -> bool:
+    if is_fresh(pdf, docx) and is_fresh(pdf, oxidocs):
+        return True
+    pdf.parent.mkdir(parents=True, exist_ok=True)
+    # No font flag (see the module docstring). It uses the page breaks Word saved in the document
+    # (w:lastRenderedPageBreak) as a layout hint: the reference's own answer, which its authors' benchmarks
+    # switch off with this variable too.
+    env = {**os.environ, "OXI_IGNORE_LRPB": "1"}
+    r = subprocess.run([str(oxidocs), "docx-to-pdf", str(docx), str(pdf)],
+                       capture_output=True, text=True, env=env, timeout=TIMEOUT, check=False)
+    return converted(r, pdf)
+
+
 @functools.lru_cache(maxsize=None)
 def engine_id(engine: Path) -> str:
     """What identifies an engine build: our binary's bytes (rebuilt from the working tree every
@@ -549,7 +575,7 @@ def engine_versions(tools: dict) -> dict[str, str]:
     v["generated"] = f"{m.group(1) if m else '?'} @{sha}{dirty}"
     if tools.get("soffice"):
         v["libreoffice"] = " ".join(run_out([str(tools["soffice"]), "--version"]).split()[:2])  # drop the build hash
-    for key in ("minipdf", "rdocx", "office2pdf", "jubarte", "dxpdf", "wordcraft", "stirling"):
+    for key in ("minipdf", "rdocx", "office2pdf", "jubarte", "dxpdf", "wordcraft", "stirling", "oxidocs"):
         if tools.get(key):
             v[key] = run_out([str(tools[key]), "--version"]).split()[-1]
     return v
@@ -734,7 +760,7 @@ def process_fixture(fixture: Path, group: str, tools: dict, opts) -> dict | None
     for key, convert in (("minipdf", convert_minipdf), ("rdocx", convert_rdocx),
                          ("office2pdf", convert_office2pdf), ("jubarte", convert_jubarte),
                          ("dxpdf", convert_dxpdf), ("wordcraft", convert_wordcraft),
-                         ("stirling", convert_stirling)):
+                         ("stirling", convert_stirling), ("oxidocs", convert_oxidocs)):
         if tools.get(key):
             ok, times[key] = spent(f"convert {key}", timed, convert, tools[key], docx, mine / f"{key}.pdf")
             if ok:
@@ -803,9 +829,10 @@ def prune_work(fixtures: list[tuple[str, Path]]) -> None:
         print(f"pruned {len(gone)} case directories this run does not own")
 
 
-# GitHub Pages rejects sites over 1 GB; pages 11+ of long documents were 60% of a 1.7 GB site.
+# GitHub Pages rejects sites over 1 GB; pages 11+ of long documents were 60% of a 1.7 GB site. Every engine
+# adds ~10%: ten columns took 993 MB at 10 pages (2026-12-27), eleven need about 958 MB at 7.
 # Scores still cover every page; page_counts in data.json keeps the real counts.
-SITE_PAGES = 10
+SITE_PAGES = 7
 
 
 def build_site(results: list[dict], versions: dict, fmt: str, jobs: int) -> None:
@@ -899,6 +926,7 @@ def main() -> None:
     ap.add_argument("--skip-dxpdf", action="store_true")
     ap.add_argument("--skip-wordcraft", action="store_true")
     ap.add_argument("--skip-stirling", action="store_true")
+    ap.add_argument("--skip-oxidocs", action="store_true")
     ap.add_argument("--no-scores", action="store_true", help="skip Jaccard scoring")
     ap.add_argument("--fresh", action="store_true",
                     help="reconvert with every engine, ignoring cached PDFs, timeouts and the test harness's PDFs")
@@ -981,6 +1009,10 @@ def main() -> None:
         tools["stirling"] = find_stirling()
         if not tools["stirling"]:
             print("Stirling Office Convert not found; skipping (a stirling-office-convert launcher on PATH, or STIRLING_OFFICE_CONVERT_BIN)")
+    if not opts.skip_oxidocs:
+        tools["oxidocs"] = find_oxidocs()
+        if not tools["oxidocs"]:
+            print("Oxidocs not found; skipping (oxidocs from the static releases of github.com/Ryujiyasu/oxi, or OXIDOCS_BIN)")
     flat_font_dir()   # built once here, before the worker threads start converting
     if not opts.no_scores:
         # Release: SSIM over a 205-page fixture is painfully slow unoptimized. Always rebuilt (a

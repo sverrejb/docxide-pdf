@@ -29,7 +29,7 @@ with annotations), `accept-baselines` (`--dry-run`, substring filter),
 Python helpers in `tools/` (each has a docstring):
 - `engine_compare.py [--open] [--case NAME|glob]... [--html-only] [--shard i/n]`
   — Word | ours | LibreOffice | MiniPdf | rdocx | office2pdf | jubarte | dxpdf |
-  WordCraft | Stirling Office Convert side by side → `comparison/index.html`; `deploy_comparison.sh`
+  WordCraft | Stirling Office Convert | Oxidocs side by side → `comparison/index.html`; `deploy_comparison.sh`
   publishes it; CI does both when a GitHub release is published, or on a manual run
   (`.github/workflows/comparison.yml`, workflow_dispatch). It also writes `comparison/data.json` (engines, metrics,
   versions, cases with image paths): the docxide site (docxide-demo repo, fly) owns the comparison
