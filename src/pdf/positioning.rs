@@ -907,6 +907,40 @@ pub(super) fn textbox_room_beside(
     ))
 }
 
+/// How far below its own top a text box `h` tall keeps lines out (top,
+/// bottom), its wrap distances included: tight and through wrapping go by the
+/// wrap polygon, which may leave the box (podenzana's WordArt banner: a line
+/// 0.25pt below the box's bottom still steps on, the polygon ending 1.5pt
+/// below it).
+pub(super) fn textbox_wrap_extent(tb: &crate::model::Textbox, h: f32) -> (f32, f32) {
+    let polygon = tb
+        .wrap_polygon
+        .as_deref()
+        .filter(|v| v.len() >= 3 && matches!(tb.wrap_type, WrapType::Tight | WrapType::Through));
+    let (top, bottom) = polygon.map_or((0.0, h), |verts| {
+        let ys = verts.iter().map(|v| v.1 as f32 / 21600.0 * h);
+        (
+            ys.clone().fold(f32::INFINITY, f32::min),
+            ys.fold(f32::NEG_INFINITY, f32::max),
+        )
+    });
+    (top - tb.dist_top, bottom + tb.dist_bottom)
+}
+
+/// How far a line `line_h` tall that starts `line_top` below its paragraph's
+/// top moves down to clear a tight or through wrap area (`top`, `bottom`
+/// below the same origin) with no room beside it: by whole lines, as below
+/// such a picture's band (`Band::by_lines`). podenzana's banner: 11.5pt
+/// lines from 140.25 clear a polygon ending at 199.0 at 209.25, six lines on.
+pub(super) fn lines_past_wrap_area(line_top: f32, line_h: f32, (top, bottom): (f32, f32)) -> f32 {
+    // Boxes that meet do not wrap (`FloatZone::reached_by`).
+    const MEET: f32 = 0.01;
+    if line_h <= 0.0 || line_top + line_h <= top + MEET || line_top >= bottom - MEET {
+        return 0.0;
+    }
+    ((bottom - MEET - line_top) / line_h).ceil() * line_h
+}
+
 /// The wrap zones of a paragraph's text boxes that `textbox_wraps_beside`,
 /// its drawings anchored at `anchor`.
 pub(super) fn textbox_zones(
@@ -1836,6 +1870,37 @@ mod tests {
         // A paragraph that starts at or under the float's top is beside it.
         assert_eq!(drop(0.0, 0.0, 3), 0.0);
         assert_eq!(drop(-20.0, 8.0, 3), 0.0);
+    }
+
+    #[test]
+    fn a_tight_box_with_no_room_beside_moves_the_line_by_whole_lines() {
+        use crate::model::{Textbox, WrapType};
+        // podenzana's WordArt banner: 49.8pt tall, 7.45pt below its anchor's
+        // top, the wrap polygon from -327 to 22255.
+        let banner = |wrap_type| Textbox {
+            wrap_type,
+            wrap_polygon: Some(vec![(439, -327), (-34, 14400), (135, 22255), (21701, 0)]),
+            ..Textbox::default()
+        };
+        let (top, bottom) = super::textbox_wrap_extent(&banner(WrapType::Tight), 49.8);
+        assert!((top + 0.754).abs() < 0.01, "{top}");
+        assert!((bottom - 51.31).abs() < 0.01, "{bottom}");
+        let area = (7.45 + top, 7.45 + bottom);
+        // Word: the 11.5pt line from 140.25 stands at 209.25, six lines on;
+        // the box's own bottom (57.25) would let the fifth step (57.5) do.
+        assert_eq!(super::lines_past_wrap_area(0.0, 11.5, area), 69.0);
+        assert_eq!(super::lines_past_wrap_area(0.0, 11.5, (7.45, 57.25)), 57.5);
+        // A line that only meets the area, or lies clear of it, stays.
+        assert_eq!(super::lines_past_wrap_area(0.0, 6.0, (6.0, 50.0)), 0.0);
+        assert_eq!(super::lines_past_wrap_area(50.0, 11.5, (6.0, 50.0)), 0.0);
+        assert_eq!(super::lines_past_wrap_area(46.0, 11.5, (6.0, 57.5)), 11.5);
+        // Square wrapping keeps the box, with its text distances.
+        let square = Textbox {
+            dist_top: 1.0,
+            dist_bottom: 2.0,
+            ..banner(WrapType::Square)
+        };
+        assert_eq!(super::textbox_wrap_extent(&square, 49.8), (-1.0, 51.8));
     }
 
     #[test]

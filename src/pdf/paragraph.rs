@@ -1653,15 +1653,16 @@ pub(super) fn render_paragraph_block(
 
     for tb in &para.textboxes {
         // A band keeps the lines out by itself (`step_below_bands`).
+        let by_lines = matches!(tb.wrap_type, WrapType::Tight | WrapType::Through);
         let reserve = tb.v_relative_from == VRelativeFrom::Paragraph
             && !hangs_below_anchor(tb, para, col_w, ctx)
             && match tb.wrap_type {
                 WrapType::TopAndBottom => true,
-                WrapType::Square => {
+                WrapType::Square | WrapType::Tight | WrapType::Through => {
                     textbox_room_beside(tb, para, sp, (col_x, col_w), text_width, state.pb.sheet())
                         .is_some_and(|room| room < MIN_EMPTY_STRIP)
                 }
-                _ => false,
+                WrapType::None => false,
             };
         if reserve {
             let tb_bottom =
@@ -1683,6 +1684,26 @@ pub(super) fn render_paragraph_block(
                         tb_bottom
                     };
                     content_h = content_h.max(h);
+                }
+                // Tight and through wrapping with no room beside the box move
+                // the first line down by whole lines, text or mark alike
+                // (podenzana's banner over a line of spaces).
+                // ponytail: a box that starts below the first line only
+                // reserves its height; its later lines are not stepped.
+                _ if by_lines => {
+                    let before = own_space_before(inter_gap, state.prev_space_after);
+                    let h = textbox_render::textbox_height(tb, ctx);
+                    let (top, bottom) = positioning::textbox_wrap_extent(tb, h);
+                    let area = (tb.v_offset_pt + top, tb.v_offset_pt + bottom);
+                    let drop = positioning::lines_past_wrap_area(before, line_h, area);
+                    content_h = if drop == 0.0 || (text_empty && para.image.is_some()) {
+                        content_h.max(area.1 - before)
+                    } else if text_empty {
+                        content_h.max(drop + lines_h)
+                    } else {
+                        text_drop = text_drop.max(drop);
+                        content_h.max(lines_h + text_drop)
+                    };
                 }
                 _ => {
                     let before = own_space_before(inter_gap, state.prev_space_after);

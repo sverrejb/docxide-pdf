@@ -194,6 +194,21 @@ pub(super) fn vml_wrap_type(node: roxmltree::Node) -> Option<WrapType> {
     }
 }
 
+/// A VML shape's `wrapcoords`: the polygon tight and through wrapping keep
+/// text out of, as x y pairs in 1/21600 of the shape's box, which it may leave
+/// (podenzana's WordArt banner with a shadow ends at 22255).
+pub(super) fn vml_wrap_polygon(shape: roxmltree::Node) -> Option<Vec<(i32, i32)>> {
+    let coords: Vec<i32> = shape
+        .attribute("wrapcoords")?
+        .split([' ', ','])
+        .filter(|s| !s.is_empty())
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    let verts: Vec<(i32, i32)> = coords.as_chunks().0.iter().map(|&[x, y]| (x, y)).collect();
+    (verts.len() >= 3).then_some(verts)
+}
+
 /// The `mso-wrap-distance-*` of a VML style: top, bottom, left, right.
 pub(super) fn vml_wrap_dists(style: &str) -> [f32; 4] {
     [("top", 0.0), ("bottom", 0.0), ("left", 9.0), ("right", 9.0)].map(|(side, default)| {
@@ -404,6 +419,24 @@ mod tests {
             );
             let doc = roxmltree::Document::parse(&xml).unwrap();
             assert_eq!(is_vml_picture(doc.root_element()), expected, "{shape}");
+        }
+    }
+
+    #[test]
+    fn a_vml_shape_reads_its_wrap_type_and_wrapcoords() {
+        // podenzana's WordArt banner: tight, the polygon reaching past the box.
+        let xml = format!(
+            r#"<v:shape xmlns:v="{VML_NS}" xmlns:w10="{W10_NS}" wrapcoords="439 -327 -34 14400 135 22255 21431 22255 21701 0 439 -327"><w10:wrap type="tight"/></v:shape>"#
+        );
+        let doc = roxmltree::Document::parse(&xml).unwrap();
+        assert_eq!(vml_wrap_type(doc.root_element()), Some(WrapType::Tight));
+        let polygon = vml_wrap_polygon(doc.root_element()).unwrap();
+        assert_eq!(polygon.len(), 6);
+        assert_eq!(polygon[2], (135, 22255));
+        // Without the attribute, or with an odd one out, the box wraps.
+        for shape in [r#"<shape/>"#, r#"<shape wrapcoords="0 0 x 1 2 2"/>"#] {
+            let doc = roxmltree::Document::parse(shape).unwrap();
+            assert!(vml_wrap_polygon(doc.root_element()).is_none(), "{shape}");
         }
     }
 

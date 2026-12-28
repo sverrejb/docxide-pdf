@@ -1,6 +1,6 @@
 use crate::model::{
     Alignment, AutoFit, HorizontalPosition, Paragraph, Run, TextFill, TextGlow, TextOutline,
-    TextShadow, TextWarp, Textbox, VerticalPosition,
+    TextShadow, TextWarp, Textbox, VerticalPosition, WrapType,
 };
 
 use super::color::{apply_color_transforms, parse_color_transforms, resolve_dml_color};
@@ -199,6 +199,11 @@ pub(super) fn parse_vml_wordart(
     let shape_style = shape.attribute("style").unwrap_or("");
     let bs = parse_vml_box_style(shape_style);
     let (behind_doc, z_index) = super::vml_object::vml_z_order(bs.z_index);
+    // `w10:wrap` moves text whatever the z-index: podenzana's banner is
+    // tight at z-index -1 and Word starts its anchor's line below it.
+    let wrap_type = super::vml_object::vml_wrap_type(shape).unwrap_or_default();
+    let [dist_top, dist_bottom, dist_left, dist_right] =
+        super::vml_object::vml_wrap_dists(shape_style);
     // `fitshape` stretches the glyphs to the shape box (both ways), which is
     // what the textPlain warp draws; the 1pt `font-size` Word writes is moot.
     // The flag usually sits on the shapetype's textpath (every WordArt preset
@@ -223,6 +228,14 @@ pub(super) fn parse_vml_wordart(
             VerticalPosition::Offset(bs.margin_top)
         },
         v_relative_from: bs.v_relative,
+        wrap_type,
+        wrap_polygon: matches!(wrap_type, WrapType::Tight | WrapType::Through)
+            .then(|| super::vml_object::vml_wrap_polygon(shape))
+            .flatten(),
+        dist_top,
+        dist_bottom,
+        dist_left,
+        dist_right,
         behind_doc,
         z_index,
         rotation_deg: bs.rotation_deg,
