@@ -2332,6 +2332,7 @@ pub(super) fn render_table(
         let mut starts = vec![CellCursor::default(); ncells];
         // A page that follows one nothing fitted on must take something.
         let mut force = false;
+        let end_extra = page_end_extra(row);
         loop {
             let continued = starts.iter().any(|s| *s != CELL_START);
             // A continued row under the header too (hdrprobe f/g), measured
@@ -2346,7 +2347,7 @@ pub(super) fn render_table(
             // p17 and stem_partnerships_guide p5 with 0.01 to 0.1pt left,
             // while the borderless cell-paragraph-bottom-split-cell keeps a
             // line with 0.03pt left).
-            let floor = *emb + page_end_extra(row);
+            let floor = *emb + end_extra;
             let avail = pb.slot_top - header_gap.max(0.0) - floor;
             let mut ends = Vec::with_capacity(ncells);
             let mut all_done = true;

@@ -253,29 +253,17 @@ pub(super) fn render_floating_images(
     }
 }
 
-/// A paragraph's floating pictures split around its boxes in document order
-/// (`anchor_seq`): entry `i` holds the pictures to draw before box `i`, the
-/// last entry those after every box. Drawings whose relativeHeight ties then
-/// stack as the document lists them, the later one on top: a group's shapes
-/// and pictures share their group's height. Word example
+/// Where a paragraph's floating picture is drawn among its boxes in document
+/// order (`anchor_seq`): slot `i` is before box `i`, the last slot after
+/// every box. Drawings whose relativeHeight ties then stack as the document
+/// lists them, the later one on top: a group's shapes and pictures share
+/// their group's height. Word example
 /// (stubbington_medical_practice_newsletter's bank holiday group): two
 /// pictures listed after the green band they stand on are painted over it.
 /// A picture and a box with the same `anchor_seq` (set by neither) keep the
 /// picture below.
-pub(super) fn pictures_between_boxes(picture_seqs: &[u32], box_seqs: &[u32]) -> Vec<Vec<usize>> {
-    let mut drawn = vec![false; picture_seqs.len()];
-    let mut take = |upto: Option<u32>| -> Vec<usize> {
-        (0..picture_seqs.len())
-            .filter(|&i| {
-                let wanted = !drawn[i] && upto.is_none_or(|u| picture_seqs[i] <= u);
-                drawn[i] |= wanted;
-                wanted
-            })
-            .collect()
-    };
-    let mut out: Vec<Vec<usize>> = box_seqs.iter().map(|&seq| take(Some(seq))).collect();
-    out.push(take(None));
-    out
+pub(super) fn picture_slot(picture_seq: u32, box_seqs: &[u32]) -> usize {
+    (box_seqs.iter().position(|&b| picture_seq <= b)).unwrap_or(box_seqs.len())
 }
 
 /// Render a single floating image (with shadow/glow/clip/border effects) into
@@ -916,7 +904,7 @@ pub(super) fn textbox_wrap_extent(tb: &crate::model::Textbox, h: f32) -> (f32, f
     let polygon = tb
         .wrap_polygon
         .as_deref()
-        .filter(|v| v.len() >= 3 && matches!(tb.wrap_type, WrapType::Tight | WrapType::Through));
+        .filter(|v| v.len() >= 3 && tb.wrap_type.wraps_by_polygon());
     let (top, bottom) = polygon.map_or((0.0, h), |verts| {
         let ys = verts.iter().map(|v| v.1 as f32 / 21600.0 * h);
         (
@@ -2056,28 +2044,15 @@ mod tests {
         // stubbington_medical_practice_newsletter's group: two paths and four
         // text boxes (after the extent box), then the two pictures Word
         // paints over the green band.
-        assert_eq!(
-            pictures_between_boxes(&[7, 8], &[0, 1, 2, 3, 4, 5, 6]),
-            [
-                vec![],
-                vec![],
-                vec![],
-                vec![],
-                vec![],
-                vec![],
-                vec![],
-                vec![0, 1]
-            ]
-        );
+        let slots = |pictures: &[u32], boxes: &[u32]| -> Vec<usize> {
+            pictures.iter().map(|&p| picture_slot(p, boxes)).collect()
+        };
+        assert_eq!(slots(&[7, 8], &[0, 1, 2, 3, 4, 5, 6]), [7, 7]);
         // A picture listed first stays below the boxes after it.
-        assert_eq!(
-            pictures_between_boxes(&[0, 2], &[1, 3]),
-            [vec![0], vec![1], vec![]]
-        );
+        assert_eq!(slots(&[0, 2], &[1, 3]), [0, 1]);
         // Drawings without an order keep pictures below boxes.
-        assert_eq!(pictures_between_boxes(&[0, 0], &[0]), [vec![0, 1], vec![]]);
-        assert_eq!(pictures_between_boxes(&[0, 1], &[]), [vec![0, 1]]);
-        assert_eq!(pictures_between_boxes(&[], &[0]), [vec![], vec![]]);
+        assert_eq!(slots(&[0, 0], &[0]), [0, 0]);
+        assert_eq!(slots(&[0, 1], &[]), [0, 0]);
     }
 
     #[test]

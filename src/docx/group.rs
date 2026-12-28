@@ -495,14 +495,12 @@ pub(super) fn parse_vml_group<R: Read + Seek>(
     if in_line {
         out.insert(
             0,
-            RunDrawingResult::TextBox(Textbox {
+            RunDrawingResult::TextBox(super::vml_shape::in_line(Textbox {
                 width_pt: box_style.width,
                 height_pt: box_style.height,
-                wrap_type: WrapType::TopAndBottom,
                 no_text_wrap: true,
-                on_line: true,
                 ..Textbox::default()
-            }),
+            })),
         );
         return Some(RunDrawingResult::Group(out));
     }

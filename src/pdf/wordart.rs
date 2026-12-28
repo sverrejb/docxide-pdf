@@ -677,7 +677,9 @@ fn render_warped(
         let ascender = face.ascender() as f64 * scale;
         let text_h = info.font_size as f64 * ascender / (ascender - descender);
         let line = [0.0, descender, total_advance.max(1.0), text_h];
-        let ink = ink_box(face, &char_advances, scale, shear);
+        let ink = (tb.fit_ink.0 || tb.fit_ink.1)
+            .then(|| ink_box(face, &char_advances, scale, shear))
+            .flatten();
         (rect.w as f64, fitshape_source(line, ink, tb.fit_ink))
     } else {
         let Some(ink) = ink_box(face, &char_advances, scale, shear) else {

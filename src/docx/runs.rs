@@ -1227,10 +1227,12 @@ impl DrawingLine {
     /// ponytail: that box has a 1pt outline, and the 0.75pt it sits right of
     /// and above the plain place is not modelled; measure boxes of other
     /// outline widths beside a picture first.
-    fn take_picture(
+    /// The picture's run, formatted as `fmt`, then joins `runs`.
+    fn push_picture(
         &mut self,
         fmt: &Run,
-        img: &EmbeddedImage,
+        img: EmbeddedImage,
+        runs: &mut Vec<Run>,
         textboxes: &mut [Textbox],
         floating_images: &mut [FloatingImage],
         connectors: &mut [ConnectorShape],
@@ -1239,6 +1241,7 @@ impl DrawingLine {
             let (width, height) = img.layout_size();
             self.take(width, height, textboxes, floating_images, connectors);
         }
+        runs.push(fmt.picture_run(img));
     }
 }
 
@@ -1289,14 +1292,14 @@ macro_rules! handle_drawing_result {
         for item in items {
             match item {
                 RunDrawingResult::Inline(img) => {
-                    $line.take_picture(
+                    $line.push_picture(
                         &$fmt,
-                        &img,
+                        img,
+                        &mut $runs,
                         &mut $textboxes,
                         &mut $floating_images,
                         &mut $connectors,
                     );
-                    $runs.push($fmt.picture_run(img));
                 }
                 RunDrawingResult::Floating(mut fi) => {
                     fi.anchor_at_start = $pending.is_empty() && anchor_precedes_text(&$runs);
@@ -2165,14 +2168,14 @@ pub(super) fn parse_runs<R: Read + Seek>(
                             fi.anchor_run = runs.len();
                             push_floating(&mut floating_images, &textboxes, fi);
                         } else if let Some(img) = parse_object_inline_image(child, ctx) {
-                            drawing_line.take_picture(
+                            drawing_line.push_picture(
                                 &fmt,
-                                &img,
+                                img,
+                                &mut runs,
                                 &mut textboxes,
                                 &mut floating_images,
                                 &mut connectors,
                             );
-                            runs.push(fmt.picture_run(img));
                         }
                     } else if let Some(connector) = parse_connector_from_vml(child) {
                         connectors.push(connector);
@@ -2198,14 +2201,14 @@ pub(super) fn parse_runs<R: Read + Seek>(
                         fi.anchor_run = runs.len();
                         push_floating(&mut floating_images, &textboxes, fi);
                     } else if let Some(img) = parse_object_inline_image(child, ctx) {
-                        drawing_line.take_picture(
+                        drawing_line.push_picture(
                             &fmt,
-                            &img,
+                            img,
+                            &mut runs,
                             &mut textboxes,
                             &mut floating_images,
                             &mut connectors,
                         );
-                        runs.push(fmt.picture_run(img));
                     }
                 }
                 "footnoteReference" if field_stack.is_empty() => {

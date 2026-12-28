@@ -378,7 +378,7 @@ pub(super) fn vml_in_line(style: &str) -> bool {
 
 /// A shape in the text flow takes its extent on the line, like an inline
 /// DrawingML text box.
-fn in_line(tb: Textbox) -> Textbox {
+pub(super) fn in_line(tb: Textbox) -> Textbox {
     Textbox {
         h_position: HorizontalPosition::Offset(0.0),
         h_relative_from: HRelativeFrom::Column,
@@ -696,6 +696,17 @@ fn vml_formula(index: usize, eqn: &str, size: (f32, f32)) -> Option<crate::model
 /// The path of Word's text box type (`o:spt` 202) and of every other type
 /// that is just its box.
 const VML_BOX_PATH: &str = "m,l,21600r21600,l21600,xe";
+
+/// The `v:shapetype` a VML shape names in its `type`.
+pub(super) fn vml_shapetype<'a, 'i>(
+    shape: roxmltree::Node<'a, 'i>,
+) -> Option<roxmltree::Node<'a, 'i>> {
+    let id = shape.attribute("type")?.strip_prefix('#')?;
+    shape
+        .document()
+        .descendants()
+        .find(|n| n.has_tag_name((VML_NS, "shapetype")) && n.attribute("id") == Some(id))
+}
 
 /// The geometry a VML shape takes from its `v:shapetype`: the type's `path`
 /// (or the shape's own) with the type's `v:formulas` as guides, the shape's

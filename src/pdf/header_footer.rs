@@ -661,11 +661,8 @@ fn measure_header_height(
                             // beside it and the body ends at the bottom margin).
                             if !is_header && {
                                 let zone = hf_float_zone(fi, sp, 0.0, 0.0, sheet);
-                                blocks_footer_lines(
-                                    fi.wrap_text,
-                                    zone.text_edges(zone.top, zone.bottom),
-                                    (sp.margin_left, sp.margin_left + text_width),
-                                )
+                                let edges = zone.text_edges(zone.top, zone.bottom);
+                                blocks_footer_lines(fi.wrap_text, HfFloatZone::side_room(sp, edges))
                             } {
                                 content_h += footer_float_push(
                                     sp.page_height - sp.margin_bottom + height + group.top,
@@ -753,15 +750,11 @@ fn footer_float_push(flow_top: f32, para_h: f32, float_top: f32, float_bottom: f
     }
 }
 
-/// Whether a float whose sides with their text distances are `edges` leaves
-/// a footer line no side to flow on in the `column` (both left, right from
-/// the page's left edge).
-fn blocks_footer_lines(
-    wrap_text: crate::model::WrapText,
-    edges: (f32, f32),
-    column: (f32, f32),
-) -> bool {
-    super::positioning::wrap_side(wrap_text, edges.0 - column.0, column.1 - edges.1).is_none()
+/// Whether a float with `left` and `right` of room beside it, its text
+/// distances taken off (`HfFloatZone::side_room`), leaves a footer line no
+/// side to flow on.
+fn blocks_footer_lines(wrap_text: crate::model::WrapText, (left, right): (f32, f32)) -> bool {
+    super::positioning::wrap_side(wrap_text, left, right).is_none()
 }
 
 /// A page as the header and footer see it: the number it shows picks the
@@ -2568,25 +2561,18 @@ mod footer_float_tests {
 
     #[test]
     fn a_footer_float_with_room_beside_it_pushes_nothing() {
-        let column = (72.0, 540.0);
+        // The room beside a float's text edges in a 72..540pt column.
+        let room = |(left, right): (f32, f32)| (left - 72.0, 540.0 - right);
         // essential_records_questionnaire: a picture 145.85..459.1pt with 9pt
         // text distances; Word keeps the page number on its right.
         let edges = (145.85 - 9.0, 459.1 + 9.0);
-        assert!(!blocks_footer_lines(WrapText::Right, edges, column));
-        assert!(!blocks_footer_lines(WrapText::BothSides, edges, column));
+        assert!(!blocks_footer_lines(WrapText::Right, room(edges)));
+        assert!(!blocks_footer_lines(WrapText::BothSides, room(edges)));
         // The same picture reaching the right margin leaves the side its
         // wrapText allows no strip.
-        assert!(blocks_footer_lines(
-            WrapText::Right,
-            (136.85, 540.0),
-            column
-        ));
+        assert!(blocks_footer_lines(WrapText::Right, room((136.85, 540.0))));
         // trnava's picture is wider than the column.
-        assert!(blocks_footer_lines(
-            WrapText::BothSides,
-            (1.3, 610.7),
-            column
-        ));
+        assert!(blocks_footer_lines(WrapText::BothSides, room((1.3, 610.7))));
     }
 }
 

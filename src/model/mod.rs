@@ -664,6 +664,11 @@ impl WrapType {
     pub fn wraps_beside(self) -> bool {
         matches!(self, WrapType::Square | WrapType::Tight | WrapType::Through)
     }
+
+    /// Tight and through wrapping follow the wrap polygon, not the box.
+    pub fn wraps_by_polygon(self) -> bool {
+        matches!(self, WrapType::Tight | WrapType::Through)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]

@@ -1,13 +1,17 @@
 use crate::model::{
     Alignment, AutoFit, HorizontalPosition, Paragraph, Run, TextFill, TextGlow, TextOutline,
-    TextShadow, TextWarp, Textbox, VerticalPosition, WrapType,
+    TextShadow, TextWarp, Textbox, VerticalPosition,
 };
 
 use super::color::{apply_color_transforms, parse_color_transforms, resolve_dml_color};
 use super::styles::ThemeFonts;
 use super::textbox::parse_avlst;
-use super::vml_object::vml_off;
-use super::vml_shape::{parse_vml_box_style, parse_vml_color, vml_stroke, vml_style_prop};
+use super::vml_object::{
+    vml_fraction, vml_off, vml_on, vml_wrap_dists, vml_wrap_polygon, vml_wrap_type,
+};
+use super::vml_shape::{
+    parse_vml_box_style, parse_vml_color, vml_shapetype, vml_stroke, vml_style_prop,
+};
 use super::{
     W14_NS, angle_attr, dml as find_dml, emu_attr_opt, find_child, frac_attr, parse_hex_color,
     parse_pt, resolve_theme_color_key,
@@ -159,18 +163,8 @@ fn vml_text_outline(shape: roxmltree::Node) -> Option<TextOutline> {
     }
     // The join is the shape's own or its type's (the text box type's is
     // miter), VML's default being round.
-    let shapetype = shape
-        .attribute("type")
-        .and_then(|t| t.strip_prefix('#'))
-        .and_then(|id| {
-            shape.document().descendants().find(|n| {
-                n.has_tag_name((super::VML_NS, "shapetype")) && n.attribute("id") == Some(id)
-            })
-        });
-    let join = [Some(shape), shapetype]
-        .into_iter()
-        .flatten()
-        .find_map(|n| stroke(n)?.attribute("joinstyle"));
+    let join_of = |node| stroke(node)?.attribute("joinstyle");
+    let join = join_of(shape).or_else(|| join_of(vml_shapetype(shape)?));
     let (color, width_pt) = vml_stroke(shape);
     Some(TextOutline {
         width_pt,
@@ -187,7 +181,7 @@ fn vml_text_outline(shape: roxmltree::Node) -> Option<TextOutline> {
 fn vml_text_shadow(shape: roxmltree::Node) -> Option<TextShadow> {
     let shadow = find_child(shape, "shadow", super::VML_NS)?;
     let single = matches!(shadow.attribute("type"), None | Some("single"));
-    if !super::vml_object::vml_on(shadow.attribute("on")) || !single {
+    if !vml_on(shadow.attribute("on")) || !single {
         return None;
     }
     let mut offset = (shadow.attribute("offset").unwrap_or(""))
@@ -204,7 +198,7 @@ fn vml_text_shadow(shape: roxmltree::Node) -> Option<TextShadow> {
         offset_y: -down,
         alpha: shadow
             .attribute("opacity")
-            .and_then(super::vml_object::vml_fraction)
+            .and_then(vml_fraction)
             .unwrap_or(1.0),
         glyphs_only: true,
         ..TextShadow::default()
@@ -247,16 +241,12 @@ pub(super) fn parse_vml_wordart(
 
     let run = Run {
         text: text.to_string(),
-        font_name: font_prop("font-family")
-            .map_or(default_font, |name| name)
-            .to_string(),
+        font_name: font_prop("font-family").unwrap_or(default_font).to_string(),
         font_size: font_prop("font-size").and_then(parse_pt).unwrap_or(36.0),
         bold,
         italic: matches!(font_prop("font-style"), Some("italic" | "oblique")),
         // `v-text-kern` has no size threshold: any size kerns.
-        kern_threshold: (font_prop("v-text-kern").map(Some))
-            .is_some_and(super::vml_object::vml_on)
-            .then_some(f32::MIN_POSITIVE),
+        kern_threshold: vml_on(font_prop("v-text-kern")).then_some(f32::MIN_POSITIVE),
         color: fill_color,
         text_outline: vml_text_outline(shape),
         text_shadow: vml_text_shadow(shape),
@@ -274,9 +264,8 @@ pub(super) fn parse_vml_wordart(
     let (behind_doc, z_index) = super::vml_object::vml_z_order(bs.z_index);
     // `w10:wrap` moves text whatever the z-index: podenzana's banner is
     // tight at z-index -1 and Word starts its anchor's line below it.
-    let wrap_type = super::vml_object::vml_wrap_type(shape).unwrap_or_default();
-    let [dist_top, dist_bottom, dist_left, dist_right] =
-        super::vml_object::vml_wrap_dists(shape_style);
+    let wrap_type = vml_wrap_type(shape).unwrap_or_default();
+    let [dist_top, dist_bottom, dist_left, dist_right] = vml_wrap_dists(shape_style);
     // `fitshape` stretches the glyphs to the shape box (both ways), which is
     // what the textPlain warp draws; the 1pt `font-size` Word writes is moot.
     // The flag usually sits on the shapetype's textpath (every WordArt preset
@@ -286,7 +275,7 @@ pub(super) fn parse_vml_wordart(
     // Classic WordArt writes both `fitpath` and `trim`, a watermark neither.
     // ponytail: the one reference with them (podenzana) has both, so which
     // of the two tightens the sides is taken from their names.
-    let on = |name| super::vml_object::vml_on(textpath.attribute(name));
+    let on = |name| vml_on(textpath.attribute(name));
     let fit_ink = (on("fitpath"), on("trim"));
 
     Some(Textbox {
@@ -307,8 +296,9 @@ pub(super) fn parse_vml_wordart(
         },
         v_relative_from: bs.v_relative,
         wrap_type,
-        wrap_polygon: matches!(wrap_type, WrapType::Tight | WrapType::Through)
-            .then(|| super::vml_object::vml_wrap_polygon(shape))
+        wrap_polygon: wrap_type
+            .wraps_by_polygon()
+            .then(|| vml_wrap_polygon(shape))
             .flatten(),
         dist_top,
         dist_bottom,
@@ -399,6 +389,7 @@ fn w14_color_transparency(node: roxmltree::Node) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::WrapType;
 
     fn shadow(xml: &str) -> TextShadow {
         let doc = format!(

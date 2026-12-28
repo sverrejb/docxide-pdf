@@ -1653,7 +1653,7 @@ pub(super) fn render_paragraph_block(
 
     for tb in &para.textboxes {
         // A band keeps the lines out by itself (`step_below_bands`).
-        let by_lines = matches!(tb.wrap_type, WrapType::Tight | WrapType::Through);
+        let by_lines = tb.wrap_type.wraps_by_polygon();
         let reserve = tb.v_relative_from == VRelativeFrom::Paragraph
             && !hangs_below_anchor(tb, para, col_w, ctx)
             && match tb.wrap_type {
@@ -1665,8 +1665,8 @@ pub(super) fn render_paragraph_block(
                 WrapType::None => false,
             };
         if reserve {
-            let tb_bottom =
-                tb.v_offset_pt + textbox_render::textbox_height(tb, ctx) + tb.dist_bottom;
+            let h = textbox_render::textbox_height(tb, ctx);
+            let tb_bottom = tb.v_offset_pt + h + tb.dist_bottom;
             match tb.v_relative_from {
                 // The offset counts from above the paragraph's own space
                 // before, which already sits above the content. An empty
@@ -1692,7 +1692,6 @@ pub(super) fn render_paragraph_block(
                 // reserves its height; its later lines are not stepped.
                 _ if by_lines => {
                     let before = own_space_before(inter_gap, state.prev_space_after);
-                    let h = textbox_render::textbox_height(tb, ctx);
                     let (top, bottom) = positioning::textbox_wrap_extent(tb, h);
                     let area = (tb.v_offset_pt + top, tb.v_offset_pt + bottom);
                     let drop = positioning::lines_past_wrap_area(before, line_h, area);
@@ -1783,11 +1782,11 @@ pub(super) fn render_paragraph_block(
     let (bottom_bdr, bottom_band) = bottom_border(para, next_para.filter(|_| bottom_collapses));
     let bdr_bottom_pad = bottom_band.0 + bottom_bdr.map_or(0.0, |b| b.extent() / 2.0);
     // Where the frame this paragraph ends has its stated bottom.
-    let next_frame = (section_blocks.get(block_idx + 1))
-        .and_then(leading_para)
-        .and_then(|p| p.frame_props.as_ref());
-    let frame_floor = (state.pb.frame_floor)
-        .filter(|_| para.frame_props.is_some() && next_frame != para.frame_props.as_ref());
+    let frame_floor = (state.pb.frame_floor).filter(|_| {
+        let next_frame =
+            block_para(section_blocks, block_idx + 1).and_then(|p| p.frame_props.as_ref());
+        para.frame_props.is_some() && next_frame != para.frame_props.as_ref()
+    });
     // Full extent of bottom border below content (to border bottom edge)
     let bdr_bottom_extent = bottom_band.1;
     // A part that ends a page leaves room for the paragraph's bottom band
@@ -3026,29 +3025,25 @@ pub(super) fn render_paragraph_block(
     let page = state.pb.all_contents.len();
     let sheet = state.pb.sheet();
     // Equal heights keep the order they are pushed in (`flush_page`).
-    let picture_seqs: Vec<u32> = render_images.iter().map(|fi| fi.anchor_seq).collect();
     let box_seqs: Vec<u32> = para.textboxes.iter().map(|tb| tb.anchor_seq).collect();
-    let pictures = positioning::pictures_between_boxes(&picture_seqs, &box_seqs);
-    for (i, before) in pictures.iter().enumerate() {
-        if !before.is_empty() {
-            render_floating_images(
-                &render_images,
-                |fi| before.iter().any(|&p| std::ptr::eq(fi, &render_images[p])),
-                state.global_block_idx,
-                &images.floating_image_pdf_names,
-                &images.effect_floating_names,
-                sp,
-                col_x,
-                col_w,
-                text_width,
-                anchor,
-                &mut state.pb.behind_shapes,
-                &mut state.pb.deferred_shapes,
-                &mut state.pb.tags,
-                page,
-                sheet,
-            );
-        }
+    for i in 0..=para.textboxes.len() {
+        render_floating_images(
+            &render_images,
+            |fi| positioning::picture_slot(fi.anchor_seq, &box_seqs) == i,
+            state.global_block_idx,
+            &images.floating_image_pdf_names,
+            &images.effect_floating_names,
+            sp,
+            col_x,
+            col_w,
+            text_width,
+            anchor,
+            &mut state.pb.behind_shapes,
+            &mut state.pb.deferred_shapes,
+            &mut state.pb.tags,
+            page,
+            sheet,
+        );
         if let Some(tb) = para.textboxes.get(i) {
             render_para_textbox(
                 tb,

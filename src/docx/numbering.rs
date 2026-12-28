@@ -509,9 +509,9 @@ pub(crate) fn format_number(value: u32, num_fmt: &str) -> String {
         // ponytail: from 100 only the "thousand" systems are written out
         // (一百零一, standard reading, no Word sample); the others fall back to
         // decimal until a fixture shows Word's 一○○ form.
-        "taiwaneseCountingThousand" | "chineseCountingThousand" => cjk_counting(value, '零'),
+        "taiwaneseCountingThousand" | "chineseCountingThousand" => cjk_counting(value),
         "taiwaneseCounting" | "chineseCounting" | "japaneseCounting" if value < 100 => {
-            cjk_counting(value, '零')
+            cjk_counting(value)
         }
         "ideographDigital" | "taiwaneseDigital" | "japaneseDigitalTenThousand" => value
             .to_string()
@@ -548,7 +548,7 @@ const EARTHLY_BRANCHES: [char; 12] = [
 ];
 
 /// Chinese numerals with place words: 十, 十一, 二十, 一百零一, 一千一百一十.
-fn cjk_counting(value: u32, zero: char) -> String {
+fn cjk_counting(value: u32) -> String {
     if value == 0 || value > 9999 {
         return value.to_string();
     }
@@ -561,7 +561,7 @@ fn cjk_counting(value: u32, zero: char) -> String {
             continue;
         }
         if gap {
-            out.push(zero);
+            out.push('零');
             gap = false;
         }
         // Ten to nineteen drop the leading one: 十一, not 一十一.
