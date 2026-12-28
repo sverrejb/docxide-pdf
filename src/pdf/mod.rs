@@ -909,6 +909,25 @@ fn line_count(para: &Paragraph, ctx: &RenderContext, col_w: f32) -> usize {
     .len()
 }
 
+/// How far page number `sheet`'s text, headers and footers sit from where the
+/// section's margins put them. With different odd and even headers Word binds
+/// the pages back to back: the gutter is on the left of odd pages and on the
+/// right of even ones, so an even page starts at the bare left margin. The
+/// margins are not swapped (council_europe_ministers_deputies_cm: left 1077,
+/// right 1162, gutter 113 twips; odd pages start at 59.5pt, even ones at
+/// 53.8), and without `w:evenAndOddHeaders` the same document keeps 59.5 on
+/// every page (online probe 2026-12-28).
+// ponytail: the page is moved as drawn, so a float anchored to the page edge
+// and a gradient's pattern space move with it; give layout per-page margins
+// when a fixture shows one beside a flipped gutter.
+fn gutter_shift(even_and_odd_headers: bool, sheet: usize, even_shift: f32) -> f32 {
+    if even_and_odd_headers && sheet % 2 == 0 {
+        even_shift
+    } else {
+        0.0
+    }
+}
+
 /// Markup view: the change bars of one page. Word draws them in the left
 /// margin (the outside margin with mirrored margins), half an inch from the
 /// text but no deeper than halfway into the margin, 0.72pt wide, on its
@@ -2472,6 +2491,14 @@ fn render_pass(
         })
         .collect();
 
+    let gutter_shifts: Vec<f32> = (0..total_pages)
+        .map(|page_idx| {
+            let (_, _, content_si) = state.pb.page_section_indices[page_idx];
+            let shift = doc.sections[content_si].properties.gutter_even_shift;
+            gutter_shift(doc.even_and_odd_headers, ctx.sheet(page_idx), shift)
+        })
+        .collect();
+
     bookmarks::store(bookmark_fragments, &valign_offsets);
     ctx.shape_rasters
         .take()
@@ -2482,6 +2509,7 @@ fn render_pass(
         catalog_id,
         pages_id,
         &valign_offsets,
+        &gutter_shifts,
         state.pb.all_contents,
         state.pb.all_deferred_shapes,
         state.pb.all_behind_shapes,
@@ -2548,6 +2576,14 @@ fn render_pass(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_gutter_changes_sides_on_even_pages_of_a_duplex_document() {
+        assert_eq!(gutter_shift(true, 2, -5.65), -5.65);
+        assert_eq!(gutter_shift(true, 3, -5.65), 0.0);
+        // Without different odd and even headers every page binds on the left.
+        assert_eq!(gutter_shift(false, 2, -5.65), 0.0);
+    }
 
     #[test]
     fn a_picture_line_must_fit_whole() {

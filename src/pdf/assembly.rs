@@ -250,6 +250,8 @@ pub(super) fn assemble_pdf_pages(
     // Per-page §17.6.23 vertical-align offset: shift the body block down by this
     // many points (0 = top-aligned, the default).
     valign_offsets: &[f32],
+    // Per-page x shift of the text, headers and footers (`gutter_shift`).
+    gutter_shifts: &[f32],
     all_contents: Vec<Content>,
     all_deferred_shapes: Vec<Vec<(u32, Content)>>,
     all_behind_shapes: Vec<Vec<(u32, Content)>>,
@@ -292,9 +294,11 @@ pub(super) fn assemble_pdf_pages(
                     };
                     let annot_ref = alloc();
                     let mut annot = pdf.annotation(annot_ref);
+                    let dx = gutter_shifts.get(page).copied().unwrap_or(0.0);
+                    let r = link.rect;
                     annot
                         .subtype(pdf_writer::types::AnnotationType::Link)
-                        .rect(link.rect)
+                        .rect(Rect::new(r.x1 + dx, r.y1, r.x2 + dx, r.y2))
                         .border(0.0, 0.0, 0.0, None);
                     // PDF/UA 7.18.5-2: a description of the link (Word omits it).
                     let text = link.text.trim();
@@ -451,8 +455,17 @@ pub(super) fn assemble_pdf_pages(
         // coordinates and are rendered into a separate stream appended after.
         let (_, is_first, si) = page_section_indices[i];
         let sp = &doc.sections[si].properties;
-        let (zoom, zoom_tx, zoom_ty) = page_zoom(sp.page_width, sp.page_height, sp.margin_right);
-        let (scale_prefix, scale_suffix) = if has_any_comments {
+        let (zoom, zoom_tx, zoom_ty) = if has_any_comments {
+            page_zoom(sp.page_width, sp.page_height, sp.margin_right)
+        } else {
+            (1.0, 0.0, 0.0)
+        };
+        // The gutter shift moves what the zoom wraps: body, headers and
+        // footers, not the page borders.
+        let gutter_dx = gutter_shifts.get(i).copied().unwrap_or(0.0);
+        let zoom_tx = zoom_tx + zoom * gutter_dx;
+        let page_moved = has_any_comments || gutter_dx != 0.0;
+        let (scale_prefix, scale_suffix) = if page_moved {
             (
                 format!("q {zoom} 0 0 {zoom} {zoom_tx} {zoom_ty} cm\n").into_bytes(),
                 b"\nQ\n".to_vec(),
@@ -548,7 +561,7 @@ pub(super) fn assemble_pdf_pages(
                 height: sp.page_height,
                 header_footer: hf_recorded,
                 borders: borders_recorded,
-                zoom: has_any_comments.then_some([zoom, 0.0, 0.0, zoom, zoom_tx, zoom_ty]),
+                zoom: page_moved.then_some([zoom, 0.0, 0.0, zoom, zoom_tx, zoom_ty]),
                 // As the prefix writes it, to three decimals.
                 valign: (valign_off > 0.01).then(|| {
                     [

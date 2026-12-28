@@ -167,6 +167,11 @@ pub struct SectionProperties {
     /// doc-wide settings.xml bag.
     pub footnote_num_fmt: Option<String>,
     pub endnote_num_fmt: Option<String>,
+    /// How far an even page's text sits from an odd page's, in points, where
+    /// the gutter changes sides (`pdf::gutter_shift`): minus the gutter for a
+    /// left gutter, plus it for `w:rtlGutter`, 0 without a side gutter. The
+    /// margins themselves hold the odd page's gutter.
+    pub gutter_even_shift: f32,
 }
 
 impl SectionProperties {

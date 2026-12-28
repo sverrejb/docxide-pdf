@@ -80,13 +80,16 @@ pub(super) fn parse_section_properties<R: Read + Seek>(
     let footer_margin = pg_mar.and_then(|n| twips_attr(n, "footer")).unwrap_or(36.0);
 
     let gutter = pg_mar.and_then(|n| twips_attr(n, "gutter")).unwrap_or(0.0);
+    let mut gutter_even_shift = 0.0;
     if gutter > 0.0 {
         if gutter_at_top {
             margin_top += gutter;
         } else if wml_bool(sect_node, "rtlGutter").unwrap_or(false) {
             margin_right += gutter;
+            gutter_even_shift = gutter;
         } else {
             margin_left += gutter;
+            gutter_even_shift = -gutter;
         }
     }
     let line_pitch = doc_grid
@@ -284,6 +287,7 @@ pub(super) fn parse_section_properties<R: Read + Seek>(
         line_numbering,
         footnote_num_fmt,
         endnote_num_fmt,
+        gutter_even_shift,
     }
 }
 
