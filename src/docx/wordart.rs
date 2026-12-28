@@ -186,6 +186,11 @@ pub(super) fn parse_vml_wordart(
             .map_or_else(|| styles.defaults.font_name.clone(), str::to_string),
         font_size: font_prop("font-size").and_then(parse_pt).unwrap_or(36.0),
         bold,
+        italic: matches!(font_prop("font-style"), Some("italic" | "oblique")),
+        // `v-text-kern` has no size threshold: any size kerns.
+        kern_threshold: (font_prop("v-text-kern").map(Some))
+            .is_some_and(super::vml_object::vml_on)
+            .then_some(f32::MIN_POSITIVE),
         color: fill_color,
         ..Run::default()
     };

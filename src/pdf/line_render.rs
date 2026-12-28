@@ -1253,6 +1253,10 @@ fn gradient_groups(chunks: &[WordChunk]) -> Vec<usize> {
     group
 }
 
+/// How far right per unit of height Word leans the glyphs of a face that has
+/// no italic.
+pub(super) const SYNTHETIC_ITALIC_SHEAR: f32 = 87.0 / 256.0;
+
 /// Fake a bold face by stroking the glyph outlines along with the fill.
 fn begin_synthetic_bold(content: &mut Content, chunk: &WordChunk) {
     content.set_line_width(chunk.font_size * 0.02);
@@ -2269,7 +2273,7 @@ pub(super) fn render_paragraph_lines(
                 // A Td under a sheared line matrix would shift x by shear × dy,
                 // so every move in or out of a sheared chunk is an absolute Tm.
                 let shear = if chunk.synthetic_italic {
-                    87.0 / 256.0
+                    SYNTHETIC_ITALIC_SHEAR
                 } else {
                     0.0
                 };

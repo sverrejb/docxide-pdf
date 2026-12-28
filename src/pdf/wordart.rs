@@ -185,6 +185,9 @@ struct WordArtTextInfo {
     fill: Option<TextFill>,
     /// The first run's key in the document's fonts.
     font_key: String,
+    italic: bool,
+    /// Pair kerning is on at the run's size.
+    kern: bool,
 }
 
 /// Collect all text and the first run's formatting from a textbox.
@@ -197,6 +200,8 @@ fn collect_text_info(tb: &Textbox) -> Option<WordArtTextInfo> {
         outline: None,
         fill: None,
         font_key: String::new(),
+        italic: false,
+        kern: false,
     };
 
     for para in &tb.paragraphs {
@@ -210,6 +215,8 @@ fn collect_text_info(tb: &Textbox) -> Option<WordArtTextInfo> {
                     info.outline = run.text_outline.clone();
                     info.fill = run.text_fill.clone();
                     info.font_key = crate::fonts::font_key(run);
+                    info.italic = run.italic;
+                    info.kern = run.kerns_at(run.font_size);
                 }
             }
         }
@@ -529,9 +536,18 @@ pub(super) fn render_wordart(
         || on_path.is_some_and(|(x, top, w)| render_on_path(tb, &info, &face, content, x, top, w))
 }
 
-/// The ink box of `char_advances` set on one baseline from x = 0, in points
-/// (y up): `[left, bottom, right, top]`.
-fn ink_box(face: &ttf_parser::Face, char_advances: &[(char, f64)], scale: f64) -> Option<[f64; 4]> {
+/// The ink box of `char_advances` set on one baseline from x = 0 and leaning
+/// `shear` to the right per unit of height, in points (y up): `[left, bottom,
+/// right, top]`.
+fn ink_box(
+    face: &ttf_parser::Face,
+    char_advances: &[(char, f64)],
+    scale: f64,
+    shear: f64,
+) -> Option<[f64; 4]> {
+    if shear != 0.0 {
+        return sheared_ink_box(face, char_advances, scale, shear);
+    }
     let mut ink: Option<[f64; 4]> = None;
     let mut cursor_x = 0.0;
     for &(ch, advance) in char_advances {
@@ -557,6 +573,51 @@ fn ink_box(face: &ttf_parser::Face, char_advances: &[(char, f64)], scale: f64) -
         cursor_x += advance;
     }
     ink.filter(|i| i[2] > i[0] && i[3] > i[1])
+}
+
+/// `ink_box` of leaning glyphs, from their outlines: a glyph's leaning box
+/// is not its upright box leant (a round letter's side turns in before the
+/// corner the lean would push out).
+fn sheared_ink_box(
+    face: &ttf_parser::Face,
+    char_advances: &[(char, f64)],
+    scale: f64,
+    shear: f64,
+) -> Option<[f64; 4]> {
+    const STEPS: usize = 16;
+    let mut ink = [
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    ];
+    let mut cursor_x = 0.0;
+    for &(ch, advance) in char_advances {
+        let mut grow = |(gx, gy): (f64, f64)| {
+            let (x, y) = (cursor_x + (gx + shear * gy) * scale, gy * scale);
+            ink = [ink[0].min(x), ink[1].min(y), ink[2].max(x), ink[3].max(y)];
+        };
+        let mut from = (0.0, 0.0);
+        let glyph = extract_glyph_path(face, ch);
+        for cmd in glyph.iter().flat_map(|g| &g.commands) {
+            match *cmd {
+                GlyphCommand::MoveTo(x, y) | GlyphCommand::LineTo(x, y) => {
+                    from = (x, y);
+                    grow(from);
+                }
+                GlyphCommand::CubicTo(x1, y1, x2, y2, x, y) => {
+                    for i in 1..=STEPS {
+                        let t = i as f64 / STEPS as f64;
+                        grow(eval_cubic(from, (x1, y1), (x2, y2), (x, y), t));
+                    }
+                    from = (x, y);
+                }
+                GlyphCommand::Close => {}
+            }
+        }
+        cursor_x += advance;
+    }
+    Some(ink).filter(|i| i[2] > i[0] && i[3] > i[1])
 }
 
 /// What VML `fitshape` stretches over the shape's box, as (x, y, width,
@@ -592,8 +653,20 @@ fn render_warped(
     let units_per_em = face.units_per_em() as f64;
     let scale = info.font_size as f64 / units_per_em;
 
-    let char_advances = compute_char_advances(face, &info.total_text, scale);
+    // VML WordArt kerns with `v-text-kern` (podenzana's banner: "LA" and
+    // "AZ" 51 units apart, "PA" 51 and "TA" 82 closer, as Impact's kern
+    // table has them). ponytail: DrawingML warps are left unkerned, none of
+    // the probes had a kerned pair.
+    let kern = tb.fit_shape && info.kern;
+    let char_advances = compute_char_advances(face, &info.total_text, scale, kern);
     let total_advance: f64 = char_advances.iter().map(|(_, a)| a).sum();
+    // Italic in a face that has none leans as it does in running text (the
+    // banner's Impact "I": 8.59pt over its 47.77pt at 0.5294 the width).
+    let shear = if info.italic && !face.is_italic() {
+        super::line_render::SYNTHETIC_ITALIC_SHEAR as f64
+    } else {
+        0.0
+    };
 
     // VML `fitshape` maps the advance width and a box from the descender up
     // to font_size × ascender / extent (matching Word's rasterized output).
@@ -604,10 +677,10 @@ fn render_warped(
         let ascender = face.ascender() as f64 * scale;
         let text_h = info.font_size as f64 * ascender / (ascender - descender);
         let line = [0.0, descender, total_advance.max(1.0), text_h];
-        let ink = ink_box(face, &char_advances, scale);
+        let ink = ink_box(face, &char_advances, scale, shear);
         (rect.w as f64, fitshape_source(line, ink, tb.fit_ink))
     } else {
-        let Some(ink) = ink_box(face, &char_advances, scale) else {
+        let Some(ink) = ink_box(face, &char_advances, scale, shear) else {
             return false;
         };
         let w = if tb.no_text_wrap {
@@ -643,7 +716,7 @@ fn render_warped(
             &char_advances,
             content,
             |cursor_x, gx_font, gy_font| {
-                let u = (cursor_x + gx_font * scale - u0) / u_span;
+                let u = (cursor_x + (gx_font + shear * gy_font) * scale - u0) / u_span;
                 let v = (gy_font * scale - v0) / v_span;
                 let (wx, wy) = warp_point(u, v, env_w, &top_boundary, &bottom_boundary);
                 ((env_x + wx) as f32, (env_bottom + wy) as f32)
@@ -869,7 +942,7 @@ fn render_on_path(
     let units_per_em = face.units_per_em() as f64;
     let scale = info.font_size as f64 / units_per_em;
 
-    let char_advances = compute_char_advances(face, &info.total_text, scale);
+    let char_advances = compute_char_advances(face, &info.total_text, scale, false);
     let total_advance: f64 = char_advances.iter().map(|(_, a)| a).sum();
 
     let Some(def) = geometry::text_warp_definitions::lookup_text_warp(&warp.preset) else {
@@ -937,17 +1010,44 @@ fn render_on_path(
 // Private helpers
 // ---------------------------------------------------------------------------
 
-fn compute_char_advances(face: &ttf_parser::Face, text: &str, scale: f64) -> Vec<(char, f64)> {
-    text.chars()
-        .map(|ch| {
-            let adv = face
-                .glyph_index(ch)
-                .and_then(|gid| face.glyph_hor_advance(gid))
-                .unwrap_or(0) as f64
-                * scale;
-            (ch, adv)
-        })
-        .collect()
+/// Each character with its advance in points, the kerning with the next
+/// character added when `kern` is on.
+fn compute_char_advances(
+    face: &ttf_parser::Face,
+    text: &str,
+    scale: f64,
+    kern: bool,
+) -> Vec<(char, f64)> {
+    let mut advances: Vec<(char, f64)> = Vec::with_capacity(text.len());
+    let mut prev = None;
+    for ch in text.chars() {
+        let gid = face.glyph_index(ch);
+        if let (true, Some(left), Some(right), Some(last)) = (kern, prev, gid, advances.last_mut())
+        {
+            last.1 += kern_table_units(face, left, right) as f64 * scale;
+        }
+        let adv = gid.and_then(|gid| face.glyph_hor_advance(gid)).unwrap_or(0);
+        advances.push((ch, adv as f64 * scale));
+        prev = gid;
+    }
+    advances
+}
+
+/// A pair's kerning in font units from the `kern` table alone, which is all
+/// GDI reads (see `fonts::embed`'s `kern_pairs`).
+fn kern_table_units(
+    face: &ttf_parser::Face,
+    left: ttf_parser::GlyphId,
+    right: ttf_parser::GlyphId,
+) -> i32 {
+    face.tables().kern.map_or(0, |kern| {
+        kern.subtables
+            .into_iter()
+            .filter(|st| st.horizontal && !st.variable)
+            .filter_map(|st| st.glyphs_kerning(left, right))
+            .map(i32::from)
+            .sum()
+    })
 }
 
 /// Emit all glyph outlines for each character, using a transform that
@@ -987,5 +1087,33 @@ mod tests {
         assert!((trim[3] - 19.77).abs() < 1e-9);
         // Text with no ink (spaces) keeps the line box.
         assert_eq!(fitshape_source(line, None, (true, true)), line);
+    }
+
+    #[test]
+    fn wordart_text_kerns_by_the_kern_table_and_leans_from_its_outlines() {
+        // 1000 units an em: f 300 wide, i 250, the pair -30 in the kern
+        // table (k + t is in GPOS only); every glyph a box 50..250 or so
+        // wide and 700 tall.
+        let data = include_bytes!("../fonts/testdata/kern-and-gpos.ttf");
+        let face = ttf_parser::Face::parse(data, 0).unwrap();
+        let widths = |text, kern| -> Vec<f64> {
+            compute_char_advances(&face, text, 0.01, kern)
+                .iter()
+                .map(|a| a.1)
+                .collect()
+        };
+        assert_eq!(widths("fikt", false), [3.0, 2.5, 5.0, 3.5]);
+        assert_eq!(widths("fikt", true), [2.7, 2.5, 5.0, 3.5]);
+
+        let advances = compute_char_advances(&face, "fi", 0.01, true);
+        let upright = ink_box(&face, &advances, 0.01, 0.0).unwrap();
+        assert_eq!(upright, [0.5, 0.0, 4.7, 7.0]);
+        // Leaning 87/256: the foot stays, the top right corner moves 700
+        // units × 0.34 to the right.
+        let shear = super::super::line_render::SYNTHETIC_ITALIC_SHEAR as f64;
+        let leant = ink_box(&face, &advances, 0.01, shear).unwrap();
+        assert!((leant[0] - 0.5).abs() < 1e-9 && (leant[1], leant[3]) == (0.0, 7.0));
+        let right = 4.7 + 7.0 * 87.0 / 256.0;
+        assert!((leant[2] - right).abs() < 1e-6, "{leant:?}");
     }
 }
