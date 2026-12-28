@@ -1161,9 +1161,8 @@ struct DrawingLine {
 /// letterhead): a 192 x 72pt address box after a 180.45 x 80.15pt name box
 /// starts 180.6pt right of it and 8.26pt lower (8.15pt plus the baseline grid).
 /// An inline drawing's first item is the box over its whole extent.
-/// ponytail: inline pictures and text on the line don't move the boxes, and
-/// boxes wider than the line together don't wrap; model both with a fixture
-/// that mixes them.
+/// ponytail: text on the line doesn't move the boxes, and boxes wider than
+/// the line together don't wrap; model both with a fixture that mixes them.
 fn place_on_line(
     items: &mut [RunDrawingResult],
     line: &mut DrawingLine,
@@ -1178,30 +1177,69 @@ fn place_on_line(
         return;
     }
     let (width, height) = (extent.width_pt, extent.height_pt);
-    let drop = line.height - height;
-    let down = drop.max(0.0);
+    let x = line.x;
+    let down = line.take(width, height, textboxes, floating_images, connectors);
     for item in items.iter_mut() {
         match item {
-            RunDrawingResult::TextBox(tb) => shift_textbox(tb, line.x, down),
-            RunDrawingResult::Floating(fi) => shift_floating(fi, line.x, down),
-            RunDrawingResult::Connector(c) => shift_connector(c, line.x, down),
+            RunDrawingResult::TextBox(tb) => shift_textbox(tb, x, down),
+            RunDrawingResult::Floating(fi) => shift_floating(fi, x, down),
+            RunDrawingResult::Connector(c) => shift_connector(c, x, down),
             _ => {}
         }
     }
-    // A taller drawing lowers the baseline under the ones already placed.
-    if drop < 0.0 {
-        textboxes
-            .iter_mut()
-            .for_each(|tb| shift_textbox(tb, 0.0, -drop));
-        floating_images
-            .iter_mut()
-            .for_each(|fi| shift_floating(fi, 0.0, -drop));
-        connectors
-            .iter_mut()
-            .for_each(|c| shift_connector(c, 0.0, -drop));
+}
+
+impl DrawingLine {
+    /// Adds a `width` x `height` box to the line and returns how far below
+    /// the line's top it starts.
+    fn take(
+        &mut self,
+        width: f32,
+        height: f32,
+        textboxes: &mut [Textbox],
+        floating_images: &mut [FloatingImage],
+        connectors: &mut [ConnectorShape],
+    ) -> f32 {
+        let drop = self.height - height;
+        // A taller box lowers the baseline under the drawings already placed.
+        if drop < 0.0 {
+            textboxes
+                .iter_mut()
+                .for_each(|tb| shift_textbox(tb, 0.0, -drop));
+            floating_images
+                .iter_mut()
+                .for_each(|fi| shift_floating(fi, 0.0, -drop));
+            connectors
+                .iter_mut()
+                .for_each(|c| shift_connector(c, 0.0, -drop));
+        }
+        self.x += width;
+        self.height = self.height.max(height);
+        drop.max(0.0)
     }
-    line.x += width;
-    line.height = line.height.max(height);
+
+    /// An inline picture is a character of the line like the drawings: the
+    /// next drawing starts where it ends and stands on its baseline. Word
+    /// example (stubbington_medical_practice_newsletter page 3): a 146.25 x
+    /// 66.75pt box after 123.5 x 120.3pt and 172.5 x 113.3pt pictures starts
+    /// 296.7pt right of the first picture's left edge, its foot 0.75pt above
+    /// the pictures' feet.
+    /// ponytail: that box has a 1pt outline, and the 0.75pt it sits right of
+    /// and above the plain place is not modelled; measure boxes of other
+    /// outline widths beside a picture first.
+    fn take_picture(
+        &mut self,
+        fmt: &Run,
+        img: &EmbeddedImage,
+        textboxes: &mut [Textbox],
+        floating_images: &mut [FloatingImage],
+        connectors: &mut [ConnectorShape],
+    ) {
+        if !fmt.vanish {
+            let (width, height) = img.layout_size();
+            self.take(width, height, textboxes, floating_images, connectors);
+        }
+    }
 }
 
 fn shift_offset(h: &mut HorizontalPosition, v: &mut VerticalPosition, dx: f32, dy: f32) {
@@ -1251,6 +1289,13 @@ macro_rules! handle_drawing_result {
         for item in items {
             match item {
                 RunDrawingResult::Inline(img) => {
+                    $line.take_picture(
+                        &$fmt,
+                        &img,
+                        &mut $textboxes,
+                        &mut $floating_images,
+                        &mut $connectors,
+                    );
                     $runs.push($fmt.picture_run(img));
                 }
                 RunDrawingResult::Floating(mut fi) => {
@@ -2120,6 +2165,13 @@ pub(super) fn parse_runs<R: Read + Seek>(
                             fi.anchor_run = runs.len();
                             push_floating(&mut floating_images, &textboxes, fi);
                         } else if let Some(img) = parse_object_inline_image(child, ctx) {
+                            drawing_line.take_picture(
+                                &fmt,
+                                &img,
+                                &mut textboxes,
+                                &mut floating_images,
+                                &mut connectors,
+                            );
                             runs.push(fmt.picture_run(img));
                         }
                     } else if let Some(connector) = parse_connector_from_vml(child) {
@@ -2146,6 +2198,13 @@ pub(super) fn parse_runs<R: Read + Seek>(
                         fi.anchor_run = runs.len();
                         push_floating(&mut floating_images, &textboxes, fi);
                     } else if let Some(img) = parse_object_inline_image(child, ctx) {
+                        drawing_line.take_picture(
+                            &fmt,
+                            &img,
+                            &mut textboxes,
+                            &mut floating_images,
+                            &mut connectors,
+                        );
                         runs.push(fmt.picture_run(img));
                     }
                 }
@@ -2459,13 +2518,41 @@ mod tests {
         // margin with the next paragraph below it, and the last paragraph's
         // two boxes start 198.8pt apart with their first lines level.
         assert_eq!(
-            on_line,
+            on_line[1..],
             [
-                vec![(0.0, 146.25, 66.75)],
                 vec![(0.0, 465.5, 113.85)],
                 vec![(0.0, 198.45, 183.15), (198.45, 323.05, 183.15)],
             ]
         );
+        // The dose box follows its paragraph's two pictures (123.54 and
+        // 172.46pt wide): Word's PDF has its outline 296.7pt right of the
+        // first picture's left edge.
+        let [(x, w, h)] = on_line[0][..] else {
+            panic!()
+        };
+        assert!((x - 296.0).abs() < 0.01, "{x}");
+        assert_eq!((w, h), (146.25, 66.75));
+    }
+
+    #[test]
+    fn a_picture_on_the_line_moves_the_next_box_onto_its_baseline() {
+        // stubbington_medical_practice_newsletter page 3: Word draws the
+        // pictures' and the box's feet on one baseline (0.75pt apart).
+        let mut line = DrawingLine::default();
+        line.take(123.54, 120.3, &mut [], &mut [], &mut []);
+        line.take(172.46, 113.3, &mut [], &mut [], &mut []);
+        let mut items = vec![inline_box(146.25, 66.75)];
+        place_on_line(&mut items, &mut line, &mut [], &mut [], &mut []);
+        let Some(RunDrawingResult::TextBox(tb)) = items.pop() else {
+            unreachable!()
+        };
+        assert!((tb.h_position.offset_or_zero() - 296.0).abs() < 1e-3);
+        assert!((tb.v_offset_pt - (120.3 - 66.75)).abs() < 1e-3);
+        // A taller picture after it lowers the baseline under the box too.
+        let mut placed = [tb];
+        line.take(50.0, 150.0, &mut placed, &mut [], &mut []);
+        assert!((placed[0].v_offset_pt - (150.0 - 66.75)).abs() < 1e-3);
+        assert!((line.x - 492.25).abs() < 1e-3);
     }
 
     #[test]
