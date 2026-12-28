@@ -45,9 +45,6 @@ type PlainComplexFace = Option<Option<&'static str>>;
 
 #[derive(Default)]
 pub(super) struct StyleDefaults {
-    /// The document has no pPrDefault: paragraphs take Word's built-in
-    /// 8pt-after, 1.158-line defaults (`space_after`, `line_spacing`).
-    pub(super) builtin_para_defaults: bool,
     /// `doNotUseHTMLParagraphAutoSpacing` (settings): auto spacing flags off.
     pub(super) no_html_auto_spacing: bool,
     pub(super) no_indent_as_num_tab: bool,
@@ -842,7 +839,6 @@ pub(super) fn parse_styles<R: Read + Seek>(
         // 13.79 × 1.158 + 8 and 11.49 × 1.158 + 8. An empty pPrDefault keeps
         // the OOXML defaults (single, nothing after).
         if wml(doc_defaults, "pPrDefault").is_none() {
-            defaults.builtin_para_defaults = true;
             defaults.space_after = 8.0;
             defaults.line_spacing = LineSpacing::Auto(278.0 / 240.0);
         }
