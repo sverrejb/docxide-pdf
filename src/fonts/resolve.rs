@@ -290,12 +290,15 @@ pub(crate) fn hhea_box(source: &FontSource, face_index: u32) -> Option<(f32, f32
 /// and Windows maps Times, Courier and Helvetica to Times New Roman, Courier New
 /// and Arial. Word's online export, which made most references, runs on Windows;
 /// local Mac Word draws macOS Helvetica. Apple's Times, Courier and Helvetica are
-/// indexed only as Mac-only faces (`discovery`).
+/// indexed only as Mac-only faces (`discovery`). "Helvetica Neue", the theme font
+/// of documents exported from Pages, is Sylfaen online (Helv probe 2026-10-23;
+/// russian_resume_template_columns sat 1.5pt high on Apple's taller empty lines).
 fn word_substitute(name: &str) -> Option<&'static str> {
     match name.to_ascii_lowercase().as_str() {
         "times" => Some("Times New Roman"),
         "courier" => Some("Courier New"),
         "helvetica" => Some("Arial"),
+        "helvetica neue" => Some("Sylfaen"),
         _ => None,
     }
 }
@@ -1415,6 +1418,8 @@ mod tests {
             resolve("Helvetica", Some(("Helvetica", Swiss, aptos))),
             "arial.ttf"
         );
+        // Sylfaen under its Office cloud-cache file name.
+        assert_eq!(resolve("Helvetica Neue", None), "40127598111.ttf");
         assert_eq!(resolve("Liberation Sans", None), "arial.ttf");
         assert_eq!(
             resolve("Arial CYR", Some(("Arial CYR", Roman, None))),
