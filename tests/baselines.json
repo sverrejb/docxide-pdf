@@ -11149,8 +11149,8 @@
     "a11y_text": 1.0
   },
   "fonts/missing_font_substitution": {
-    "jaccard": 0.4014,
-    "ssim": 0.829,
+    "jaccard": 0.3234,
+    "ssim": 0.8095,
     "text_boundary": 1.0,
     "ua_fail": 2,
     "a11y_missing": 0

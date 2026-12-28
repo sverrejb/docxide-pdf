@@ -72,7 +72,9 @@ checkout):
   decimal there (Word: 一○○), and the Korean, iroha, half-width aiueo, legal
   and zodiac-combined formats are still decimal.
 - fonts/missing_font_substitution (desktop reference) draws its Helvetica
-  Neue row in Apple's face; we now follow the online export's Sylfaen.
+  Neue row in Apple's face; we follow the online export's Sylfaen where only
+  Apple's system face has the name (40.1 → 32.3 J, accepted 2026-12-29; see
+  Fonts, "The requested font first").
 - Queue (`downloads/untracked-queue`, 85 cases;
   `pool-hashes-drawn.txt` there lists pool documents already drawn):
   trachea_seal_dressing_instructions is a hit over quota (a numbered
@@ -1622,6 +1624,21 @@ Backlog:
 
 ## Fonts
 
+- **The requested font first** (follow-up asked for 2026-12-29): a font the
+  document names should be drawn whenever a usable copy of it exists, and
+  today some names give way regardless. `word_substitute` maps Times → Times
+  New Roman, Courier → Courier New and Helvetica → Arial before any lookup, so
+  a copy of those supplied in a font directory, with `ConvertOptions::font`
+  or embedded in the document is never drawn (measured online for an embedded
+  Helvetica only). An installed family beats the document's embedded copy
+  (`try_font`). A family only macOS ships counts as missing when its fontTable
+  entry has an altName, and Helvetica Neue always (Sylfaen, as Word online):
+  there a supplied copy is drawn, but Apple's own face never is, whatever the
+  caller wants. Needs one rule for what "we have the font" means (supplied by
+  the caller, installed on the system, embedded in the document) set against
+  what Word online would draw, instead of per-name cases; probably the
+  caller's fonts always win and system faces follow Word. Probe first: Word
+  online with embedded copies named Times, Courier and Helvetica Neue.
 - **Script rise** (2026-12-26, probes `tests/output/fundamentals/script_rise/`:
   49 fonts at 8 to 36pt, `pdf::layout::script_shift`). Still off Word's:
   - East Asian faces: Yu Gothic, MS Gothic, Meiryo and Malgun Gothic match at
