@@ -820,6 +820,15 @@ fn split_run_by_script(run: Run, defaults: &StyleDefaults) -> Vec<Run> {
             }
         } else if is_east_asian_char(ch) {
             ea_font.as_ref()
+        } else if run.east_asia_hint && !run.complex_script && super::is_hint_ambiguous(ch) {
+            // The hint decides the characters both fonts could draw:
+            // wencheng_innovation_enclave_rules has seven “…” pairs in
+            // hint="eastAsia" runs drawn one em wide in the East Asian font
+            // and one pair in a hint="default" run, between the same Chinese
+            // text and in the same zh-CN language, drawn in Times New Roman.
+            // A w:rtl run stays in its cs font all the same
+            // (arabic_uae_food_security's hinted "•" is Dubai).
+            ea_font.as_ref()
         } else if code_page_fallback.is_some() && is_non_latin_letter(ch) {
             code_page_fallback.as_ref()
         } else if ch.is_ascii_digit() || (ch.is_alphabetic() && !is_non_latin_letter(ch)) {
@@ -2623,6 +2632,51 @@ mod tests {
         // what `fonts::plain_complex_fonts` gives a face that lacks them
         // (here no face at all).
         assert_eq!(split(Some("Tahoma"), false), expect("Times New Roman"));
+    }
+
+    #[test]
+    fn hinted_quotes_take_the_east_asian_font() {
+        let split = |hint: bool, text: &str| {
+            let mut r = run(text, None, None);
+            r.font_name = "Times New Roman".into();
+            r.east_asia_font_name = Some("仿宋_GB2312".into());
+            r.east_asia_hint = hint;
+            split_run_by_script(r, &StyleDefaults::default())
+                .into_iter()
+                .map(|r| (r.text, r.font_name))
+                .collect::<Vec<_>>()
+        };
+        let seg = |t: &str, f: &str| (t.to_string(), f.to_string());
+        assert_eq!(split(true, "“"), vec![seg("“", "仿宋_GB2312")]);
+        assert_eq!(
+            split(true, "设立“一票”4%"),
+            vec![
+                seg("设立“一票”", "仿宋_GB2312"),
+                seg("4%", "Times New Roman")
+            ]
+        );
+        let rtl = |text: &str| {
+            let mut r = run(text, None, None);
+            r.font_name = "Dubai".into();
+            r.east_asia_font_name = Some("Calibri".into());
+            r.east_asia_hint = true;
+            r.complex_script = true;
+            split_run_by_script(r, &StyleDefaults::default())
+                .into_iter()
+                .map(|r| (r.text, r.font_name))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(rtl("•"), vec![seg("•", "Dubai")]);
+        // Unhinted, a quote stays in the Latin font among Chinese text.
+        assert_eq!(
+            split(false, "设立“一票”"),
+            vec![
+                seg("设立", "仿宋_GB2312"),
+                seg("“", "Times New Roman"),
+                seg("一票", "仿宋_GB2312"),
+                seg("”", "Times New Roman")
+            ]
+        );
     }
 
     #[test]
