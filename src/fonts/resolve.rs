@@ -58,6 +58,9 @@ fn try_font(
     italic: bool,
     refs: FontRefs,
     win_box: bool,
+    // False for a family only macOS ships, which Word online lacks: then only
+    // the document's own copy can draw it.
+    installed_faces: bool,
     alloc: &mut impl FnMut() -> Ref,
     ctx: &FontContext,
 ) -> Option<ResolvedFont> {
@@ -69,9 +72,9 @@ fn try_font(
     // only stands in for a font the machine lacks (online and Mac probe
     // 2026-11-09: Courier New embedded as "Times New Roman" prints in the
     // installed Times New Roman, embedded as an unknown name in Courier).
-    let installed = ctx
-        .font_index
-        .find_font_file(candidate, bold, italic)
+    let installed = installed_faces
+        .then(|| ctx.font_index.find_font_file(candidate, bold, italic))
+        .flatten()
         .and_then(|(source, face_index, face_bold, face_italic)| {
             let metrics = embed(&source.read()?, face_index)?;
             Some(ResolvedFont {
@@ -290,17 +293,18 @@ pub(crate) fn hhea_box(source: &FontSource, face_index: u32) -> Option<(f32, f32
 /// and Windows maps Times, Courier and Helvetica to Times New Roman, Courier New
 /// and Arial. Word's online export, which made most references, runs on Windows;
 /// local Mac Word draws macOS Helvetica. Apple's Times, Courier and Helvetica are
-/// indexed only as Mac-only faces (`discovery`). "Helvetica Neue", the theme font
-/// of documents exported from Pages, is Sylfaen online (Helv probe 2026-10-23;
-/// russian_resume_template_columns sat 1.5pt high on Apple's taller empty lines).
+/// indexed only as Mac-only faces (`discovery`).
 fn word_substitute(name: &str) -> Option<&'static str> {
     match name.to_ascii_lowercase().as_str() {
         "times" => Some("Times New Roman"),
         "courier" => Some("Courier New"),
         "helvetica" => Some("Arial"),
-        "helvetica neue" => Some("Sylfaen"),
         _ => None,
     }
+}
+
+fn is_helvetica_neue(name: &str) -> bool {
+    name.trim().eq_ignore_ascii_case("Helvetica Neue")
 }
 
 /// The core Windows face Word online draws for a missing code-page variant of
@@ -802,9 +806,11 @@ pub(crate) fn register_font(
     let win_box = std::cell::Cell::new(keeps_win_box(primary));
 
     let style = std::cell::Cell::new((bold, italic));
+    let installed_faces = std::cell::Cell::new(true);
     let mut try_candidate = |name: &str| {
         let (bold, italic) = style.get();
-        try_font(pdf, name, bold, italic, refs, win_box.get(), alloc, ctx)
+        let installed = installed_faces.get();
+        try_font(pdf, name, bold, italic, refs, win_box.get(), installed, alloc, ctx)
     };
 
     // Word looks the run's whole name up: "Archivo;sans-serif" has no entry
@@ -850,6 +856,14 @@ pub(crate) fn register_font(
     // BT") has enormous win ascent/descent metrics that balloon every line; Word
     // substitutes body text with a normal family fallback instead.
     let has_alt = table_entry.is_some_and(|e| e.alt_name.is_some());
+    // Helvetica Neue counts as missing without an altName too: Pages names it
+    // as theme font, and Word online, which has no such face, draws Sylfaen
+    // (Helv probe 2026-10-23; russian_resume_template_columns sat 1.5pt high
+    // on Apple's taller empty lines). A copy the caller supplies, in a font
+    // directory or in memory, is no Mac-only face and is drawn.
+    let apple_only = |name: &str| {
+        (has_alt || is_helvetica_neue(name)) && ctx.font_index.is_mac_only_family(name)
+    };
     let bahnschrift = is_bahnschrift(primary)
         || table_entry
             .and_then(|e| e.alt_name.as_deref())
@@ -858,12 +872,16 @@ pub(crate) fn register_font(
         .split(';')
         .map(first_css_name)
         .map(|s| word_substitute(s).unwrap_or(s))
-        .filter(|c| !(has_alt && ctx.font_index.is_mac_only_family(c)))
         // Bahnschrift is tried like any name: Word online draws it as glyph
         // bitmaps over invisible text (pupil_digital_leader_role_poster: 1-bit
         // images, advances of Bahnschrift SemiBold, 351.9pt where Calibri gives
         // 318.7), so an installed static face is the drawing to match.
-        .find_map(&mut try_candidate)
+        .find_map(|c| {
+            installed_faces.set(!apple_only(c));
+            let m = try_candidate(c);
+            installed_faces.set(true);
+            m
+        })
         .or_else(|| {
             let entry = table_entry?;
             let alt = entry.alt_name.as_ref()?;
@@ -915,8 +933,14 @@ pub(crate) fn register_font(
             if bahnschrift || !primary.to_ascii_lowercase().starts_with("helv") {
                 return None;
             }
-            let m = try_candidate("Arial")?;
-            log::info!("Font substitution: {primary} → Helvetica family \"Arial\"");
+            // ponytail: Arial where Sylfaen is not installed, as for the other
+            // Helv names; Word's own second choice is unprobed.
+            let sylfaen = is_helvetica_neue(primary)
+                .then(|| try_candidate("Sylfaen"))
+                .flatten();
+            let family = if sylfaen.is_some() { "Sylfaen" } else { "Arial" };
+            let m = sylfaen.or_else(|| try_candidate("Arial"))?;
+            log::info!("Font substitution: {primary} → Helvetica family \"{family}\"");
             Some(m)
         })
         .or_else(|| {
@@ -1070,7 +1094,7 @@ pub(crate) fn register_font(
     // lookup skipped above is missing too.
     let requested = word_substitute(primary).unwrap_or(primary);
     let key = (requested.to_lowercase(), bold, italic);
-    let skipped = has_alt && ctx.font_index.is_mac_only_family(requested);
+    let skipped = apple_only(requested) && !ctx.embedded_fonts.contains_key(&key);
     let found = ctx.embedded_fonts.contains_key(&key) || ctx.font_index.exact_face(&key).is_some();
     if !requested.is_empty() && (skipped || !found) {
         entry.missing = Some(missing::MissingFont {
@@ -1418,7 +1442,8 @@ mod tests {
             resolve("Helvetica", Some(("Helvetica", Swiss, aptos))),
             "arial.ttf"
         );
-        // Sylfaen under its Office cloud-cache file name.
+        // Helvetica Neue is Sylfaen (under its Office cloud-cache file name)
+        // where no face or only Apple's system face has the name.
         assert_eq!(resolve("Helvetica Neue", None), "40127598111.ttf");
         assert_eq!(resolve("Liberation Sans", None), "arial.ttf");
         assert_eq!(
@@ -1438,6 +1463,20 @@ mod tests {
             ),
             "courier new.ttf"
         );
+    }
+
+    #[test]
+    fn a_supplied_helvetica_neue_is_no_mac_only_face() {
+        // Apple's own file stands in for a copy the caller supplies.
+        let Ok(data) = std::fs::read("/System/Library/Fonts/HelveticaNeue.ttc") else {
+            return;
+        };
+        let index = discovery::test_index();
+        assert!(index.is_mac_only_family("Helvetica Neue"));
+        let mut fonts = crate::fonts::memory::MemoryFonts::default();
+        fonts.add(data);
+        let _installed = crate::fonts::memory::install(&std::sync::Arc::new(fonts));
+        assert!(!index.is_mac_only_family("Helvetica Neue"));
     }
 
     #[test]
