@@ -416,7 +416,7 @@ fn render_cell_content(
                         cell_x,
                         col_w,
                         cm.left,
-                        para_top + valign_off,
+                        cell_shape_top(para_top, sb, para.continuation_space_before) + valign_off,
                         ctx,
                         gradient_specs,
                         change_bars,
@@ -568,6 +568,17 @@ fn place_cell_float(
         }
         None => cell_figure(content, tagger, cell_para, fi.tagging(), draw),
     }
+}
+
+/// Where a cell paragraph's shapes hang from, `para_top` being the top of
+/// the `gap` above its first line: above its own space before only, as in
+/// the body (`ParaAnchor`). The part of the gap that is the previous
+/// paragraph's space after stays above them (essential_records_questionnaire:
+/// a line 10.25pt below a paragraph with 6pt before, after one with 6pt
+/// after, lies 10.25pt below the line top in Word, at 173.94pt; counted from
+/// the gap's top it was 6pt high).
+fn cell_shape_top(para_top: f32, gap: f32, own_before: f32) -> f32 {
+    para_top - gap + gap.min(own_before)
 }
 
 /// Left edge of a line shape `width` wide anchored in the cell `(x, width)`.
@@ -3108,6 +3119,18 @@ fn move_cell_comment_anchors(ctx: &RenderContext, page: &mut Vec<(u32, f32, f32,
 #[cfg(test)]
 mod floating_nested_visibility_tests {
     use super::*;
+
+    #[test]
+    fn cell_shapes_hang_from_above_their_own_space_before() {
+        // essential_records_questionnaire: 6pt before after 6pt after, the
+        // gap is all the previous paragraph's (PDF y, up).
+        assert_eq!(cell_shape_top(634.25, 6.0, 0.0), 628.25);
+        // 18pt before after 6pt after: 12pt of the gap is the paragraph's.
+        assert_eq!(cell_shape_top(640.25, 18.0, 12.0), 634.25);
+        // A cell's first paragraph, and one that opens a page with what is
+        // left of its space before, own the whole gap.
+        assert_eq!(cell_shape_top(700.0, 6.0, 6.0), 700.0);
+    }
 
     #[test]
     fn a_cell_line_offset_counts_from_the_cell_text() {
