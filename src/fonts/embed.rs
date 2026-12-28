@@ -1178,6 +1178,14 @@ fn external_leading(face: &Face, os2: ttf_parser::os2::Table) -> i16 {
 /// are) is taken for rewritten, and the win box stands in with no leading.
 fn latin_box(face: &Face, os2: ttf_parser::os2::Table, win_box: bool) -> (i16, i16, i16) {
     let hhea = face.tables().hhea;
+    // A math face's win box is sized for its tallest operators and is never a
+    // line: Cambria Math (hhea 1946/-455, win 6383/-5045) typed as a run's
+    // font keeps an Arial line's pitch in Word, where the win box made each
+    // such line 67pt at 12pt (chest_pain_perception_questionnaire: 20 pages
+    // for Word's 6).
+    if face.tables().math.is_some() {
+        return (hhea.ascender, hhea.descender, hhea.line_gap.max(0));
+    }
     let win = (os2.windows_ascender(), os2.windows_descender());
     if win_box {
         return (win.0, win.1, external_leading(face, os2));
@@ -1258,6 +1266,16 @@ mod tests {
         // build has 1900/-432 in both boxes and no gap.
         let lucida = hhea_or_win_box((1980, -432, 0), (1900, -432), (1549, -420, 137));
         assert_eq!(lucida, (1900, -432, 0));
+    }
+
+    #[test]
+    fn a_math_face_lines_up_by_its_hhea_box() {
+        let data =
+            std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/fonts/Cambria.ttc")).unwrap();
+        let face = Face::parse(&data, 1).unwrap();
+        let (line, baseline) = plain_line_metrics(&face, face.units_per_em() as f32, false);
+        assert!((line - 2401.0 / 2048.0).abs() < 1e-4, "{line}");
+        assert!((baseline - 1946.0 / 2048.0).abs() < 1e-4, "{baseline}");
     }
 
     #[test]
