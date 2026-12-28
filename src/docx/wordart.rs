@@ -4,9 +4,10 @@ use crate::model::{
 };
 
 use super::color::{apply_color_transforms, parse_color_transforms, resolve_dml_color};
-use super::styles::{StylesInfo, ThemeFonts};
+use super::styles::ThemeFonts;
 use super::textbox::parse_avlst;
-use super::vml_shape::{parse_vml_box_style, parse_vml_color, vml_style_prop};
+use super::vml_object::vml_off;
+use super::vml_shape::{parse_vml_box_style, parse_vml_color, vml_stroke, vml_style_prop};
 use super::{
     W14_NS, angle_attr, dml as find_dml, emu_attr_opt, find_child, frac_attr, parse_hex_color,
     parse_pt, resolve_theme_color_key,
@@ -146,11 +147,43 @@ pub(super) fn parse_text_glow(rpr: roxmltree::Node, theme: &ThemeFonts) -> Optio
     Some(TextGlow { color, radius_pt })
 }
 
+/// A VML shape's stroke as its WordArt's outline: black, 0.75pt and round
+/// at the corners unless written otherwise, none with `stroked="f"`.
+/// podenzana's banner (strokeweight 1.25pt, no `v:stroke`): Word strokes
+/// each glyph's outline 1.25pt wide in black with round joins, centred on it.
+fn vml_text_outline(shape: roxmltree::Node) -> Option<TextOutline> {
+    let stroke = |node| find_child(node, "stroke", super::VML_NS);
+    let off = stroke(shape).is_some_and(|s| vml_off(s.attribute("on")));
+    if off || vml_off(shape.attribute("stroked")) {
+        return None;
+    }
+    // The join is the shape's own or its type's (the text box type's is
+    // miter), VML's default being round.
+    let shapetype = shape
+        .attribute("type")
+        .and_then(|t| t.strip_prefix('#'))
+        .and_then(|id| {
+            shape.document().descendants().find(|n| {
+                n.has_tag_name((super::VML_NS, "shapetype")) && n.attribute("id") == Some(id)
+            })
+        });
+    let join = [Some(shape), shapetype]
+        .into_iter()
+        .flatten()
+        .find_map(|n| stroke(n)?.attribute("joinstyle"));
+    let (color, width_pt) = vml_stroke(shape);
+    Some(TextOutline {
+        width_pt,
+        color,
+        round_join: join.is_none_or(|j| j == "round"),
+    })
+}
+
 /// Parse VML WordArt when v:textpath is present instead of v:textbox.
 pub(super) fn parse_vml_wordart(
     shape: roxmltree::Node,
     textpath: roxmltree::Node,
-    styles: &StylesInfo,
+    default_font: &str,
 ) -> Option<Textbox> {
     let text = textpath.attribute("string")?;
     if text.is_empty() {
@@ -183,7 +216,8 @@ pub(super) fn parse_vml_wordart(
     let run = Run {
         text: text.to_string(),
         font_name: font_prop("font-family")
-            .map_or_else(|| styles.defaults.font_name.clone(), str::to_string),
+            .map_or(default_font, |name| name)
+            .to_string(),
         font_size: font_prop("font-size").and_then(parse_pt).unwrap_or(36.0),
         bold,
         italic: matches!(font_prop("font-style"), Some("italic" | "oblique")),
@@ -192,6 +226,7 @@ pub(super) fn parse_vml_wordart(
             .is_some_and(super::vml_object::vml_on)
             .then_some(f32::MIN_POSITIVE),
         color: fill_color,
+        text_outline: vml_text_outline(shape),
         ..Run::default()
     };
 
@@ -338,6 +373,61 @@ mod tests {
         );
         let doc = roxmltree::Document::parse(&doc).unwrap();
         parse_text_shadow(doc.root_element(), &ThemeFonts::default()).unwrap()
+    }
+
+    /// podenzana_municipality_report_form's banner with `attrs` on the shape
+    /// and `children` in it.
+    fn banner(attrs: &str, children: &str) -> Textbox {
+        let xml = format!(
+            r##"<w:pict xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w10="urn:schemas-microsoft-com:office:word"><v:shapetype id="_x0000_t136"><v:textpath on="t" fitshape="t"/></v:shapetype><v:shape type="#_x0000_t136" style="position:absolute;margin-left:-7.5pt;margin-top:7.45pt;width:480pt;height:49.8pt;z-index:-1" wrapcoords="439 -327 -34 14400 135 22255 21701 0" fillcolor="gray" {attrs}>{children}<v:textpath style="font-family:&quot;Impact&quot;;font-size:24pt;font-style:italic;v-text-kern:t" trim="t" fitpath="t" string="SEGNALAZIONI"/><w10:wrap type="tight"/></v:shape></w:pict>"##
+        );
+        let doc = roxmltree::Document::parse(&xml).unwrap();
+        let shape = doc.root_element().last_element_child().unwrap();
+        let textpath = find_child(shape, "textpath", super::super::VML_NS).unwrap();
+        parse_vml_wordart(shape, textpath, "Arial").unwrap()
+    }
+
+    #[test]
+    fn vml_wordart_reads_its_wrap_its_fit_and_its_text_style() {
+        let tb = banner("", "");
+        assert_eq!(tb.wrap_type, WrapType::Tight);
+        assert_eq!(tb.wrap_polygon.as_ref().map(Vec::len), Some(4));
+        assert_eq!((tb.dist_top, tb.dist_left), (0.0, 9.0));
+        assert!(tb.behind_doc && tb.fit_shape);
+        assert_eq!(tb.fit_ink, (true, true));
+        let run = &tb.paragraphs[0].runs[0];
+        assert_eq!(run.font_name, "Impact");
+        assert!(run.italic && !run.bold && run.kerns_at(24.0));
+        assert_eq!(run.color, Some([128, 128, 128]));
+    }
+
+    #[test]
+    fn vml_wordart_is_outlined_by_its_shapes_stroke() {
+        let outline = |attrs, children| {
+            let tb = banner(attrs, children);
+            tb.paragraphs[0].runs[0].text_outline.clone()
+        };
+        let black = |width_pt, round_join| {
+            Some(TextOutline {
+                width_pt,
+                color: [0, 0, 0],
+                round_join,
+            })
+        };
+        // Word's PDF: 1.25pt black strokes with round joins.
+        assert_eq!(outline(r#"strokeweight="1.25pt""#, ""), black(1.25, true));
+        assert_eq!(outline("", ""), black(0.75, true));
+        assert_eq!(
+            outline("", r#"<v:stroke joinstyle="miter"/>"#),
+            black(0.75, false)
+        );
+        assert_eq!(
+            outline(r##"strokecolor="#900""##, "").map(|o| o.color),
+            Some([0x99, 0, 0])
+        );
+        // Watermarks are written unstroked.
+        assert_eq!(outline(r#"stroked="f""#, ""), None);
+        assert_eq!(outline("", r#"<v:stroke on="f"/>"#), None);
     }
 
     #[test]

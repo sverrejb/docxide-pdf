@@ -421,7 +421,8 @@ pub(super) fn vml_shape_textbox<R: Read + std::io::Seek>(
             .children()
             .find(|n| n.has_tag_name((VML_NS, "textpath")))
         {
-            return super::wordart::parse_vml_wordart(shape, tp, ctx.styles);
+            let default_font = &ctx.styles.defaults.font_name;
+            return super::wordart::parse_vml_wordart(shape, tp, default_font);
         }
         // Stroke-only VML preset shapes (e.g. a curly brace, o:spt 87) have
         // neither a textbox nor a textpath. They were previously dropped
