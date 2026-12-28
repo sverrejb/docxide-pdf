@@ -1761,6 +1761,12 @@ pub(super) fn render_paragraph_block(
     };
     let (bottom_bdr, bottom_band) = bottom_border(para, next_para.filter(|_| bottom_collapses));
     let bdr_bottom_pad = bottom_band.0 + bottom_bdr.map_or(0.0, |b| b.extent() / 2.0);
+    // Where the frame this paragraph ends has its stated bottom.
+    let next_frame = (section_blocks.get(block_idx + 1))
+        .and_then(leading_para)
+        .and_then(|p| p.frame_props.as_ref());
+    let frame_floor = (state.pb.frame_floor)
+        .filter(|_| para.frame_props.is_some() && next_frame != para.frame_props.as_ref());
     // Full extent of bottom border below content (to border bottom edge)
     let bdr_bottom_extent = bottom_band.1;
     // A part that ends a page leaves room for the paragraph's bottom band
@@ -3465,6 +3471,13 @@ pub(super) fn render_paragraph_block(
         let bdr = &para.borders;
         let box_top = state.pb.slot_top - bdr_top_half_band;
         let box_bottom = state.pb.slot_top - bdr_top_pad - content_h - bdr_bottom_pad;
+        // A frame's box is the frame: under a stated height taller than its
+        // paragraphs the bottom rule ends on the frame's bottom edge (Word
+        // example, catholic_school_workbook_victoria: one-line boxes in
+        // 78.75pt frames measure 78.78pt over their top and bottom rules).
+        let box_bottom = frame_floor.map_or(box_bottom, |floor| {
+            box_bottom.min(floor + bottom_bdr.map_or(0.0, |b| b.extent() / 2.0))
+        });
         // Word puts a side border's inner edge its space plus 1.47pt (left) or
         // 1.73pt (right) outside the text, whatever its width (online export
         // probes: sz 4/12/24 × space 0/4/12, with and without indents).
@@ -3572,6 +3585,9 @@ pub(super) fn render_paragraph_block(
     }
 
     state.pb.slot_top -= content_h + bdr_top_pad + bdr_bottom_extent;
+    if let Some(floor) = frame_floor {
+        state.pb.slot_top = state.pb.slot_top.min(floor);
+    }
     bookmarks::mark(
         &mut state.pb.links,
         &para.bookmarks,

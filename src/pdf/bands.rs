@@ -1029,6 +1029,8 @@ impl<'a> OpenFrame<'a> {
             ),
         };
         let top = sp.page_height - top_y(state.pb.slot_top - space_above(state));
+        state.pb.frame_floor = (props.height > 0.0 && props.drop_cap.is_none())
+            .then_some(sp.page_height - top - props.height);
         let flow = SavedFlow {
             slot_top: std::mem::replace(&mut state.pb.slot_top, sp.page_height - top),
             // A frame never breaks across pages: 3ec631ca50's bottom-aligned
@@ -1050,6 +1052,7 @@ impl<'a> OpenFrame<'a> {
     }
 
     pub(super) fn close(self, state: &mut LayoutState, sp: &SectionProperties) {
+        state.pb.frame_floor = None;
         let bottom = sp.page_height - state.pb.slot_top;
         // A full-width wrapping frame blocks body lines even if a previous
         // table already owns float_zone. Its overflowing content must not be
@@ -1461,6 +1464,29 @@ mod tests {
         let broken = framed_line("box", "<w:pageBreakBefore/>");
         let at = laid_out(&format!("{lines}{SPACED_ABOVE}{broken}"), 15);
         assert_eq!((at["box"].0, at["box"].1), (2, 73.0));
+    }
+
+    #[test]
+    fn a_frames_last_paragraph_reaches_down_to_its_stated_height() {
+        let below = para("below", "x");
+        for h_rule in ["", r#"w:hRule="atLeast" "#, r#"w:hRule="exact" "#] {
+            let frame = framed_line("box", "").replace("w:wrap=", &format!("{h_rule}w:wrap="));
+            let at = laid_out(&format!("{SPACED_ABOVE}{frame}{below}"), 15);
+            assert_eq!(at["box"], (0, 105.0, 155.0), "{h_rule}");
+            assert_eq!(at["below"], (0, 155.0, 175.0), "{h_rule}");
+        }
+        // Only the last of its paragraphs: the first ends with its line.
+        let frame = framed_line("first", "") + &framed_line("last", "");
+        let at = laid_out(&format!("{SPACED_ABOVE}{frame}{below}"), 15);
+        assert_eq!(at["first"], (0, 105.0, 125.0));
+        assert_eq!(at["last"], (0, 125.0, 155.0));
+        // Taller than the height, the paragraphs keep their own.
+        let frame = (1..=4)
+            .map(|i| framed_line(&format!("p{i}"), ""))
+            .collect::<String>();
+        let at = laid_out(&format!("{SPACED_ABOVE}{frame}{below}"), 15);
+        assert_eq!(at["p4"], (0, 165.0, 185.0));
+        assert_eq!(at["below"], (0, 185.0, 205.0));
     }
 
     #[test]

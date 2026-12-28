@@ -246,6 +246,9 @@ pub(super) struct PageBuilder {
     sheets_before: usize,
     /// An exact frame in the flow clips this page's content (`FlowFrame`).
     pub(super) frame_clip: bool,
+    /// The y a lifted frame's stated height (`w:h`) ends at, while the
+    /// frame is open: its last paragraph's box reaches down to it.
+    pub(super) frame_floor: Option<f32>,
     /// Per-page y of the cursor at flush time (bottom of the last body block).
     /// Used to compute the §17.6.23 `w:vAlign` center/bottom offset.
     pub(super) all_content_bottom: Vec<f32>,
@@ -453,6 +456,7 @@ impl PageBuilder {
             first_number: 1,
             sheets_before: 0,
             frame_clip: false,
+            frame_floor: None,
             all_content_bottom: Vec::new(),
             all_deferred_shapes: Vec::new(),
             all_behind_shapes: Vec::new(),
