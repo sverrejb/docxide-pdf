@@ -1793,6 +1793,18 @@ fn render_partial_row(
     bottoms
 }
 
+/// How far the border that closes a page under `row` reaches below the
+/// row's bottom edge: the table's bottom border band, less the half of the
+/// row's own bottom band that its height already holds.
+fn page_end_extra(row: &TableRow) -> f32 {
+    let band = row
+        .cells
+        .iter()
+        .map(|c| c.borders.page_bottom.band())
+        .fold(0.0f32, f32::max);
+    (band - super::table_layout::row_half_bands(row).1).max(0.0)
+}
+
 /// How far a row under a repeated header moves down from the header's
 /// bottom edge. Compat 14 and older move it by the part of the header's
 /// bottom band its own top band does not cover, so it lies as the first body
@@ -2325,7 +2337,17 @@ pub(super) fn render_table(
             // A continued row under the header too (hdrprobe f/g), measured
             // with it so the chunk still ends inside the page.
             let header_gap = repeated_header_gap(pb, row, ctx, continued);
-            let avail = pb.slot_top - header_gap.max(0.0) - *emb;
+            // What a chunk keeps on the page must leave room for the band
+            // that closes the page under it, as a whole row must
+            // (finnish_event_rescue_plan_template p7: a third 12.65pt line
+            // would end 0.21pt above the bottom margin, its 0.5pt rule
+            // 0.04pt past it, and Word carries the line over; so do
+            // italian_academic_cv_form p2, romanian_quality_evaluation_strategy
+            // p17 and stem_partnerships_guide p5 with 0.01 to 0.1pt left,
+            // while the borderless cell-paragraph-bottom-split-cell keeps a
+            // line with 0.03pt left).
+            let floor = *emb + page_end_extra(row);
+            let avail = pb.slot_top - header_gap.max(0.0) - floor;
             let mut ends = Vec::with_capacity(ncells);
             let mut all_done = true;
 
@@ -2372,7 +2394,7 @@ pub(super) fn render_table(
                 &ends,
                 ri,
                 Some(&mut pb.behind_shapes),
-                *emb,
+                floor,
                 edges,
             );
             move_cell_comment_anchors(ctx, &mut pb.comment_anchors);
@@ -2502,14 +2524,7 @@ pub(super) fn render_table(
         // it, the table's bottom border (Word online probe dbl6: 2.25pt
         // double outer borders keep a row off a page its 0.5pt inside rule
         // left room for).
-        let page_bottom_band = row
-            .cells
-            .iter()
-            .map(|c| c.borders.page_bottom.band())
-            .fold(0.0f32, f32::max);
-        let page_end_extra =
-            (page_bottom_band - super::table_layout::row_half_bands(row).1).max(0.0);
-        let eff_bottom = *effective_margin_bottom + row_fn_extra + page_end_extra;
+        let eff_bottom = *effective_margin_bottom + row_fn_extra + page_end_extra(row);
         let at_page_top = (pb.slot_top - eff_top).abs() < 1.0;
         let available_h = if placed_whole {
             f32::INFINITY
@@ -3143,6 +3158,56 @@ mod floating_nested_visibility_tests {
         // A page offset and an alignment keep the cell's edge.
         assert!((x(at(6.0), HRelativeFrom::Page) - 78.3).abs() < 1e-3);
         assert!((x(HorizontalPosition::AlignLeft, HRelativeFrom::Column) - 72.3).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_split_rows_chunk_leaves_room_for_the_band_that_closes_its_page() {
+        let extra = |borders: &str| {
+            let xml = format!(
+                r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblBorders>{borders}</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/></w:body></w:document>"#
+            );
+            let doc = crate::docx::parse_document_xml(&xml);
+            let crate::model::Block::Table(table) = &doc.sections[0].blocks[0] else {
+                panic!("expected table")
+            };
+            page_end_extra(&table.rows[0])
+        };
+        let rule =
+            |edge: &str, val: &str, sz: u32| format!(r#"<w:{edge} w:val="{val}" w:sz="{sz}"/>"#);
+        let inside = rule("insideH", "single", 4);
+        // The 0.5pt rule that closes the page: half of it is in the row.
+        let single = rule("top", "single", 4) + &rule("bottom", "single", 4) + &inside;
+        assert!((extra(&single) - 0.25).abs() < 1e-4);
+        // A 2.25pt double outer border over the 0.5pt inside rule.
+        let double = rule("top", "double", 6) + &rule("bottom", "double", 6) + &inside;
+        assert!((extra(&double) - 2.0).abs() < 1e-4);
+        assert_eq!(extra(""), 0.0);
+
+        // finnish_event_rescue_plan_template p7: three one-line paragraphs of
+        // 12.65pt between 0.5pt rules with 38.66pt of room. The third fits
+        // by 0.21pt, but not with the 0.25pt of the closing rule under it.
+        let line = || {
+            CellContentItem::Paragraph(CellParagraphLayout {
+                lines: vec![Default::default()],
+                line_h: 12.65,
+                ..Default::default()
+            })
+        };
+        let cell = CellLayout {
+            items: vec![line(), line(), line()],
+            cm: CellMargins {
+                top: 0.25,
+                left: 0.0,
+                bottom: 0.25,
+                right: 0.0,
+            },
+            total_height: 38.45,
+            trailing_space_after: 0.0,
+            text_direction: Default::default(),
+        };
+        let split = |room: f32| find_cell_split(&cell, &CELL_START, room, false).item;
+        assert_eq!(split(38.66), 3);
+        assert_eq!(split(38.66 - extra(&single)), 2);
     }
 
     #[test]
