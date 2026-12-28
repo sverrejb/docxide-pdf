@@ -769,12 +769,15 @@ fn per_line_footnote_extra(
 /// else its whole advance — above a footnote area, and for an exact-spaced
 /// line, whose box is fixed (Word for Mac probe p27: 25 lines of 25pt on a
 /// 648pt body, the 26th moves on although its 12pt glyphs would end 0.5pt
-/// above the margin).
+/// above the margin). A multiple below single shrinks the line's box, and only
+/// that box must fit (covid_insomnia_mental_health p4: 10pt Times New Roman at
+/// 0.95 lines keeps a last line that ends 0.4pt above the margin, where 11.5pt
+/// of single line would end 0.15pt below it).
 fn line_fit_height(whole_box: bool, own_pitch: Option<f32>, advance: f32, text_h: f32) -> f32 {
     if whole_box {
         advance
     } else {
-        own_pitch.map_or(text_h, |p| p.min(text_h))
+        own_pitch.unwrap_or(advance).min(text_h)
     }
 }
 
@@ -2632,6 +2635,8 @@ mod tests {
         assert_eq!(line_fit_height(false, None, 25.0, 13.8), 13.8);
         assert_eq!(line_fit_height(true, Some(25.0), 25.0, 13.8), 25.0);
         assert_eq!(line_fit_height(true, None, 25.0, 13.8), 25.0);
+        // At 0.95 lines the box is shorter than a single line of the text.
+        assert_eq!(line_fit_height(false, None, 10.92, 11.5), 10.92);
         // A pitch shorter than the text (an own-run line) is the line's size.
         assert_eq!(line_fit_height(false, Some(9.0), 25.0, 13.8), 9.0);
     }
@@ -2693,6 +2698,18 @@ mod tests {
         // separator; 7 produced no chunk and is charged to the last line.
         assert_eq!(per_line, vec![0.0, 62.0, 0.0, 130.0]);
         assert_eq!(total, 192.0);
+    }
+
+    #[test]
+    fn lines_below_single_spacing_fit_by_their_shrunk_box() {
+        // 10pt Times New Roman, an 11.5pt single line, in a 22pt room.
+        let lines = [TextLine::default(), TextLine::default()];
+        let fit = |pitch: f32| {
+            lines_that_fit(&lines, &[0.0; 2], 22.0, false, pitch, 11.5, (8.9, 2.2))
+        };
+        assert_eq!(fit(11.5 * 0.95), 2);
+        assert_eq!(fit(11.5), 1);
+        assert_eq!(fit(11.5 * 1.08), 1);
     }
 
     #[test]
