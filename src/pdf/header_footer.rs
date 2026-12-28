@@ -651,7 +651,22 @@ fn measure_header_height(
                             // height, distB, footer distance, bottom margin and
                             // mark size varied: the body ends at footer
                             // distance + this height in all nine).
-                            if !is_header {
+                            // Only a float with no side left for the line: one
+                            // with room beside it keeps the footer's lines at
+                            // its side, as in the body
+                            // (essential_records_questionnaire: a 313pt tight
+                            // picture, wrapText right, 72pt short of the right
+                            // margin and 0.8pt into the paragraph laid out from
+                            // the bottom margin; Word's page number stays
+                            // beside it and the body ends at the bottom margin).
+                            if !is_header && {
+                                let zone = hf_float_zone(fi, sp, 0.0, 0.0, sheet);
+                                blocks_footer_lines(
+                                    fi.wrap_text,
+                                    zone.text_edges(zone.top, zone.bottom),
+                                    (sp.margin_left, sp.margin_left + text_width),
+                                )
+                            } {
                                 content_h += footer_float_push(
                                     sp.page_height - sp.margin_bottom + height + group.top,
                                     content_h,
@@ -736,6 +751,17 @@ fn footer_float_push(flow_top: f32, para_h: f32, float_top: f32, float_bottom: f
     } else {
         0.0
     }
+}
+
+/// Whether a float whose sides with their text distances are `edges` leaves
+/// a footer line no side to flow on in the `column` (both left, right from
+/// the page's left edge).
+fn blocks_footer_lines(
+    wrap_text: crate::model::WrapText,
+    edges: (f32, f32),
+    column: (f32, f32),
+) -> bool {
+    super::positioning::wrap_side(wrap_text, edges.0 - column.0, column.1 - edges.1).is_none()
 }
 
 /// A page as the header and footer see it: the number it shows picks the
@@ -2526,7 +2552,8 @@ fn hf_spacing(
 
 #[cfg(test)]
 mod footer_float_tests {
-    use super::footer_float_push;
+    use super::{blocks_footer_lines, footer_float_push};
+    use crate::model::WrapText;
 
     #[test]
     fn a_wide_footer_float_pushes_the_footer_paragraph_below_itself() {
@@ -2537,6 +2564,29 @@ mod footer_float_tests {
         assert!((push - 34.3).abs() < 1e-3);
         // A 70pt bottom margin starts the paragraph clear of the picture.
         assert_eq!(footer_float_push(792.0 - 70.0, 14.65, 767.65, 790.85), 0.0);
+    }
+
+    #[test]
+    fn a_footer_float_with_room_beside_it_pushes_nothing() {
+        let column = (72.0, 540.0);
+        // essential_records_questionnaire: a picture 145.85..459.1pt with 9pt
+        // text distances; Word keeps the page number on its right.
+        let edges = (145.85 - 9.0, 459.1 + 9.0);
+        assert!(!blocks_footer_lines(WrapText::Right, edges, column));
+        assert!(!blocks_footer_lines(WrapText::BothSides, edges, column));
+        // The same picture reaching the right margin leaves the side its
+        // wrapText allows no strip.
+        assert!(blocks_footer_lines(
+            WrapText::Right,
+            (136.85, 540.0),
+            column
+        ));
+        // trnava's picture is wider than the column.
+        assert!(blocks_footer_lines(
+            WrapText::BothSides,
+            (1.3, 610.7),
+            column
+        ));
     }
 }
 
