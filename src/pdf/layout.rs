@@ -4552,7 +4552,10 @@ pub(super) fn build_tabbed_line(
                         .or_else(|| runs.iter().find(|r| !r.font_name.is_empty()))
                         .unwrap_or(tab_run)
                 };
-                let key = font_key_buf(font_run, &mut key_buf);
+                // The line is the tab's own face's, whatever the text around
+                // it (essential_records_questionnaire: a regular Arial 8pt tab
+                // after bold text draws 0.5pt, a bold one 0.75pt).
+                let key = font_key_buf(tab_run, &mut key_buf);
                 let entry = seen_fonts.get(key).expect("font registered");
                 let eff_fs = effective_font_size(tab_run, entry).max(font_run.font_size);
                 all_chunks.push(WordChunk::tab_underline(
@@ -6314,6 +6317,52 @@ mod tests {
         };
         assert_eq!(tab_line(false), (25.0, 75.0));
         assert_eq!(tab_line(true), (20.0, 80.0));
+    }
+
+    #[test]
+    fn an_underlined_tab_draws_its_own_faces_line() {
+        let mut fonts = HashMap::new();
+        fonts.insert("Arial".to_string(), FontEntry::stub());
+        fonts.insert(
+            "Arial/B".to_string(),
+            FontEntry {
+                pdf_name: "F2".to_string(),
+                ..FontEntry::stub()
+            },
+        );
+        let runs = [
+            Run {
+                text: "aaaa".to_string(),
+                bold: true,
+                ..make_run(8.0, VertAlign::Baseline, false)
+            },
+            Run {
+                is_tab: true,
+                underline: true,
+                ..make_run(8.0, VertAlign::Baseline, false)
+            },
+        ];
+        let lines = build_tabbed_line(
+            &runs,
+            &fonts,
+            &[],
+            0.0,
+            200.0,
+            0.0,
+            0.0,
+            &HashMap::new(),
+            &HashMap::new(),
+            36.0,
+            &[],
+            15,
+            plain_layout(false),
+        );
+        let tab = lines[0]
+            .chunks
+            .iter()
+            .find(|c| c.underline && c.text.is_empty())
+            .expect("tab underline");
+        assert_eq!(tab.pdf_font, "F1");
     }
 
     #[test]
