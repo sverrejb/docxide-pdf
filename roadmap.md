@@ -89,8 +89,9 @@ checkout):
 - saudi_valuers_board_candidacy_form (77.6 J, 73.5 SSIM, below the SSIM
   threshold): every Sakkal Majalla line is 2–6% wider than Word's, see
   RTL / BiDi.
-- vietnamese_pspice_solar_module_paper (68.8 J): pages 1, 2 and 5 are
-  64–72% and were not looked at; the Visio EMF text is 1.6% small (Pictures).
+- vietnamese_pspice_solar_module_paper (82.7 J): page 2 has 388 words off
+  Word's place, page 3 45, not looked at; the Visio EMF text is 1.6% small
+  (Pictures).
 - keepLines paragraphs and float tops before compat 15 (`kept_lines_drop`,
   probes in downloads/float-keep-probe-2026-12-27 and
   french-list-gap-probe-2026-12-27 of the main checkout): only floats from
@@ -356,7 +357,7 @@ lines fall differently on the 150 dpi pixel grid.
 origin/gh-pages:report.json`):** 48 fixtures where another engine beats us
 by ≥3pp J (120 on 2026-11-07), ours vs the best engine:
 - ≥20pp: empty-margin-frame-long-prefix 47.5 (office2pdf 88.9),
-  italian_academic_cv_form 52.9 (LibreOffice 85.6), slovak_pedagogical_practice 27.2 (LO 57.5),
+  slovak_pedagogical_practice 27.2 (LO 57.5),
   nested-floats-spaced-text-bottom-cell 42.8 (LO 63.2).
 - 10–17pp: case145 58.2, case140 56.2,
   line-anchor-overrides 76.6,
@@ -482,8 +483,6 @@ Leads from the 2026-11-07/08 triage round, still open:
   The `o:hr` paragraph itself: Word's body
   moves 1.75pt for a 10pt hr and 9.75pt more for 20pt (floor at 1.5pt);
   ours is ~1pt taller than Word's with Cambria marks.
-- italian_academic_cv_form: the last row fits by 0.26pt in ours, misses by
-  ~0.3pt in Word (0.44pt drift above + row height); no single rule.
 - SmartArt shape text sits 0.4–0.7pt below Word's (case60, after its
   shapes, paragraph spacing and effect extents matched); the first-baseline
   model in `render_shape_text` is a guess (ascent / line ratio of the line).
@@ -558,10 +557,10 @@ between lines. Open:
   Bahnschrift Light) draw regular-weight in Word; page 6's table bottom
   border is solid grey in Word, dotted in ours; page 1's `›` bullet sits
   3pt low.
-- **advocacy_initiative_newsletter_2013 (53.8)**: the standard `o:hr`
+- **advocacy_initiative_newsletter_2013 (79.5)**: the standard `o:hr`
   draws 1.5pt, Word 0.5; the stories beside the picture tables start at
   178.5, Word 178.6.
-- **cote_dazur (78.0)**: body text does not wrap around header floats (Word
+- **cote_dazur (97.2)**: body text does not wrap around header floats (Word
   does, per line); only tables are pushed.
 
 **Bugs exposed by the external PRs (2026-10-09):**
@@ -1271,7 +1270,8 @@ Open queue from the large-corpus and focus-fixture rounds:
 ## Columns and sections
 
 - Balanced regions, compat 15: four rows of the 2026-12-29 probe
-  (tabs-balance-15, r01, r07, r60, r77) end elsewhere in ours; in r01 a
+  (tabs-balance-15 in downloads/roadmap-probes-2026-12-29 of the main
+  checkout, r01, r07, r60, r77) end elsewhere in ours; in r01 a
   paragraph opening column 2 has its space before reduced by the space after
   above it. Compat 14 follows 12's step (the mean line height) unmeasured, and
   a table row in a balanced region counts as one line.

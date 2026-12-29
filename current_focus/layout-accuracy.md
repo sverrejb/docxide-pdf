@@ -189,7 +189,7 @@ when they moved to `scraped/` with baselines. References are online exports.
 | physical_education_curriculum_map | 27.9 → 77.8 | done (underline split at plain gaps; floating tables' half-border shift) |
 | australian_higher_education_guidelines | 34.2 → 65.3 | done (35 pages as Word) |
 | czech_village_budget_commentary | 11.3 → 51.1 | header 1.1pt high: its picture-only header line at 1.5× takes Calibri-sized leading (what-ifs: picture run → TNR −0.5, mark → Calibri no change), unlike body paragraphs, where Word uses the mark (2026-10-13 probe); header picture lines unprobed |
-| italian_academic_cv_form | 28.1 → 45.1 | page breaks as Word; remaining gap untriaged |
+| italian_academic_cv_form | 28.1 → 99.0 | done |
 | cyprus_ucits_marketing_registry | 29.9 → 79.7 | done (3 pages as Word) |
 | potamites_genetic_distance_table | 14.0 → 72.7 | done (EMF text, lines, fills, rclFrame; clipping and opaque text backgrounds not done) |
 | maine_criminal_history_record | 4.5 → 39.4 | §2.2 item 1 (width and cell spacing done; nested floating tables open) |
