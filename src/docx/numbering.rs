@@ -61,6 +61,7 @@ pub(super) struct ListLabelInfo {
     pub(super) font: Option<String>,
     pub(super) east_asia_font: Option<String>,
     pub(super) font_size: Option<f32>,
+    pub(super) line_font_size: Option<f32>,
     pub(super) rise: f32,
     pub(super) bold: bool,
     pub(super) italic: bool,
@@ -88,6 +89,7 @@ impl ListLabelInfo {
             list_label_font: self.font,
             list_label_east_asia_font: self.east_asia_font,
             list_label_font_size: self.font_size,
+            list_label_line_font_size: self.line_font_size,
             list_label_rise: self.rise,
             list_label_bold: self.bold,
             list_label_italic: self.italic,
@@ -1026,6 +1028,7 @@ pub(super) fn parse_list_info(
                 (s * 0.65 * 2.0).round() / 2.0
             }
         }),
+        line_font_size: font_size.filter(|_| script_rise != 0.0),
         rise: font_size.map_or(0.0, |s| s * script_rise),
         bold: def.label_bold.unwrap_or(mark.is_some_and(|m| m.bold)),
         italic: def.label_italic.unwrap_or(mark.is_some_and(|m| m.italic)),

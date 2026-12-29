@@ -2,6 +2,17 @@
 
 use super::*;
 
+/// The size a list label counts with in its line. A superscript or subscript
+/// one keeps the box of its full size, as a raised run does
+/// (`size_lines_by_own_runs`): swiss_materials' 11.5pt level, drawn at 7.5pt
+/// and raised 4pt beside 9.5pt Arial, takes 1.75 to 2.0pt more line in Word,
+/// 11.5 − 9.5 ascents (1.88), where the raised 7.5pt box would take 2.12.
+fn label_line_font_size(para: &Paragraph, text_font_size: f32) -> f32 {
+    para.list_label_line_font_size
+        .or(para.list_label_font_size)
+        .unwrap_or(text_font_size)
+}
+
 /// Compute line height from the list label font if it exceeds the text-run line height.
 /// Word includes the numbering label character's font metrics in the tallest-font
 /// calculation, so a bullet from Symbol font can make the line taller than text-only
@@ -34,7 +45,7 @@ pub(super) fn label_boosted_line_h(
         return (resolve_line_h(effective_ls, text_font_size, text_lhr) + over.max(0.0))
             .max(text_line_h);
     }
-    let label_fs = para.list_label_font_size.unwrap_or(text_font_size);
+    let label_fs = label_line_font_size(para, text_font_size);
     let Some(key) = label_font_key(para) else {
         return text_line_h;
     };
@@ -96,7 +107,7 @@ pub(super) fn label_boosted_baseline_offset(
     if let Some((_, _, picture_h)) = super::list_label::label_picture(para) {
         return text_offset.max(picture_h);
     }
-    let label_fs = para.list_label_font_size.unwrap_or(text_font_size);
+    let label_fs = label_line_font_size(para, text_font_size);
     // Compared by ascent, not size: an 11pt Symbol bullet reaches 0.6pt above
     // 11pt Calibri, and Word puts that above the first baseline (annotation #66).
     let label_ar = label_font_key(para)
@@ -401,6 +412,42 @@ mod tests {
         let tall = para(36.0);
         assert!((boosted(&tall) - (34.0 + 11.0 * (cal_lhr - cal_ar))).abs() < 0.001);
         assert_eq!(offset(&tall), 34.0);
+    }
+
+    /// swiss_materials p4: labels of an 11.5pt superscript level, 7.5pt as
+    /// drawn, on at-least lines of 9.5pt Arial.
+    #[test]
+    fn a_superscript_label_sizes_its_line_at_its_full_size() {
+        let w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        let numbering = format!(
+            r#"<w:numbering xmlns:w="{w}"><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1"/><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="23"/><w:vertAlign w:val="superscript"/></w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>"#
+        );
+        let document = format!(
+            r#"<w:document xmlns:w="{w}"><w:body><w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>item</w:t></w:r></w:p><w:sectPr/></w:body></w:document>"#
+        );
+        let doc = crate::docx::parse_parts(&[
+            ("word/document.xml", document.as_str()),
+            ("word/numbering.xml", numbering.as_str()),
+        ]);
+        let crate::model::Block::Paragraph(item) = &doc.sections[0].blocks[0] else {
+            panic!("list item")
+        };
+        assert_eq!(item.list_label_font_size, Some(7.5));
+        let (lhr, ar) = (1.149902, 0.937988);
+        let fonts = HashMap::from([("Arial".to_string(), font(lhr, ar))]);
+        let line = 9.5 * lhr;
+        let boosted = label_boosted_line_h(
+            item,
+            &fonts,
+            line,
+            LineSpacing::AtLeast(1.05),
+            9.5,
+            Some(lhr),
+            Some(ar),
+        );
+        assert!((boosted - line - 2.0 * ar).abs() < 0.001, "{boosted}");
+        let offset = label_boosted_baseline_offset(item, &fonts, 9.5 * ar, 9.5);
+        assert!((offset - 11.5 * ar).abs() < 0.001, "{offset}");
     }
 
     /// case33: an 11pt Symbol bullet on 11pt Calibri gives Word a 16.0pt line
