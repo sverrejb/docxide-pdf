@@ -307,6 +307,14 @@ pub(super) struct PageBuilder {
     pub(super) all_change_bars: Vec<Vec<(f32, f32)>>,
     /// Summed heights of the current region's finished columns on this page.
     pub(super) col_heights: f32,
+    /// Lines the current region has laid on this page.
+    /// ponytail: a table row counts as one; no Word probe has a table in a
+    /// balanced region, measure one if its height comes out wrong.
+    pub(super) region_lines: usize,
+    /// Bottom of the last of them, without the space after.
+    pub(super) last_line_bottom: f32,
+    /// `region_part` of each page the region has filled.
+    pub(super) region_parts: Vec<(f32, usize)>,
     /// Space before dropped at the top of this page (balancing still counts it).
     pub(super) top_suppressed: f32,
     /// (page index, y): columns on that page end no lower than y, to balance
@@ -486,6 +494,9 @@ impl PageBuilder {
             change_bars: Default::default(),
             all_change_bars: Vec::new(),
             col_heights: 0.0,
+            region_lines: 0,
+            last_line_bottom: slot_top,
+            region_parts: Vec::new(),
             top_suppressed: 0.0,
             balance_floor: None,
             all_styleref: Vec::new(),
@@ -835,10 +846,24 @@ impl PageBuilder {
         }
     }
 
+    /// Counts lines whose height `slot_top` has already passed.
+    pub(super) fn count_lines(&mut self, lines: usize) {
+        self.region_lines += lines;
+        self.last_line_bottom = self.slot_top;
+    }
+
+    /// Height and lines of what the current column region has laid on this page.
+    pub(super) fn region_part(&self) -> (f32, usize) {
+        let height = self.col_heights + self.column_top_y - self.slot_top;
+        (height, self.region_lines)
+    }
+
     /// Close the current column region's separators on this page: Word draws
     /// them from the region's top down to its deepest column (`bottom` is the
     /// column in progress), and none when the text never left column 1.
     pub(super) fn push_col_seps(&mut self, bottom: f32) {
+        self.region_parts.push(self.region_part());
+        self.region_lines = 0;
         let n = self.last_col.min(self.region_sep_xs.len());
         if n > 0 {
             let bottom = bottom.min(self.col_bottom);

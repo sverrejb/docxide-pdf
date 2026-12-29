@@ -2116,6 +2116,14 @@ pub(super) fn render_paragraph_block(
     // frame-moves-shared-tall: the next block opens the next page).
     let in_flow_frame = flow_frame_of(para).is_some();
     let mut moved = false;
+    let room_under = |state: &LayoutState, gap: f32| {
+        state.pb.slot_top
+            - gap
+            - text_drop
+            - bdr_top_pad
+            - split_bottom_reserve
+            - state.effective_margin_bottom
+    };
     while !in_flow_frame
         && (!at_page_top || lines.len() > 1)
         && (moved
@@ -2167,12 +2175,7 @@ pub(super) fn render_paragraph_block(
             lines_h += gaps - planned_gaps;
             planned_gaps = gaps;
         }
-        let available = state.pb.slot_top
-            - inter_gap
-            - text_drop
-            - bdr_top_pad
-            - split_bottom_reserve
-            - state.effective_margin_bottom;
+        let available = room_under(state, inter_gap);
         let mut lines_that_fit = fit_in(
             &lines,
             &line_fn_extra,
@@ -2379,6 +2382,7 @@ pub(super) fn render_paragraph_block(
             // The column ends below the lines that stay (its separator reaches them).
             state.pb.slot_top -=
                 bdr_top_pad + text_drop + lines_height(first_part, line_h, para_metrics);
+            state.pb.count_lines(first_part.len());
             bookmarks::mark(
                 &mut state.pb.links,
                 &para.bookmarks,
@@ -2765,6 +2769,7 @@ pub(super) fn render_paragraph_block(
                 state.pb.end_tag();
 
                 state.pb.slot_top -= lines_height(chunk, line_h, para_metrics) + extra_drop;
+                state.pb.count_lines(chunk.len());
                 start += chunk.len();
                 let last_chunk = start >= lines.len();
                 let mut ids = line_footnote_ids(chunk);
@@ -2817,10 +2822,20 @@ pub(super) fn render_paragraph_block(
         // examples: a 100pt box and its anchor's text start 280pt right in the
         // second of two 200pt columns, at its top after a 24pt space after; a
         // paragraph beside an earlier box moved on by widow control takes the
-        // next column's or page's full measure).
+        // next column's or page's full measure). So does one the new column
+        // cannot hold either: it splits there or goes on to the next page
+        // (Word probes: a balanced region grows until its six kept lines fit
+        // column 2).
         let new_page = state.pb.page_count() != page;
         let earlier_floats = poly_line_geom.is_some() && !own_zone_set;
-        if (own_zone_set || earlier_floats)
+        let too_tall = !new_page
+            && fit_in(
+                &lines,
+                &line_fn_extra,
+                room_under(state, 0.0),
+                state.pb.col_fn_reserved > 0.0,
+            ) < lines.len();
+        if (own_zone_set || earlier_floats || too_tall)
             && ((col_geometry[state.current_col].0 - col_x).abs() > 0.01
                 || (new_page && earlier_floats))
             && !para.page_break_before
@@ -3606,6 +3621,7 @@ pub(super) fn render_paragraph_block(
     }
 
     state.pb.slot_top -= content_h + bdr_top_pad + bdr_bottom_extent;
+    state.pb.count_lines(lines.len().max(1));
     if let Some(floor) = frame_floor {
         state.pb.slot_top = state.pb.slot_top.min(floor);
     }

@@ -1945,12 +1945,18 @@ fn render_pass(
             let total = trial.pb.col_heights + trial.pb.column_top_y
                 - (trial.pb.slot_top - trial.prev_space_after)
                 + trial.pb.top_suppressed;
-            (trial.pb.page_count() - base, total, trial.frame_overflow)
+            let part = trial.pb.region_parts.get(flushes).copied();
+            (
+                trial.pb.page_count() - base,
+                total,
+                trial.frame_overflow,
+                part.unwrap_or_else(|| trial.pb.region_part()),
+            )
         };
         let natural = balance.then(|| trial_at(&state, 0, state.effective_margin_bottom));
         // ponytail: every trial lays the whole region out again, so a long
         // region costs a few full layouts; start trials at its last page if slow.
-        let balanced_h = if let Some((flushes, total, _)) = natural {
+        let balanced_h = if let Some((flushes, total, ..)) = natural {
             let (floor_page, page_bottom, top) = if flushes == 0 {
                 (0, state.effective_margin_bottom, state.pb.column_top_y)
             } else {
@@ -1983,11 +1989,20 @@ fn render_pass(
             let step = step.max(1.0);
             let mut h = total / col_count as f32;
             while h < top - page_bottom {
-                let (pages, _, overflow) = trial_at(&state, flushes, top - h + lead + 0.01);
+                let (pages, _, overflow, (laid, lines)) = trial_at(&state, flushes, top - h + lead + 0.01);
                 if pages == flushes && !overflow {
                     break;
                 }
-                h += step;
+                // Before Word 2013 it adds the mean height, spacing included,
+                // of the lines the failed trial laid out (87 regions in compat
+                // 12: 3pt before and after the only line laid add 17.5pt, a
+                // 23pt and an 11.5pt line 17.25pt). In mode 15 the first
+                // line's height alone fits.
+                h += if ctx.compat_mode < 15 && lines > 0 {
+                    (laid / lines as f32).max(1.0)
+                } else {
+                    step
+                };
             }
             let lo = if h < top - page_bottom {
                 top - h + lead + 0.01
@@ -2104,17 +2119,20 @@ fn render_pass(
         if col_count > 1 {
             // What follows a column region starts below its deepest column,
             // the last one's final space after included; in a balanced region
-            // that space reaches no lower than the balancing height (Word
-            // probes: one paragraph over three columns ends 3pt above its
-            // space after; a lone two-line tail keeps all of it).
+            // before Word 2013 that space reaches no lower than the balancing
+            // height (Word probes: one paragraph over three columns ends 3pt
+            // above its space after; a lone two-line tail keeps all of it; in
+            // mode 15 40pt after count in full).
             let mut last = state.pb.slot_top - state.prev_space_after;
-            if let Some(h) = balanced_h {
-                last = last.max(state.pb.column_top_y - h).min(state.pb.slot_top);
+            if let Some(h) = balanced_h.filter(|_| ctx.compat_mode < 15) {
+                last = last.max((state.pb.column_top_y - h).min(state.pb.last_line_bottom));
             }
             let bottom = state.pb.col_bottom.min(last);
             state.pb.push_col_seps(bottom);
-            state.pb.slot_top = bottom;
-            state.prev_space_after = 0.0;
+            // The section break's own space after still absorbs the next space
+            // before (Word probes, compat 12 and 15: 6pt after and 12pt before
+            // leave 6pt, 12pt after and 6pt before none).
+            state.pb.slot_top = bottom + state.prev_space_after;
         }
         state.pb.region_sep_xs.clear();
     }
@@ -2689,6 +2707,80 @@ mod tests {
         );
         let pages = page_count(&xml);
         assert_eq!(pages, 2);
+    }
+
+    #[test]
+    fn a_balanced_region_ends_where_word_ends_it() {
+        // One-paragraph lines of 11.5pt over two columns, from the online
+        // probes in compat 12 and 15; a block is six lines kept together with
+        // 40pt after.
+        let para = |lines: usize, before: u32, after: u32, extra: &str| {
+            let text = vec!["<w:t>x</w:t>"; lines].join("<w:br/>");
+            format!(
+                r#"<w:p><w:pPr><w:keepLines/><w:widowControl w:val="0"/><w:spacing w:before="{before}" w:after="{after}" w:line="230" w:lineRule="exact"/>{extra}</w:pPr><w:r>{text}</w:r></w:p>"#
+            )
+        };
+        let sect = |cols: u32| {
+            format!(
+                r#"<w:sectPr><w:type w:val="continuous"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/><w:cols w:num="{cols}" w:space="360"/></w:sectPr>"#
+            )
+        };
+        let mark = |p: String, id: u32, name: &str| {
+            p.replace(
+                "</w:pPr>",
+                &format!(
+                    r#"</w:pPr><w:bookmarkStart w:id="{id}" w:name="{name}"/><w:bookmarkEnd w:id="{id}"/>"#
+                ),
+            )
+        };
+        // How far below the region's top the next section's text starts.
+        let end = |compat: u32, region: &str, break_after: u32, next_before: u32| {
+            let xml = format!(
+                r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{}{region}{}{}<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>PAGEREF next</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>0</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>{}</w:body></w:document>"#,
+                mark(para(1, 0, 0, &sect(1)), 1, "label"),
+                para(0, 0, break_after, &sect(2)).replace("<w:r></w:r>", ""),
+                mark(para(1, next_before, 0, ""), 2, "next"),
+                sect(1),
+            );
+            let mut doc = crate::docx::parse_document_xml(&xml);
+            doc.compat_mode = compat;
+            // Nothing planned: the reference differs, so the pass returns the
+            // positions it measured.
+            let planned = BookmarkPages::default();
+            let positions = render_pass(
+                &mut doc,
+                None,
+                &[],
+                Some(&planned),
+                &ConvertOptions::default(),
+                None,
+            )
+            .unwrap()
+            .3
+            .unwrap()
+            .0;
+            positions["label"].1 - 11.5 - positions["next"].1
+        };
+        let block = para(6, 0, 800, "");
+        let singles = para(1, 0, 0, "").repeat(9);
+        for (compat, region, break_after, next_before, want) in [
+            // The step: the mean height of the lines that did fit.
+            (12, para(1, 0, 0, "") + &block, 0, 0, 71.75),
+            (12, para(1, 60, 0, "") + &block, 0, 0, 76.25),
+            (12, para(1, 0, 120, "") + &block, 0, 0, 80.75),
+            (15, para(1, 0, 120, "") + &block, 0, 0, 109.0),
+            // The gap: the break's space after absorbs the next space before.
+            (12, singles.clone(), 0, 120, 63.5),
+            (12, singles.clone(), 120, 240, 63.5),
+            (12, singles.clone(), 240, 120, 57.5),
+            (15, singles, 240, 120, 57.5),
+        ] {
+            let got = end(compat, &region, break_after, next_before);
+            assert!(
+                (got - want).abs() < 0.05,
+                "compat {compat}, break after {break_after}, next before {next_before}: {got}, not {want}"
+            );
+        }
     }
 
     #[test]

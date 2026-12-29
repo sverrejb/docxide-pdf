@@ -2750,6 +2750,8 @@ pub(super) fn render_table(
             );
         }
 
+        pb.count_lines(1);
+
         // Register footnotes from this row and reserve space for them. Notes
         // the row leaves no room for go to the next page (Word examples: a
         // page-top row with an 800pt minimum fills the 648pt body and its note
