@@ -101,6 +101,7 @@ pub(super) fn build_paragraph<R: std::io::Read + std::io::Seek>(
         .and_then(|ppr| wml_bool(ppr, "wordWrap"))
         .or_else(|| para_style.and_then(|s| s.word_wrap))
         == Some(false);
+    let latin_marks_hang = latin_marks_hang(ppr, para_style, &ctx.styles.defaults);
 
     let snap_to_grid = snap_to_grid(ppr, para_style);
 
@@ -304,6 +305,7 @@ pub(super) fn build_paragraph<R: std::io::Read + std::io::Seek>(
         keep_lines,
         suppress_line_numbers,
         break_words,
+        latin_marks_hang,
         widow_control,
         line_spacing,
         image: para_image,
@@ -509,6 +511,7 @@ fn continuation(para: &mut Paragraph, runs: Vec<Run>) -> Paragraph {
         keep_lines: para.keep_lines,
         suppress_line_numbers: para.suppress_line_numbers,
         break_words: para.break_words,
+        latin_marks_hang: para.latin_marks_hang,
         widow_control: para.widow_control,
         line_spacing: para.line_spacing,
         borders: para.borders.clone(),
@@ -626,6 +629,25 @@ pub(super) fn keep_lines(
     ppr.and_then(|ppr| wml_bool(ppr, "keepLines"))
         .or_else(|| para_style.and_then(|s| s.keep_lines))
         .unwrap_or(false)
+}
+
+/// `w:overflowPunct`, on unless the paragraph or its style turns it off, lets a
+/// Latin mark hang only in a document without docDefaults (Word online probe
+/// 2026-12-29 on polish_building_procurement_spec, no compatibility mode). The
+/// same paragraphs under docDefaults wrap in modes none, 14 and 15, and so does
+/// 246c7fcf50, a LibreOffice file like it but for its docDefaults.
+// ponytail: 70fb9becf9 (mode 14, SimSun and zh-CN docDefaults) hangs a comma and
+// 0796a8a2d6 (mode 14, MS Mincho and ja-JP) wraps a colon; probe before widening.
+pub(super) fn latin_marks_hang(
+    ppr: Option<roxmltree::Node>,
+    para_style: Option<&ParagraphStyle>,
+    defaults: &StyleDefaults,
+) -> bool {
+    defaults.latin_marks_hang
+        && ppr
+            .and_then(|ppr| wml_bool(ppr, "overflowPunct"))
+            .or_else(|| para_style.and_then(|s| s.overflow_punct))
+            .unwrap_or(true)
 }
 
 /// `w:autoSpaceDE` and `w:autoSpaceDN`, on unless the paragraph or its style

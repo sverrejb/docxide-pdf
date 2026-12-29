@@ -949,6 +949,11 @@ pub(in crate::docx) fn parse_table_node<R: Read + Seek>(
                         // does (chinese_costume's "5-10 分钟").
                         auto_space_de,
                         auto_space_dn,
+                        latin_marks_hang: super::paragraph::latin_marks_hang(
+                            ppr,
+                            para_style,
+                            &ctx.styles.defaults,
+                        ),
                         floating_images: parsed.floating_images,
                         textboxes: parsed.textboxes,
                         connectors: parsed.connectors,

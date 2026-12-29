@@ -855,6 +855,9 @@ pub struct Paragraph {
     pub suppress_line_numbers: bool,
     /// `w:wordWrap w:val="0"`: a word breaks wherever the line ends.
     pub break_words: bool,
+    /// Its Chinese or Japanese text may end a line in a hanging Latin mark
+    /// (`docx::paragraph::latin_marks_hang`).
+    pub latin_marks_hang: bool,
     pub widow_control: bool,
     pub line_spacing: Option<LineSpacing>,
     pub image: Option<EmbeddedImage>,

@@ -58,6 +58,9 @@ pub(super) struct StyleDefaults {
     /// Before compatibilityMode 15 an anchor aligned left or right on the
     /// page goes beside the text (`HRelativeFrom::LegacyPage`).
     pub(super) legacy_page_align: bool,
+    /// No docDefaults in a document from before Word 2010 layout: its lines may
+    /// end in a hanging Latin mark (`paragraph::latin_marks_hang`).
+    pub(super) latin_marks_hang: bool,
     /// The characters of a run Word writes as one text matrix
     /// (`runs::break_into_writer_pieces`).
     pub(super) writer_piece: usize,
@@ -140,6 +143,7 @@ pub(super) struct ParagraphStyle {
     pub(super) keep_lines: Option<bool>,
     /// `w:wordWrap`; false breaks words at the line end.
     pub(super) word_wrap: Option<bool>,
+    pub(super) overflow_punct: Option<bool>,
     pub(super) widow_control: Option<bool>,
     pub(super) text_alignment: Option<crate::model::TextAlignment>,
     pub(super) page_break_before: Option<bool>,
@@ -796,6 +800,8 @@ pub(super) fn parse_styles<R: Read + Seek>(
             xml
         }
     });
+    defaults.latin_marks_hang =
+        !(xml_content.as_deref()).is_some_and(|xml| xml.contains("docDefaults"));
     let xml_content = with_template_doc_defaults(xml_content);
     let Some(xml) = roxmltree::Document::parse(&xml_content).ok() else {
         return StylesInfo {
@@ -957,6 +963,7 @@ pub(super) fn parse_styles<R: Read + Seek>(
                 let keep_next = ppr.and_then(|ppr| wml_bool(ppr, "keepNext"));
                 let keep_lines = ppr.and_then(|ppr| wml_bool(ppr, "keepLines"));
                 let word_wrap = ppr.and_then(|ppr| wml_bool(ppr, "wordWrap"));
+                let overflow_punct = ppr.and_then(|ppr| wml_bool(ppr, "overflowPunct"));
                 let widow_control = ppr.and_then(|ppr| wml_bool(ppr, "widowControl"));
                 let text_alignment = ppr
                     .and_then(|ppr| wml_attr(ppr, "textAlignment"))
@@ -1016,6 +1023,7 @@ pub(super) fn parse_styles<R: Read + Seek>(
                         keep_next,
                         keep_lines,
                         word_wrap,
+                        overflow_punct,
                         widow_control,
                         text_alignment,
                         page_break_before,
@@ -1276,6 +1284,7 @@ fn resolve_based_on(styles: &mut HashMap<String, ParagraphStyle>) {
                     keep_next,
                     keep_lines,
                     word_wrap,
+                    overflow_punct,
                     page_break_before,
                     num_id,
                     num_ilvl,
@@ -1398,6 +1407,42 @@ mod tests {
             assert!(p.runs[0].kerns_at(p.runs[0].font_size), "{styles}");
             assert_eq!((p.runs[0].font_size, p.space_after), (12.0, 8.0));
         }
+    }
+
+    #[test]
+    fn latin_marks_hang_only_without_doc_defaults_or_a_mode() {
+        let hangs = |defaults: &str, settings: &str, style: &str, direct: &str| {
+            let parsed = crate::docx::parse_parts(&[
+                (
+                    "word/document.xml",
+                    format!(
+                        r#"<w:document xmlns:w="{WML_NS}"><w:body><w:p><w:pPr><w:pStyle w:val="b"/>{direct}</w:pPr><w:r><w:t>a</w:t></w:r></w:p><w:sectPr/></w:body></w:document>"#
+                    ),
+                ),
+                (
+                    "word/styles.xml",
+                    format!(
+                        r#"<w:styles xmlns:w="{WML_NS}">{defaults}<w:style w:type="paragraph" w:styleId="a"><w:pPr>{style}</w:pPr></w:style><w:style w:type="paragraph" w:styleId="b"><w:basedOn w:val="a"/></w:style></w:styles>"#
+                    ),
+                ),
+                (
+                    "word/settings.xml",
+                    format!(r#"<w:settings xmlns:w="{WML_NS}">{settings}</w:settings>"#),
+                ),
+            ]);
+            let crate::model::Block::Paragraph(p) = &parsed.sections[0].blocks[0] else {
+                panic!("expected a paragraph");
+            };
+            p.latin_marks_hang
+        };
+        let off = r#"<w:overflowPunct w:val="0"/>"#;
+        let mode = r#"<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>"#;
+        assert!(hangs("", "", "", ""));
+        assert!(hangs("", "", off, "<w:overflowPunct/>"));
+        assert!(!hangs("", "", off, ""));
+        assert!(!hangs("", "", "", off));
+        assert!(!hangs("<w:docDefaults/>", "", "", ""));
+        assert!(!hangs("", mode, "", ""));
     }
 
     #[test]

@@ -1554,7 +1554,7 @@ pub(super) fn render_paragraph_lines(
                     && !line.natural_width
             }
             Alignment::Distribute => true,
-            _ => squeezed && !line.natural_width,
+            _ => (squeezed || line.hangs_mark) && !line.natural_width,
         };
 
         let mixed = (can_justify

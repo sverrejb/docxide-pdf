@@ -2032,6 +2032,8 @@ pub(super) struct CjkLayout {
     /// Justified paragraph under the 2013+ layout in an East Asian document:
     /// a line-final closing mark may hang past the margin (`hangs_past_margin`).
     pub(super) hang_punct: bool,
+    /// `Paragraph::latin_marks_hang` at a probed alignment (left, justified).
+    pub(super) hang_latin: bool,
     /// Whether a line may end after a hyphen. The 2010 layout with
     /// `compressPunctuation` breaks Latin and Cyrillic text at spaces only.
     pub(super) hyphen_breaks: bool,
@@ -2245,6 +2247,18 @@ fn hanging_mark_cut(over: f32, mark_w: f32) -> Option<f32> {
 fn latin_stop_hangs(word: &str, before: Option<char>) -> bool {
     word.strip_suffix('.')
         .is_some_and(|rest| rest.chars().last().or(before).is_some_and(is_ideograph))
+}
+
+/// Whether `word` ends in a Latin mark that `CjkLayout::hang_latin` puts past the
+/// margin: whole as soon as it does not fit, with the rest of the line spread to
+/// the margin, left-aligned and last lines too. Word online probe 2026-12-29,
+/// 12pt Times New Roman, the measure stepped: a 3.0pt comma hangs at 0.3 to
+/// 2.8pt over and wraps at 3.4; these marks hang under eastAsia zh-CN, a comma
+/// under ja-JP too; "»" and "-" wrap, and so does any mark under en-US or
+/// without an East Asian language.
+fn latin_mark_hangs(word: &str, run: &Run) -> bool {
+    word.ends_with([',', '.', ';', ':', '!', '?', ')', '”', '%'])
+        && east_asian_text_lang(run).is_some_and(|l| l.starts_with("zh") || l.starts_with("ja"))
 }
 
 fn is_ideograph(c: char) -> bool {
@@ -3463,6 +3477,21 @@ pub(super) fn build_paragraph_lines(
                 }
             }
 
+            let mut latin_hang = 0.0;
+            if overflows
+                && cjk.hang_latin
+                && !in_right_region
+                && latin_mark_hangs(word, run)
+                && let Some(mark) = word.chars().last()
+            {
+                let mark_w = entry.char_width_1000(mark) * eff_fs / 1000.0;
+                if proposed_x + ww + word_closing_pad - cur_max <= mark_w + 0.001 {
+                    overflows = false;
+                    latin_hang = mark_w;
+                    hung_lines.push(lines.len());
+                }
+            }
+
             // When leading spaces push the first word past the line width,
             // emit a blank line for the spaces and start the word at x=0.
             // Word absorbs the spaces onto the current line and wraps the
@@ -3509,6 +3538,14 @@ pub(super) fn build_paragraph_lines(
                 && !in_right_region
                 && right_region_for(lines.len()).is_none()
             {
+                // The word goes on past the mark it was thought to end in.
+                if cjk.hang_latin
+                    && hung_lines.last() == Some(&lines.len())
+                    && let Some(last) = current_chunks.last_mut()
+                {
+                    last.squeeze_mark(-last.punct_compressed);
+                    hung_lines.pop();
+                }
                 let dx = current_chunks[word_start].x_offset;
                 // Under wordWrap=0 the part already placed stays, and the rest
                 // breaks at the line end like a single-run word.
@@ -3787,6 +3824,12 @@ pub(super) fn build_paragraph_lines(
                     last.x_offset -= dot_lead;
                     last.width += dot_lead;
                 }
+            }
+            // The pen stays past the margin, so nothing follows on this line.
+            if latin_hang > 0.0
+                && let Some(last) = current_chunks.last_mut()
+            {
+                last.squeeze_mark(latin_hang);
             }
             current_x += ww - own_mark_cut;
         }
@@ -5142,6 +5185,7 @@ mod tests {
             dash_nbsp_breaks: true,
             squeeze_auto_gaps: false,
             hang_punct: false,
+            hang_latin: false,
             squeeze_line: false,
             line_reserve: 0.0,
             expand_shift_return: true,
@@ -5267,6 +5311,7 @@ mod tests {
                     dash_nbsp_breaks: true,
                     squeeze_auto_gaps: false,
                     hang_punct: false,
+                    hang_latin: false,
                     punct_half_out: false,
                     expand_shift_return: true,
                     ul_trail_space: false,
@@ -7196,6 +7241,54 @@ mod tests {
         let lines = build(end - 0.2 * em, false);
         let comma = lines[0].chunks.iter().find(|c| c.text.ends_with('、'));
         assert!(near(comma.unwrap().punct_compressed, 0.2 * em));
+    }
+
+    #[test]
+    fn a_latin_mark_hangs_whole_under_an_east_asian_language() {
+        let fonts = HashMap::from([("Arial".to_string(), FontEntry::stub())]);
+        let build = |texts: &[&str], width: f32, lang: Option<&str>, hang_latin: bool| {
+            let runs: Vec<Run> = (texts.iter())
+                .map(|t| Run {
+                    text: t.to_string(),
+                    text_lang_east_asia: lang.map(Into::into),
+                    ..make_run(10.0, VertAlign::Baseline, false)
+                })
+                .collect();
+            let layout = CjkLayout {
+                hang_latin,
+                ..plain_layout(false)
+            };
+            build_paragraph_lines(
+                &runs,
+                &fonts,
+                width,
+                0.0,
+                &HashMap::new(),
+                &HashMap::new(),
+                None,
+                None,
+                None,
+                layout,
+            )
+        };
+        let mark = FontEntry::stub().char_width_1000(',') / 100.0;
+        let zh = Some("zh-CN");
+        let end = build(&["aa bbb,"], 1000.0, zh, true)[0].total_width;
+        for over in [0.1, 0.5, 0.9] {
+            let width = end - over * mark;
+            let lines = build(&["aa bbb,"], width, zh, true);
+            assert_eq!(lines.len(), 1, "{over}");
+            assert!(lines[0].hangs_mark && (lines[0].total_width - (end - mark)).abs() < 1e-3);
+            assert_eq!(build(&["aa bbb»"], width, zh, true).len(), 2);
+            assert_eq!(build(&["aa bbb,"], width, Some("en-US"), true).len(), 2);
+            assert_eq!(build(&["aa bbb,"], width, None, true).len(), 2);
+            assert_eq!(build(&["aa bbb,"], width, zh, false).len(), 2);
+        }
+        assert_eq!(build(&["aa bbb,"], end - 1.2 * mark, zh, true).len(), 2);
+        // The next run carries the word on: it wraps whole, its comma undone.
+        let lines = build(&["aa bbb,", "c"], end - 0.5 * mark, zh, true);
+        assert!(lines.len() == 2 && !lines[0].hangs_mark);
+        assert!(lines[1].chunks.iter().all(|c| c.punct_compressed == 0.0));
     }
 
     #[test]

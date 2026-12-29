@@ -338,6 +338,11 @@ impl RenderContext<'_> {
             hang_punct: self.east_asian_lang
                 && self.compat_mode >= 15
                 && matches!(para.alignment, crate::model::Alignment::Justify),
+            hang_latin: para.latin_marks_hang
+                && matches!(
+                    para.alignment,
+                    crate::model::Alignment::Left | crate::model::Alignment::Justify
+                ),
             squeeze_auto_gaps: auto_space
                 && self.compat_mode >= 15
                 && matches!(para.alignment, crate::model::Alignment::Justify),
