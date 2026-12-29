@@ -2713,6 +2713,33 @@ mod tests {
     }
 
     #[test]
+    fn a_kept_paragraph_needs_only_its_successors_shrunk_line() {
+        let pages = |kept_line: u32| {
+            let para = |spacing: &str, keep: &str, text: &str| {
+                format!(
+                    r#"<w:p><w:pPr>{keep}<w:widowControl w:val="0"/><w:spacing w:before="0" w:after="0" {spacing}/></w:pPr><w:r><w:rPr><w:sz w:val="28"/></w:rPr><w:t>{text}</w:t></w:r></w:p>"#
+                )
+            };
+            // An 80pt filler leaves 20pt of a 100pt body: two 14pt lines
+            // halved fit, one halved and one single do not.
+            let filler = para(r#"w:line="1600" w:lineRule="exact""#, "", "Filler");
+            let auto = format!(r#"w:line="{kept_line}" w:lineRule="auto""#);
+            let kept = para(&auto, "<w:keepNext/>", "Kept");
+            let next = para(&auto, "", "Next");
+            let xml = format!(
+                r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{filler}{kept}{next}<w:sectPr><w:pgSz w:w="7200" w:h="4000"/><w:pgMar w:top="1000" w:right="720" w:bottom="1000" w:left="720"/></w:sectPr></w:body></w:document>"#
+            );
+            let mut doc = crate::docx::parse_document_xml(&xml);
+            render_pass(&mut doc, None, &[], None, &ConvertOptions::default(), None)
+                .unwrap()
+                .1
+                .total
+        };
+        assert_eq!(pages(120), 1);
+        assert_eq!(pages(240), 2);
+    }
+
+    #[test]
     fn whole_line_fit_ignores_the_float_gap_below_it() {
         let line = TextLine {
             pitch: Some(25.0),

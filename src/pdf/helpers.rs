@@ -90,6 +90,17 @@ pub(crate) fn resolve_line_h(ls: LineSpacing, font_size: f32, tallest_lhr: Optio
     }
 }
 
+/// The spacing whose line box must fit above a margin or float: a multiple's
+/// extra leading may hang past it, a multiple below single shrinks the box
+/// itself (Word probes: 10 and 20pt Times New Roman at 0.7, 0.95, 1 and 1.08
+/// lines, page heights in twip steps).
+pub(super) fn fit_spacing(ls: LineSpacing) -> LineSpacing {
+    match ls {
+        LineSpacing::Auto(m) => LineSpacing::Auto(m.min(1.0)),
+        boxed => boxed,
+    }
+}
+
 /// What line spacing adds to a font's natural line (`line_h` from
 /// `resolve_line_h`), never negative.
 pub(crate) fn spacing_leading(line_h: f32, font_size: f32, tallest_lhr: Option<f32>) -> f32 {

@@ -1901,10 +1901,7 @@ pub(super) fn render_paragraph_block(
             // An exact or at-least box is the whole first line (issue #145's
             // heading moves with its 40pt-exact successor); an auto multiple's
             // extra leading may hang past the margin like `last_line_lead`.
-            let first_ls = match next_ls {
-                LineSpacing::Auto(_) => LineSpacing::Auto(1.0),
-                boxed => boxed,
-            };
+            let first_ls = helpers::fit_spacing(next_ls);
             // A picture makes its line as tall as itself (issue #146: a
             // heading kept with an 80pt picture under a 14pt line moves with
             // it); a paragraph of one picture holds it in `image`, not a run.
