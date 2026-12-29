@@ -764,6 +764,12 @@ fn with_template_doc_defaults(xml: Option<String>) -> String {
     out
 }
 
+/// A bare `<w:styles/>` says no more than a missing part, and has no inside
+/// to insert the template's docDefaults into.
+fn is_empty_part(xml: &str) -> bool {
+    roxmltree::Document::parse(xml).is_ok_and(|doc| !doc.root_element().has_children())
+}
+
 pub(super) fn parse_styles<R: Read + Seek>(
     zip: &mut zip::ZipArchive<R>,
     theme: &ThemeFonts,
@@ -782,7 +788,8 @@ pub(super) fn parse_styles<R: Read + Seek>(
     let mut style_id_to_name = HashMap::new();
     let mut default_paragraph_style_id = String::from("Normal");
 
-    let xml_content = read_zip_text(zip, "word/styles.xml").map(|xml| {
+    let styles_part = read_zip_text(zip, "word/styles.xml").filter(|xml| !is_empty_part(xml));
+    let xml_content = styles_part.map(|xml| {
         if from_normal_template {
             with_normal_template(&xml)
         } else {
@@ -1368,6 +1375,29 @@ mod tests {
         ))));
         let own = format!(r#"<w:styles xmlns:w="{WML_NS}"><w:docDefaults/></w:styles>"#);
         assert_eq!(with_template_doc_defaults(Some(own.clone())), own);
+    }
+
+    /// alfies_arc_adult_safeguarding_policy: Word kerns its Arial, so "policy
+    /// and related procedures" fits its line.
+    #[test]
+    fn an_empty_styles_part_takes_the_template_defaults() {
+        let document = format!(
+            r#"<w:document xmlns:w="{WML_NS}"><w:body><w:p><w:r><w:t>a</w:t></w:r></w:p><w:sectPr/></w:body></w:document>"#
+        );
+        for styles in [
+            format!(r#"<w:styles xmlns:w="{WML_NS}"/>"#),
+            format!(r#"<w:styles xmlns:w="{WML_NS}"></w:styles>"#),
+        ] {
+            let parsed = crate::docx::parse_parts(&[
+                ("word/document.xml", &document),
+                ("word/styles.xml", &styles),
+            ]);
+            let crate::model::Block::Paragraph(p) = &parsed.sections[0].blocks[0] else {
+                panic!("expected a paragraph");
+            };
+            assert!(p.runs[0].kerns_at(p.runs[0].font_size), "{styles}");
+            assert_eq!((p.runs[0].font_size, p.space_after), (12.0, 8.0));
+        }
     }
 
     #[test]
