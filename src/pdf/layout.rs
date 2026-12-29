@@ -259,17 +259,22 @@ fn word_pair_rule(a: char, b: char) -> Option<bool> {
             return Some(true);
         }
     }
-    // An opening bracket stays on a period or closing bracket before it, where
-    // UAX #14 breaks: wa_local_government keeps "5.62(1)(d)(ii)(I)" whole,
-    // uk_commercial_lease "[approves][specifies" and "ends[.][; and]", and
-    // environmental_law_clinic "China….[Moreover]".
-    if matches!(a, '.' | ')' | ']' | '}') && matches!(b, '(' | '[' | '{') {
+    // An opening bracket stays on the punctuation or closing bracket before it,
+    // where UAX #14 breaks: wa_local_government keeps "5.62(1)(d)(ii)(I)"
+    // whole, uk_commercial_lease "[approves][specifies" and "ends[.][; and]"
+    // (the other marks: Word probe 2026-12-29).
+    if matches!(
+        a,
+        '.' | ',' | ';' | ':' | '!' | '?' | '/' | ')' | ']' | '}'
+    ) && matches!(b, '(' | '[' | '{')
+    {
         return Some(false);
     }
     // Word breaks after an em dash, never before it as UAX #14 (class B2)
     // allows: carbon_farming wraps "(2B)—90" and "number—savanna" whole with
-    // room for the part before the dash. After East Asian text no reference
-    // shows a break either way, so UAX #14 stands there.
+    // room for the part before the dash, and "AI——" and "2018——" in Chinese
+    // text too. An ideograph or a full-width bracket does end a line before
+    // "——" (Word probe 2026-12-29).
     if b == '\u{2014}'
         && (a.is_alphanumeric() && !crate::docx::is_east_asian_char(a)
             || matches!(a, ')' | ']' | '}'))
@@ -333,8 +338,9 @@ fn word_pair_rule(a: char, b: char) -> Option<bool> {
         return Some(true);
     }
     // UAX #14 breaks after a solidus, Word doesn't: croatian_grant keeps
-    // "troškova/izdataka" whole and wraps before it.
-    if a == '/' && b.is_alphanumeric() {
+    // "troškova/izdataka" whole and wraps before it, wa_child_services
+    // "say/*affirm".
+    if a == '/' && (b.is_alphanumeric() || b == '*') {
         return Some(false);
     }
     // Class IN allows a break after an ellipsis before digits, but Word keeps
@@ -5545,6 +5551,12 @@ mod tests {
         for text in ["[approves][specifies", "ends[.][;", "China….[Moreover]"] {
             assert_eq!(split_preserving_spaces(text), vec![(0, text)]);
         }
+        for mark in ",;:!?%/*&”’»".chars() {
+            assert!(!breaks_between(mark, '('), "{mark}(");
+            assert!(!breaks_between(mark, '['), "{mark}[");
+        }
+        assert!(breaks_between('-', '('));
+        assert!(!breaks_between('/', '*'));
     }
 
     #[test]
@@ -5560,6 +5572,7 @@ mod tests {
         assert!(!breaks_between('r', '—'));
         assert!(!breaks_between('4', '—'));
         assert!(breaks_between('中', '—'));
+        assert!(breaks_between('）', '—'));
         assert!(!breaks_between('—', '—'));
     }
 
