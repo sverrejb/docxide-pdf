@@ -209,8 +209,10 @@ fn resolve_tab_aligned_start(
 }
 
 /// U+00A0 (non-breaking space) renders as a space but must not allow line breaks.
+/// Nor does a thin space, drawn at its own width: Word wraps "University" +
+/// U+2009 + "ProQuest" whole with room for "University" (run-borders p4).
 pub(super) fn is_break_space(c: char) -> bool {
-    c.is_whitespace() && c != '\u{00a0}' && c != '\u{3000}'
+    c.is_whitespace() && !matches!(c, '\u{00a0}' | '\u{2009}' | '\u{3000}')
 }
 
 /// Word wraps a URL only after a hyphen, or at the margin once it is wider
@@ -316,6 +318,11 @@ fn word_pair_rule(a: char, b: char) -> Option<bool> {
     // probe sweeping the right indent, 2026-12-10).
     if a == '\u{2014}' && b == '\u{a0}' {
         return Some(true);
+    }
+    // Class BA allows a break after a thin space, Word doesn't (see
+    // `is_break_space`).
+    if a == '\u{2009}' {
+        return Some(false);
     }
     // Word breaks after any breaking space, also before what LB13 glues to it
     // (`.`, `,`, `/`, `)`, `!`): czech_wastewater_discharge_permit wraps
@@ -5449,6 +5456,19 @@ mod tests {
         // Regular chars
         assert!(!is_break_space('a'));
         assert!(!is_break_space('1'));
+    }
+
+    #[test]
+    fn a_thin_space_stays_inside_its_word() {
+        assert_eq!(
+            split_preserving_spaces("York University\u{2009}ProQuest Publishing"),
+            vec![
+                (0, "York"),
+                (1, "University\u{2009}ProQuest"),
+                (1, "Publishing")
+            ]
+        );
+        assert!(!breaks_between('\u{2009}', 'P'));
     }
 
     #[test]
