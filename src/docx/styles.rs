@@ -702,6 +702,10 @@ fn with_normal_template(xml: &str) -> String {
         return xml.to_string();
     };
     let root = doc.root_element();
+    if !root.has_children() {
+        // `with_template_doc_defaults` replaces it whole.
+        return xml.to_string();
+    }
     let defaults = template_defaults_for(root);
     let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
     match wml(root, "docDefaults") {
@@ -750,13 +754,20 @@ fn doc_defaults_insertion_point(root: roxmltree::Node) -> std::ops::Range<usize>
 /// auto lines (a bare 16pt Calibri Light paragraph steps 30.48 = 19.5 ×
 /// 1.158 + 8, not 19.5).
 fn with_template_doc_defaults(xml: Option<String>) -> String {
+    let template_only =
+        || format!(r#"<w:styles xmlns:w="{WML_NS}">{NORMAL_TEMPLATE_DEFAULTS}</w:styles>"#);
     let Some(xml) = xml else {
-        return format!(r#"<w:styles xmlns:w="{WML_NS}">{NORMAL_TEMPLATE_DEFAULTS}</w:styles>"#);
+        return template_only();
     };
     let Ok(doc) = roxmltree::Document::parse(&xml) else {
         return xml;
     };
     let root = doc.root_element();
+    // A bare `<w:styles/>` says no more than a missing part, and has no inside
+    // to insert the template's docDefaults into.
+    if !root.has_children() {
+        return template_only();
+    }
     if wml(root, "docDefaults").is_some() {
         return xml;
     }
@@ -766,12 +777,6 @@ fn with_template_doc_defaults(xml: Option<String>) -> String {
         &template_defaults_for(root),
     );
     out
-}
-
-/// A bare `<w:styles/>` says no more than a missing part, and has no inside
-/// to insert the template's docDefaults into.
-fn is_empty_part(xml: &str) -> bool {
-    roxmltree::Document::parse(xml).is_ok_and(|doc| !doc.root_element().has_children())
 }
 
 pub(super) fn parse_styles<R: Read + Seek>(
@@ -792,16 +797,16 @@ pub(super) fn parse_styles<R: Read + Seek>(
     let mut style_id_to_name = HashMap::new();
     let mut default_paragraph_style_id = String::from("Normal");
 
-    let styles_part = read_zip_text(zip, "word/styles.xml").filter(|xml| !is_empty_part(xml));
-    let xml_content = styles_part.map(|xml| {
+    let xml_content = read_zip_text(zip, "word/styles.xml").map(|xml| {
         if from_normal_template {
             with_normal_template(&xml)
         } else {
             xml
         }
     });
-    defaults.latin_marks_hang =
-        !(xml_content.as_deref()).is_some_and(|xml| xml.contains("docDefaults"));
+    defaults.latin_marks_hang = xml_content
+        .as_ref()
+        .is_none_or(|xml| !xml.contains("docDefaults"));
     let xml_content = with_template_doc_defaults(xml_content);
     let Some(xml) = roxmltree::Document::parse(&xml_content).ok() else {
         return StylesInfo {

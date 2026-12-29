@@ -1176,7 +1176,8 @@ pub(super) fn compute_row_layouts(
                                             .collect()
                                     },
                                     label_body_key: super::list_label::body_font_key(para),
-                                    label_font_size: para.list_label_font_size.unwrap_or(font_size),
+                                    label_font_size: super::list_label::drawn_label_size(para)
+                                        .unwrap_or(font_size),
                                     label_picture: super::list_label::label_picture(para),
                                     list_item: para.list_item,
                                     label_color: para.list_label_color,

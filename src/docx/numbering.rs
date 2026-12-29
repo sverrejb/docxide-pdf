@@ -61,7 +61,6 @@ pub(super) struct ListLabelInfo {
     pub(super) font: Option<String>,
     pub(super) east_asia_font: Option<String>,
     pub(super) font_size: Option<f32>,
-    pub(super) line_font_size: Option<f32>,
     pub(super) rise: f32,
     pub(super) bold: bool,
     pub(super) italic: bool,
@@ -89,7 +88,6 @@ impl ListLabelInfo {
             list_label_font: self.font,
             list_label_east_asia_font: self.east_asia_font,
             list_label_font_size: self.font_size,
-            list_label_line_font_size: self.line_font_size,
             list_label_rise: self.rise,
             list_label_bold: self.bold,
             list_label_italic: self.italic,
@@ -1017,18 +1015,7 @@ pub(super) fn parse_list_info(
             .clone()
             .or_else(|| mark.map(|m| m.font_name.clone())),
         east_asia_font: mark.and_then(|m| m.east_asia_font_name.clone()),
-        // Sized and raised as a superscript run (swiss_materials' numbers:
-        // 11.5pt level, Word draws 7.5pt, 4pt up).
-        font_size: font_size.map(|s| {
-            if script_rise == 0.0 {
-                s
-            } else {
-                // ponytail: 0.65 is the common OS/2 script size; runs use
-                // the face's own ratio, which needs the font loaded.
-                (s * 0.65 * 2.0).round() / 2.0
-            }
-        }),
-        line_font_size: font_size.filter(|_| script_rise != 0.0),
+        font_size,
         rise: font_size.map_or(0.0, |s| s * script_rise),
         bold: def.label_bold.unwrap_or(mark.is_some_and(|m| m.bold)),
         italic: def.label_italic.unwrap_or(mark.is_some_and(|m| m.italic)),

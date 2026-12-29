@@ -2662,14 +2662,18 @@ mod tests {
                 r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{lines}<w:p>{}<w:r><w:br w:type="page"/></w:r></w:p><w:p><w:r><w:t>After</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>"#,
                 exact(break_twips)
             );
-            let mut doc = crate::docx::parse_document_xml(&xml);
-            render_pass(&mut doc, None, &[], None, &ConvertOptions::default(), None)
-                .unwrap()
-                .1
-                .total
+            page_count(&xml)
         };
         assert_eq!(pages(500), 3); // p29a
         assert_eq!(pages(300), 2); // p29c
+    }
+
+    fn page_count(xml: &str) -> usize {
+        let mut doc = crate::docx::parse_document_xml(xml);
+        render_pass(&mut doc, None, &[], None, &ConvertOptions::default(), None)
+            .unwrap()
+            .1
+            .total
     }
 
     #[test]
@@ -2683,11 +2687,7 @@ mod tests {
         let xml = format!(
             r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{lines}<w:p>{exact}<w:r><w:br w:type="page"/></w:r><w:r><w:t>After</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>"#
         );
-        let mut doc = crate::docx::parse_document_xml(&xml);
-        let pages = render_pass(&mut doc, None, &[], None, &ConvertOptions::default(), None)
-            .unwrap()
-            .1
-            .total;
+        let pages = page_count(&xml);
         assert_eq!(pages, 2);
     }
 
@@ -2734,11 +2734,7 @@ mod tests {
             let xml = format!(
                 r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{filler}{kept}{next}<w:sectPr><w:pgSz w:w="7200" w:h="4000"/><w:pgMar w:top="1000" w:right="720" w:bottom="1000" w:left="720"/></w:sectPr></w:body></w:document>"#
             );
-            let mut doc = crate::docx::parse_document_xml(&xml);
-            render_pass(&mut doc, None, &[], None, &ConvertOptions::default(), None)
-                .unwrap()
-                .1
-                .total
+            page_count(&xml)
         };
         assert_eq!(pages(120), 1);
         assert_eq!(pages(240), 2);

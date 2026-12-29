@@ -244,7 +244,7 @@ fn centred_label_drop(para: &Paragraph, fonts: &HashMap<String, FontEntry>, text
     let label = label_font_key(para).and_then(|k| fonts.get(&k));
     match (label, text_face(para, fonts)) {
         (Some(l), Some((t, run))) => {
-            centre(l, para.list_label_font_size.unwrap_or(text_fs)) - centre(t, run.font_size)
+            centre(l, drawn_label_size(para).unwrap_or(text_fs)) - centre(t, run.font_size)
         }
         _ => 0.0,
     }
@@ -273,7 +273,7 @@ fn fill_label_highlight(
     baseline_y: f32,
     fallback_font_size: f32,
 ) {
-    let label_fs = para.list_label_font_size.unwrap_or(fallback_font_size);
+    let label_fs = drawn_label_size(para).unwrap_or(fallback_font_size);
     let key = label_font_key(para);
     let body_key = body_font_key(para);
     let fallbacks = super::line_sizing::glyph_fallbacks(fonts);
@@ -339,7 +339,7 @@ pub(super) fn render_list_label(
     let pieces = label_pieces(para);
     let body_key = body_font_key(para);
     if pieces.len() > 1 && !para.bidi {
-        let label_fs = para.list_label_font_size.unwrap_or(fallback_font_size);
+        let label_fs = drawn_label_size(para).unwrap_or(fallback_font_size);
         if let Some(c) = para.list_label_color {
             fill_rgb(content, c);
         }
@@ -363,7 +363,7 @@ pub(super) fn render_list_label(
     if let Some(c) = label_color {
         fill_rgb(content, c);
     }
-    let label_fs = para.list_label_font_size.unwrap_or(fallback_font_size);
+    let label_fs = drawn_label_size(para).unwrap_or(fallback_font_size);
     // A bold label in a face without a bold style is stroked like run text
     // (tokyo_startup's "1." headings: YuMincho-Regular, bold from the
     // paragraph mark, stroked in Word's PDF as its "目的" is).
@@ -520,9 +520,23 @@ fn label_text_width(
     entry.map_or(0.0, |f| f.word_width(text, label_font_size(para), false))
 }
 
+/// The size the label is drawn at: a superscript or subscript one is smaller
+/// than the size its line counts (swiss_materials' numbers: 11.5pt level, Word
+/// draws 7.5pt, 4pt up).
+// ponytail: 0.65 is the common OS/2 script size; runs use the face's own ratio,
+// which needs the font loaded.
+pub(super) fn drawn_label_size(para: &Paragraph) -> Option<f32> {
+    para.list_label_font_size.map(|s| {
+        if para.list_label_rise == 0.0 {
+            s
+        } else {
+            (s * 0.65 * 2.0).round() / 2.0
+        }
+    })
+}
+
 fn label_font_size(para: &Paragraph) -> f32 {
-    para.list_label_font_size
-        .unwrap_or_else(|| para.runs.first().map_or(11.0, |r| r.font_size))
+    drawn_label_size(para).unwrap_or_else(|| para.runs.first().map_or(11.0, |r| r.font_size))
 }
 
 /// Where the label starts relative to its position: `lvlJc` right ends it

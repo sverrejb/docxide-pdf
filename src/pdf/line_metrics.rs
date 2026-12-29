@@ -2,17 +2,6 @@
 
 use super::*;
 
-/// The size a list label counts with in its line. A superscript or subscript
-/// one keeps the box of its full size, as a raised run does
-/// (`size_lines_by_own_runs`): swiss_materials' 11.5pt level, drawn at 7.5pt
-/// and raised 4pt beside 9.5pt Arial, takes 1.75 to 2.0pt more line in Word,
-/// 11.5 − 9.5 ascents (1.88), where the raised 7.5pt box would take 2.12.
-fn label_line_font_size(para: &Paragraph, text_font_size: f32) -> f32 {
-    para.list_label_line_font_size
-        .or(para.list_label_font_size)
-        .unwrap_or(text_font_size)
-}
-
 /// Compute line height from the list label font if it exceeds the text-run line height.
 /// Word includes the numbering label character's font metrics in the tallest-font
 /// calculation, so a bullet from Symbol font can make the line taller than text-only
@@ -45,7 +34,11 @@ pub(super) fn label_boosted_line_h(
         return (resolve_line_h(effective_ls, text_font_size, text_lhr) + over.max(0.0))
             .max(text_line_h);
     }
-    let label_fs = label_line_font_size(para, text_font_size);
+    // A superscript label keeps the box of its full size, as a raised run does
+    // (`size_lines_by_own_runs`): swiss_materials' 11.5pt level, drawn at 7.5pt
+    // and raised 4pt beside 9.5pt Arial, takes 1.75 to 2.0pt more line in Word,
+    // 11.5 − 9.5 ascents (1.88), where the raised 7.5pt box would take 2.12.
+    let label_fs = para.list_label_font_size.unwrap_or(text_font_size);
     let Some(key) = label_font_key(para) else {
         return text_line_h;
     };
@@ -107,7 +100,7 @@ pub(super) fn label_boosted_baseline_offset(
     if let Some((_, _, picture_h)) = super::list_label::label_picture(para) {
         return text_offset.max(picture_h);
     }
-    let label_fs = label_line_font_size(para, text_font_size);
+    let label_fs = para.list_label_font_size.unwrap_or(text_font_size);
     // Compared by ascent, not size: an 11pt Symbol bullet reaches 0.6pt above
     // 11pt Calibri, and Word puts that above the first baseline (annotation #66).
     let label_ar = label_font_key(para)
@@ -432,7 +425,7 @@ mod tests {
         let crate::model::Block::Paragraph(item) = &doc.sections[0].blocks[0] else {
             panic!("list item")
         };
-        assert_eq!(item.list_label_font_size, Some(7.5));
+        assert_eq!(super::super::list_label::drawn_label_size(item), Some(7.5));
         let (lhr, ar) = (1.149902, 0.937988);
         let fonts = HashMap::from([("Arial".to_string(), font(lhr, ar))]);
         let line = 9.5 * lhr;
