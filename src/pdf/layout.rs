@@ -209,10 +209,22 @@ fn resolve_tab_aligned_start(
 }
 
 /// U+00A0 (non-breaking space) renders as a space but must not allow line breaks.
-/// Nor does a thin space, drawn at its own width: Word wraps "University" +
-/// U+2009 + "ProQuest" whole with room for "University" (run-borders p4).
+/// Nor do the fixed-width spaces, which are glyphs of their word: Word breaks
+/// only at the en, em and four-per-em space among them (probe 2026-12-29;
+/// run-borders p4 wraps "University" + U+2009 + "ProQuest" whole).
 pub(super) fn is_break_space(c: char) -> bool {
-    c.is_whitespace() && !matches!(c, '\u{00a0}' | '\u{2009}' | '\u{3000}')
+    c.is_whitespace()
+        && !matches!(
+            c,
+            '\u{00a0}'
+                | '\u{2000}'
+                | '\u{2001}'
+                | '\u{2004}'
+                | '\u{2006}'..='\u{200a}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+        )
 }
 
 /// Word wraps a URL only after a hyphen, or at the margin once it is wider
@@ -324,9 +336,9 @@ fn word_pair_rule(a: char, b: char) -> Option<bool> {
     if a == '\u{2014}' && b == '\u{a0}' {
         return Some(true);
     }
-    // Class BA allows a break after a thin space, Word doesn't (see
-    // `is_break_space`).
-    if a == '\u{2009}' {
+    // Class BA allows a break after most fixed-width spaces, Word doesn't (see
+    // `is_break_space`); it does after an ideographic space.
+    if a.is_whitespace() && !is_break_space(a) && a != '\u{3000}' {
         return Some(false);
     }
     // Word breaks after any breaking space, also before what LB13 glues to it
@@ -5465,7 +5477,7 @@ mod tests {
     }
 
     #[test]
-    fn a_thin_space_stays_inside_its_word() {
+    fn fixed_width_spaces_stay_inside_their_word() {
         assert_eq!(
             split_preserving_spaces("York University\u{2009}ProQuest Publishing"),
             vec![
@@ -5474,7 +5486,14 @@ mod tests {
                 (1, "Publishing")
             ]
         );
-        assert!(!breaks_between('\u{2009}', 'P'));
+        let glued = "\u{2000}\u{2001}\u{2004}\u{2006}\u{2007}\u{2008}\u{200a}\u{202f}\u{205f}";
+        for c in glued.chars() {
+            assert_eq!(split_preserving_spaces(&format!("a{c}b")).len(), 1, "{c:?}");
+            assert!(!breaks_between(c, 'b'), "{c:?}");
+        }
+        for c in ['\u{2002}', '\u{2003}', '\u{2005}', '\u{200b}'] {
+            assert_eq!(split_preserving_spaces(&format!("a{c}b")).len(), 2, "{c:?}");
+        }
     }
 
     #[test]
