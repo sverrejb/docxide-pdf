@@ -147,6 +147,14 @@ jobs:
           "$d/oxidocs" --version
           # The first conversion unpacks its bundled fonts next to the binary; do that before the parallel ones.
           "$d/oxidocs" docx-to-pdf tests/fixtures/cases/case1/input.docx "$d/first.pdf"
+      - name: Install F-Office   # its release archive, latest. Fonts come from engine_compare.py (--fonts)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R f-hq/f-office -p 'foffice-v*-x86_64-unknown-linux-gnu.tar.gz' -D "$RUNNER_TEMP/foffice"
+          tar xzf "$RUNNER_TEMP"/foffice/*.tar.gz -C "$RUNNER_TEMP/foffice" ./foffice
+          echo "$RUNNER_TEMP/foffice" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/foffice/foffice" --version
       - name: Link private assets
         run: |
           ln -s "$PWD/assets/fonts" fonts

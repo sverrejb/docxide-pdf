@@ -39,7 +39,8 @@ Every fixture in the test corpus rendered side by side by Word (the reference) a
 * [dxpdf](https://github.com/nerdy-pro/dxpdf)
 * [WordCraft](https://github.com/storytold/wordcraft)
 * [Stirling Office Convert](https://github.com/Stirling-Tools/Stirling-Office-Convert)
-* [Oxidocs](https://github.com/Ryujiyasu/oxi).
+* [Oxidocs](https://github.com/Ryujiyasu/oxi)
+* [F-Office](https://github.com/f-hq/f-office).
 
 Each engine is scored against the Word reference with the same metrics the test
 suite uses: three for how the pages look, and one for how accessible the PDF is.
