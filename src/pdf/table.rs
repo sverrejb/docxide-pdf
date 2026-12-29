@@ -2223,7 +2223,8 @@ pub(super) fn render_table(
             pb.retire_passed_float_zones();
         }
     }
-    pb.slot_top -= outer_band(table.rows.first(), true) / 2.0;
+    let top_half_band = outer_band(table.rows.first(), true) / 2.0;
+    pb.slot_top -= top_half_band;
     pb.keep_pending_first_page(cursor_before);
 
     // Count contiguous header rows from the start of the table (per OOXML spec,
@@ -2486,7 +2487,8 @@ pub(super) fn render_table(
             // the offset position; the flow cursor is restored to the un-offset
             // bottom afterwards so following content is unaffected.
             flushed_page_top = Some(pb.slot_top);
-            pb.slot_top = hoisted_top(pb.slot_top, text_anchor_offset, sp.page_height);
+            pb.slot_top =
+                hoisted_top(pb.slot_top, text_anchor_offset, sp.page_height) - top_half_band;
         }
     }
 
@@ -2691,6 +2693,13 @@ pub(super) fn render_table(
                 }
             }
             flush_and_render_headers(pb, ri, effective_margin_bottom);
+            // A table moved whole starts below its top band here too:
+            // romanian_candidate_declaration_form_f2's 2.25pt band fills
+            // 36.00-38.25 under a 36pt margin on pages 2 and 3 as on page 1
+            // (0.5 to 1pt ones in arizona, lithuanian, karelia, go_math).
+            if ri == 0 {
+                pb.slot_top -= top_half_band;
+            }
             // After flushing + rendering header rows, re-check if the row
             // fits on the fresh page.  If repeating headers consumed enough
             // space that the row no longer fits, split it across pages
@@ -3216,6 +3225,51 @@ mod floating_nested_visibility_tests {
         let shifts = |compat| [0.0, 0.5, 1.0, 1.5, 3.0, 4.5].map(|b| later_page_shift(b, compat));
         assert_eq!(shifts(15), [0.0, -0.25, 0.0, 0.25, 0.0, 0.25]);
         assert_eq!(shifts(14), [-0.5, -1.0, -1.0, -1.25, -3.0, -4.25]);
+    }
+
+    #[test]
+    fn a_table_moved_to_the_next_page_starts_below_its_top_band() {
+        use crate::display::Item;
+        fn baselines(items: &[Item], out: &mut Vec<f32>) {
+            for item in items {
+                match item {
+                    Item::Group(items) => baselines(items, out),
+                    Item::Text(run) => out.push(run.matrix[5]),
+                    _ => {}
+                }
+            }
+        }
+        // The table's baseline on the last page, after `filler`pt of page.
+        let baseline = |filler: u32, position: &str| {
+            let xml = format!(
+                r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{}<w:tbl><w:tblPr>{position}<w:tblBorders><w:top w:val="single" w:sz="24"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="1000"/></w:trPr><w:tc><w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>"#,
+                if filler == 0 {
+                    String::new()
+                } else {
+                    format!(
+                        r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="{}" w:lineRule="exact"/></w:pPr></w:p>"#,
+                        filler * 20
+                    )
+                }
+            );
+            let mut doc = crate::docx::parse_document_xml(&xml);
+            let recording = super::super::canvas::Recording::start();
+            super::super::render(&mut doc, &crate::ConvertOptions::default()).unwrap();
+            let display = recording.finish().unwrap();
+            let mut out = Vec::new();
+            baselines(&display.pages.last().unwrap().items, &mut out);
+            (display.pages.len(), out[0])
+        };
+        let (_, top) = baseline(0, "");
+        let hoisted = r#"<w:tblpPr w:vertAnchor="text" w:tblpY="-1"/>"#;
+        for position in ["", hoisted] {
+            let (pages, moved) = baseline(620, position);
+            assert_eq!(pages, 2);
+            assert!(
+                (moved - top).abs() < 0.3,
+                "{position}: {moved} against {top}"
+            );
+        }
     }
 
     #[test]
