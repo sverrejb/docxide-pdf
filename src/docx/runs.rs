@@ -283,6 +283,7 @@ struct ParagraphRunDefaults {
     dstrike: bool,
     color: Option<Option<[u8; 3]>>,
     char_spacing: f32,
+    text_scale: Option<f32>,
     kern_threshold: Option<f32>,
     ligatures: bool,
     number_forms: crate::model::NumberForms,
@@ -371,6 +372,7 @@ impl ParagraphRunDefaults {
             char_spacing: run
                 .and_then(|r| r.char_spacing)
                 .unwrap_or(defaults.char_spacing),
+            text_scale: run.and_then(|r| r.text_scale).or(defaults.text_scale),
             lang: style_or_clone(|r| r.lang.as_ref(), &defaults.lang),
             lang_east_asia: style_or_clone(|r| r.lang_east_asia.as_ref(), &defaults.lang_east_asia),
             lang_bidi: style_or_clone(|r| r.lang_bidi.as_ref(), &defaults.lang_bidi),
@@ -572,7 +574,11 @@ impl ParagraphRunDefaults {
             }),
             // ponytail: direct formatting only, as in tokyo_welfare.
             snap_to_grid: rpr.and_then(|n| wml_bool(n, "snapToGrid")) != Some(false),
-            text_scale: rpr.and_then(|n| wml_attr(n, "w")).map_or(100.0, text_scale),
+            text_scale: own
+                .text_scale
+                .or_else(|| char_style.and_then(|cs| cs.text_scale))
+                .or(self.text_scale)
+                .unwrap_or(100.0),
             caps: own.caps.or_else(|| cs(|c| c.caps)).unwrap_or(self.caps),
             small_caps: own
                 .small_caps
@@ -2457,7 +2463,7 @@ fn parse_vml_horizontal_rule(pict_node: roxmltree::Node) -> Option<HorizontalRul
 
 /// A `w:w` value in percent. Word scales by 1 to 600% and draws anything
 /// else at 100%: examples drew 0, 601, 700 and 1000 like 100.
-fn text_scale(val: &str) -> f32 {
+pub(super) fn text_scale(val: &str) -> f32 {
     val.trim_end_matches('%')
         .parse::<f32>()
         .ok()
@@ -2732,6 +2738,46 @@ mod tests {
         ] {
             assert_eq!(text_scale(val), scale, "{val}");
         }
+    }
+
+    #[test]
+    fn text_scale_is_inherited_from_styles() {
+        let style = |kind: &str, id: &str, rest: &str| {
+            format!(r#"<w:style w:type="{kind}" w:styleId="{id}">{rest}</w:style>"#)
+        };
+        let scale = |val: u32| format!(r#"<w:rPr><w:w w:val="{val}"/></w:rPr>"#);
+        let styles = format!(
+            r#"<w:styles xmlns:w="{WML_NS}"><w:docDefaults><w:rPrDefault>{}</w:rPrDefault></w:docDefaults>{}{}{}</w:styles>"#,
+            scale(80),
+            style("paragraph", "Note", &scale(90)),
+            style("paragraph", "Child", r#"<w:basedOn w:val="Note"/>"#),
+            style("character", "Wide", &scale(150)),
+        );
+        let para = |style: &str, rpr: &str| {
+            format!(
+                r#"<w:p><w:pPr><w:pStyle w:val="{style}"/></w:pPr><w:r><w:rPr>{rpr}</w:rPr><w:t>a</w:t></w:r></w:p>"#
+            )
+        };
+        let document = format!(
+            r#"<w:document xmlns:w="{WML_NS}"><w:body>{}{}{}{}</w:body></w:document>"#,
+            para("Other", ""),
+            para("Child", ""),
+            para("Child", r#"<w:rStyle w:val="Wide"/>"#),
+            para("Child", r#"<w:rStyle w:val="Wide"/><w:w w:val="100"/>"#),
+        );
+        let doc = crate::docx::parse_parts(&[
+            ("word/document.xml", document.as_str()),
+            ("word/styles.xml", styles.as_str()),
+        ]);
+        let scales: Vec<f32> = doc.sections[0]
+            .blocks
+            .iter()
+            .map(|b| match b {
+                crate::model::Block::Paragraph(p) => p.runs[0].text_scale,
+                _ => panic!("paragraph"),
+            })
+            .collect();
+        assert_eq!(scales, [80.0, 90.0, 150.0, 100.0]);
     }
 
     fn run(text: &str, shading: Option<[u8; 3]>, highlight: Option<[u8; 3]>) -> Run {

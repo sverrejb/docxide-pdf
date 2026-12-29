@@ -102,6 +102,7 @@ pub(super) struct StyleDefaults {
     pub(super) underline_color: Option<[u8; 3]>,
     pub(super) color: Option<Option<[u8; 3]>>,
     pub(super) char_spacing: f32,
+    pub(super) text_scale: Option<f32>,
     pub(super) lang: Option<String>,
     pub(super) lang_east_asia: Option<String>,
     pub(super) lang_bidi: Option<String>,
@@ -211,6 +212,8 @@ pub(super) struct RunProps {
     /// See `Run::words_apart`.
     pub(super) words_apart: Option<bool>,
     pub(super) char_spacing: Option<f32>,
+    /// `w:w` in percent (`runs::text_scale`).
+    pub(super) text_scale: Option<f32>,
     pub(super) kern_threshold: Option<f32>,
     /// `w14:ligatures`: whether its value includes standard ligatures.
     pub(super) ligatures: Option<bool>,
@@ -303,6 +306,7 @@ pub(super) fn parse_run_props(rpr: roxmltree::Node, theme: &ThemeFonts) -> RunPr
         words_apart: wml(rpr, "bdr")
             .map(|b| b.attribute((WML_NS, "frame")).is_some_and(parse_on_off)),
         char_spacing: parse_char_spacing(rpr),
+        text_scale: wml_attr(rpr, "w").map(super::runs::text_scale),
         kern_threshold: parse_kern(rpr),
         ligatures: parse_ligatures(rpr),
         num_spacing: parse_number_feature(
@@ -361,6 +365,7 @@ impl RunProps {
             border,
             words_apart,
             char_spacing,
+            text_scale,
             kern_threshold,
             ligatures,
             num_spacing,
@@ -829,6 +834,7 @@ pub(super) fn parse_styles<R: Read + Seek>(
             defaults.underline_color = r.underline_color;
             defaults.color = r.color;
             defaults.char_spacing = r.char_spacing.unwrap_or(0.0);
+            defaults.text_scale = r.text_scale;
             (defaults.lang, defaults.lang_east_asia, defaults.lang_bidi) =
                 (r.lang, r.lang_east_asia, r.lang_bidi);
             defaults.complex = r.complex;
