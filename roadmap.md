@@ -137,13 +137,13 @@ main checkout: gap-midpoint, pull-free, pull-scale, hang):**
   exact measure to the twip (edge probe L2 162.75, plain probe L2 157.50);
   every other row of the 245 fits exactly. Probe kit for line-fit questions:
   downloads/summer-probe/ in the main checkout.
-- A Latin "." hangs only straight after an East Asian letter on a justified
-  line (`latin_stop_hangs`); after a Latin word or a full-width bracket,
-  with earlier compressible marks, and for other Latin marks it is
-  unprobed. A line-final middle dot: whether its left side takes a whole
+- Compat 15: a Latin "." hangs only straight after an East Asian letter on a
+  justified line (`latin_stop_hangs`); after a full-width bracket and with
+  earlier compressible marks it is unprobed. A line-final middle dot: whether its left side takes a whole
   share or half, and 2.625 against 2.75pt for the hung quarter, are open
-  (two tokyo lines). `w:overflowPunct` is not parsed, so no hang rule
-  honours `w:val="0"` (tokushima has such paragraphs).
+  (two tokyo lines). `w:overflowPunct` is read only by the hang rule for
+  documents without docDefaults (`latin_marks_hang`), so the others do not
+  honour `w:val="0"` (tokushima has such paragraphs).
 - tokyo_startup p5 "KPI評価" at a justified line's start: Word's autospace
   gap is 5.28pt, ours 2.6 (how mixed justification spreads onto the gap).
 
@@ -363,7 +363,7 @@ by ≥3pp J (120 on 2026-11-07), ours vs the best engine:
   case64 72.0, hyphen-opening-guillemet-nonbreaking-hyphen 70.8,
   period-after-space-filler-period-normal/small-compat15 75.8/79.4,
   czech_village_budget_commentary 62.1,
-  romanian_candidate_declaration_form_f2 65.5, centered-list-marker 72.0.
+  centered-list-marker 72.0.
 - 4–8pp: case63 52.6, case37 23.2 (skipped, see below), case121/122 65.0,
   seq-fields 78.1, case151 58.3, numeric-suffix-final-five /
   -short-final / -split-final 48–49,
@@ -484,9 +484,6 @@ Leads from the 2026-11-07/08 triage round, still open:
   ours is ~1pt taller than Word's with Cambria marks.
 - italian_academic_cv_form: the last row fits by 0.26pt in ours, misses by
   ~0.3pt in Word (0.44pt drift above + row height); no single rule.
-- romanian_candidate_declaration_form_f2 (no header part): pages 2–3 sit
-  1.0–1.25pt high under a body table's 2.25pt top border at the page top
-  (Word's band 36.00–38.25, ours about 35.0–37.3).
 - SmartArt shape text sits 0.4–0.7pt below Word's (case60, after its
   shapes, paragraph spacing and effect extents matched); the first-baseline
   model in `render_shape_text` is a guess (ascent / line ratio of the line).
@@ -556,7 +553,7 @@ between lines. Open:
   all-East-Asian body runs; a paragraph
   bottom border ignores `w:ind w:right="-903"`; the banner title sits 8.8pt
   high.
-- **swiss_materials (58.9)**: the VML watermark draws ~24% heavier and ~4pt
+- **swiss_materials (73.2)**: the VML watermark draws ~24% heavier and ~4pt
   left of Word's; the "Helvetica 55 Roman" bold headings (altName
   Bahnschrift Light) draw regular-weight in Word; page 6's table bottom
   border is solid grey in Word, dotted in ours; page 1's `›` bullet sits
@@ -568,9 +565,6 @@ between lines. Open:
   does, per line); only tables are pushed.
 
 **Bugs exposed by the external PRs (2026-10-09):**
-- **covid_insomnia p5 right column**: the reference list sits one line low
-  ("[10]" at 146.3pt, Word 135.3pt). Its two-column flow also regressed with
-  the justified squeeze.
 - **Two thresholds for one rule**: `MIN_EMPTY_STRIP` (18.0pt, `pdf/positioning.rs`,
   bracketed only between 0 and ~42pt) and `MIN_NESTED_FLOAT_STRIP` (18.75pt,
   `pdf/table_layout.rs`, measured between 18.70 and 18.75pt) both decide
@@ -695,12 +689,18 @@ Open queue from the large-corpus and focus-fixture rounds:
   line after an 86pt inline picture at `line=360` 3pt too tall
   (`2765643928`).
 
-- No break between "." and "[" with no space between them:
-  environmental_law_clinic_china's "China…" + ".[" + "Moreover]" breaks
-  between "." and "[" in ours on p31, while Word keeps them together and breaks
-  before "China". The quote reflows over p31–32 (J 0.77 and 0.65, about 0.7pp
-  for the case). Probe which closing punctuation + opening bracket pairs Word
-  glues. The same case's footnote lines on p20 sit 1.2pt high.
+- environmental_law_clinic_china's footnote lines on p20 sit 1.2pt high.
+- run-borders page feet (p8, p13, p43, p47): Word moves one or two 8pt lines
+  to the next page that ours keeps, so pages 9, 14, 33, 44 and 48 are
+  displaced (~3,900 words). On p47 our last baseline is 717.98 on a 720pt
+  body bottom. Not looked into: a bordered or highlighted run in the last
+  line, or the fit of an 8pt line.
+- carbon_farming_initiative_rule p71 and p99: a STYLEREF header wraps in
+  Word and not in ours (377 words displaced).
+- wa_child_services_regulations p28: Word moves the table caption at the page
+  foot to p29 with its table (ours leaves "Table" at 585.67), so p29 and p30
+  sit 17pt high (413 words). The header row is cantSplit with keepNext
+  paragraphs.
 - Dash + no-break space across a run boundary: under compat 15 Word keeps
   "members –" glued to a following U+00A0 (`CjkLayout::dash_nbsp_breaks`), but
   `line_words` only sees one run; the run-boundary checks (`breaks_between` in
@@ -757,8 +757,11 @@ Open queue from the large-corpus and focus-fixture rounds:
   as one line (`pdf::cell_draw::draw_border` has no Wave or ThinThick arm). Layout already uses
   the measured band (thickThin = 2× width, probe dblprobe/tt12 2026-12-05: thin line outside,
   thick inside, a half-width gap); drawing the pair needs the cell side passed in.
-- **Trailing punctuation**: Word never lets a Latin mark hang past the margin
-  (`overflowPunct` is not what it does). The CJK half-mark allowance
+- **Trailing punctuation**: a Latin mark hangs in documents without
+  docDefaults and compat mode (`latin_marks_hang`). Two mode-14 documents with
+  docDefaults disagree: corpus 70fb9becf9 (SimSun, zh-CN) hangs a comma,
+  0796a8a2d6 (MS Mincho, ja-JP) wraps a colon. Modes 11 and 12, ko-KR and
+  centred or right-aligned text are unprobed. The CJK half-mark allowance
   (`punct_half_out`) was probed with `.` only; `, ; : ! ?` assumed. Issue
   #142's "introduction." still wraps: with Word's glyph advances the line
   sits 0.4pt inside the cap, with ours 0.4pt outside.
@@ -1506,7 +1509,8 @@ Backlog:
 2. Link rects and outline destinations ignore the comment-pane zoom and
    vAlign (no fixture has links with either).
 3. Wingdings 2 and Webdings extract as private-use code points.
-4. The space fallback lays U+2002/2003/2009/202F out at U+0020's width.
+4. The space fallback lays U+2002/2003/2005 out at U+0020's width outside
+   form fields. Word advances U+2004 3.24pt at 11pt Calibri, the glyph 3.69.
 5. `anchor_seq` counts per parse pass: textboxes from paragraph-level
    `mc:Choice` sort after every run-level anchor.
 6. A row split across pages never draws the textboxes and connectors
@@ -1533,7 +1537,7 @@ Backlog:
   leadership_employee_performance_study p4, table rows under the first data
   row sit 1.0–1.25pt high (rows 12.5 / 16.0 / 10.5 in Word against 11.5 /
   15.95 / 10.25; 2.25pt borders, a vMerged first column, a superscript
-  row); wa_building_regulations p52's form table runs one row over the page.
+  row).
 - Typed spaces after a comma in a math run (case221's ",  " before a nested
   fraction: Word leaves 22pt, we leave 6.75). Probe 2026-12-27, display, 11pt
   Cambria Math (downloads/math-comma-space-probe-2026-12-27 of the main
@@ -1548,6 +1552,14 @@ Backlog:
   one to six spaces after a comma.
 - A nested fraction's outer bar overhangs the inner one by 1.25pt a side at
   11pt in Word (9.0 against 6.5 wide); ours are equally wide (case221).
+- Tabs: after a centre or decimal tab that wraps, Word pulls the text back to
+  end at the margin (540.2 in the 2026-12-29 probe), ours centres it on the
+  stop, 2 to 4pt further right. An over-wide word after a default stop on a
+  fresh line still runs past the margin (`cut_word` in `build_tabbed_line`).
+- Condensed text (`w:w`): Word draws 90% text with glyphs at 6/7 width on
+  advances of 90% (transition_to_work_deed's notes); ours scales both by 90%.
+- List labels drawn as superscripts in table cells seem to lose their rise
+  (read in the code, no fixture).
 - Contextual spacing: below compat 15 the paragraph above dropping its space
   after also drops the next one's space before (vietnamese_pspice p4, compat
   12, on → off). Two compat-15 documents keep it (radiographer_interventional
