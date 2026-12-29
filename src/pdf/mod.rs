@@ -1989,7 +1989,8 @@ fn render_pass(
             let step = step.max(1.0);
             let mut h = total / col_count as f32;
             while h < top - page_bottom {
-                let (pages, _, overflow, (laid, lines)) = trial_at(&state, flushes, top - h + lead + 0.01);
+                let (pages, _, overflow, (laid, lines)) =
+                    trial_at(&state, flushes, top - h + lead + 0.01);
                 if pages == flushes && !overflow {
                     break;
                 }

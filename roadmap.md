@@ -1270,6 +1270,11 @@ Open queue from the large-corpus and focus-fixture rounds:
 
 ## Columns and sections
 
+- Balanced regions, compat 15: four rows of the 2026-12-29 probe
+  (tabs-balance-15, r01, r07, r60, r77) end elsewhere in ours; in r01 a
+  paragraph opening column 2 has its space before reduced by the space after
+  above it. Compat 14 follows 12's step (the mean line height) unmeasured, and
+  a table row in a balanced region counts as one line.
 - transition_to_work_deed p86: in a continuous two-column section Word's
   second column starts 6pt lower (80.7 vs 74.7), apparently keeping the
   heading's space before at the column top where we drop it. On p88 the
