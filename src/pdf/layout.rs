@@ -3000,17 +3000,6 @@ pub(super) fn build_paragraph_lines(
             current_x += pad(prev_border) + line_start_pad;
             prev_border = run.border.as_ref();
         }
-        // The box closes after the run's last word unless the next run
-        // continues it; a word ending the line needs that room too.
-        let closing_pad = if runs
-            .get(run_idx + 1)
-            .is_some_and(|r| r.border == run.border)
-        {
-            0.0
-        } else {
-            line_start_pad
-        };
-
         let mut is_first_word_in_run = true;
         let mut prev_char = None;
         let mut words: std::collections::VecDeque<_> = line_words(text, &cjk).into();
@@ -3120,7 +3109,7 @@ pub(super) fn build_paragraph_lines(
                 } else {
                     0.0
                 };
-            let room = line_room - current_x - pending_space_w;
+            let room = line_room - current_x - pending_space_w - line_start_pad;
             let soft_room = room + soft.unwrap_or(0.0) + 0.05;
             if ww > soft_room && !in_right_region && source.ends_with(SOFT_HYPHEN) {
                 let whole = (current_chunks.is_empty() || (is_continuation && word_start == 0))
@@ -3224,7 +3213,11 @@ pub(super) fn build_paragraph_lines(
             // Word's fit test is strict: russian_extremism_prevention_program's
             // line of 467.754pt wraps at 467.75pt and stays at 467.80pt (probe
             // 2026-12-03); the tolerance only absorbs f32 accumulation.
-            let word_closing_pad = if words.is_empty() { closing_pad } else { 0.0 };
+            // A bordered word ending the line closes its box there, inside a run
+            // or at its end: 88 such lines in run-borders (1.5pt boxes, margin
+            // at 540) end by 538.73, and Word wraps "person’s" out of "every
+            // person’s well-being" rather than end it at 540.2.
+            let word_closing_pad = line_start_pad;
             let mut overflows = proposed_x + ww + word_closing_pad > cur_max + 0.001;
             // The segment after a hyphen break may stay by narrowing the
             // line's spaces, judged like a word after a space: Word 2013+ keeps
@@ -5837,6 +5830,42 @@ mod tests {
             .collect();
         assert_eq!(texts, vec![vec!["aaaa"], vec!["bbb", "ccc"]]);
         assert_eq!(lines[1].chunks[0].x_offset, 0.0);
+    }
+
+    #[test]
+    fn a_bordered_word_inside_its_run_ends_a_line_only_with_room_for_the_box() {
+        let fonts = HashMap::from([("Arial".to_string(), FontEntry::stub())]);
+        let runs = [Run {
+            text: "aaaa bbb cc".to_string(),
+            border: Some(crate::model::ParagraphBorder {
+                width_pt: 1.5,
+                space_pt: 0.0,
+                color: [0; 3],
+                style: Default::default(),
+            }),
+            ..make_run(10.0, VertAlign::Baseline, false)
+        }];
+        let layout = |width: f32| {
+            build_paragraph_lines(
+                &runs,
+                &fonts,
+                width,
+                0.0,
+                &HashMap::new(),
+                &HashMap::new(),
+                None,
+                None,
+                None,
+                plain_layout(false),
+            )
+        };
+        let line = &layout(100.0)[0].chunks;
+        let end = line[1].x_offset + line[1].width;
+        // The words inside the box stay a plain space apart.
+        let space = FontEntry::stub().space_width(10.0);
+        assert!((line[1].x_offset - line[0].x_offset - line[0].width - space).abs() < 0.001);
+        assert_eq!(layout(end + 1.4)[0].chunks.len(), 1);
+        assert_eq!(layout(end + 1.6)[0].chunks.len(), 2);
     }
 
     #[test]
