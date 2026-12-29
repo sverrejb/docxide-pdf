@@ -4079,14 +4079,22 @@ fn segment_width(runs: &[&Run], seen_fonts: &HashMap<String, FontEntry>) -> f32 
     w
 }
 
-/// The text a tab takes along when it wraps: the segment's words up to its
-/// first space. Word never breaks between a tab and the word after it, but
-/// does at a soft hyphen there, which then shows: the least the line must
+/// The text a tab takes along when it wraps: the segment's text up to its
+/// first line break opportunity, as the line's words are split. Word never
+/// breaks between a tab and the word after it, but does after a hyphen
+/// ("[2]<tab>http://…-phan-" with "mem-pspice" below it in
+/// vietnamese_pspice_solar_module_paper) or an East Asian character
+/// ("[1]<tab>桥梁…" on a line too short for the whole clause), and
+/// at a soft hyphen there, which then shows: the least the line must
 /// hold is the word up to a soft hyphen and its hyphen ("Diagram-" stays after
 /// the tab on a line too short for "Diagrammatically"), or the whole word
 /// where that is narrower ("x<tab>Veri" stays on a line too short for
 /// "x<tab>Ver-").
-fn first_word_width(runs: &[&Run], seen_fonts: &HashMap<String, FontEntry>) -> f32 {
+fn first_word_width(
+    runs: &[&Run],
+    seen_fonts: &HashMap<String, FontEntry>,
+    cjk: &CjkLayout,
+) -> f32 {
     let (mut w, mut least) = (0.0, f32::INFINITY);
     let mut key_buf = String::new();
     let mut prev: Option<char> = None;
@@ -4095,14 +4103,11 @@ fn first_word_width(runs: &[&Run], seen_fonts: &HashMap<String, FontEntry>) -> f
             break;
         }
         let width = run_width(run, seen_fonts, &mut key_buf);
-        for (spaces, piece) in split_preserving_spaces(&run.text) {
-            // East Asian text breaks without a space: Word keeps
-            // "[1]<tab>桥梁…" on a line too short for the whole clause.
-            let east_asian_break = prev.zip(piece.chars().next()).is_some_and(|(a, b)| {
-                breaks_between(a, b)
-                    && (crate::docx::is_east_asian_char(a) || crate::docx::is_east_asian_char(b))
+        for (i, (spaces, piece)) in line_words(&run.text, cjk).into_iter().enumerate() {
+            let breaks = prev.zip(piece.chars().next()).is_some_and(|(a, b)| {
+                a != SOFT_HYPHEN && (i > 0 || breaks_between(a, b))
             });
-            if spaces > 0 || east_asian_break {
+            if spaces > 0 || breaks {
                 break 'runs;
             }
             prev = piece.chars().last();
@@ -4479,8 +4484,17 @@ pub(super) fn build_tabbed_line(
             let line_begun = !all_chunks.is_empty() || state.current_x > 0.0;
             let aligned_overruns = aligned
                 && line_begun
-                && state.current_x + first_word_width(seg_runs, seen_fonts)
+                && state.current_x + first_word_width(seg_runs, seen_fonts, &cjk)
                     > wrap_limit.max(line_max);
+            // A tab with nothing after it may end in the right indent, on the
+            // paragraph's own stop: wa_building_regulations' "⇥⇥" with an
+            // underscore leader to 1 twip past it keeps its line, as do a
+            // compat-14 form's underlined tabs 15 to 20pt past theirs.
+            // ponytail: measured in Word 2010 layout only.
+            let bare_in_indent = compat_mode == 14
+                && explicit
+                && segment_width(seg_runs, seen_fonts) == 0.0
+                && seg_runs.iter().all(|r| r.math.is_none());
             if compat_mode < 15
                 && (state.line_reach == f32::INFINITY
                     || (explicit && stop_past)
@@ -4499,7 +4513,8 @@ pub(super) fn build_tabbed_line(
             } else if (seg_start > wrap_limit
                 || aligned_overruns
                 || (stop.alignment == TabAlignment::Left
-                    && seg_start + first_word_width(seg_runs, seen_fonts) > line_max)
+                    && !bare_in_indent
+                    && seg_start + first_word_width(seg_runs, seen_fonts, &cjk) > line_max)
                 // §17.3.3.23: a positional tab whose place the text has
                 // passed advances to it on the next line (bench #188
                 // 6b2515b2e1's footer: a left margin ptab after "Page 2 of
@@ -6501,6 +6516,65 @@ mod tests {
     fn test_effective_font_size_baseline() {
         let run = make_run(12.0, VertAlign::Baseline, false);
         assert_eq!(effective_font_size(&run, &FontEntry::stub()), 12.0);
+    }
+
+    /// How many lines `runs` ("" a tab, stub glyphs 5pt at 10pt) take on a
+    /// line of 100pt and a 20pt right indent, with a left stop at `stop`.
+    fn left_tab_lines(runs: &[&str], stop: f32, compat: u32) -> usize {
+        let runs: Vec<Run> = runs
+            .iter()
+            .map(|text| Run {
+                text: text.to_string(),
+                is_tab: text.is_empty(),
+                ..make_run(10.0, VertAlign::Baseline, false)
+            })
+            .collect();
+        build_tabbed_line(
+            &runs,
+            &HashMap::from([("Arial".to_string(), FontEntry::stub())]),
+            &[TabStop {
+                position: stop,
+                alignment: TabAlignment::Left,
+                leader: None,
+            }],
+            0.0,
+            100.0,
+            20.0,
+            0.0,
+            &HashMap::new(),
+            &HashMap::new(),
+            36.0,
+            &[],
+            compat,
+            plain_layout(false),
+        )
+        .len()
+    }
+
+    #[test]
+    fn a_tab_with_nothing_after_it_ends_in_the_right_indent() {
+        assert_eq!(left_tab_lines(&["ab", ""], 100.05, 14), 1);
+        assert_eq!(left_tab_lines(&["ab", ""], 115.0, 14), 1);
+        assert_eq!(left_tab_lines(&["ab", "", "c"], 115.0, 14), 2);
+    }
+
+    #[test]
+    fn text_after_a_tab_breaks_at_its_first_hyphen() {
+        // Only "aaaa-" must fit after the tab for it to stay on its line.
+        let run = Run {
+            text: "aaaa-aaaaaaaaaaaaaaaa".to_string(),
+            ..make_run(10.0, VertAlign::Baseline, false)
+        };
+        let fonts = HashMap::from([("Arial".to_string(), FontEntry::stub())]);
+        let first = |hyphen_breaks| {
+            let cjk = CjkLayout {
+                hyphen_breaks,
+                ..plain_layout(false)
+            };
+            first_word_width(&[&run], &fonts, &cjk)
+        };
+        assert_eq!(first(true), 25.0);
+        assert_eq!(first(false), 105.0);
     }
 
     #[test]
