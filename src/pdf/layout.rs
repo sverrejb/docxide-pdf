@@ -4104,9 +4104,9 @@ fn first_word_width(
         }
         let width = run_width(run, seen_fonts, &mut key_buf);
         for (i, (spaces, piece)) in line_words(&run.text, cjk).into_iter().enumerate() {
-            let breaks = prev.zip(piece.chars().next()).is_some_and(|(a, b)| {
-                a != SOFT_HYPHEN && (i > 0 || breaks_between(a, b))
-            });
+            let breaks = prev
+                .zip(piece.chars().next())
+                .is_some_and(|(a, b)| a != SOFT_HYPHEN && (i > 0 || breaks_between(a, b)));
             if spaces > 0 || breaks {
                 break 'runs;
             }
@@ -4341,6 +4341,13 @@ pub(super) fn build_tabbed_line(
     let mut prev_last_char: Option<char> = None;
     // Where the word the next glued run would continue starts in `all_chunks`.
     let mut glued_from: Option<usize> = None;
+    // The next word follows a left tab, to a stop of the paragraph's own, that
+    // opens its line. Word cuts it at the margin when it does not fit there:
+    // probes tabs-compat12/14/15 wrap "abc⇥Photovoltaic-representation" before
+    // the tab and break "⇥Photovolt|aic-representation" below it, though the
+    // word fits a line of its own.
+    // ponytail: a word after a default stop still runs past the margin.
+    let mut cut_word = false;
     let line_max_at = |first: bool| {
         if first {
             max_width + first_line_hanging
@@ -4395,7 +4402,9 @@ pub(super) fn build_tabbed_line(
             // center, Right→box right edge. This is what produces Word's left/center/right
             // footer layout that ordinary tab stops can't express here.
             let ptab_align = tab_run_before.and_then(|r| r.ptab_alignment);
-            let (stop, mut effective_tab_target, explicit) = if let Some(palign) = ptab_align {
+            let (mut stop, mut effective_tab_target, mut explicit) = if let Some(palign) =
+                ptab_align
+            {
                 let target = match palign {
                     TabAlignment::Center => max_width / 2.0,
                     TabAlignment::Right => max_width,
@@ -4436,12 +4445,23 @@ pub(super) fn build_tabbed_line(
                 let t = s.position - line_indent;
                 (s, t, explicit)
             };
+            // The spaces before an aligned tab keep their room when they end
+            // before its stop (probe tabs-compat15: "areas ⇥46" wraps where
+            // "areas⇥46" fits by 2pt).
+            let spaced_x = if has_explicit_after
+                && stop.alignment != TabAlignment::Left
+                && state.current_x + pending_space_w <= effective_tab_target
+            {
+                state.current_x + pending_space_w
+            } else {
+                state.current_x
+            };
             let mut seg_start = resolve_tab_aligned_start(
                 &stop,
                 effective_tab_target,
                 seg_runs,
                 seen_fonts,
-                state.current_x,
+                spaced_x,
             );
             let mut resolved_leader = stop.leader;
 
@@ -4459,18 +4479,25 @@ pub(super) fn build_tabbed_line(
             // An aligned tab whose first word would run past the margin wraps
             // with it, whether the stop is past the margin or not:
             // carbon_farming's "…offsets project⇥46" (12pt number, 4.7pt left)
-            // starts a line with its leader, "…project⇥34" 8pt shorter stays;
-            // so in Word 2010 layout with the stop 0.5pt inside the margin
-            // (a Slovak TOC entry ending 4.7pt short of the margin).
+            // starts a line with its leader, "…project⇥34" 8pt shorter stays.
+            // A stop on the margin holds the line before 2013 as one past it
+            // does (probe tabs-compat12/14/15: "46" ending 0.2pt past the
+            // margin wraps in all three after a stop 3pt inside it, only in 15
+            // after one on it; the limit is the margin, not the right indent).
+            // Left stops inside the right indent do so too, and from 2013 on
+            // let the line run to the margin (same probes, 1 to 400 twips past
+            // the indent, with or without text; wa_building_regulations' "⇥⇥").
             // Otherwise a tab wraps when it lands past the margin or the word
-            // after it doesn't fit (a default stop on the margin stays:
-            // massachusetts' signature line keeps its fifth tab there).
+            // after it doesn't fit, a default stop past the right indent
+            // included (one on the margin stays: massachusetts' signature
+            // line keeps its fifth tab there).
             // In Word 2010 layout (compat 14) a tab past the margin right after
             // a right, centre or decimal stop whose text fills the line stays
             // too, and what follows it (online probe tabwrap14: `left⇥mid⇥CCPR⇥Z`
             // puts Z at 576pt on a 540pt margin). After a left stop, or a right
             // one short of the line's end, it wraps (corpus dd9c48af48's
-            // header), and in compat 12 (2b4475cba6's).
+            // header), and in compat 12 (2b4475cba6's) unless the stop holds
+            // the line as above.
             let stop_past = effective_tab_target > wrap_limit;
             // A positional tab is no stop: back at the left it starts a line.
             let after_aligned = compat_mode == 14
@@ -4479,42 +4506,36 @@ pub(super) fn build_tabbed_line(
                     .prev_alignment
                     .is_some_and(|a| a != TabAlignment::Left)
                 && text_end + 0.5 >= wrap_limit;
-            let aligned = explicit && stop.alignment != TabAlignment::Left;
+            let left = stop.alignment == TabAlignment::Left;
+            let aligned = explicit && !left;
+            let margin = wrap_limit.max(line_max);
+            let holds_line = explicit
+                && (stop_past
+                    || effective_tab_target >= if left { line_max } else { margin } - 0.01);
+            let line_limit = if explicit && left && effective_tab_target > line_max {
+                margin
+            } else {
+                line_max.max(state.line_reach)
+            };
             // One tab on an empty line stays.
-            let line_begun = !all_chunks.is_empty() || state.current_x > 0.0;
+            let mut line_begun = !all_chunks.is_empty() || state.current_x > 0.0;
             let aligned_overruns = aligned
                 && line_begun
-                && state.current_x + first_word_width(seg_runs, seen_fonts, &cjk)
-                    > wrap_limit.max(line_max);
-            // A tab with nothing after it may end in the right indent, on the
-            // paragraph's own stop: wa_building_regulations' "⇥⇥" with an
-            // underscore leader to 1 twip past it keeps its line, as do a
-            // compat-14 form's underlined tabs 15 to 20pt past theirs.
-            // ponytail: measured in Word 2010 layout only.
-            let bare_in_indent = compat_mode == 14
-                && explicit
-                && segment_width(seg_runs, seen_fonts) == 0.0
-                && seg_runs.iter().all(|r| r.math.is_none());
+                && spaced_x + first_word_width(seg_runs, seen_fonts, &cjk) > margin;
             if compat_mode < 15
                 && (state.line_reach == f32::INFINITY
-                    || (explicit && stop_past)
+                    || holds_line
                     || (after_aligned && seg_start > wrap_limit))
             {
                 state.line_reach = f32::INFINITY;
-            } else if aligned && stop_past && !aligned_overruns {
+            } else if explicit && stop_past && !aligned_overruns && (aligned || !line_begun) {
                 effective_tab_target = wrap_limit;
-                seg_start = resolve_tab_aligned_start(
-                    &stop,
-                    wrap_limit,
-                    seg_runs,
-                    seen_fonts,
-                    state.current_x,
-                );
+                seg_start =
+                    resolve_tab_aligned_start(&stop, wrap_limit, seg_runs, seen_fonts, spaced_x);
             } else if (seg_start > wrap_limit
                 || aligned_overruns
-                || (stop.alignment == TabAlignment::Left
-                    && !bare_in_indent
-                    && seg_start + first_word_width(seg_runs, seen_fonts, &cjk) > line_max)
+                || (left
+                    && seg_start + first_word_width(seg_runs, seen_fonts, &cjk) > line_limit)
                 // §17.3.3.23: a positional tab whose place the text has
                 // passed advances to it on the next line (bench #188
                 // 6b2515b2e1's footer: a left margin ptab after "Page 2 of
@@ -4538,13 +4559,16 @@ pub(super) fn build_tabbed_line(
                 soft = None;
                 state.new_line();
                 state.tab_wrapped_line = true;
+                line_begun = false;
                 bare_spaces = 0.0;
                 let (new_stop, new_target) = if ptab_align.is_some() {
                     (stop.clone(), effective_tab_target)
                 } else {
-                    let (s, _) = find_next_tab_stop(0.0, tab_stops, indent_left, default_tab_stop);
+                    let s;
+                    (s, explicit) =
+                        find_next_tab_stop(0.0, tab_stops, indent_left, default_tab_stop);
                     let mut t = s.position - indent_left;
-                    if s.alignment != TabAlignment::Left {
+                    if explicit && compat_mode >= 15 {
                         t = t.min(max_width + indent_right);
                     }
                     (s, t)
@@ -4554,14 +4578,23 @@ pub(super) fn build_tabbed_line(
                 resolved_leader = new_stop.leader;
                 effective_tab_target = new_target;
                 state.prev_alignment = Some(new_stop.alignment);
+                stop = new_stop;
             } else {
                 state.prev_alignment = Some(stop.alignment);
             }
+            let line_max = line_max_at(state.is_first_line);
             drop_soft_hyphen(&mut all_chunks, soft);
             pending_space_w = 0.0;
             if stop.alignment != TabAlignment::Left {
                 state.line_reach = state.line_reach.max(effective_tab_target);
+            } else if explicit && effective_tab_target > line_max {
+                state.line_reach = state.line_reach.max(if compat_mode < 15 {
+                    f32::INFINITY
+                } else {
+                    line_max + indent_right
+                });
             }
+            cut_word = explicit && stop.alignment == TabAlignment::Left && !line_begun;
             if let Some(tab_run) = tab_run_before {
                 let entry = seen_fonts
                     .get(font_key_buf(tab_run, &mut key_buf))
@@ -4843,7 +4876,7 @@ pub(super) fn build_tabbed_line(
                 // Word continues previous word across run boundary (no whitespace
                 // between) unless the two characters could break inside one run:
                 // a font split between "，" and "57" is a break (issue #163).
-                let is_continuation = seg_first
+                let mut is_continuation = seg_first
                     && !applied_space
                     && !all_chunks.is_empty()
                     && soft.is_none()
@@ -4851,8 +4884,8 @@ pub(super) fn build_tabbed_line(
                         .zip(shown.chars().next())
                         .is_some_and(|(a, b)| breaks_between(a, b));
                 let cur_line_max = line_max_at(state.is_first_line);
-                let word_x = state.current_x - soft.unwrap_or(0.0);
-                let limit = cur_line_max.max(state.line_reach);
+                let mut word_x = state.current_x - soft.unwrap_or(0.0);
+                let mut limit = cur_line_max.max(state.line_reach);
                 let may_wrap = !all_chunks.is_empty() && !is_continuation;
                 if word_x + ww > limit && may_wrap && source.ends_with(SOFT_HYPHEN) {
                     (source, shown, ww) = soft_continuation(
@@ -4864,6 +4897,38 @@ pub(super) fn build_tabbed_line(
                         limit - word_x,
                         false,
                     );
+                }
+                if std::mem::take(&mut cut_word)
+                    && !applied_space
+                    && word_x > 0.0
+                    && word_x + ww > limit
+                {
+                    let fits = source
+                        .char_indices()
+                        .map(|(i, c)| i + c.len_utf8())
+                        .take_while(|&end| {
+                            word_x + width(&shown_word(run, &source[..end])) <= limit
+                        })
+                        .last();
+                    if let Some(end) = fits {
+                        words.push_front((0, &source[end..]));
+                        source = &source[..end];
+                        shown = shown_word(run, source);
+                        ww = width(&shown);
+                    } else {
+                        // The tab keeps the line to itself.
+                        wrap_tabbed_line(
+                            &mut result_lines,
+                            &mut all_chunks,
+                            &mut justify_from,
+                            &mut tab_segments,
+                            state.tab_line_metrics.take(),
+                        );
+                        state.new_line();
+                        is_continuation = false;
+                        word_x = 0.0;
+                        limit = max_width;
+                    }
                 }
                 let word: &str = &shown;
                 let original = run.caps.then_some(source);
@@ -6518,28 +6583,39 @@ mod tests {
         assert_eq!(effective_font_size(&run, &FontEntry::stub()), 12.0);
     }
 
-    /// How many lines `runs` ("" a tab, stub glyphs 5pt at 10pt) take on a
-    /// line of 100pt and a 20pt right indent, with a left stop at `stop`.
-    fn left_tab_lines(runs: &[&str], stop: f32, compat: u32) -> usize {
-        let runs: Vec<Run> = runs
-            .iter()
-            .map(|text| Run {
-                text: text.to_string(),
-                is_tab: text.is_empty(),
+    /// The lines of `text` (stub glyphs and spaces 5pt at 10pt) on a line of
+    /// 100pt with one stop and default stops every 36pt: the words of each,
+    /// "|" between them, and where the last one ends.
+    fn tabbed_lines(
+        text: &str,
+        (position, alignment): (f32, TabAlignment),
+        indent_right: f32,
+        compat: u32,
+    ) -> Vec<(String, f32)> {
+        let mut runs = Vec::new();
+        for (i, part) in text.split('\t').enumerate() {
+            if i > 0 {
+                runs.push(Run {
+                    is_tab: true,
+                    ..make_run(10.0, VertAlign::Baseline, false)
+                });
+            }
+            runs.push(Run {
+                text: part.to_string(),
                 ..make_run(10.0, VertAlign::Baseline, false)
-            })
-            .collect();
+            });
+        }
         build_tabbed_line(
             &runs,
             &HashMap::from([("Arial".to_string(), FontEntry::stub())]),
             &[TabStop {
-                position: stop,
-                alignment: TabAlignment::Left,
+                position,
+                alignment,
                 leader: None,
             }],
             0.0,
             100.0,
-            20.0,
+            indent_right,
             0.0,
             &HashMap::new(),
             &HashMap::new(),
@@ -6548,14 +6624,58 @@ mod tests {
             compat,
             plain_layout(false),
         )
-        .len()
+        .iter()
+        .map(|l| {
+            let words: Vec<&str> = l.chunks.iter().map(|c| c.text.as_str()).collect();
+            let end = l.chunks.last().map_or(0.0, |c| c.x_offset + c.width);
+            (words.join("|"), end)
+        })
+        .collect()
+    }
+
+    fn line_of(words: &str, end: f32) -> (String, f32) {
+        (words.to_string(), end)
     }
 
     #[test]
-    fn a_tab_with_nothing_after_it_ends_in_the_right_indent() {
-        assert_eq!(left_tab_lines(&["ab", ""], 100.05, 14), 1);
-        assert_eq!(left_tab_lines(&["ab", ""], 115.0, 14), 1);
-        assert_eq!(left_tab_lines(&["ab", "", "c"], 115.0, 14), 2);
+    fn a_left_stop_in_the_right_indent_keeps_its_line() {
+        for compat in [12, 14, 15] {
+            let lines = |text, stop| tabbed_lines(text, (stop, TabAlignment::Left), 40.0, compat);
+            assert_eq!(lines("ab\t", 100.05), [line_of("ab", 10.0)]);
+            assert_eq!(lines("ab\tc", 100.05), [line_of("ab|c", 105.05)]);
+            assert_eq!(lines("ab\tc", 120.0), [line_of("ab|c", 125.0)]);
+            // A default stop there wraps: 108pt, past the 100pt.
+            assert_eq!(lines("ab\tc\t", 90.0).len(), 2);
+        }
+        // The text after it runs to the margin from Word 2013 on, off the
+        // page before.
+        let text = "ab\tcc dd ee";
+        let lines = |compat| tabbed_lines(text, (110.0, TabAlignment::Left), 40.0, compat);
+        assert_eq!(lines(14), [line_of("ab|cc|dd|ee", 150.0)]);
+        assert_eq!(lines(15), [line_of("ab|cc|dd", 135.0), line_of("ee", 10.0)]);
+    }
+
+    #[test]
+    fn a_word_after_a_tab_that_opens_its_line_is_cut_at_the_margin() {
+        for compat in [12, 14, 15] {
+            assert_eq!(
+                tabbed_lines("ab\taaaaaa", (85.0, TabAlignment::Left), 0.0, compat),
+                [
+                    line_of("ab", 10.0),
+                    line_of("aaa", 100.0),
+                    line_of("aaa", 15.0)
+                ]
+            );
+        }
+        // Not a letter fits after a stop on or past the margin.
+        for stop in [100.0, 130.0] {
+            let lines = |compat| tabbed_lines("ab\tc", (stop, TabAlignment::Left), 0.0, compat);
+            assert_eq!(
+                lines(15),
+                [line_of("ab", 10.0), line_of("", 0.0), line_of("c", 5.0)]
+            );
+            assert_eq!(lines(14), [line_of("ab|c", stop + 5.0)]);
+        }
     }
 
     #[test]
@@ -6579,45 +6699,21 @@ mod tests {
 
     #[test]
     fn right_tab_wraps_with_a_number_that_would_pass_the_margin() {
-        // Stub glyphs are 5pt at 10pt, on a 100pt line: "46" fits after 90pt
-        // of text and not after 95pt.
-        let lines = |chars: usize, stop: f32, compat| {
-            let runs = [&*"x".repeat(chars), "", "46"].map(|text| Run {
-                text: text.to_string(),
-                is_tab: text.is_empty(),
-                ..make_run(10.0, VertAlign::Baseline, false)
-            });
-            let fonts = HashMap::from([("Arial".to_string(), FontEntry::stub())]);
-            let stops = [TabStop {
-                position: stop,
-                alignment: TabAlignment::Right,
-                leader: Some('.'),
-            }];
-            let lines = build_tabbed_line(
-                &runs,
-                &fonts,
-                &stops,
-                0.0,
-                100.0,
-                0.0,
-                0.0,
-                &HashMap::new(),
-                &HashMap::new(),
-                36.0,
-                &[],
-                compat,
-                plain_layout(false),
-            );
-            let last = lines.last().unwrap().chunks.last().unwrap();
-            (lines.len(), last.x_offset + last.width)
+        let lines = |chars: usize, tail: &str, stop: f32, compat| {
+            let text = format!("{}{tail}\t46", "x".repeat(chars));
+            let lines = tabbed_lines(&text, (stop, TabAlignment::Right), 0.0, compat);
+            (lines.len(), lines.last().unwrap().1)
         };
-        // The stop on the margin, and past it (clamped to it).
-        for (stop, compat) in [(100.0, 14), (100.0, 15), (130.0, 15)] {
-            assert_eq!(lines(18, stop, compat), (1, 100.0), "{stop} {compat}");
-            assert_eq!(lines(19, stop, compat), (2, 100.0), "{stop} {compat}");
+        // "46" fits after 90pt of text and not after 95pt; a space counts.
+        for (stop, compat) in [(97.0, 12), (97.0, 14), (97.0, 15), (100.0, 15), (130.0, 15)] {
+            assert_eq!(lines(18, "", stop, compat), (1, 100.0), "{stop} {compat}");
+            let wrapped = (2, stop.min(100.0));
+            assert_eq!(lines(19, "", stop, compat), wrapped, "{stop} {compat}");
         }
-        // Before Word 2013 layout a stop past the margin holds the line.
-        assert_eq!(lines(19, 130.0, 14), (1, 130.0));
+        assert_eq!(lines(18, " ", 100.0, 15), (2, 100.0));
+        // Before Word 2013 layout a stop on or past the margin holds the line.
+        assert_eq!(lines(19, "", 100.0, 14), (1, 105.0));
+        assert_eq!(lines(19, "", 130.0, 14), (1, 130.0));
     }
 
     #[test]
