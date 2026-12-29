@@ -257,10 +257,21 @@ fn word_pair_rule(a: char, b: char) -> Option<bool> {
             return Some(true);
         }
     }
-    // A period immediately followed by an opening parenthesis remains joined,
-    // as does a closing one: wa_local_government keeps "s. 5.85(2)(a)" and
-    // "5.62(1)(d)(ii)(I)" whole where UAX #14 breaks between ")(".
-    if matches!(a, '.' | ')') && b == '(' {
+    // An opening bracket stays on a period or closing bracket before it, where
+    // UAX #14 breaks: wa_local_government keeps "5.62(1)(d)(ii)(I)" whole,
+    // uk_commercial_lease "[approves][specifies" and "ends[.][; and]", and
+    // environmental_law_clinic "China….[Moreover]".
+    if matches!(a, '.' | ')' | ']' | '}') && matches!(b, '(' | '[' | '{') {
+        return Some(false);
+    }
+    // Word breaks after an em dash, never before it as UAX #14 (class B2)
+    // allows: carbon_farming wraps "(2B)—90" and "number—savanna" whole with
+    // room for the part before the dash. After East Asian text no reference
+    // shows a break either way, so UAX #14 stands there.
+    if b == '\u{2014}'
+        && (a.is_alphanumeric() && !crate::docx::is_east_asian_char(a)
+            || matches!(a, ')' | ']' | '}'))
+    {
         return Some(false);
     }
     // Word keeps an abbreviation joined to an adjacent numero sign.
@@ -5514,6 +5525,29 @@ mod tests {
         );
         assert!(!breaks_between('.', '('));
         assert!(!breaks_between(')', '('));
+    }
+
+    #[test]
+    fn closing_marks_keep_the_opening_bracket_after_them() {
+        for text in ["[approves][specifies", "ends[.][;", "China….[Moreover]"] {
+            assert_eq!(split_preserving_spaces(text), vec![(0, text)]);
+        }
+    }
+
+    #[test]
+    fn an_em_dash_breaks_after_never_before() {
+        assert_eq!(
+            split_preserving_spaces("subsection (2B)—90 days"),
+            vec![(0, "subsection"), (1, "(2B)—"), (0, "90"), (1, "days")]
+        );
+        assert_eq!(
+            split_preserving_spaces("encoded form —by"),
+            vec![(0, "encoded"), (1, "form"), (1, "—"), (0, "by")]
+        );
+        assert!(!breaks_between('r', '—'));
+        assert!(!breaks_between('4', '—'));
+        assert!(breaks_between('中', '—'));
+        assert!(!breaks_between('—', '—'));
     }
 
     #[test]
