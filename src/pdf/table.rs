@@ -2696,9 +2696,12 @@ pub(super) fn render_table(
             // A table moved whole starts below its top band here too:
             // romanian_candidate_declaration_form_f2's 2.25pt band fills
             // 36.00-38.25 under a 36pt margin on pages 2 and 3 as on page 1
-            // (0.5 to 1pt ones in arizona, lithuanian, karelia, go_math).
+            // (0.5 to 1pt ones in arizona, lithuanian, karelia, go_math). A
+            // floating one keeps its tblpY below the anchor that moves with it:
+            // section-first-page-floating-table's one twip puts its rule on the
+            // next quarter point.
             if ri == 0 {
-                pb.slot_top -= top_half_band;
+                pb.slot_top -= top_half_band + text_anchor_offset.max(0.0);
             }
             // After flushing + rendering header rows, re-check if the row
             // fits on the fresh page.  If repeating headers consumed enough

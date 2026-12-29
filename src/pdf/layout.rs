@@ -351,8 +351,8 @@ fn word_pair_rule(a: char, b: char) -> Option<bool> {
     }
     // UAX #14 breaks after a solidus, Word doesn't: croatian_grant keeps
     // "troškova/izdataka" whole and wraps before it, wa_child_services
-    // "say/*affirm".
-    if a == '/' && (b.is_alphanumeric() || b == '*') {
+    // "say/*affirm", international_terrorism_thesis "___/_____".
+    if a == '/' && (b.is_alphanumeric() || matches!(b, '*' | '_')) {
         return Some(false);
     }
     // Class IN allows a break after an ellipsis before digits, but Word keeps
@@ -5668,6 +5668,7 @@ mod tests {
         }
         assert!(breaks_between('-', '('));
         assert!(!breaks_between('/', '*'));
+        assert!(!breaks_between('/', '_'));
     }
 
     #[test]
