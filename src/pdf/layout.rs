@@ -4577,11 +4577,13 @@ pub(super) fn build_tabbed_line(
                     resolve_tab_aligned_start(&new_stop, new_target, seg_runs, seen_fonts, 0.0);
                 resolved_leader = new_stop.leader;
                 effective_tab_target = new_target;
-                state.prev_alignment = Some(new_stop.alignment);
                 stop = new_stop;
-            } else {
-                state.prev_alignment = Some(stop.alignment);
             }
+            // Whichever way the tab went: the text after it is rounded from
+            // this stop when drawn (`aligned_tab`), not from the one before
+            // (text_align_center_picture's right stop on the margin follows a
+            // centre one).
+            state.prev_alignment = Some(stop.alignment);
             let line_max = line_max_at(state.is_first_line);
             drop_soft_hyphen(&mut all_chunks, soft);
             pending_space_w = 0.0;
@@ -6635,6 +6637,44 @@ mod tests {
 
     fn line_of(words: &str, end: f32) -> (String, f32) {
         (words.to_string(), end)
+    }
+
+    #[test]
+    fn text_after_a_stop_on_the_margin_is_aligned_to_that_stop() {
+        let runs = ["a", "", "b", "", "cc"].map(|text| Run {
+            text: text.to_string(),
+            is_tab: text.is_empty(),
+            ..make_run(10.0, VertAlign::Baseline, false)
+        });
+        let stop = |position, alignment| TabStop {
+            position,
+            alignment,
+            leader: None,
+        };
+        // On the margin (held before Word 2013) and past it (clamped after).
+        for (position, compat) in [(100.0, 12), (100.0, 14), (100.0, 15), (130.0, 15)] {
+            let lines = build_tabbed_line(
+                &runs,
+                &HashMap::from([("Arial".to_string(), FontEntry::stub())]),
+                &[
+                    stop(50.0, TabAlignment::Center),
+                    stop(position, TabAlignment::Right),
+                ],
+                0.0,
+                100.0,
+                0.0,
+                0.0,
+                &HashMap::new(),
+                &HashMap::new(),
+                36.0,
+                &[],
+                compat,
+                plain_layout(false),
+            );
+            let last = lines[0].chunks.last().unwrap();
+            assert_eq!((lines.len(), last.x_offset), (1, 90.0));
+            assert_eq!(last.aligned_tab, Some((100.0, TabAlignment::Right)));
+        }
     }
 
     #[test]
