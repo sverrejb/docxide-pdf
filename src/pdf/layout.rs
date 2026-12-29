@@ -4451,6 +4451,12 @@ pub(super) fn build_tabbed_line(
             // off the page if need be (polish_building's 1216pt stop); from
             // 2013 on a right, centre or decimal stop clamps to the margin
             // (carbon_farming's TOC page numbers) and a left one wraps.
+            // An aligned tab whose first word would run past the margin wraps
+            // with it, whether the stop is past the margin or not:
+            // carbon_farming's "…offsets project⇥46" (12pt number, 4.7pt left)
+            // starts a line with its leader, "…project⇥34" 8pt shorter stays;
+            // so in Word 2010 layout with the stop 0.5pt inside the margin
+            // (a Slovak TOC entry ending 4.7pt short of the margin).
             // Otherwise a tab wraps when it lands past the margin or the word
             // after it doesn't fit (a default stop on the margin stays:
             // massachusetts' signature line keeps its fifth tab there).
@@ -4468,13 +4474,20 @@ pub(super) fn build_tabbed_line(
                     .prev_alignment
                     .is_some_and(|a| a != TabAlignment::Left)
                 && text_end + 0.5 >= wrap_limit;
+            let aligned = explicit && stop.alignment != TabAlignment::Left;
+            // One tab on an empty line stays.
+            let line_begun = !all_chunks.is_empty() || state.current_x > 0.0;
+            let aligned_overruns = aligned
+                && line_begun
+                && state.current_x + first_word_width(seg_runs, seen_fonts)
+                    > wrap_limit.max(line_max);
             if compat_mode < 15
                 && (state.line_reach == f32::INFINITY
                     || (explicit && stop_past)
                     || (after_aligned && seg_start > wrap_limit))
             {
                 state.line_reach = f32::INFINITY;
-            } else if explicit && stop_past && stop.alignment != TabAlignment::Left {
+            } else if aligned && stop_past && !aligned_overruns {
                 effective_tab_target = wrap_limit;
                 seg_start = resolve_tab_aligned_start(
                     &stop,
@@ -4484,6 +4497,7 @@ pub(super) fn build_tabbed_line(
                     state.current_x,
                 );
             } else if (seg_start > wrap_limit
+                || aligned_overruns
                 || (stop.alignment == TabAlignment::Left
                     && seg_start + first_word_width(seg_runs, seen_fonts) > line_max)
                 // §17.3.3.23: a positional tab whose place the text has
@@ -4492,8 +4506,8 @@ pub(super) fn build_tabbed_line(
                 // 2" starts "Downloaded" at the margin below).
                 || (ptab_align.is_some() && text_end > effective_tab_target + 0.01))
                 // A line of nothing but tabs wraps too (chiseldon's 27 default
-                // tabs take two lines in Word); one tab on an empty line stays.
-                && (!all_chunks.is_empty() || state.current_x > 0.0)
+                // tabs take two lines in Word).
+                && line_begun
             {
                 // The overflowing tab moves with its following word.
                 wrap_tabbed_line(
@@ -4514,7 +4528,10 @@ pub(super) fn build_tabbed_line(
                     (stop.clone(), effective_tab_target)
                 } else {
                     let (s, _) = find_next_tab_stop(0.0, tab_stops, indent_left, default_tab_stop);
-                    let t = s.position - indent_left;
+                    let mut t = s.position - indent_left;
+                    if s.alignment != TabAlignment::Left {
+                        t = t.min(max_width + indent_right);
+                    }
                     (s, t)
                 };
                 seg_start =
@@ -6484,6 +6501,49 @@ mod tests {
     fn test_effective_font_size_baseline() {
         let run = make_run(12.0, VertAlign::Baseline, false);
         assert_eq!(effective_font_size(&run, &FontEntry::stub()), 12.0);
+    }
+
+    #[test]
+    fn right_tab_wraps_with_a_number_that_would_pass_the_margin() {
+        // Stub glyphs are 5pt at 10pt, on a 100pt line: "46" fits after 90pt
+        // of text and not after 95pt.
+        let lines = |chars: usize, stop: f32, compat| {
+            let runs = [&*"x".repeat(chars), "", "46"].map(|text| Run {
+                text: text.to_string(),
+                is_tab: text.is_empty(),
+                ..make_run(10.0, VertAlign::Baseline, false)
+            });
+            let fonts = HashMap::from([("Arial".to_string(), FontEntry::stub())]);
+            let stops = [TabStop {
+                position: stop,
+                alignment: TabAlignment::Right,
+                leader: Some('.'),
+            }];
+            let lines = build_tabbed_line(
+                &runs,
+                &fonts,
+                &stops,
+                0.0,
+                100.0,
+                0.0,
+                0.0,
+                &HashMap::new(),
+                &HashMap::new(),
+                36.0,
+                &[],
+                compat,
+                plain_layout(false),
+            );
+            let last = lines.last().unwrap().chunks.last().unwrap();
+            (lines.len(), last.x_offset + last.width)
+        };
+        // The stop on the margin, and past it (clamped to it).
+        for (stop, compat) in [(100.0, 14), (100.0, 15), (130.0, 15)] {
+            assert_eq!(lines(18, stop, compat), (1, 100.0), "{stop} {compat}");
+            assert_eq!(lines(19, stop, compat), (2, 100.0), "{stop} {compat}");
+        }
+        // Before Word 2013 layout a stop past the margin holds the line.
+        assert_eq!(lines(19, 130.0, 14), (1, 130.0));
     }
 
     #[test]
