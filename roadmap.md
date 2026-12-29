@@ -5,6 +5,10 @@ Open work only. Finished rounds, their rules and evidence live in git history
 
 ## Open fixture leads
 
+Notes marked **[desktop]** are rules someone else measured in desktop Word for
+Windows (read 2026-12-28). Leads, not facts: the online export can differ, so
+run the probe given with each before writing code.
+
 **Hunt round 2026-12-28** (probe in downloads/gutter-probe-2026-12-28 of the main
 checkout):
 - Gutter on even pages (`pdf::gutter_shift`): the page is moved as drawn, so a
@@ -12,7 +16,8 @@ checkout):
   it; layout has no per-page margins. Even
   pages of council_europe_ministers_deputies_cm start at 53.875pt, Word's at
   53.775. Unprobed: `w:mirrorMargins` with a gutter, `w:rtlGutter`,
-  `w:gutterAtTop` on even pages.
+  `w:gutterAtTop` on even pages; desktop values are with the
+  `w:mirrorMargins` note under Line and paragraph layout.
 - Text-anchored frames (catholic_school_workbook_victoria, compat 15):
   `w:y` counts from below the previous paragraph's space after, and a border
   box reaches down to `w:h`. Unprobed: space before on the frame paragraph or
@@ -20,6 +25,12 @@ checkout):
   with a border, several paragraphs in one frame, compat 14. Probe: a 12pt-after
   paragraph, a full-width frame (`w:h="1000"`, `w:y="20"`, box border), body
   text; vary those one per page. p24's label "Monologue School" is 1.6pt low.
+  **[desktop]** The border box is `w:h` tall for `exact`, `atLeast` and no
+  `hRule`, with the text at its top; `auto` ignores `w:h`. The frame sits
+  `w:y` below where the next paragraph's first line starts, so that
+  paragraph's space before counts, and the two change page together. Add to
+  the probe: `hRule` exact / atLeast / auto / absent, and 12pt space before on
+  the anchor paragraph.
 - `w:hint="eastAsia"` runs draw quotes and marks in the East Asian font
   (wencheng_innovation_enclave_rules). Proven for “ ” and ※ only; the rest of
   `is_hint_ambiguous` (dashes, ellipsis, bullets, Latin-1 symbols) and
@@ -71,6 +82,13 @@ checkout):
   `chineseCounting`, `taiwaneseCounting` and `japaneseCounting` fall back to
   decimal there (Word: 一○○), and the Korean, iroha, half-width aiueo, legal
   and zodiac-combined formats are still decimal.
+  **[desktop]** `chineseCounting` and `taiwaneseCounting` write digits with ○
+  (U+25CB) from 100. Zero inside a number is 〇 in `chineseCountingThousand`
+  (we write 零) and 零 in `taiwaneseCountingThousand`; `japaneseCounting`
+  writes none, and no 一 before 十, 百 or 千 (110 is 百十, but 10000 is 一万).
+  `taiwaneseDigital` zero is ○, `ideographDigital` 〇. Probe: one list per
+  format at 10, 99-102, 110, 111, 120, 999-1001, 1010, 9999-10001, 10010,
+  20001, read from the exported text.
 - fonts/missing_font_substitution (desktop reference) draws its Helvetica
   Neue row in Apple's face; we follow the online export's Sylfaen where only
   Apple's system face has the name (40.1 → 32.3 J, accepted 2026-12-29; see
@@ -146,12 +164,21 @@ main checkout: gap-midpoint, pull-free, pull-scale, hang):**
   honours `w:val="0"` (tokushima has such paragraphs).
 - tokyo_startup p5 "KPI評価" at a justified line's start: Word's autospace
   gap is 5.28pt, ours 2.6 (how mixed justification spreads onto the gap).
+  **[desktop]** In compat 15 the slack first widens each Latin/CJK gap from ¼
+  to ½ em (5.25pt at 10.5pt, which fits), and only the rest is shared equally;
+  compat 14 has no first step. `MixedJustify` gives the first share to spaces
+  only. Probe: a justified 10.5pt line with one, two and four gaps and slack
+  from 0 to 2 em, with and without spaces, compat 14 and 15.
 
 **Hunt round 2026-12-10 (probes in the worktree's tests/output/hunt-probes/):**
 - Compat-14 autoSpaceDE gaps: the 2013+ squeeze (gaps narrow to half to
   keep a line's last character) is gated to compat 15; the 2010 layout
   kept taiwanese_education_fraud_ruling's fourteen gaps. Where compat 14
   narrows them (after the marks, see the worst-10 note) is unprobed.
+  **[desktop]** Compat 14 keeps an overflowing Latin word while the line can
+  give up half of each full-width mark, taken first, plus half of each gap
+  (12pt SimSun: kept at 17.9pt over, broken at 18.2). Probe: that line with
+  the word's width stepped 0.1pt, once with marks and once with gaps only.
 - Footer text beside a wide footer float: the footer's height is measured
   like Word's (the paragraph pushed below the float), but where Word draws
   a footer paragraph that has text in that case is unprobed (trnava's is
@@ -167,6 +194,15 @@ main checkout: gap-midpoint, pull-free, pull-scale, hang):**
   (TxtBnd 66.7);
   anchor_meadow inline boxes ignore text and pictures on their line and
   never wrap (`place_on_line`, placed in the parser).
+- `text_relative_lift` (`docx/tables.rs`): our five lifts, 0 to 1pt, are 4, 8,
+  12, 16 and 20 twips rounded down to the 0.25pt online grid (**[desktop]**
+  shows the raw twips). No output change; say so in its comment.
+- `w:kinsoku w:val="0"` (croatian_grant_guidelines) and
+  `w:useAltKinsokuLineBreakRules` (nine fixtures) are not parsed.
+  **[desktop]** With kinsoku off, compat 15 neither prohibits line starts nor
+  hangs marks, while compat 14 still hangs them; the alternative rules stop
+  closing brackets from hanging in compat 14 and below, but not 、 and 。.
+  Probe: a line ending exactly before 、 。 ） 」 with each setting, both modes.
 - `tblpYSpec` under page or margin anchors (top/center/bottom/inside/outside
   alignment against the page or margin) is not read at all; only the
   text-anchor lift is.
@@ -853,6 +889,11 @@ Open queue from the large-corpus and focus-fixture rounds:
   pages: victorian_universal_design_policy sets it, yet Word online keeps
   its A3 section's 851tw left margin on even page 8 (text at 42.5pt).
   Probe Word online before implementing.
+  **[desktop]** Even pages do swap (left 54pt, right 36pt: text starts at 54 on
+  page 1, 36 on page 2), an 18pt gutter moves to the right side there (72 and
+  36), and `w:gutterAtTop` turns the swap off. That contradicts the page above.
+  Probe: those margins on four portrait pages, then with a gutter, then
+  `gutterAtTop`, then a landscape section starting on an even page.
 - Below compat 15 without `overrideTableStyleFontSizeAndJustification`, a
   table style's font size beats Normal's (unless it is 10pt); we always let
   Normal win.
@@ -1958,6 +1999,12 @@ All are meant to keep output identical unless the entry says otherwise.
   grow, batch it per shard via a `page-metrics` pre-pass.
   `engine_compare.py` `pdf_creator()` truncates Quartz producers at the
   first `)`.
+  The site is close to GitHub Pages' 1 GB (`SITE_PAGES`): another engine or
+  many more fixtures means fewer pages per document or another host.
+- Pagination check without a reference PDF: Word saves its own page starts as
+  `w:lastRenderedPageBreak` (174 of 1413 fixtures have them). Comparing them
+  with our breaks would triage documents that have no reference. They are as
+  old as the last save and come from desktop Word, so a mismatch is a lead.
 - SSIM with ±8px search (~17 CPU-s for a 205-page fixture): rayon over the
   window search, integral images, SIMD, if turnaround becomes a bottleneck.
 - Text boundary (`tests/common/text_boundary.rs`): since 2026-11-09 our
