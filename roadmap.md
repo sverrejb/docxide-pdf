@@ -1998,8 +1998,10 @@ All are meant to keep output identical unless the entry says otherwise.
     artifact after their own setup rather than `needs:` the build.
   - The shard caches are 0.4-1.9 GB (7.3 GB of the repository's 10 GB),
     mostly 150 dpi PNGs of every page of every engine; only changed pages
-    are ever read again. Rendering on demand would shrink restore and save
-    (~30 s a shard) and end the eviction risk.
+    are ever read again. Rendering on demand is worth little time: restore
+    plus save is 11-32 s a shard (2026-12-21), so about 15-20 s off a warm
+    run. What it buys is room: two generations of every shard would fit in
+    the 10 GB, which they do not now while a run is saving.
 - SSIM with ±8px search (~17 CPU-s for a 205-page fixture): rayon over the
   window search, integral images, SIMD, if turnaround becomes a bottleneck.
 - Text boundary (`tests/common/text_boundary.rs`): since 2026-11-09 our
