@@ -816,8 +816,6 @@ def build_site(results: list[dict], versions: dict, fmt: str, jobs: int) -> None
     fmt="webp" is lossless via cwebp: pixel-identical and ~3.5x smaller than the mutool PNGs.
     (JPEG and lossy WebP were measured *larger* than PNG on these mostly-white pages.)
     """
-    if fmt == "webp" and not shutil.which("cwebp"):
-        sys.exit("--format webp needs cwebp (brew install webp); or use --format png")
     jobs_list: list[tuple[Path, Path]] = []
     rewritten: list[dict] = []
     for c in results:
@@ -853,6 +851,9 @@ def build_site(results: list[dict], versions: dict, fmt: str, jobs: int) -> None
             spent("encode", subprocess.run, ["cwebp", "-quiet", "-lossless", str(src), "-o", str(dst)],
                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
+    # Only when there is something to encode: CI's publish job joins sites the shards already encoded.
+    if jobs_list and fmt == "webp" and not shutil.which("cwebp"):
+        sys.exit("--format webp needs cwebp (brew install webp); or use --format png")
     print(f"site: {len(jobs_list)} images to encode into {SITE}")
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         list(pool.map(transfer, jobs_list))
@@ -871,6 +872,13 @@ def mtime(path: Path) -> float | None:
         return path.stat().st_mtime
     except FileNotFoundError:
         return None
+
+
+def size(path: Path) -> int:
+    try:
+        return path.stat().st_size
+    except FileNotFoundError:
+        return 0
 
 
 def write_html(results: list[dict], versions: dict, out: Path) -> None:
@@ -1003,6 +1011,10 @@ def main() -> None:
     if opts.shard:
         i, n = map(int, opts.shard.split("/"))
         fixtures = [(g, d) for g, d in fixtures if shard_of(g, d.name, n) == i]
+    # Largest first, by the size of Word's PDF: the pool starts fixtures in this order and a fixture runs
+    # on one thread, so a 200-page one that started last ran on alone for 8 minutes after the other 163
+    # of its shard were done. Started first, the small ones fill the other threads meanwhile.
+    fixtures.sort(key=lambda f: -size(f[1] / "reference.pdf"))
     print(f"{len(fixtures)} fixtures, {opts.jobs} jobs" + (f", shard {opts.shard}" if opts.shard else ""))
 
     results: list[dict] = []

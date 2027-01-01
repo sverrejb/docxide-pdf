@@ -1975,6 +1975,31 @@ All are meant to keep output identical unless the entry says otherwise.
   grow, batch it per shard via a `page-metrics` pre-pass.
   `engine_compare.py` `pdf_creator()` truncates Quartz producers at the
   first `)`.
+- Engine-comparison CI, what the 2027-01-01 timing study left open (a warm
+  shard is ~100 s of setup, ~90 s building our binary, then the fixtures; a
+  cold one 18-45 min, 40% of it veraPDF):
+  - A font change is in the cache key, so each one costs a full cold run,
+    and the key changed three times in 17 days (by 2026-12-19, 12-27 and
+    2027-01-01): three of the last five runs. Instead: stamp each
+    competitor PDF with the fonts fingerprint, reconvert on a change and
+    keep the old file when the bytes are the same, as `convert_ours` does;
+    conversion is a third of a cold shard. Of the seven engines the
+    undated fixtures had reconverted every run, four gave identical bytes
+    (nothing to render, score or analyse again); for the three that stamp
+    a date, identical page renders could stand in for identical bytes.
+  - A new competitor release is built by all eight shards at once (rdocx
+    0.19: 5-7 min each on 2027-01-01; office2pdf and rdocx in December).
+    One job before the shards would build it once, at ~20 s more wall
+    clock on every other run; or `cargo binstall` where a project
+    publishes binaries.
+  - Our binary and `page-metrics` are built in every shard (80-150 s × 8).
+    Built once and handed over as an artifact they cost a job hop instead:
+    fewer runner minutes, no less wall clock unless the shards fetch the
+    artifact after their own setup rather than `needs:` the build.
+  - The shard caches are 0.4-1.9 GB (7.3 GB of the repository's 10 GB),
+    mostly 150 dpi PNGs of every page of every engine; only changed pages
+    are ever read again. Rendering on demand would shrink restore and save
+    (~30 s a shard) and end the eviction risk.
 - SSIM with ±8px search (~17 CPU-s for a 205-page fixture): rayon over the
   window search, integral images, SIMD, if turnaround becomes a bottleneck.
 - Text boundary (`tests/common/text_boundary.rs`): since 2026-11-09 our

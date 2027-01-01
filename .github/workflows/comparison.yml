@@ -32,21 +32,49 @@
 # veraPDF/pdfinfo/mutool for the analyses and screenshots, so a new release redoes that engine's or
 # tool's work only. (With the versions in the key, every competitor release started a 2-hour cold run.)
 # A font change is in the key: no engine's cache knows which fonts it converted with.
+#
+# Refs: an Actions cache belongs to the ref of the run that saved it, and a run reads only its own ref's
+# caches and the default branch's. A release's run is on the tag, so what it saved no later run could read
+# (not main, not the next tag), and superseding main's caches it deleted them: the run after a release
+# started cold, 18-45 min a shard instead of 4-5 (2026-12-21 warm from main's caches, 2026-12-26 cold on
+# main with the fonts unchanged). So every comparison runs on the default branch: a release only starts
+# this workflow there for its tag (`on-default-branch`), and a run on another branch reads main's caches
+# and saves none of its own.
 name: Engine comparison
 on:
   # The site shows released versions, not every push to main.
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Tag, branch or commit to compare (empty = the branch the run is started on)
+        type: string
+        default: ""
 permissions:
   contents: write   # force-push gh-pages
   actions: write    # delete superseded caches; shard durations for the run summary
 concurrency:
-  group: engine-comparison   # deploy is a force-push; a queued run starts warm from the cache the running one saves
+  # deploy is a force-push; a queued run starts warm from the cache the running one saves. A release's own
+  # run only starts the real one and stays out of that queue: a group holds one waiting run, and a second
+  # one cancels it.
+  group: engine-comparison${{ github.event_name == 'release' && '-release' || '' }}
 env:
   SHARDS: 8   # keep in step with the matrix below; a change re-shards everything, so the next run is cold
 jobs:
+  on-default-branch:
+    # See "Refs" above. GITHUB_TOKEN may start workflow_dispatch runs (unlike most events).
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh workflow run comparison.yml -R "$GITHUB_REPOSITORY" --ref "$BRANCH" -f ref="$TAG"
   compare:
+    if: github.event_name != 'release'
     # 26.04's archive has mupdf 1.27 and LibreOffice 26.2; 24.04's mupdf 1.23 lacks the stext `text=`
     # attribute the text-boundary metric parses.
     runs-on: ubuntu-26.04
@@ -62,6 +90,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref }}
           fetch-depth: 0   # restore-mtime needs history
       - uses: actions/checkout@v7
         with:
@@ -70,10 +99,18 @@ jobs:
           path: assets
           fetch-depth: 0
       - name: Install LibreOffice, cwebp, pdfinfo, Java
+        # Bounded and retried: it takes 20-50 s, and on 2027-01-01 it took 32 minutes in one shard, while
+        # publish waits for all eight.
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends webp libreoffice-writer \
-            poppler-utils default-jre-headless openjdk-25-jre-headless   # 25: Stirling Office Convert's minimum
+          for attempt in 1 2 3; do
+            if sudo timeout -k 10 300 apt-get update -q &&
+               sudo timeout -k 10 600 apt-get install -y -q --no-install-recommends webp libreoffice-writer \
+                 poppler-utils default-jre-headless openjdk-25-jre-headless   # 25: Stirling Office Convert's minimum
+            then exit 0; fi
+            echo "::warning::apt attempt $attempt failed or timed out"
+            sudo timeout -k 10 120 dpkg --configure -a || true   # a killed install leaves packages half configured
+          done
+          exit 1
       - uses: actions/cache@v6
         id: mupdf
         with:
@@ -183,7 +220,9 @@ jobs:
       - run: python3 tools/engine_compare.py --shard "${{ matrix.shard }}/$SHARDS"
       - uses: actions/cache/save@v6
         id: save
-        if: always()   # keep the progress of a failed run
+        # always(): keep the progress of a failed run. Only on the default branch (see "Refs" above): a cache
+        # saved on another ref is read by that ref alone, and two sets of eight shards do not fit in the 10 GB.
+        if: always() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         with:
           path: comparison
           key: comparison-${{ matrix.shard }}of${{ env.SHARDS }}-fonts${{ hashFiles('assets/fonts/**') }}-${{ github.run_id }}
@@ -219,7 +258,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - run: sudo apt-get install -y -q --no-install-recommends webp   # engine_compare.py insists on cwebp for a webp site
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/download-artifact@v8
         with:
           pattern: site-*
