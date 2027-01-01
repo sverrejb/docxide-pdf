@@ -99,8 +99,8 @@ jobs:
           path: assets
           fetch-depth: 0
       - name: Install LibreOffice, cwebp, pdfinfo, Java
-        # Bounded and retried: it takes 20-50 s, and on 2027-01-01 it hung in one shard for over half an
-        # hour while publish waits for all eight and the job limit is two hours.
+        # Bounded and retried: it takes 20-50 s, and on 2027-01-01 it took 32 minutes in one shard, while
+        # publish waits for all eight.
         run: |
           for attempt in 1 2 3; do
             if sudo timeout -k 10 300 apt-get update -q &&
